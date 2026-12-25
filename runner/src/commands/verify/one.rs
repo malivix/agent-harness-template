@@ -10,8 +10,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{
-    ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Selection, StepTime, Tier,
-    Verdict, render, usage,
+    CrateScope, ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Row, RowKind,
+    Selection, StepTime, Tier, Verdict, render, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::{self, CHECKS};
@@ -77,7 +77,7 @@ fn skips(step: &Step) -> bool {
 
 /// Refuses two different steps with one ID. A tier can tell them apart, and a run over all tiers
 /// cannot: one would hide the other, or a built-in check that always runs would hide both.
-fn check_ids(file: &GatesFile) -> Result<(), HarnessError> {
+pub(crate) fn check_ids(file: &GatesFile) -> Result<(), HarnessError> {
     let mut seen: BTreeMap<&str, Step> = BTreeMap::new();
     for tier in [Tier::Fast, Tier::Full, Tier::Scheduled] {
         for step in tier.steps(file) {
@@ -111,6 +111,8 @@ fn check_ids(file: &GatesFile) -> Result<(), HarnessError> {
 fn judged(step: &Step) -> Step {
     Step {
         defer_to_ci: false,
+        ci_env: BTreeMap::new(),
+        shard_args: Vec::new(),
         pre_commit: PreCommit::default(),
         timeout_s: None,
         overlap: Overlap::Never,
@@ -188,60 +190,98 @@ pub(super) fn plan(
     plan_files((root, inputs, options), files, &options.filter)
 }
 
-/// The named steps that this run did not start, each with the reason. A caller who names a step
-/// must not read a pass of nothing.
-pub(super) fn not_run(options: &Options, planned: &[PlannedStep]) -> Option<String> {
+/// The named steps that examined nothing, each with the reason. The rows decide, since a check can
+/// skip itself after it started. A caller who names a step must not read a pass of nothing.
+pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) -> Option<String> {
     if !options.names_steps() {
         return None;
     }
-    let steps: Vec<String> = planned
-        .iter()
-        .filter_map(|entry| {
-            let why = match &entry.verdict {
-                Verdict::Run | Verdict::Lost(_) => return None,
-                Verdict::Skip(why) => why.as_str(),
-                Verdict::Defer | Verdict::CiUnavailable => "it waits for CI",
-                Verdict::Removed => "this branch removed it",
-            };
-            Some(format!("{} ({why})", entry.step.id))
-        })
-        .collect();
+    let of = |row: &Row, id: &str| {
+        let rest = row.id.strip_prefix(id);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
+    };
+    let mut seen = BTreeSet::new();
+    let mut steps = Vec::new();
+    for id in options.filter.iter().filter(|id| seen.insert(*id)) {
+        let idle =
+            |row: &Row| matches!(row.kind, RowKind::Skip | RowKind::Defer | RowKind::GateDiff);
+        let mut own = rows.iter().filter(|row| of(row, id));
+        if own.any(|row| !idle(row)) {
+            continue;
+        }
+        let removed =
+            |entry: &PlannedStep| entry.step.id == *id && entry.verdict == Verdict::Removed;
+        let skipped = rows
+            .iter()
+            .find(|row| of(row, id) && row.kind == RowKind::Skip);
+        let why = if let Some(line) = skipped.and_then(|row| row.lines.first()) {
+            line.as_str()
+        } else if planned.iter().any(removed) {
+            "this branch removed it"
+        } else if options.selection == Selection::PreCommit {
+            "`--pre-commit` leaves it out"
+        } else {
+            "this run left it out"
+        };
+        steps.push(format!("{id} ({why})"));
+    }
     (!steps.is_empty()).then(|| format!("Not run: {}.", steps.join(", ")))
 }
 
-/// The start of the line that tells a project without CI what to run.
-pub(super) const NO_CI: &str = "Not run, and this project has no CI: run ";
+/// Selects every unit when the change selects none, for a run of named steps. The caller asked
+/// for them, as with `when_changed`.
+pub(super) fn select_units(options: &Options, inputs: &mut Inputs) {
+    if options.names_steps() && inputs.packages.is_empty() {
+        let names = |lib: bool| {
+            let units = inputs.workspace.iter().filter(|unit| unit.has_lib || !lib);
+            units.map(|unit| unit.name.clone()).collect()
+        };
+        (inputs.packages, inputs.lib_packages) = (names(false), names(true));
+    }
+}
+
+/// The start of the line that tells what to run when no CI does.
+pub(super) const NO_CI: &str = "Not run, and no CI runs them: run ";
 
 /// The line that names the steps that this change needs and this run leaves out, in the order of
-/// the gates file. `None` for a run of named steps. Without CI nobody else runs them, so the line
-/// gives the command; `protected-diff` reads approvals on a forge and has no use there.
+/// the gates file. `None` for a run of named steps. Without CI, or while `ci_is_down`, nobody else
+/// runs them, so the line gives the command; `protected-diff` reads approvals on a forge and has
+/// no use there. Without Git nothing records which of them saw this change, so it names each.
 pub(super) fn left_out(
     root: &Path,
     inputs: &Inputs,
     options: &Options,
-    planned: &[PlannedStep],
+    (planned, ci_is_down): (&[PlannedStep], bool),
 ) -> Result<Option<String>, HarnessError> {
     if options.names_steps() || options.selection != Selection::Tier {
         return Ok(None);
     }
-    let has_ci = inputs.snapshot.is_none() && inputs.project.forge.kind != "none";
-    let file = made(&inputs.branch, Take::Ci);
-    let files = (&file, Baseline::Default(&file), &[][..]);
+    let has_git = inputs.snapshot.is_none();
+    let has_ci = has_git && !ci_is_down && inputs.project.forge.kind != "none";
+    let mut file = made(&inputs.branch, Take::Ci);
+    let default = match inputs.copy.baseline() {
+        Baseline::Default(old) | Baseline::Mismatch(old) => made(old, Take::Ci),
+        Baseline::Scaffold | Baseline::NoRef => file.clone(),
+    };
     // The file holds none of the `--skip` steps that run here, and would refuse their IDs.
     let mut all = Options {
         skip: Vec::new(),
         ..options.clone()
     };
-    let rest = if inputs.snapshot.is_some() {
-        // This run can move the snapshot of the fast tier. Only `verify full` moves its own.
-        all.tier = Tier::Full;
-        let project = inputs.project.clone();
-        let since_full = read_inputs_no_vcs(root, &all, project, inputs.place)?;
-        all.tier = options.tier;
-        plan_files((root, &since_full, &all), files, &[])?
+    let every;
+    let inputs = if has_git {
+        inputs
     } else {
-        plan_files((root, inputs, &all), files, &[])?
+        for step in &mut file.fast {
+            step.when_changed.clear();
+        }
+        all.crates = CrateScope::AllUnits;
+        let project = inputs.project.clone();
+        every = read_inputs_no_vcs(root, &all, project, inputs.place)?;
+        &every
     };
+    let files = (&file, Baseline::Default(&default), &[][..]);
+    let rest = plan_files((root, inputs, &all), files, &[])?;
     // A step that the branch moved to CI is in the plan as removed, and did not run. CI also runs
     // a step that skips the changed files here.
     let here = |id: &str| {

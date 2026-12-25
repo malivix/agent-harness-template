@@ -109,7 +109,12 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
         for checkout in checkouts(&repo) {
             crate::verify::cancellation::check()?;
             let main = checkout.dir == repo.dir;
-            let wanted = named || changed(&checkout, options.tier).unwrap_or(true);
+            let wanted = named
+                || changed(&checkout, options.tier).unwrap_or(true)
+                // Only `verify full` moves the snapshot of the full tier.
+                || options.form == super::Form::One
+                    && !checkout.git
+                    && changed(&checkout, Tier::Full).unwrap_or(true);
             let section = if wanted {
                 run_repo(&checkout, &options, &vars)
             } else if main {
@@ -121,7 +126,15 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             sections.push((checkout.name, section));
         }
     }
-    Ok(render(&sections))
+    let idle = options.names_steps() && !sections.iter().any(|(_, section)| section.ran);
+    let mut report = render(&sections);
+    if idle && let Some(last) = report.lines.last_mut() {
+        *last = format!(
+            "workspace: INCOMPLETE; not run: {} (no repo changed; add `--repo <name>`)",
+            options.filter.join(", ")
+        );
+    }
+    Ok(report)
 }
 
 /// The checkouts of `repo`: its main checkout, then each linked worktree of a git repo, named
@@ -179,11 +192,12 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
         })
         .and_then(|_lock| run_recorded(&repo.dir, options, vars, Instant::now()));
     // The command names steps that another repo need not have.
-    let in_repo = |line: String| match line.strip_suffix("`.") {
-        Some(start) if line.contains(super::one::NO_CI) => {
-            format!("{start}` in {}.", repo.dir.display())
-        }
-        _ => line,
+    let in_repo = |line: String| {
+        let Some((start, command)) = line.split_once(super::one::NO_CI) else {
+            return line;
+        };
+        let command = command.replacen("`.", &format!("` in {}.", repo.dir.display()), 1);
+        format!("{start}{}{command}", super::one::NO_CI)
     };
     match result {
         Ok(report) => Section {
@@ -219,6 +233,7 @@ fn render(sections: &[(String, Section)]) -> Report {
     let mut code = ExitCode::Success;
     let mut failed = Vec::new();
     let mut advisory = Vec::new();
+    let mut incomplete = Vec::new();
     let mut ran = 0;
     for (name, section) in sections {
         lines.push(format!("== repo {name} =="));
@@ -230,15 +245,29 @@ fn render(sections: &[(String, Section)]) -> Report {
         if section.advisory {
             advisory.push(name.clone());
         }
+        if section
+            .lines
+            .iter()
+            .any(|line| line.starts_with("INCOMPLETE in "))
+        {
+            incomplete.push(name.clone());
+        }
         ran += usize::from(section.ran);
     }
-    let verdict = if failed.is_empty() { "PASS" } else { "FAIL" };
+    let verdict = match (failed.is_empty(), incomplete.is_empty()) {
+        (false, _) => "FAIL",
+        (true, false) => "INCOMPLETE",
+        (true, true) => "PASS",
+    };
     let mut last = format!(
         "workspace: {verdict}; {ran} of {} repos ran",
         sections.len()
     );
     if !failed.is_empty() {
         last = format!("{last}; failed: {}", failed.join(", "));
+    }
+    if !incomplete.is_empty() {
+        last = format!("{last}; incomplete: {}", incomplete.join(", "));
     }
     if !advisory.is_empty() {
         last = format!("{last}; advisory (no VCS): {}", advisory.join(", "));

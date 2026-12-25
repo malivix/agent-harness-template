@@ -65,7 +65,7 @@ use expansion::{PackageInputs, expansion};
 
 mod junit;
 mod link_locations;
-mod one;
+pub(super) mod one;
 use one::Form;
 
 mod pins;
@@ -673,9 +673,14 @@ fn read_inputs_no_vcs(
     })
 }
 
+/// True when the local caller says that CI is down.
+fn ci_is_down(location: Place, vars: &[(OsString, OsString)]) -> bool {
+    location == Place::Local && env_var(vars, "HARNESS_CI_UNAVAILABLE") == Some("1")
+}
+
 /// A local report can flag a confirmed outage. CI still executes its own steps.
 fn mark_unavailable(planned: &mut [PlannedStep], location: Place, vars: &[(OsString, OsString)]) {
-    if location == Place::Local && env_var(vars, "HARNESS_CI_UNAVAILABLE") == Some("1") {
+    if ci_is_down(location, vars) {
         for entry in planned {
             if entry.verdict == Verdict::Defer {
                 entry.verdict = Verdict::CiUnavailable;
@@ -779,7 +784,9 @@ fn run_with_main(
         .then(|| git::staged::Snapshot::new(source))
         .transpose()?;
     let root = staged.as_ref().map_or(source, |view| view.root(source));
-    let inputs = read_inputs(root, options, vars)?;
+    let mut inputs = read_inputs(root, options, vars)?;
+    one::select_units(options, &mut inputs);
+    let inputs = inputs;
     let merge_base = inputs.merge_base.as_deref();
     let Some(filter) = run_filter(options, &inputs) else {
         return Ok(Report {
@@ -921,6 +928,7 @@ fn execute_plan(
         });
     }
     let statuses = step_results::collect(options, &rows);
+    let not_run = one::not_run(options, run.planned, &rows);
     let forgotten = run
         .reuse
         .is_none()
@@ -949,8 +957,13 @@ fn execute_plan(
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_slowest(report, options, &result.walls);
     if options.form == Form::One {
-        let left_out = one::left_out(run.root, inputs, options, run.planned)?;
-        let open = (one::not_run(options, run.planned), left_out);
+        let left_out = one::left_out(
+            run.root,
+            inputs,
+            options,
+            (run.planned, ci_is_down(inputs.place, run.parent_env)),
+        )?;
+        let open = (not_run, left_out);
         one::add_scorecard(&mut report, run.started.elapsed(), &result.walls, open);
     }
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {

@@ -159,13 +159,16 @@ mod tests {
                      measure = \"QM-01\"\ntimeout_s = 30\n";
         std::fs::write(&gates, format!("{old}{heavy}")).unwrap();
         let (_, text) = harness(home, root, &["verify"]);
-        let line = text
-            .lines()
-            .find(|line| line.contains("this project has no CI"));
+        let line = text.lines().find(|line| line.contains("no CI runs them"));
         let line = line.unwrap_or_default();
         assert!(line.contains(" heavy` in "), "{text}");
         assert!(line.ends_with("/repo-b."), "{text}");
+        // The first run moved the snapshot of the fast tier. The step still did not run.
+        let (_, again) = harness(home, root, &["verify"]);
+        assert!(again.contains(" heavy` in "), "{again}");
         std::fs::write(&gates, old).unwrap();
+        let (_, idle) = harness(home, root, &["verify", "nosuch", "--repo", "repo-a"]);
+        assert!(idle.contains("unknown step `nosuch`"), "{idle}");
     }
 
     fn workon_makes_a_worktree_of_the_git_repo_only(home: &Path, root: &Path) -> PathBuf {

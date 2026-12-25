@@ -237,7 +237,7 @@ timeout_s = 30
         assert_eq!(code, Some(0), "{text}");
         assert!(!text.contains("Only CI runs"), "{text}");
         let (_, rest) = text
-            .split_once("this project has no CI: run `harness verify ")
+            .split_once("no CI runs them: run `harness verify ")
             .unwrap();
         let ids: Vec<&str> = rest.split_once('`').unwrap().0.split(' ').collect();
         assert!(
@@ -274,9 +274,25 @@ timeout_s = 30
                 assert!(text.contains("give the step its own ID"), "{text}");
             }
             assert_ne!(verify(&root, &["full", "--step", "heavy"]).0, Some(3));
+            let mut check = Command::new(env!("CARGO_BIN_EXE_harness"));
+            let said = check
+                .arg("check-harness")
+                .current_dir(&*root)
+                .output()
+                .unwrap();
+            let said = String::from_utf8(said.stdout).unwrap();
+            assert!(
+                said.contains("note: ") && said.contains("its own ID"),
+                "{said}"
+            );
         }
         // The same command with another limit examines the same.
-        let same = step("full", "lint", "echo lint >> .harness/runs", "");
+        let same = step(
+            "full",
+            "lint",
+            "echo lint >> .harness/runs",
+            "ci_env = { A = \"1\" }\n",
+        );
         write(&root, "harness/gates.toml", &format!("{GATES}{same}"));
         let (code, text, ran) = verify(&root, &[]);
         assert_eq!((code, ran), (Some(0), vec!["lint".to_owned()]), "{text}");
@@ -298,15 +314,37 @@ timeout_s = 30
         );
         assert!(!text.contains("PASS in"), "{text}");
 
-        let units = step("full", "units", "exit 1", "scope = \"changed-units\"\n")
-            .replace("\"exit 1\"]", "\"exit 1\", \"{packages}\"]");
-        write(&root, "harness/gates.toml", &format!("{GATES}{units}"));
-        let (_, said, _) = verify(&root, &["units"]);
+        for (args, said) in [
+            // The check skips itself after it started: this project has no policy file.
+            (
+                &["generated-drift"][..],
+                "Not run: generated-drift (no harness/policy.toml",
+            ),
+            (
+                &["heavy", "--pre-commit"],
+                "Not run: heavy (`--pre-commit` leaves it out).",
+            ),
+        ] {
+            let (_, output, _) = verify(&root, args);
+            assert!(
+                output.contains(said) && !output.contains("PASS in"),
+                "{output}"
+            );
+        }
+    }
+
+    /// CI is down, so it is no help to say that only CI runs the rest.
+    #[test]
+    fn an_outage_of_ci_gives_the_command() {
+        let root = project();
+        let mut run = Command::new(env!("CARGO_BIN_EXE_harness"));
+        let run = run.arg("verify").current_dir(&*root).env_remove("CI");
+        let done = run.env("HARNESS_CI_UNAVAILABLE", "1").output().unwrap();
+        let text = String::from_utf8(done.stdout).unwrap();
         assert!(
-            said.contains("Not run: units (no unit selected)."),
-            "{said}"
+            text.contains("no CI runs them: run `harness verify audit heavy"),
+            "{text}"
         );
-        assert!(!said.contains("PASS in"), "{said}");
     }
 
     #[test]
@@ -337,9 +375,7 @@ timeout_s = 30
         for _ in 0..3 {
             let (code, text, _) = verify(&root, &[]);
             assert_eq!(code, Some(0), "{text}");
-            let line = text
-                .lines()
-                .find(|line| line.contains("this project has no CI"));
+            let line = text.lines().find(|line| line.contains("no CI runs them"));
             let line = line.unwrap_or_default();
             assert!(
                 line.contains("run `tool verify ") && line.contains(" heavy"),

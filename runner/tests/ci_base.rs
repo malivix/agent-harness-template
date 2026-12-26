@@ -18,17 +18,12 @@ mod tests {
     use std::process::{Command, Output};
     use std::rc::Rc;
 
-    #[cfg(not(windows))]
     const NULL_DEVICE: &str = "/dev/null";
-    #[cfg(windows)]
-    const NULL_DEVICE: &str = "NUL";
 
     /// Variables the xtask process keeps, so cargo, rustup and git can start.
     const KEPT: &[&str] = &[
         "PATH",
         "HOME",
-        "USERPROFILE",
-        "SYSTEMROOT",
         "RUSTUP_HOME",
         "CARGO_HOME",
         "RUSTUP_TOOLCHAIN",

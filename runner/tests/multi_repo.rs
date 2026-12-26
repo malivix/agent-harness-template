@@ -20,19 +20,12 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    #[cfg(not(windows))]
     const NULL_DEVICE: &str = "/dev/null";
-    #[cfg(windows)]
-    const NULL_DEVICE: &str = "NUL";
 
     /// Clears the env of `command` and refills what git, python and the runner need.
     fn isolate(command: &mut Command, home: &Path) {
         command.env_clear();
-        for name in ["PATH", "SYSTEMROOT"] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        command.envs(std::env::var_os("PATH").map(|value| ("PATH", value)));
         command
             .env("HOME", home)
             .env("LANG", "C")

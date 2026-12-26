@@ -50,11 +50,7 @@ pub(crate) fn objects(root: &Path, rev: &str) -> Result<BTreeMap<PathBuf, Object
             .next()
             .filter(|name| !name.is_empty())
             .ok_or_else(invalid)?;
-        #[cfg(unix)]
         let path = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(raw);
-        #[cfg(not(unix))]
-        let path = std::str::from_utf8(raw)
-            .map_err(|error| fault(&format!("invalid Git path: {error}")))?;
         let id = info
             .rsplit_once(' ')
             .and_then(|(_, id)| ObjectId::parse(id))

@@ -131,23 +131,12 @@ fn refusal(root: &Path, link: &Path, why: &str) -> HarnessError {
 }
 
 /// What tells one file on disk from another. A link has its own.
-#[cfg(unix)]
 type Id = (u64, u64);
-#[cfg(not(unix))]
-type Id = String;
 
-#[cfg(unix)]
 fn id(path: &Path) -> Option<Id> {
     use std::os::unix::fs::MetadataExt as _;
     let meta = path.symlink_metadata().ok()?;
     Some((meta.dev(), meta.ino()))
-}
-
-#[cfg(not(unix))]
-fn id(path: &Path) -> Option<Id> {
-    path.symlink_metadata().ok()?;
-    let plain = crate::real_path::canonical(path.parent()?).join(path.file_name()?);
-    Some(plain.to_string_lossy().to_lowercase())
 }
 
 #[cfg(all(test, unix))]

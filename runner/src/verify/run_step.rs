@@ -50,14 +50,7 @@ pub const ALLOWED: &[&str] = &[
     "CARGO_BUILD_BUILD_DIR",
     "TMPDIR",
     "TEMP",
-    "USERPROFILE",
-    "SystemRoot",
 ];
-
-/// The variables a step keeps on Windows as well. rustc finds MSVC `link.exe` through the
-/// Visual Studio setup COM server, which sits under `ProgramData`, or through vswhere under
-/// `ProgramFiles(x86)` or `ProgramFiles`. Without them it runs the first `link.exe` on `PATH`.
-pub const WINDOWS_ALLOWED: &[&str] = &["ProgramData", "ProgramFiles", "ProgramFiles(x86)"];
 
 /// The prefix of the variables a CI run passes.
 const CI_PREFIX: &str = "GITHUB_";
@@ -84,8 +77,8 @@ pub struct ProgramSpec {
 
 /// Builds the environment of a step from `parent`, the variables of the xtask process.
 ///
-/// The environment is cleared, then refilled with [`ALLOWED`], on Windows also with
-/// [`WINDOWS_ALLOWED`], plus each `GITHUB_*` variable when `place` is a CI run,
+/// The environment is cleared, then refilled with [`ALLOWED`], plus each `GITHUB_*` variable
+/// when `place` is a CI run,
 /// then the step's own `env`. The parent `GH_TOKEN` stays with the runner for review queries.
 /// `PATH` is [`tools::pinned_path`]: `<tools_root>/.harness/tools/bin`,
 /// then the `PATH` of the step's `env` or of `parent`. `tools_root` is the main checkout,
@@ -141,9 +134,9 @@ pub(crate) fn program_env(
             env.insert(name.clone(), value.clone());
         }
     }
-    apply_fixed(&mut env, own, System::current());
+    apply_fixed(&mut env, own);
     if place != Place::Local {
-        apply_fixed(&mut env, ci, System::current());
+        apply_fixed(&mut env, ci);
     }
     let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
     env.insert(
@@ -153,18 +146,10 @@ pub(crate) fn program_env(
     Ok(env)
 }
 
-/// Keep built-in names in the spelling the path and program lookups use.
-fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
-    if system == System::Windows && !own.is_empty() {
-        env.retain(|name, _| {
-            !own.keys()
-                .any(|key| name.eq_ignore_ascii_case(OsStr::new(key)))
-        });
-    }
+/// Set the step's own values.
+fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>) {
     for (name, value) in own {
-        let key = passes_on(OsStr::new(name), Place::Local, system)
-            .unwrap_or_else(|| OsString::from(name));
-        env.insert(key, OsString::from(value));
+        env.insert(OsString::from(name), OsString::from(value));
     }
 }
 
@@ -186,44 +171,9 @@ fn passes_through(name: &OsStr, passthrough: &[String]) -> bool {
 
 /// The name the parent variable `name` passes into a step under, or `None` when it stays out.
 fn passes(name: &OsStr, place: Place) -> Option<OsString> {
-    passes_on(name, place, System::current())
-}
-
-/// Environment variable naming rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum System {
-    /// Windows: names ignore case, and [`WINDOWS_ALLOWED`] passes too.
-    Windows,
-    /// Any other system.
-    Other,
-}
-
-impl System {
-    /// The system running the verifier.
-    pub(crate) const fn current() -> Self {
-        if cfg!(windows) {
-            Self::Windows
-        } else {
-            Self::Other
-        }
-    }
-}
-
-/// [`passes`] on `system`. Windows names ignore case, so an allowed name passes in its
-/// [`ALLOWED`] or [`WINDOWS_ALLOWED`] spelling there.
-fn passes_on(name: &OsStr, place: Place, system: System) -> Option<OsString> {
     let name = name.to_str()?;
-    let windows = system == System::Windows;
-    let extra: &[&str] = if windows { WINDOWS_ALLOWED } else { &[] };
-    let allowed = ALLOWED.iter().chain(extra).find(|kept| {
-        if windows {
-            kept.eq_ignore_ascii_case(name)
-        } else {
-            **kept == name
-        }
-    });
-    if let Some(kept) = allowed {
-        return Some(OsString::from(kept));
+    if ALLOWED.contains(&name) {
+        return Some(OsString::from(name));
     }
     let ci = match place {
         Place::Local => false,
@@ -364,9 +314,8 @@ pub(crate) fn project_bins_before(
 #[must_use]
 pub fn with_program_settings(mut env: Env, program: &str) -> Env {
     if program == "npm" {
-        let shell = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
         env.entry(OsString::from("npm_config_script_shell"))
-            .or_insert_with(|| OsString::from(shell));
+            .or_insert_with(|| OsString::from("/bin/sh"));
     }
     env
 }
@@ -858,30 +807,12 @@ mod tests {
     }
 
     #[test]
-    fn fixed_values_replace_equivalent_parent_names() {
+    fn fixed_values_keep_names_that_differ_in_case() {
         let mut env = Env::from([("test_endpoint".into(), "parent".into())]);
         let own = BTreeMap::from([("TEST_ENDPOINT".to_owned(), "fixed".to_owned())]);
-        apply_fixed(&mut env, &own, System::Other);
+        apply_fixed(&mut env, &own);
         assert_eq!(env[OsStr::new("test_endpoint")], "parent");
         assert_eq!(env[OsStr::new("TEST_ENDPOINT")], "fixed");
-        apply_fixed(&mut env, &own, System::Windows);
-        assert_eq!(env, Env::from([("TEST_ENDPOINT".into(), "fixed".into())]));
-    }
-
-    #[test]
-    fn windows_fixed_names_keep_the_path_and_cargo_lookups() {
-        let own = BTreeMap::from([
-            ("Cargo".to_owned(), "fixed-cargo".to_owned()),
-            ("Path".to_owned(), "fixed-path".to_owned()),
-        ]);
-        let mut env = Env::from([
-            ("CARGO".into(), "parent".into()),
-            ("PATH".into(), "old".into()),
-        ]);
-        apply_fixed(&mut env, &own, System::Windows);
-        assert_eq!(resolve_program("cargo", &env), PathBuf::from("fixed-cargo"));
-        assert_eq!(env[OsStr::new("PATH")], "fixed-path");
-        assert_eq!(env.len(), 2);
     }
 
     #[test]
@@ -911,32 +842,6 @@ mod tests {
             PathBuf::from("/toolchain/bin/cargo")
         );
         assert_eq!(resolve_program("nope", &env), PathBuf::from("nope"));
-    }
-
-    /// rustc finds MSVC `link.exe` through the Visual Studio setup COM server, registered
-    /// under `%ProgramData%`, or through vswhere under `%ProgramFiles(x86)%`. Without them a
-    /// Windows step linked with Git's `link.exe` and failed.
-    #[test]
-    fn windows_keeps_visual_studio_folders() {
-        for (name, kept) in [
-            ("PROGRAMDATA", "ProgramData"),
-            ("ProgramFiles", "ProgramFiles"),
-            ("programfiles(x86)", "ProgramFiles(x86)"),
-        ] {
-            assert_eq!(
-                passes_on(OsStr::new(name), Place::Local, System::Windows),
-                Some(OsString::from(kept)),
-                "{name}"
-            );
-            assert_eq!(
-                passes_on(OsStr::new(kept), Place::Local, System::Other),
-                None
-            );
-        }
-        assert_eq!(
-            passes_on(OsStr::new("ProgramW6432"), Place::Local, System::Windows),
-            None
-        );
     }
 
     /// The project's own copy wins over the pinned one, the nearest folder first.

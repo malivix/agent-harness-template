@@ -10,7 +10,7 @@ pub(crate) use sha256::{digest_in, hash_command};
 fn environment(what: String) -> HarnessError {
     HarnessError::Environment {
         what,
-        install: "install shasum (macOS, Linux) or certutil (Windows)".to_owned(),
+        install: "install shasum".to_owned(),
     }
 }
 
@@ -24,7 +24,7 @@ pub fn sha256_file(path: &Path) -> Result<String, HarnessError> {
     sha256::sha256_file(path).map_err(environment)
 }
 
-/// Finds the 64-digit hex digest in the output of `shasum` or `certutil`.
+/// Finds the 64-digit hex digest in the output of `shasum`.
 #[cfg(test)]
 fn extract_digest(text: &str) -> Option<String> {
     sha256::digest_in(text)
@@ -39,20 +39,6 @@ mod tests {
     #[test]
     fn reads_the_shasum_line() {
         let text = format!("{ABC}  some/file\n");
-        assert_eq!(extract_digest(&text).as_deref(), Some(ABC));
-    }
-
-    #[test]
-    fn reads_the_certutil_lines() {
-        let spaced: Vec<String> = ABC
-            .as_bytes()
-            .chunks(2)
-            .map(|pair| String::from_utf8_lossy(pair).into_owned())
-            .collect();
-        let text = format!(
-            "SHA256 hash of f:\r\n{}\r\nCertUtil: -hashfile command completed successfully.\r\n",
-            spaced.join(" ")
-        );
         assert_eq!(extract_digest(&text).as_deref(), Some(ABC));
     }
 

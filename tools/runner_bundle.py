@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import platform
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,12 +44,8 @@ def native_header(binary, target):
         if target.endswith("-linux-musl"):
             machine = b"\x3e\x00" if target.startswith("x86_64") else b"\xb7\x00"
             return header.startswith(b"\x7fELF\x02\x01") and header[18:20] == machine
-        if target.endswith("-apple-darwin"):
-            cpu = b"\x07" if target.startswith("x86_64") else b"\x0c"
-            return header.startswith(b"\xcf\xfa\xed\xfe" + cpu + b"\x00\x00\x01")
-        if target == "x86_64-pc-windows-msvc" and header.startswith(b"MZ"):
-            stream.seek(int.from_bytes(header[60:64], "little"))
-            return stream.read(6) == b"PE\x00\x00\x64\x86"
+        if target == "aarch64-apple-darwin":
+            return header.startswith(b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01")
         return False
 
 
@@ -116,35 +111,30 @@ def package(revision, target, binary, destination):
                 "linkage",
                 "build with the static musl target and the Rust linker",
             )
-        if os.name == "nt":
-            # The worker image installer requires Unix. Offer a standalone executable here.
-            restored = bundle / "harness.exe"
-            shutil.copyfile(binary, restored)
-        else:
-            pin, digest = ci_runner.stage(revision, binary, bundle)
-            info.update(runner_fingerprint=pin, archive_sha256=digest)
-            (bundle / "pins.toml").write_text(
-                f'[harness]\nrunner_rev = "{revision}"\n\n[ci]\n'
-                f'runner_fingerprint = "{pin}"\nrunner_archive = "file:{digest}"\n'
-            )
-            root = work / "verify"
-            root.mkdir()
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-I",
-                    "-B",
-                    ci_runner.__file__,
-                    revision,
-                    pin,
-                    root,
-                    "file:" + digest,
-                ],
-                env={**os.environ, "HARNESS_RUNNER_DIR": str(bundle)},
-                timeout=20,
-                check=True,
-            )
-            restored = root / "bin/harness"
+        pin, digest = ci_runner.stage(revision, binary, bundle)
+        info.update(runner_fingerprint=pin, archive_sha256=digest)
+        (bundle / "pins.toml").write_text(
+            f'[harness]\nrunner_rev = "{revision}"\n\n[ci]\n'
+            f'runner_fingerprint = "{pin}"\nrunner_archive = "file:{digest}"\n'
+        )
+        root = work / "verify"
+        root.mkdir()
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                ci_runner.__file__,
+                revision,
+                pin,
+                root,
+                "file:" + digest,
+            ],
+            env={**os.environ, "HARNESS_RUNNER_DIR": str(bundle)},
+            timeout=20,
+            check=True,
+        )
+        restored = root / "bin/harness"
         require(
             sha256(restored) == info["binary_sha256"],
             "digest",

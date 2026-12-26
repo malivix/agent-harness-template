@@ -9,14 +9,6 @@ job = "Runner bundles / build"
 tier = 2
 job = "Runner bundles / build"
 
-[target.x86_64-apple-darwin]
-tier = 2
-job = "Runner bundles / build"
-
 [target.aarch64-apple-darwin]
-tier = 2
-job = "Runner bundles / build"
-
-[target.x86_64-pc-windows-msvc]
 tier = 2
 job = "Runner bundles / build"

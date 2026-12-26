@@ -2,6 +2,12 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## Next
+
+**Before you upgrade**
+
+- Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
+
 ## 0.4.0
 
 **Before you upgrade**

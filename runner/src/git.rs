@@ -21,10 +21,7 @@ pub mod worktree;
 pub use ignore_rule::IgnoreRule;
 
 /// The null device. A hooks path there holds no hook.
-#[cfg(not(windows))]
 const NULL_DEVICE: &str = "/dev/null";
-#[cfg(windows)]
-const NULL_DEVICE: &str = "NUL";
 
 /// Variables that would point git at another repository than the one at the root, or at
 /// attributes from another tree than the checkout's own.
@@ -499,16 +496,10 @@ pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
         .collect())
 }
 
-/// The path that git prints as `bytes`. On Unix a name can be any bytes.
-#[cfg(unix)]
+/// The path that git prints as `bytes`. A name can be any bytes.
 fn path_of(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_of(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
 /// The branch that `refs/remotes/origin/HEAD` points at, such as `main`, or `None` when the
@@ -1264,14 +1255,8 @@ pub(crate) fn reserve_checkout(prefix: &Path) -> std::io::Result<PathBuf> {
 
 /// Claim an absent directory. Never take over an existing directory, even an empty one.
 pub(crate) fn reserve_directory(dir: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(dir)?;
-    }
-    #[cfg(not(unix))]
-    std::fs::create_dir(dir)?;
-    Ok(())
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(dir)
 }
 
 /// Remove just the caller's disposable checkout. A repository-wide prune can

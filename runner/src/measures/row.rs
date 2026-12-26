@@ -21,6 +21,10 @@ pub struct Row {
 
 impl Row {
     /// The level that counts: the lower one of catalog and proof. Without a proof a row is weak.
+    ///
+    /// A row on links that reads Rust stays weak with any proof. Experiment X3 failed for the uses
+    /// of a name there, and the owner has not decided on its calls. A row has one level for all of
+    /// its languages.
     #[must_use]
     pub fn level(&self) -> Level {
         if self.text.off {
@@ -28,6 +32,11 @@ impl Row {
         }
         if self.starts_as_today() {
             return self.text.level;
+        }
+        let mut languages = self.text.languages.iter();
+        let is_rust = languages.any(|own| matches!(own.as_str(), "rust" | "any"));
+        if is_rust && self.facts.has(FactGroup::Links) {
+            return self.text.level.min(Level::Weak);
         }
         let shown = self.proof.as_ref().map_or(Level::Weak, |proof| proof.level);
         self.text.level.min(shown)

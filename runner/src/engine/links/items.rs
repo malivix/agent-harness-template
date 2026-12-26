@@ -187,7 +187,8 @@ impl Search<'_> {
         Ok(())
     }
 
-    /// A test in Python gets the fixture with the name of its parameter.
+    /// A test in Python gets the fixture with the name of its parameter, and every test one with
+    /// `autouse`. A fixture stands behind the call that marks it.
     fn add_fixtures(&mut self, record: &FileRecord) -> Result<(), Reason> {
         let source = self.lookup.project.sources().file(record.file);
         let is_test = source.is_some_and(|source| source.class == PathClass::Test);
@@ -200,6 +201,21 @@ impl Search<'_> {
             let parameters = function.parameters.of(&record.parameters).iter();
             for name in parameters.filter_map(|own| own.name) {
                 self.add_by_name(name, RowRef { file, row });
+            }
+        }
+        let Some(every) = self.lookup.project.find("autouse") else {
+            return Ok(());
+        };
+        self.lookup.draw(record.arguments.len())?;
+        for call in &record.calls {
+            let mut arguments = call.arguments.of(&record.arguments).iter();
+            if !arguments.any(|own| own.name == Some(every)) {
+                continue;
+            }
+            let items = &record.items;
+            let next = items.partition_point(|item| item.lines.first <= call.line);
+            if let Some(fixture) = items.get(next) {
+                self.add_by_name(fixture.name, top_or(record.file, call.function));
             }
         }
         Ok(())

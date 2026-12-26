@@ -25,7 +25,7 @@ pub(super) fn read(file: &FormatFile<'_>, _work: &Work, into: &mut Formats) -> R
     let entries = match ending {
         Some("toml") => flat(&toml(file.text)?, file.text)?,
         Some("json") => flat(&json(file.text)?, file.text)?,
-        Some("ini" | "cfg") => lines::ini(file.text)?,
+        Some("ini" | "cfg") => lines::ini(file.text, fuel_for_names(file.text))?,
         Some("properties") => lines::properties(file.text)?,
         // `.env`, `.env.example` and `prod.env`.
         _ => lines::env(file.text)?,
@@ -37,13 +37,17 @@ pub(super) fn read(file: &FormatFile<'_>, _work: &Work, into: &mut Formats) -> R
     Ok(())
 }
 
+fn fuel_for_names(text: &str) -> Fuel {
+    let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
+    Fuel::new(bytes.saturating_mul(NAME_BYTES).saturating_add(1_000))
+}
+
 /// The values with all names around them. An empty list or table is a value too: `[]`, `{}`.
 fn flat(root: &Node<'_>, text: &str) -> Result<Vec<SettingEntry>, Reason> {
-    let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
     let mut found = Flat {
         name: String::new(),
         entries: Vec::new(),
-        fuel: Fuel::new(bytes.saturating_mul(NAME_BYTES).saturating_add(1_000)),
+        fuel: fuel_for_names(text),
     };
     found.add(root)?;
     Ok(found.entries)

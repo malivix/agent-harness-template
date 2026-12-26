@@ -115,6 +115,8 @@ impl Reader<'_> {
     fn field(&mut self, choice: &str, scope: &str, depth: u32) -> Result<ContractField, Reason> {
         let first = self.words.peek().text;
         let has_label = matches!(first, "optional" | "repeated" | "required");
+        // Each field repeats the name of its choice.
+        self.work.draw(choice.len() as u64)?;
         let mut written = choice.to_owned();
         if has_label {
             self.words.next();
@@ -187,6 +189,7 @@ impl Reader<'_> {
                 line: value.line,
             });
         }
+        self.work.draw(scope.len() as u64)?;
         self.rows.1.push(ContractType {
             name: format!("{scope}{}", name.text),
             fields,
@@ -210,6 +213,8 @@ impl Reader<'_> {
                     if self.words.group()?.is_empty() {
                         self.words.expect(";")?;
                     }
+                    // Each call repeats the names around it.
+                    self.work.draw((scope.len() + service.len()) as u64)?;
                     self.rows.0.push(ContractOperation {
                         name: format!("{scope}{service}.{}", name.text),
                         input: vec![ContractField {

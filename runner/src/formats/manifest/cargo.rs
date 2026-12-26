@@ -1,5 +1,7 @@
 //! Reads `Cargo.toml` (<https://doc.rust-lang.org/cargo/reference/manifest.html>).
 
+use std::collections::HashSet;
+
 use super::super::settings::{Node, Value};
 use super::super::{Dependency, DependencyKind, Manifest};
 use super::{ManifestEntry, TargetKind, need};
@@ -52,7 +54,7 @@ pub(super) fn read(root: &Node<'_>, mut into: Manifest) -> Result<Manifest, Reas
             add_needs(table.at(&[key]), kind, &mut into)?;
         }
     }
-    let patched: Vec<String> = patched(root).collect();
+    let patched: HashSet<String> = patched(root).collect();
     for need in &mut into.dependencies {
         need.is_local |= patched.contains(&need.name);
     }

@@ -3,6 +3,7 @@
 use super::world::{gaps, world};
 use crate::engine::ProjectSettings;
 use crate::engine::answer::Reason;
+use crate::formats::tests::assert_linear;
 
 /// Folder, name and targets of each alias.
 fn aliases(settings: &ProjectSettings) -> Vec<(&str, &str, Vec<&str>)> {
@@ -11,6 +12,30 @@ fn aliases(settings: &ProjectSettings) -> Vec<(&str, &str, Vec<&str>)> {
         (own.folder.to_str().unwrap(), own.pattern.as_str(), targets)
     });
     rows.collect()
+}
+
+/// A `package.json` with `count` names, each with `sign` in it.
+fn many_names(count: u32, sign: &str) -> String {
+    let names = (0..count).map(|at| format!(r#""./a{at}{sign}": "./a{at}{sign}.js""#));
+    let names: Vec<String> = names.collect();
+    format!(r#"{{"name": "a", "exports": {{{}}}}}"#, names.join(","))
+}
+
+#[test]
+fn many_names_of_a_package_take_time_like_their_number() {
+    assert_linear(
+        "exports",
+        |size| many_names(750 * size, ""),
+        |text| assert_eq!(gaps(&world(&[("package.json", text)]).1), []),
+    );
+}
+
+#[test]
+fn too_many_wide_names_end_the_work() {
+    let text = many_names(8_000, "*");
+    let (_, settings) = world(&[("package.json", &text)]);
+    assert_eq!(gaps(&settings), [(String::new(), Reason::WorkLimit)]);
+    assert_eq!(aliases(&settings), []);
 }
 
 #[test]

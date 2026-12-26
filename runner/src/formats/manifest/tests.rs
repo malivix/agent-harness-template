@@ -331,3 +331,25 @@ fn a_setup_file_of_python_is_named() {
         assert_eq!(formats.settings.len(), usize::from(path == "setup.cfg"));
     }
 }
+
+/// Their needs are not read, and nobody may take the project for one without needs.
+#[test]
+fn a_list_of_needs_without_a_reader_is_a_gap() {
+    let conda = "name: shop\ndependencies:\n  - numpy=1.26\n  - pip:\n    - httpx\n";
+    let unread = Some(Reason::NotBuilt);
+    for (path, text, reason) in [
+        ("Pipfile", "[packages]\nhttpx = \"*\"\n", unread),
+        ("api/environment.yml", conda, unread),
+        (
+            "environment.yaml",
+            "{\"dependencies\": [\"numpy\"]}",
+            unread,
+        ),
+        ("environment.yml", "stage: test\nport: 80\n", None),
+    ] {
+        let formats = formats(path, text);
+        let reasons: Vec<Reason> = formats.gaps.iter().map(|gap| gap.reason).collect();
+        assert_eq!(reasons, reason.into_iter().collect::<Vec<_>>(), "{path}");
+        assert_eq!(formats.yaml.len(), usize::from(path != "Pipfile"), "{path}");
+    }
+}

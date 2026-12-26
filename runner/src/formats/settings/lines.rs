@@ -1,6 +1,7 @@
 //! Reads files with one setting in a line: `.env`, INI and `.properties`.
 
 use super::super::{SettingEntry, SettingText};
+use crate::engine::Fuel;
 use crate::engine::answer::Reason;
 
 /// Reads `.env`: `NAME=value`, with quotes or without. A value over several lines is not known.
@@ -30,20 +31,20 @@ pub(super) fn env(text: &str) -> Result<Vec<SettingEntry>, Reason> {
 }
 
 /// Reads INI as `configparser` of Python does: a deeper line goes on with the value above it.
-pub(super) fn ini(text: &str) -> Result<Vec<SettingEntry>, Reason> {
-    let mut found: Vec<SettingEntry> = Vec::new();
+/// Each name repeats its section, for `fuel`.
+pub(super) fn ini(text: &str, mut fuel: Fuel) -> Result<Vec<SettingEntry>, Reason> {
+    let mut found: Vec<(String, String, u32)> = Vec::new();
     let mut section = "";
-    // The value that is open, and how deep its name stands.
-    let mut open: Option<(String, usize)> = None;
+    // How deep the name of the value stands that can go on.
+    let mut open = None;
     for (line, whole) in numbered(text, &['#', ';']) {
         let depth = whole.len() - whole.trim_start().len();
         let own = whole.trim();
-        if let (Some((value, start)), Some(last)) = (&mut open, found.last_mut())
-            && depth > *start
+        if let (Some(start), Some((_, value, _))) = (open, found.last_mut())
+            && depth > start
         {
             value.push('\n');
             value.push_str(own);
-            last.value = SettingText::new(value.as_str());
             continue;
         }
         if let Some(name) = own.strip_prefix('[') {
@@ -52,15 +53,19 @@ pub(super) fn ini(text: &str) -> Result<Vec<SettingEntry>, Reason> {
             continue;
         }
         let (name, value) = own.split_once(['=', ':']).ok_or(Reason::UnknownForm)?;
-        let value = value.trim();
-        let mut row = entry(name, value, line);
-        if !section.is_empty() {
-            row.name = format!("{section}.{}", row.name);
-        }
-        found.push(row);
-        open = Some((value.to_owned(), depth));
+        fuel.draw(section.len() as u64)?;
+        let name = if section.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{section}.{}", name.trim())
+        };
+        found.push((name, value.trim().to_owned(), line));
+        open = Some(depth);
     }
-    Ok(found)
+    let rows = found.iter();
+    Ok(rows
+        .map(|(name, value, line)| entry(name, value, *line))
+        .collect())
 }
 
 /// Reads `.properties` of Java. A line with an escape is not known.

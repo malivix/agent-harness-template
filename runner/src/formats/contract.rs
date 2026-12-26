@@ -37,7 +37,7 @@ pub(super) fn read(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Re
         Some("proto") => (ContractKind::Protobuf, proto::read(file.text, work)?),
         // Avro. Nobody may take the project for one without such contracts.
         Some("avsc") => return Err(Reason::NotBuilt),
-        Some("gql" | "graphql") => (ContractKind::GraphQl, graphql::read(file.text)?),
+        Some("gql" | "graphql") => (ContractKind::GraphQl, graphql::read(file.text, work)?),
         _ => return add(&yaml::tree(file, work)?, work, into),
     };
     // A file with queries of a client promises nothing.

@@ -35,6 +35,11 @@ impl Meaning {
             && self.open.is_none()
     }
 
+    /// Changes when it stands for something more.
+    pub(super) fn state(&self) -> (usize, [Option<NameId>; 2], Option<FileId>) {
+        (self.items.len(), [self.outside, self.open], self.module)
+    }
+
     pub(in crate::engine::links) fn add(&mut self, item: RowRef) {
         if !self.items.contains(&item) {
             self.items.push(item);

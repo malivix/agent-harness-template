@@ -22,6 +22,10 @@ pub(super) fn read(tree: &YamlTree) -> Result<Vec<LockedPackage>, Reason> {
         }
         add(&root, &mut packages)?;
     }
+    // A package gets needs from each of its snapshots, so they are sorted only at the end.
+    for package in &mut packages {
+        package.needs = package.needs.take().map(once);
+    }
     Ok(packages)
 }
 
@@ -108,8 +112,7 @@ fn link<'n>(
     }
     let at = *places.get(key).ok_or(Reason::UnknownForm)?;
     let package = packages.get_mut(at as usize).ok_or(Reason::UnknownForm)?;
-    found.extend(package.needs.take().into_iter().flatten());
-    package.needs = Some(once(found));
+    package.needs.get_or_insert_default().append(&mut found);
     Ok(())
 }
 

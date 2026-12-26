@@ -29,6 +29,9 @@ pub enum FormatKind {
 
 const NAMES: &[(&str, FormatKind)] = &[
     ("Cargo.toml", FormatKind::Manifest),
+    ("Pipfile", FormatKind::Manifest),
+    ("environment.yaml", FormatKind::Manifest),
+    ("environment.yml", FormatKind::Manifest),
     ("go.mod", FormatKind::Manifest),
     ("package.json", FormatKind::Manifest),
     ("pyproject.toml", FormatKind::Manifest),

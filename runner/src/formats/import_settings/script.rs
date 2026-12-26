@@ -13,6 +13,9 @@ use crate::engine::{EntryKind, ImportAlias, PackageEntry, ProjectSettings, Sourc
 /// The most rows that the names of all packages may take in all folders together.
 const MOST_ALIASES: usize = 1_000_000;
 
+/// The most comparisons of a name with one that has a `*`. Real projects have few of those.
+const MOST_COMPARISONS: usize = 50_000_000;
+
 /// Names of packages here that mean another one in an import: a manifest wants a version that the
 /// package here does not have, and none takes it from its folder. Such a one is most often made for
 /// a test.
@@ -86,9 +89,18 @@ pub(super) fn add_aliases(
 ) {
     let configs = configs(formats);
     let packages = formats.manifests.iter();
-    let packages: Vec<&Manifest> = packages
+    let mut packages: Vec<&Manifest> = packages
         .filter(|package| package.kind == ManifestKind::Npm)
         .collect();
+    let comparisons = packages.iter().map(|package| {
+        let names = &package.path_names;
+        names.len() * names.iter().filter(|own| own.name.contains('*')).count()
+    });
+    let mut left = MOST_COMPARISONS.checked_sub(comparisons.sum());
+    if left.is_none() {
+        packages.clear();
+        into.gaps.push(Gap::whole(Reason::WorkLimit));
+    }
     let inner: HashMap<&Path, Vec<ImportAlias>> = packages
         .iter()
         .map(|package| (package.folder(), path_names(package, files, '#')))
@@ -114,12 +126,21 @@ pub(super) fn add_aliases(
         let own = folder.ancestors().find_map(|above| inner.get(above));
         let config = config.into_iter().flatten().copied();
         let mut found: Vec<&ImportAlias> = config.chain(own.into_iter().flatten()).collect();
-        let count = found.len();
-        for name in &shared {
-            let mut before = found[..count].iter();
-            if !before.any(|old| old.pattern != "*" && covers(&old.pattern, &name.pattern)) {
-                found.push(name);
-            }
+        let before: HashSet<&str> = found.iter().map(|old| old.pattern.as_str()).collect();
+        let wide = before
+            .iter()
+            .filter(|old| **old != "*" && old.contains('*'));
+        let wide: Vec<&str> = wide.copied().collect();
+        let after = left.and_then(|left| left.checked_sub(wide.len() * shared.len()));
+        if left.is_some() && after.is_none() {
+            into.gaps.push(Gap::whole(Reason::WorkLimit));
+        }
+        left = after;
+        if left.is_some() {
+            found.extend(shared.iter().filter(|name| {
+                let name = name.pattern.as_str();
+                !before.contains(name) && !wide.iter().any(|old| covers(old, name))
+            }));
         }
         // No import has an empty name. That row only says that the names above do not hold here.
         let nothing = ImportAlias {
@@ -189,6 +210,8 @@ fn stem(path: &str) -> &str {
 fn path_names(package: &Manifest, files: &Files<'_>, sign: char) -> Vec<ImportAlias> {
     let all = package.path_names.iter();
     let all: Vec<&PathName> = all.filter(|own| own.name.starts_with(sign)).collect();
+    let wide = all.iter().filter(|own| own.name.contains('*'));
+    let wide: Vec<&&PathName> = wide.collect();
     let found = all.iter().filter_map(|own| {
         let targets = own.targets.iter().filter(|target| target.starts_with("./"));
         let targets = targets.filter_map(|target| below(package.folder(), target));
@@ -213,10 +236,9 @@ fn path_names(package: &Manifest, files: &Files<'_>, sign: char) -> Vec<ImportAl
             format!("{name}{}", own.name.strip_prefix('.')?)
         };
         // A name with `null` or without its file leads nowhere, also when a wider one fits it.
-        let is_wider = |other: &&&PathName| {
-            other.name != own.name && other.name.contains('*') && covers(&other.name, &own.name)
-        };
-        let is_kept = is_there || all.iter().any(|other| is_wider(&other));
+        let is_wider =
+            |other: &&&PathName| other.name != own.name && covers(&other.name, &own.name);
+        let is_kept = is_there || wide.iter().any(is_wider);
         (is_kept && pattern.matches('*').count() < 2).then(|| ImportAlias {
             folder: package.folder().to_owned(),
             pattern,

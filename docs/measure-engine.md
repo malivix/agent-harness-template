@@ -100,9 +100,9 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 **Imports of Rust** need the manifest as `cargo metadata` reads it: all targets, and which dependencies are only for the build script. A name that a package and a module beside the import both have is doubtful, and so is one that two `use a::*` can bring.
 
-**Links are "certain", "doubtful" or "outside".** A row that says "nobody uses this" counts a doubtful link as a use. A row that says "this uses that" counts only certain ones. Links passed experiment X3 in all four languages, except the uses of a name in Rust: a row on those stays weak there. Three things make a use that a reader of one file does not see:
+**Links are "certain", "doubtful" or "outside".** A row that says "nobody uses this" counts a doubtful link as a use. A row that says "this uses that" counts only certain ones. Links passed experiment X3 in all four languages, except the uses of a name in Rust. Of the calls in Rust that lead into the project, 1.36 % were called outside, and the owner has not decided whether that is good enough. Until then every row on links that reads Rust stays weak, also with a proof: `Row::level` holds it there. A row has one level for all its languages, so this holds it back in the others too. Three things make a use that a reader of one file does not see:
 
-- A file hands a name on, under the same name or a new one. All ways are followed: a module and a function can share a name, and each system can have a type of its own behind `#[cfg]`.
+- A file hands a name on, under the same name or a new one. All ways are followed: a module and a function can share a name, and each system can have a type of its own behind `#[cfg]`. An import by name or of all names (`from a import *`, `use a::*`) beside an item with that name makes both doubtful, at the top of a file and inside a function. In a script the name of the file itself wins for sure. In Rust the item wins too, but `#[cfg]` can take it away and no fact says where one stands, so it is a doubt there. That costs 3 of 3,164 certain calls in ripgrep.
 - An import whose file nobody found can mean each default of the project.
 - An `impl` block is no use of its type, else no unused type could be found. The engine says apart which type a block is for.
 - A text can hold a name, as in `getattr(a, "run")`, and a test in Python gets a fixture by the name of its parameter. Both are doubtful uses.
@@ -111,7 +111,7 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 **Other files** are read only when a due row needs them: manifests and settings for imports, documents for rows on documents, and so on. Each gives rows or a gap:
 
-- Python packages come from `pyproject.toml`, `setup.cfg`, `setup.py` and lists such as `requirements.txt`. `setup.py` is a program and is not run, so its needs are a gap.
+- Python packages come from `pyproject.toml`, `setup.cfg`, `setup.py` and lists such as `requirements.txt`. `setup.py` is a program and is not run, so its needs are a gap. `Pipfile` and the `environment.yml` of conda have no reader yet, so their needs are a gap too.
 - An import that a folder of the project and a package beside it could both mean is unresolved, unless only one of them fits.
 - SCSS, AsyncAPI, Avro and word lists have no reader yet. A row that needs one is unknown.
 - A YAML value keeps its own tag, such as `!Ref`. An own tag on a key is a gap.
@@ -122,7 +122,9 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 - Rust: items that a macro makes, and the bodies of `macro_rules!`. A call inside a macro has no row as a call, only its names count as used. A function whose macro holds a branch says that a part of it was not read.
 - Rust: how often a condition can run that mixes `&&` and `||` in brackets of its own. `(a || b) && c` is counted without the brackets.
 - Rust: that `.await` calls `poll`, and that the compiler calls a function with `#[proc_macro]`.
-- Python: fixtures with another name (`@pytest.fixture(name="a")`), and fixtures that a file outside of the tests uses.
+- Python: fixtures with another name (`@pytest.fixture(name="a")`), and fixtures that a file outside of the tests uses. One with `autouse` in a test file has a doubtful user.
+- Python: the functions that `[project.scripts]`, `[project.gui-scripts]` and `[project.entry-points]` name. They have neither a user nor a doubt, so a row on unused code has to read them from the manifest itself.
+- Python: an import of all names from a package outside of the project, beside an item with the same name. Only the item is seen.
 - Python: whether a `with` ends an error. Each one counts as able to, so the flow has a way behind it.
 - JavaScript: what gets into the exports where the object goes elsewhere, as in `f(exports)`, `Object.assign(exports, a)` or `(0, exports).a = b`. No name of such a file counts as private then. A function in another member, such as `A.prototype.f`, counts as open to the package, without its owner `A`.
 - JavaScript: exports through a variable that is used above its declaration.
@@ -224,7 +226,7 @@ An adapter brings facts from another program: a coverage report, a database, a b
 
 The step names the reports in `reports` and the adapter as its last argument. The runner has two adapters of its own, `test_reports` and `tool_reports`. Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
 
-**A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a finding. The word of the tool that it ran is no proof.
+**A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
 
 **One finding is old or new by its rule, its unit and its file**, not by its message: a message holds numbers that change. A renamed file keeps its findings. Without a report of the merge base each finding is shown with "not known if new".
 

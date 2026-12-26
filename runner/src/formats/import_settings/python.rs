@@ -6,6 +6,7 @@ use super::super::Manifest;
 use super::super::manifest::{has_own_folder, is_requirements};
 use super::{Files, below};
 use crate::engine::SourcePackage;
+use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::SourceLanguage;
 
 /// The name that most packages have in an import. `PyYAML` is `yaml` there, and no manifest says
@@ -14,10 +15,14 @@ pub(super) fn import_name(name: &str) -> String {
     name.replace('-', "_").to_lowercase()
 }
 
-/// True for the files that name what a package needs and nothing about its modules.
-pub(super) fn is_needs_alone(path: &Path) -> bool {
-    let name = path.file_name().and_then(|name| name.to_str());
-    is_requirements(path) || matches!(name, Some("setup.cfg" | "setup.py"))
+/// True when the gap hides only what a package needs, and nothing about its modules.
+pub(super) fn hides_only_needs(gap: &Gap) -> bool {
+    let name = gap.path.file_name().and_then(|name| name.to_str());
+    match name {
+        Some("Pipfile" | "environment.yml" | "environment.yaml") => true,
+        Some("setup.cfg" | "setup.py") => gap.reason == Reason::PartUnread,
+        _ => gap.reason == Reason::PartUnread && is_requirements(&gap.path),
+    }
 }
 
 /// Adds a package. All manifests of a folder are for one package, and so are the lists for pip in a

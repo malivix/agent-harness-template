@@ -1,14 +1,22 @@
 //! Reads the text of a paragraph: takes the marks away and collects the links.
 
 use super::super::DocumentLink;
+use crate::engine::Work;
+use crate::engine::answer::Reason;
 
-/// A link is not longer than this. So a text of open brackets is still read in linear time.
+/// A link is not longer than this. So a text of open brackets is still read in linear time, and
+/// each look that finds no link draws work.
 const LINK_BYTES: usize = 4_096;
 /// Longer rows of backticks are text. So at most this many searches for the end of code fail.
 const TICKS: usize = 32;
 
 /// The text on one line. `line` is the line where it starts.
-pub(super) fn read(text: &str, line: u32, links: &mut Vec<DocumentLink>) -> String {
+pub(super) fn read(
+    text: &str,
+    line: u32,
+    links: &mut Vec<DocumentLink>,
+    work: &Work,
+) -> Result<String, Reason> {
     let mut inline = Inline {
         text,
         at: 0,
@@ -20,9 +28,10 @@ pub(super) fn read(text: &str, line: u32, links: &mut Vec<DocumentLink>) -> Stri
         no_tag: false,
     };
     while let Some(sign) = inline.rest().chars().next() {
-        inline.step(sign);
+        inline.step(sign, work)?;
     }
-    inline.out.split_whitespace().collect::<Vec<_>>().join(" ")
+    let words: Vec<&str> = inline.out.split_whitespace().collect();
+    Ok(words.join(" "))
 }
 
 struct Inline<'a> {
@@ -44,7 +53,7 @@ impl<'a> Inline<'a> {
         &self.text[self.at..]
     }
 
-    fn step(&mut self, sign: char) {
+    fn step(&mut self, sign: char, work: &Work) -> Result<(), Reason> {
         let rest = self.rest();
         let next = rest[sign.len_utf8()..].chars().next();
         match sign {
@@ -61,7 +70,7 @@ impl<'a> Inline<'a> {
             ']' => {
                 self.at += 1;
                 if let Some(line) = self.open.pop() {
-                    self.target(line);
+                    self.target(line, work)?;
                 }
             }
             '<' => self.tag(next),
@@ -74,6 +83,7 @@ impl<'a> Inline<'a> {
                 self.at += sign.len_utf8();
             }
         }
+        Ok(())
     }
 
     /// Moves over `bytes` and counts their lines.
@@ -101,7 +111,7 @@ impl<'a> Inline<'a> {
     }
 
     /// The target after `[text]`: `(target "title")`, or `[name]` of a definition.
-    fn target(&mut self, line: u32) {
+    fn target(&mut self, line: u32, work: &Work) -> Result<(), Reason> {
         let rest = self.rest();
         let near = rest.floor_char_boundary(LINK_BYTES);
         let near = &rest[..near];
@@ -116,7 +126,10 @@ impl<'a> Inline<'a> {
                 line,
             });
             self.skip(end);
+        } else if near.starts_with('(') {
+            work.draw(near.len() as u64)?;
         }
+        Ok(())
     }
 
     /// `<https://example.com>` is a link, and `<b>` is a mark.

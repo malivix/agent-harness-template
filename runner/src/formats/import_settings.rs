@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use super::{FormatKind, Formats, Manifest, ManifestKind};
-use crate::engine::answer::{Gap, Reason};
+use crate::engine::answer::Gap;
 use crate::engine::facts::{SideSet, SourceLanguage, SourceSet};
 use crate::engine::{Dependency, DependencyKind, ProjectSettings, SourcePackage};
 
@@ -21,7 +21,7 @@ pub fn project_settings(formats: &Formats, set: &SourceSet, side: SideSet) -> Pr
         let is_manifest = FormatKind::of(path) == Some(FormatKind::Manifest);
         // Without a folder of its own choice such a file only hides what the package needs, and
         // that decides nothing here: a name that no file of the project has is one from outside.
-        let is_usual = gap.reason == Reason::PartUnread && python::is_needs_alone(path);
+        let is_usual = python::hides_only_needs(gap);
         path.as_os_str().is_empty() || (is_manifest && !is_usual) || is_script_config(path)
     };
     let gaps = set.gaps.iter().chain(&formats.gaps);

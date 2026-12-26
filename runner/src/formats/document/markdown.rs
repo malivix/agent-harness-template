@@ -15,13 +15,13 @@ pub(super) fn read(text: &str, work: &Work, into: &mut Document) -> Result<(), R
         open: Open::Nothing,
         lists: Vec::new(),
         quotes: 0,
+        work,
     };
     let front = front_lines(text);
     for (line, whole) in (1_u32..).zip(text.lines()).skip(front) {
-        blocks.line(line, whole, work)?;
+        blocks.line(line, whole)?;
     }
-    blocks.close();
-    Ok(())
+    blocks.close()
 }
 
 /// The lines of settings at the start, which many site builders read.
@@ -63,15 +63,16 @@ struct Blocks<'d> {
     lists: Vec<usize>,
     /// The marks of quotes around what is open.
     quotes: usize,
+    work: &'d Work,
 }
 
 impl Blocks<'_> {
-    fn line(&mut self, line: u32, mut whole: &str, work: &Work) -> Result<(), Reason> {
+    fn line(&mut self, line: u32, mut whole: &str) -> Result<(), Reason> {
         for quote in 0..self.quotes {
             let Some(inner) = indent(whole).1.strip_prefix('>') else {
                 // The quote ends, and with it all but a paragraph.
                 if !matches!(self.open, Open::Paragraph { .. }) {
-                    self.close();
+                    self.close()?;
                 }
                 self.quotes = quote;
                 break;
@@ -84,7 +85,7 @@ impl Blocks<'_> {
             && depth < self.list()
             && !text.is_empty()
         {
-            self.close();
+            self.close()?;
         }
         let list = self.list();
         match &mut self.open {
@@ -97,7 +98,7 @@ impl Blocks<'_> {
                 let rest = text.trim_start_matches(*sign);
                 let is_end = text.len() - rest.len() >= *length && rest.trim().is_empty();
                 if is_end && depth < list + 4 {
-                    self.close();
+                    self.close()?;
                 } else {
                     add_code(code, line, without(whole, *start));
                 }
@@ -113,7 +114,7 @@ impl Blocks<'_> {
                 add_code(code, line, without(whole, *start));
                 return Ok(());
             }
-            Open::Indented { .. } => self.close(),
+            Open::Indented { .. } => self.close()?,
             Open::Nothing | Open::Paragraph { .. } => {}
         }
         let is_open = matches!(self.open, Open::Paragraph { .. });
@@ -121,7 +122,7 @@ impl Blocks<'_> {
             self.leave_items(depth);
         }
         if text.is_empty() {
-            self.close();
+            self.close()?;
         } else if !is_open && depth >= self.list() + 4 {
             let mut code = CodeBlock {
                 language: None,
@@ -132,21 +133,16 @@ impl Blocks<'_> {
             add_code(&mut code, line, without(whole, start));
             self.open = Open::Indented { depth: start, code };
         } else {
-            self.start(line, (depth, text), work)?;
+            self.start(line, (depth, text))?;
         }
         Ok(())
     }
 
     /// A line that is not inside of code or a comment. Marks of quotes and lists are taken off one
     /// after the other, and each leaves less text.
-    fn start(
-        &mut self,
-        line: u32,
-        (mut depth, mut text): (usize, &str),
-        work: &Work,
-    ) -> Result<(), Reason> {
+    fn start(&mut self, line: u32, (mut depth, mut text): (usize, &str)) -> Result<(), Reason> {
         for _ in 0..Limits::DEPTH {
-            work.draw(text.len() as u64)?;
+            self.work.draw(text.len() as u64)?;
             if let Some(inner) = text.strip_prefix('>') {
                 let (more, inner) = indent(inner);
                 (depth, text) = (more.saturating_sub(1), inner);
@@ -154,21 +150,18 @@ impl Blocks<'_> {
                 self.lists.clear();
                 // An empty line in a quote ends its paragraph.
                 if text.is_empty() {
-                    self.close();
-                    return Ok(());
+                    return self.close();
                 }
                 continue;
             }
-            if depth >= self.list() && self.underline(text) {
+            if depth >= self.list() && self.underline(text)? {
                 return Ok(());
             }
             if is_break(text) {
-                self.close();
-                return Ok(());
+                return self.close();
             }
             let Some((width, inner)) = item(text) else {
-                self.leaf(line, depth, text);
-                return Ok(());
+                return self.leaf(line, depth, text);
             };
             // "In 1914. It" can break before the number, so only a 1 starts a list in a text.
             let is_open = matches!(self.open, Open::Paragraph { .. });
@@ -178,10 +171,9 @@ impl Blocks<'_> {
                 && !text.starts_with("1.")
                 && !text.starts_with("1)")
             {
-                self.leaf(line, depth, text);
-                return Ok(());
+                return self.leaf(line, depth, text);
             }
-            self.close();
+            self.close()?;
             self.leave_items(depth);
             let (more, inner) = indent(inner);
             // More than four signs are code in the item, and one belongs to the mark.
@@ -209,52 +201,57 @@ impl Blocks<'_> {
     }
 
     /// Ends what is open for a block at `depth`.
-    fn leave(&mut self, depth: usize) {
-        self.close();
+    fn leave(&mut self, depth: usize) -> Result<(), Reason> {
+        self.close()?;
         self.leave_items(depth);
+        Ok(())
     }
 
-    fn leaf(&mut self, line: u32, depth: usize, text: &str) {
+    fn leaf(&mut self, line: u32, depth: usize, text: &str) -> Result<(), Reason> {
         if let Some(open) = fence(line, depth, text) {
-            self.leave(depth);
+            self.leave(depth)?;
             self.open = open;
         } else if let Some((level, title)) = heading(text) {
-            self.leave(depth);
-            let title = self.inline(title, line);
+            self.leave(depth)?;
+            let title = self.inline(title, line)?;
             self.into.headings.push(Heading {
                 level,
                 text: title,
                 line,
             });
         } else if let Some(rest) = text.strip_prefix("<!--") {
-            self.leave(depth);
+            self.leave(depth)?;
             if !rest.contains("-->") {
                 self.open = Open::Comment;
             }
         } else if let Some(target) = definition(text) {
-            self.leave(depth);
+            self.leave(depth)?;
             self.into.links.push(DocumentLink {
                 target: target.to_owned(),
                 line,
             });
         } else if text.starts_with('|') {
-            self.leave(depth);
+            self.leave(depth)?;
             // Below the names of the columns stands a line without words.
             if text.chars().any(|sign| !"|-: \t".contains(sign)) {
                 self.add(line, &text.replace('|', " "));
-                self.close();
+                self.close()?;
             }
         } else {
             // A further line of a paragraph can stand left of its item.
             self.add(line, text);
         }
+        Ok(())
     }
 
     /// Adds a line to the open paragraph, or opens one.
     fn add(&mut self, line: u32, own: &str) {
         if let Open::Paragraph { text, lines } = &mut self.open {
-            // The target of a definition can stand on the line after its name.
-            if let Some(target) = name(text).filter(|rest| rest.is_empty()).and(target(own)) {
+            // The target of a definition can stand on the line after its name. Only the first line
+            // can be such a name, so no line is looked at more than twice.
+            let first = (lines.first == lines.last).then_some(text.as_str());
+            let name = first.and_then(name).filter(|rest| rest.is_empty());
+            if let Some(target) = name.and(target(own)) {
                 self.into.links.push(DocumentLink {
                     target: target.to_owned(),
                     line: lines.first,
@@ -274,31 +271,31 @@ impl Blocks<'_> {
     }
 
     /// A line of `=` or `-` makes the paragraph above it a heading.
-    fn underline(&mut self, own: &str) -> bool {
+    fn underline(&mut self, own: &str) -> Result<bool, Reason> {
         let own = own.trim_end();
         let is_all = |sign| !own.is_empty() && own.chars().all(|other| other == sign);
         let level = match (is_all('='), is_all('-')) {
             (true, _) => 1,
             (_, true) => 2,
-            _ => return false,
+            _ => return Ok(false),
         };
         let open = std::mem::replace(&mut self.open, Open::Nothing);
         let Open::Paragraph { text, lines } = open else {
             self.open = open;
-            return false;
+            return Ok(false);
         };
         let line = lines.first;
-        let text = self.inline(&text, line);
+        let text = self.inline(&text, line)?;
         self.into.headings.push(Heading { level, text, line });
-        true
+        Ok(true)
     }
 
     /// Puts what is open into the document.
-    fn close(&mut self) {
+    fn close(&mut self) -> Result<(), Reason> {
         match std::mem::replace(&mut self.open, Open::Nothing) {
             Open::Nothing | Open::Comment => {}
             Open::Paragraph { text, lines } => {
-                let text = self.inline(&text, lines.first);
+                let text = self.inline(&text, lines.first)?;
                 if !text.is_empty() {
                     self.into.paragraphs.push(Paragraph { text, lines });
                 }
@@ -315,10 +312,11 @@ impl Blocks<'_> {
                 self.into.code.push(code);
             }
         }
+        Ok(())
     }
 
-    fn inline(&mut self, text: &str, line: u32) -> String {
-        inline::read(text, line, &mut self.into.links)
+    fn inline(&mut self, text: &str, line: u32) -> Result<String, Reason> {
+        inline::read(text, line, &mut self.into.links, self.work)
     }
 }
 

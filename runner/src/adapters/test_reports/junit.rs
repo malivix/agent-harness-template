@@ -2,7 +2,7 @@
 
 use super::{Fact, Seen};
 use crate::engine::answer::Reason;
-use crate::parsers::test::{TestCase, attribute, report_root, test_cases};
+use crate::parsers::test::{TestCase, attribute, lacks_cases, report_root, test_cases};
 
 /// The tests that ran. A report without one proves nothing.
 fn cases(text: &str) -> Result<Vec<TestCase<'_>>, Reason> {
@@ -12,6 +12,11 @@ fn cases(text: &str) -> Result<Vec<TestCase<'_>>, Reason> {
         return Err(Reason::PartUnread);
     }
     Ok(cases)
+}
+
+/// Why the report is not whole: each suite must list all tests that it had.
+fn fault(text: &str) -> Option<Reason> {
+    lacks_cases(text).then_some(Reason::PartUnread)
 }
 
 /// The name of a test: the group that the report gives it, and its own name.
@@ -47,6 +52,7 @@ pub(super) fn failures(text: &str) -> Result<Seen, Reason> {
     let failed = cases.iter().filter(|case| case.failure.is_some());
     Ok(Seen {
         facts: failed.map(|case| fact(case, 1.0)).collect(),
+        fault: fault(text),
         ..Seen::default()
     })
 }
@@ -59,13 +65,17 @@ pub(super) fn results(text: &str) -> Result<Seen, Reason> {
             .iter()
             .map(|case| fact(case, value(case)))
             .collect(),
+        fault: fault(text),
         ..Seen::default()
     })
 }
 
 /// Each test with its seconds.
 pub(super) fn times(text: &str) -> Result<Seen, Reason> {
-    let mut seen = Seen::default();
+    let mut seen = Seen {
+        fault: fault(text),
+        ..Seen::default()
+    };
     for case in cases(text)? {
         let time = attribute(case.tag, "time").and_then(|time| time.parse::<f64>().ok());
         match time.filter(|time| time.is_finite() && *time >= 0.0) {

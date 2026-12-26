@@ -66,6 +66,7 @@ impl<'a> Schemas<'a> {
     /// Gives the type of a schema as written. `place` is its name when it needs one.
     pub(super) fn schema(&mut self, node: usize, place: &str) -> Result<String, Reason> {
         if let Some(written) = self.known.get(&node) {
+            self.work.draw(1 + written.len() as u64)?;
             return Ok(written.clone());
         }
         // Places grow with the depth.

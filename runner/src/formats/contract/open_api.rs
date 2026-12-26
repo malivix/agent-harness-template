@@ -104,6 +104,8 @@ impl Reader<'_> {
         let own = view.child(node, "parameters");
         let mut known = HashSet::new();
         for list in [own, shared].into_iter().flatten() {
+            // Each operation of a path reads what they share.
+            self.schemas.work.draw(view.size(list) as u64)?;
             for parameter in view.children(list) {
                 self.parameter(parameter, &mut known, &mut operation)?;
             }
@@ -212,6 +214,8 @@ impl Reader<'_> {
 
     /// The type below `schema` in `holder`.
     fn type_in(&mut self, holder: usize, place: &str) -> Result<Option<String>, Reason> {
+        // It repeats the name of the operation.
+        self.schemas.work.draw(place.len() as u64)?;
         let schema = self.view.child(holder, "schema");
         let written = schema.map(|schema| self.schemas.schema(schema, place));
         written.transpose()

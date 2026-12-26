@@ -545,35 +545,41 @@ impl<'a> Lookup<'a> {
         into.clear();
         self.draw(1)?;
         let file = place.record.file;
-        if self.add_own(place, name, into)? {
-            return Ok(());
-        }
+        let nearest = self.add_own(place, name, into)?;
+        // A function hides what stands around it, and not what it imports itself.
+        let is_seen = |import: &Import| {
+            let owner = import.owner.map(RowId::row);
+            place.sees(owner) && place.function_depth(owner).unwrap_or(usize::MAX) <= nearest
+        };
         let mut hops = HOPS;
         for &binding in self.bindings(file, name).iter().take(MOST) {
             self.draw(1)?;
             // `export { a as b }` has no import, so it is left out.
             let import = place.record.imports.get(binding.import as usize);
-            if import.is_some_and(|import| place.sees(import.owner.map(RowId::row))) {
+            if import.is_some_and(is_seen) {
                 self.follow(file, binding, (callee, &mut hops), into)?;
             }
         }
-        if into.is_empty() {
-            self.stars(place, name, into)?;
-        }
+        self.stars((place, name), is_seen, into)?;
         if into.is_empty() {
             into.open = Some(name);
         }
         Ok(())
     }
 
-    /// Adds the items `name` of the file and of the functions around. True when one of the
-    /// functions has it, which hides all others.
-    fn add_own(&self, place: &Place<'_>, name: NameId, into: &mut Meaning) -> Result<bool, Reason> {
+    /// Adds the items `name` of the file and of the functions around. Gives how far away the
+    /// function is that has it, which hides all others. The largest number when none has it.
+    fn add_own(
+        &self,
+        place: &Place<'_>,
+        name: NameId,
+        into: &mut Meaning,
+    ) -> Result<usize, Reason> {
         let file = place.record.file;
         let Some(near) = self.near(file, name)? else {
             into.open = Some(name);
             into.is_doubtful = true;
-            return Ok(true);
+            return Ok(usize::MAX);
         };
         let mut nearest = usize::MAX;
         for &row in near {
@@ -614,7 +620,7 @@ impl<'a> Lookup<'a> {
             item.is_some_and(|item| item.kind == ItemKind::Function)
         };
         if !is_script(place.record.language) || !into.items.iter().any(is_function) {
-            return Ok(nearest != usize::MAX);
+            return Ok(nearest);
         }
         // The method of an object looks the same, and its name hides nothing.
         for &row in near {
@@ -623,7 +629,7 @@ impl<'a> Lookup<'a> {
                 into.add(row);
             }
         }
-        Ok(false)
+        Ok(usize::MAX)
     }
 
     fn is_go_test(&self, file: FileId) -> bool {
@@ -632,14 +638,21 @@ impl<'a> Lookup<'a> {
         name.is_some_and(|name| name.ends_with("_test.go"))
     }
 
-    /// Adds what the imports of all names of a file bring for `name`.
-    fn stars(&self, place: &Place<'_>, name: NameId, into: &mut Meaning) -> Result<(), Reason> {
+    /// Adds what the imports of all names of a file bring for `name`. When the name already stands
+    /// for something, that and a star are twins.
+    fn stars(
+        &self,
+        (place, name): (&Place<'_>, NameId),
+        is_seen: impl Fn(&Import) -> bool,
+        into: &mut Meaning,
+    ) -> Result<(), Reason> {
         let file = place.record.file;
         // `export * from` hands names on and brings none.
         if is_script(place.record.language) {
             return Ok(());
         }
         let mut hops = HOPS;
+        let is_twin = !into.is_empty();
         for word in [self.tables.words.star, self.tables.words.dot]
             .into_iter()
             .flatten()
@@ -647,7 +660,11 @@ impl<'a> Lookup<'a> {
             for &binding in self.bindings(file, word).iter().take(MOST) {
                 self.draw(1)?;
                 let import = place.record.imports.get(binding.import as usize);
-                if !import.is_some_and(|import| place.sees(import.owner.map(RowId::row))) {
+                if !import.is_some_and(&is_seen) {
+                    continue;
+                }
+                if is_twin {
+                    self.add_star((file, binding), name, &mut hops, into)?;
                     continue;
                 }
                 let edges = self.edges(file, binding);
@@ -671,8 +688,12 @@ impl<'a> Lookup<'a> {
         hops: &mut u8,
         into: &mut Meaning,
     ) -> Result<bool, Reason> {
+        let before = into.state();
         if self.add_named(import, (to, name), into)? {
-            self.add_twins((to, name), None, (&[], hops), into)?;
+            // Else it is a circle, or its twins are there already.
+            if into.state() != before {
+                self.add_twins((to, name), None, (&[], hops), into)?;
+            }
             return Ok(true);
         }
         // Rust hands on only what is `pub`.
@@ -684,6 +705,7 @@ impl<'a> Lookup<'a> {
         };
         let mut found = self.handed_on((to, name), is_open, (&[], &mut *hops), into)?;
         if found {
+            self.add_star_twins((to, name), &[None], hops, into)?;
             return Ok(true);
         }
         let Some(star) = self.tables.words.star else {
@@ -713,13 +735,9 @@ impl<'a> Lookup<'a> {
         &self,
         (file, name): (FileId, NameId),
         without: Option<Binding>,
-        way: (&[NameId], &mut u8),
+        (callee, hops): (&[NameId], &mut u8),
         into: &mut Meaning,
     ) -> Result<(), Reason> {
-        let imports = self.bindings(file, name);
-        if imports.is_empty() {
-            return Ok(());
-        }
         let record = self.project.record(file);
         let near = into.items.iter().filter(|row| row.file == file);
         let near = near.filter_map(|&row| self.item(row));
@@ -731,7 +749,65 @@ impl<'a> Lookup<'a> {
                 && Some(*own) != without
                 && import.is_some_and(|import| owners.contains(&import.owner))
         };
-        self.handed_on((file, name), is_twin, way, into)?;
+        self.handed_on((file, name), is_twin, (callee, &mut *hops), into)?;
+        self.add_star_twins((file, name), &owners, hops, into)
+    }
+
+    /// Adds what the imports of all names in `file` bring beside what `name` stands for there.
+    /// `owners` says where that is. In a script the name of the file itself wins, and Go hands on
+    /// no name.
+    fn add_star_twins(
+        &self,
+        (file, name): (FileId, NameId),
+        owners: &[Option<RowId>],
+        hops: &mut u8,
+        into: &mut Meaning,
+    ) -> Result<(), Reason> {
+        let record = self.project.record(file);
+        let Some((record, star)) = record.zip(self.tables.words.star) else {
+            return Ok(());
+        };
+        if !matches!(
+            record.language,
+            SourceLanguage::Python | SourceLanguage::Rust
+        ) {
+            return Ok(());
+        }
+        for &binding in self.bindings(file, star).iter().take(MOST) {
+            let import = record.imports.get(binding.import as usize);
+            if import.is_some_and(|import| owners.contains(&import.owner)) {
+                self.add_star((file, binding), name, hops, into)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds what one import of all names brings as `name`, which already stands for something.
+    /// Only something new is a doubt. Rust takes the item before the star, but `#[cfg]` can take
+    /// the item away, and no fact says where one stands.
+    fn add_star(
+        &self,
+        (file, binding): (FileId, Binding),
+        name: NameId,
+        hops: &mut u8,
+        into: &mut Meaning,
+    ) -> Result<(), Reason> {
+        let edges = self.edges(file, binding);
+        self.draw(1 + edges.len())?;
+        let (before, was_doubtful) = (into.state(), into.is_doubtful);
+        for edge in edges {
+            let Some(left) = hops.checked_sub(1) else {
+                into.open = Some(name);
+                break;
+            };
+            *hops = left;
+            self.starred((file, binding.import), (edge.to, name), hops, into)?;
+        }
+        let is_unknown = edges.is_empty() && self.outside(file, binding.import).is_none();
+        if is_unknown || edges.len() == MOST {
+            into.open = Some(name);
+        }
+        into.is_doubtful = was_doubtful || into.state() != before;
         Ok(())
     }
 
@@ -878,6 +954,9 @@ impl<'a> Lookup<'a> {
             }
         }
         if is_handed_on {
+            for edge in edges {
+                self.add_star_twins((edge.to, name), &[None], hops, into)?;
+            }
             // A module beside it can have it too: `from . import a`.
             let is_same = module.is_some_and(|edge| into.is_only(edge.to));
             into.is_doubtful &= was_doubtful || !is_same;
@@ -885,15 +964,20 @@ impl<'a> Lookup<'a> {
         }
         into.is_doubtful = true;
         if Some(name) == self.tables.words.default {
-            for edge in edges {
-                let rows = self.tables.handed_out.of(edge.to.0).iter();
-                rows.for_each(|&row| {
-                    into.add(RowRef { file: edge.to, row });
-                });
-            }
+            self.add_handed_out(edges, into);
         }
         into.open = Some(name);
         Ok(())
+    }
+
+    /// Adds what the files hand out, for a default that none of them names.
+    fn add_handed_out(&self, edges: &[ImportEdge], into: &mut Meaning) {
+        for edge in edges {
+            let rows = self.tables.handed_out.of(edge.to.0).iter();
+            rows.for_each(|&row| {
+                into.add(RowRef { file: edge.to, row });
+            });
+        }
     }
 
     fn add_unknown(&self, file: FileId, binding: Binding, name: NameId, into: &mut Meaning) {
@@ -948,6 +1032,7 @@ impl<'a> Lookup<'a> {
                         self.add_twins((file, own), None, (&[], &mut hops), into)?;
                     } else {
                         self.handed_on((file, own), |_| true, (&[], &mut hops), into)?;
+                        self.add_star_twins((file, own), &[None], &mut hops, into)?;
                     }
                 }
             }

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::super::{Level, LimitKind, Scope, UNITS};
+use super::super::{Level, LimitKind, Proof, Scope, UNITS};
 use super::Catalog;
 use crate::engine::answer::{Claim, LooksAt};
 use crate::engine::facts::FactGroup;
@@ -82,6 +82,30 @@ fn nothing_is_stronger_than_its_proof() {
         .filter(|row| row.level() == Level::Off)
         .count();
     assert_eq!(off, 3, "rows about single people");
+}
+
+/// Experiment X3 failed for the uses of a name in Rust, and the owner has not decided on its calls.
+#[test]
+fn no_proof_lifts_a_row_on_links_that_reads_rust() {
+    let mut free = 0;
+    for mut row in catalog().rows().iter().cloned() {
+        row.proof = Some(Proof {
+            level: Level::Strong,
+            experiment: "X7".to_owned(),
+            shown: String::new(),
+            date: String::new(),
+        });
+        let mut languages = row.text.languages.iter();
+        let is_rust = languages.any(|own| matches!(own.as_str(), "rust" | "any"));
+        if row.facts.has(FactGroup::Links) && is_rust {
+            assert!(!row.starts_as_today(), "{}", row.id);
+            assert!(row.level() <= Level::Weak, "{}", row.id);
+        } else if !row.text.off {
+            assert_eq!(row.level(), row.text.level, "{}", row.id);
+            free += usize::from(row.facts.has(FactGroup::Links) && row.level() > Level::Weak);
+        }
+    }
+    assert!(free > 0, "the rule must leave the other languages alone");
 }
 
 /// Rows that compare two setups inside of the records, not two sides of the change.

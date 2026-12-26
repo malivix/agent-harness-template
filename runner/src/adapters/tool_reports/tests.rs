@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::super::{ADAPTERS, ChangedLines, Evidence, Request, RequestProbe, Room};
 use crate::engine::BitSet;
@@ -56,7 +57,10 @@ fn ask_about(
 
 /// Why the only report was left out, or `None` when it was read.
 fn fault(row: &str, name: &str, text: &str) -> Option<Reason> {
-    let fixture = Fixture::new(&format!("reports_fault_{row}"));
+    // Tests run at the same time in one process, so each call has a folder of its own.
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
+    let fixture = Fixture::new(&format!("reports_fault_{}_{call}", std::process::id()));
     fixture.write(name, text);
     let unit = if row == "test-time" {
         "test_reports"
@@ -93,13 +97,75 @@ fn a_log_without_findings_must_show_that_the_tool_looked() {
     assert_eq!(format(CLEAN), Some(Reason::NothingShown));
     let on = CLEAN.replace(r#""ruff""#, r#""ruff", "rules": [{"id": "unformatted"}]"#);
     assert_eq!(format(&on), None);
-    // A result of another rule shows that a file was read.
-    let other = on.replace("artifacts", "x");
-    let other = other.replace(
-        "[],",
-        r#"[{"ruleId": "E501", "message": {"text": "long"}}],"#,
-    );
-    assert_eq!(format(&other), None);
+    // A result of another rule shows that a file was read, when it names one.
+    let with = |result: &str| {
+        let other = on.replace("artifacts", "x");
+        other.replace("[],", &format!("[{result}],"))
+    };
+    let other = found("E501", "a.py", 1, "long");
+    assert_eq!(format(&with(&other)), None);
+    for nowhere in [
+        r#"{"ruleId": "E501", "message": {"text": "long"}}"#,
+        r#"{"ruleId": "x", "kind": "notApplicable"}"#,
+    ] {
+        let reason = Some(Reason::NothingShown);
+        assert_eq!(format(&with(nowhere)), reason, "{nowhere}");
+    }
+    let nothing = r#"{"ruleId": "x", "kind": "notApplicable"}"#;
+    let nothing = no_file.replace("[],", &format!("[{nothing}],"));
+    assert_eq!(lint(&nothing), Some(Reason::NothingShown));
+    let unnamed = CLEAN.replace(r#"{"uri": "a.py"}"#, "{}");
+    assert_eq!(lint(&unnamed), Some(Reason::NothingShown));
+    // The settings of the tool are no file that it examined, unless the file is that too.
+    let with_roles = |roles: &str| {
+        let roles = format!(r#"{{"roles": [{roles}], "location""#);
+        lint(&CLEAN.replace(r#"{"location""#, &roles))
+    };
+    let settings = r#""toolSpecifiedConfiguration""#;
+    assert_eq!(with_roles(settings), Some(Reason::NothingShown));
+    let target = format!(r#"{settings}, "analysisTarget""#);
+    assert_eq!(with_roles(&target), None);
+    assert_eq!(with_roles(""), None);
+    let empty = CLEAN.replace("a.py", "");
+    assert_eq!(lint(&empty), Some(Reason::NothingShown));
+    // A finding that is gone is about an earlier run.
+    let gone = found("E501", "gone.py", 1, "long");
+    let gone = gone.replacen('{', r#"{"baselineState": "absent", "#, 1);
+    let gone = no_file.replace("[],", &format!("[{gone}],"));
+    assert_eq!(lint(&gone), Some(Reason::NothingShown));
+}
+
+/// Two tools can write one log, and the work of one says nothing about the other.
+#[test]
+fn no_run_of_a_log_stands_for_another() {
+    let run = |tool: &str, files: &str, results: &str| {
+        format!(
+            r#"{{"tool": {{"driver": {{"name": "{tool}", "rules": [{{"id": "{tool}-rule"}}]}}}},
+            "artifacts": [{files}], "results": [{results}]}}"#
+        )
+    };
+    let both = |row, one: &str, two: &str| {
+        let ways = [(one, two), (two, one)].map(|(one, two)| {
+            let log = format!(r#"{{"runs": [{one}, {two}]}}"#);
+            fault(row, "a.sarif", &log)
+        });
+        assert_eq!(ways[0], ways[1]);
+        ways[0]
+    };
+    let file = r#"{"location": {"uri": "src/calc.py"}}"#;
+    let row = "type-and-lint-findings";
+    let (ruff, mypy) = (run("ruff", file, ""), run("mypy", "", ""));
+    assert_eq!(both(row, &ruff, &mypy), Some(Reason::NothingShown));
+    assert_eq!(both(row, &ruff, &run("mypy", file, "")), None);
+    // Neither does a finding.
+    let finds = run("ruff", "", &found("E1", "a.py", 1, "m"));
+    assert_eq!(both(row, &finds, &mypy), Some(Reason::NothingShown));
+    // A row with own rules asks only the tools that have one of them.
+    let own = "formatter-differences";
+    let format = |files| run("x", files, "").replace("x-rule", "unformatted");
+    assert_eq!(both(own, &format(file), &mypy), None);
+    assert_eq!(both(own, &format(""), &ruff), Some(Reason::NothingShown));
+    assert_eq!(both(own, &ruff, &mypy), Some(Reason::NothingShown));
 }
 
 #[test]
@@ -287,6 +353,33 @@ fn a_test_without_a_time_opens_the_row() {
     );
     let none = r#"<testsuite tests="0"></testsuite>"#;
     assert_eq!(fault("test-time", "a.xml", none), Some(Reason::PartUnread));
+}
+
+/// The cases of one suite say nothing about those that another one says it had.
+#[test]
+fn no_suite_stands_for_another() {
+    let full = r#"<testsuite tests="1"><testcase name="a" time="0.1"/></testsuite>"#;
+    for (other, wanted) in [
+        (
+            r#"<testsuite tests="2"></testsuite>"#,
+            Some(Reason::PartUnread),
+        ),
+        (r#"<testsuite tests="2"/>"#, Some(Reason::PartUnread)),
+        (r#"<testsuite tests=" 2 "/>"#, Some(Reason::PartUnread)),
+        (r#"<testsuite tests="x"/>"#, Some(Reason::PartUnread)),
+        (r"<testsuite/>", None),
+        // A package without tests, and a skipped test.
+        (r#"<testsuite tests="0"/>"#, None),
+        (
+            r#"<testsuite tests="1"><testcase name="b"><skipped/></testcase></testsuite>"#,
+            None,
+        ),
+    ] {
+        for all in [[full, other], [other, full]] {
+            let text = format!("<testsuites>{}</testsuites>", all.concat());
+            assert_eq!(fault("test-time", "a.xml", &text), wanted, "{text}");
+        }
+    }
 }
 
 #[test]

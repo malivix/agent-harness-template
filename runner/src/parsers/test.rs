@@ -313,6 +313,32 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
     (can_pass || cases.iter().any(|case| case.failure.is_some())).then_some(cases)
 }
 
+/// True when a suite says that it had more tests than it lists, or says it in no number. A package
+/// without tests says 0 or nothing.
+pub(crate) fn lacks_cases(mut text: &str) -> bool {
+    let mut count = 0_u64;
+    // What each open suite says, and the cases before it.
+    let mut open = Vec::new();
+    while let Some(tag) = next_tag(&mut text) {
+        let element = element_name(tag).unwrap_or_default();
+        let is_suite = matches!(element, "testsuite" | "testsuites");
+        if is_suite {
+            let Ok(said) = attribute(tag, "tests").map_or(Ok(0), |tests| tests.parse::<u64>())
+            else {
+                return true;
+            };
+            open.push((said, count));
+        }
+        count += u64::from(element == "testcase");
+        let is_end = element.starts_with("/testsuite") || (is_suite && tag.ends_with('/'));
+        let suite = if is_end { open.pop() } else { None };
+        if suite.is_some_and(|(said, before)| count - before < said) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Read selected attributes on field boundaries. A repeated field is ambiguous.
 fn fields<'a, const N: usize>(tag: &'a str, keys: [&str; N]) -> Option<[Option<&'a str>; N]> {
     let mut values = [None; N];

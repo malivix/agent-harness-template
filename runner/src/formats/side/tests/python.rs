@@ -88,4 +88,9 @@ fn a_folder_with_another_name_than_its_package_is_a_gap() {
     )])
     .1;
     assert_eq!(named.gaps[0].reason, Reason::NotBuilt);
+    let needs = world(&[
+        ("Pipfile", "[packages]\n"),
+        ("environment.yml", "dependencies: [numpy]"),
+    ]);
+    assert_eq!(needs.1.gaps, [], "they say nothing about modules");
 }

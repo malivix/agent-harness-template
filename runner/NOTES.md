@@ -55,7 +55,8 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 - Findings reach the screen only through `profile::finish`. Do not print a second list.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
 - After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.
-- Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it.
+- Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it. A row on `links` that reads Rust stays weak all the same, see `Row::level`.
+- A reader in `src/formats` that looks again at text it has read, or repeats a name for each row, draws work for it. Add such a text to the tests in `src/formats/tests.rs`.
 
 ## Messages
 

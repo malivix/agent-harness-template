@@ -1,9 +1,12 @@
 //! Uses that somebody who looks at one name in one file does not see.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use super::super::name_uses;
 use super::code::Code;
+use crate::engine::SourcePackage;
+use crate::engine::facts::SourceLanguage;
 
 fn users(code: &Code, path: &str, name: &str) -> String {
     let (certain, doubtful) = code.users(path, name);
@@ -48,6 +51,132 @@ fn a_name_that_a_file_declares_and_imports_means_both() {
         assert_eq!(own.calls("b.rs"), ["~ sys.rs:1 2"], "{sys}");
         assert!(users(&own, "unix.rs", "go").contains("b:f"), "{sys}");
     }
+}
+
+/// An import of all names stands for the item as one by name does, also seen from another file.
+#[test]
+fn an_import_of_all_names_beside_an_item_means_both() {
+    let fast = "def f(): pass\ndef g(): pass\ndef h(): pass";
+    let code = Code::new()
+        .file("fast.py", fast)
+        .file(
+            "mod.py",
+            "try:\n  from fast import *\nexcept ImportError:\n  def f(): pass",
+        )
+        .file("a.py", "from mod import f\ndef one(): f()")
+        .file("b.py", "import mod\ndef two(): mod.f()")
+        .file("c.py", "from mod import *\ndef three(): f()")
+        .file(
+            "own.py",
+            "def g(): pass\ntry:\n  from fast import *\nexcept ImportError: pass\ndef four(): g()",
+        )
+        .file(
+            "rest.py",
+            "from fast import *\ndef k(): pass\ndef five(): k()",
+        );
+    let all = " ? a:one c:three b:two";
+    assert_eq!(users(&code, "fast.py", "f"), all);
+    assert_eq!(users(&code, "mod.py", "f"), all);
+    assert_eq!(users(&code, "fast.py", "g"), " ? own:four");
+    assert_eq!(users(&code, "own.py", "g"), " ? own:four");
+    assert_eq!(users(&code, "rest.py", "k"), "rest:five ? ");
+
+    let files = |sys: &str| {
+        crate_of(&[
+            ("lib.rs", "mod unix; mod sys; mod b;"),
+            ("unix.rs", "pub fn go() {} pub fn run() {}"),
+            ("sys.rs", sys),
+            ("b.rs", "use crate::sys; fn f() { sys::go(); }"),
+        ])
+    };
+    let twins = "#[cfg(unix)] pub use crate::unix::*; #[cfg(not(unix))] pub fn go() {}";
+    let own = files(&format!("{twins} fn f() {{ go(); }}"));
+    assert_eq!(users(&own, "unix.rs", "go"), " ? sys:f b:f");
+    assert_eq!(users(&own, "sys.rs", "go"), " ? sys:f b:f");
+    let other = files("pub use crate::unix::*; pub fn go() {} fn f() { run(); }");
+    assert_eq!(users(&other, "unix.rs", "run"), "sys:f ? ");
+
+    // The build tags of Go take one of both files away.
+    let tagged = Code::new()
+        .package(SourcePackage {
+            language: SourceLanguage::Go,
+            name: "a".to_owned(),
+            folder: PathBuf::new(),
+            entries: Vec::new(),
+            dependencies: Vec::new(),
+        })
+        .file("fast/f.go", "package fast\nfunc Go() {}")
+        .file(
+            "sys/a.go",
+            "package sys\nimport . \"a/fast\"\nfunc f() { Go() }",
+        )
+        .file("sys/b.go", "package sys\nfunc Go() {}");
+    assert_eq!(users(&tagged, "sys/b.go", "Go"), " ? a:f");
+
+    // In a script the name of the file itself wins.
+    let script = Code::new()
+        .file("fast.ts", "export function go() {}")
+        .file("own.ts", "export * from './fast'; export function go() {}")
+        .file("b.ts", "import { go } from './own'; function f() { go() }");
+    assert_eq!(users(&script, "own.ts", "go"), "b:f ? ");
+}
+
+/// The import below wins, and it can stand for the name or not.
+#[test]
+fn an_import_of_all_names_beside_one_by_name_means_both() {
+    let code = Code::new()
+        .file("a.py", "def f(): pass")
+        .file("b.py", "def f(): pass")
+        .file("mod.py", "from a import f\nfrom b import *\ndef one(): f()")
+        .file("c.py", "from mod import f\ndef two(): f()")
+        .file("d.py", "import mod\ndef three(): mod.f()")
+        .file("e.py", "from mod import *\ndef four(): f()");
+    let all = " ? c:two e:four mod:one d:three";
+    assert_eq!(users(&code, "a.py", "f"), all);
+    assert_eq!(users(&code, "b.py", "f"), all);
+}
+
+/// Two files that import all of each other take no doubt from that.
+#[test]
+fn a_circle_of_imports_of_all_names_is_no_doubt() {
+    let code = Code::new()
+        .file("a.py", "from b import *\ndef f(): pass\ndef one(): f()")
+        .file("b.py", "from a import *\ndef g(): pass\ndef two(): f()");
+    assert_eq!(users(&code, "a.py", "f"), "a:one b:two ? ");
+}
+
+/// A function can import the name that it declares, and a nearer import hides what stands around.
+#[test]
+fn an_import_in_a_function_counts_beside_its_items() {
+    let code = Code::new().file("fast.py", "def h(): pass").file(
+        "a.py",
+        "def one():
+  try:
+    from fast import h
+  except ImportError:
+    def h(): pass
+  h()
+def two():
+  def h(): pass
+  def inner():
+    from fast import h
+    h()
+from fast import h
+def three():
+  def h(): pass
+  h()",
+    );
+    assert_eq!(users(&code, "fast.py", "h"), " ? a:one a:inner");
+    let own = crate_of(&[
+        ("lib.rs", "mod a; mod b;"),
+        ("a.rs", "pub fn go() {}"),
+        (
+            "b.rs",
+            "fn go() {} fn f() { use crate::a::*; go(); } fn g() { go(); }",
+        ),
+    ]);
+    assert_eq!(users(&own, "a.rs", "go"), " ? b:f");
+    assert_eq!(users(&own, "b.rs", "go"), "b:g ? b:f");
 }
 
 /// The tests of a file import something with the name of an item. That is another place.
@@ -151,6 +280,30 @@ fn a_parameter_of_a_test_uses_the_fixture_with_its_name() {
         users(&code, "tests/conftest.py", "shop"),
         " ? conftest:till"
     );
+}
+
+/// pytest calls it for each test, and nobody writes its name.
+#[test]
+fn a_fixture_for_every_test_has_a_doubtful_user() {
+    let code = Code::new().file(
+        "tests/conftest.py",
+        "import pytest
+@pytest.fixture(
+  scope='session', autouse=True)
+@other
+def clock(): pass
+@pytest.fixture
+def shop(): pass
+class TestA:
+  @pytest.fixture(autouse=True)
+  def setup(self): pass
+  def help(self): pass",
+    );
+    let users = |name| users(&code, "tests/conftest.py", name);
+    assert_eq!(users("clock"), " ? conftest");
+    assert_eq!(users("setup"), " ? conftest");
+    assert_eq!(users("shop"), " ? ");
+    assert_eq!(users("help"), " ? ");
 }
 
 /// Macros have names of their own.

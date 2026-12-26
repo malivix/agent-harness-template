@@ -9,7 +9,7 @@ mod python;
 mod requirements;
 
 use super::settings::{self, json, toml};
-use super::{Dependency, DependencyKind, FormatFile, Formats, Manifest, ManifestKind};
+use super::{Dependency, DependencyKind, FormatFile, Formats, Manifest, ManifestKind, yaml};
 use crate::engine::Work;
 use crate::engine::answer::{Gap, Reason};
 pub(super) use cargo::FROM_WORKSPACE;
@@ -37,6 +37,8 @@ pub(super) fn read(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Re
             python::read(&root, empty(ManifestKind::Python))?
         }
         Some("setup.py" | "setup.cfg") => return setup(file, work, into),
+        Some("Pipfile") => return Err(Reason::NotBuilt),
+        Some("environment.yml" | "environment.yaml") => return environment(file, work, into),
         _ => requirements::read(file, empty(ManifestKind::Python), &mut into.gaps)?,
     };
     into.manifests.push(manifest);
@@ -67,6 +69,18 @@ fn setup(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Result<(), R
     } else {
         Reason::PartUnread
     })
+}
+
+/// Adds the rows of a YAML file. When it names the needs of conda, nobody reads those yet.
+fn environment(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Result<(), Reason> {
+    yaml::read(file, work, into)?;
+    let mut nodes = into.yaml.last().into_iter().flat_map(|tree| &tree.nodes);
+    let is_conda =
+        nodes.any(|node| node.parent == Some(0) && node.key.as_deref() == Some("dependencies"));
+    if is_conda {
+        return Err(Reason::NotBuilt);
+    }
+    Ok(())
 }
 
 fn need(name: &str, wanted: &str, kind: DependencyKind, line: u32) -> Dependency {

@@ -5,13 +5,15 @@ use std::collections::HashSet;
 
 use super::super::{ContractField, ContractOperation, ContractType};
 use super::idl::{Idl, Words};
+use crate::engine::Work;
 use crate::engine::answer::Reason;
 
 type Rows = (Vec<ContractOperation>, Vec<ContractType>);
 
-pub(super) fn read(text: &str) -> Result<Rows, Reason> {
+pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
     let mut reader = Reader {
         words: Words::new(text, Idl::GraphQl)?,
+        work,
         roots: Vec::new(),
         operations: Vec::new(),
         types: Vec::new(),
@@ -34,6 +36,7 @@ pub(super) fn read(text: &str) -> Result<Rows, Reason> {
 #[derive(Debug)]
 struct Reader<'a> {
     words: Words<'a>,
+    work: &'a Work,
     /// The types that `schema` names.
     roots: Vec<String>,
     /// Each field of a type, with the name of the type.
@@ -125,6 +128,8 @@ impl Reader<'_> {
         self.words.expect(":")?;
         let written = self.type_name()?;
         self.directives()?;
+        // Each field repeats the name of its type.
+        self.work.draw(owner.len() as u64)?;
         let operation = ContractOperation {
             name: format!("{owner}.{}", name.text),
             input,

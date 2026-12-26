@@ -2,7 +2,15 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.4.0
+
+**Before you upgrade**
+
+- Install the 0.4.0 program first. From a version before 0.3.0, read the steps of 0.3.0 below too.
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it.
+- If a script of yours calls `harness owner-queue` or `harness ledger`, remove the call: it now stops with an error.
+
+**What is new**
 
 - You can update a branch with a merge of the default branch, also with "Update branch" on GitHub. Before, the `commits` step failed on it, so each update needed a rebase and a force push. A merge of any other branch still fails.
 - One command checks your work: `harness verify`. `harness verify <step>` runs one step. You no longer choose between `fast` and `full`; the old forms still work.

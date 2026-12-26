@@ -199,7 +199,7 @@ step = "commits"
 tier = "fast"
 mode = "gate"
 stage = "gate"
-threshold = "header 72 characters; trailer at least 8 words; 0 merge commits"
+threshold = "header 72 characters; trailer at least 8 words; 0 merge commits but those of the default branch"
 direction = "down"
 tool = "git xtask"
 

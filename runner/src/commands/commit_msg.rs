@@ -11,6 +11,10 @@
 //! not the paths of `HEAD`; `verify fast` and CI judge the whole commit. With no
 //! `harness_change_globs`, or nothing staged, it reads no paths.
 //!
+//! While a merge of only the default branch waits for its commit, the message passes: Git wrote
+//! it, and the staged paths are those of the default branch. The `commits` check of `verify`
+//! and CI still reads what the merge changed by hand.
+//!
 //! The hook gets only the file, so it cannot see `git commit -m` or a `--cleanup` flag. With
 //! `-m`, `--cleanup=whitespace` or `--cleanup=verbatim`, git keeps the comment lines and the
 //! text below a scissors line, which this hook drops. Such a message can pass here and fail
@@ -45,6 +49,15 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let root = repo::toplevel()?;
     let comment = git::comment_string(&root)?;
     let project = Project::load(&root)?;
+    // The same name as for the trusted copy of the project file.
+    let default_branch =
+        git::origin_head(&root)?.unwrap_or_else(|| project.default_branch().to_owned());
+    if git::merges_default_branch(&root, &default_branch)? {
+        return Ok(Report {
+            lines: vec!["commit-msg: ok".to_owned()],
+            code: ExitCode::Success,
+        });
+    }
     let staged = if project.commits.harness_change_globs.is_empty() {
         Vec::new()
     } else {

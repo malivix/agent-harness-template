@@ -258,14 +258,82 @@ pub(crate) fn preview_target(
     if tip.as_str() == base {
         return Ok(Some(tip));
     }
-    let output = run(root, &["merge-base", "--is-ancestor", base, tip.as_str()])?;
+    Ok(is_ancestor(root, base, tip.as_str())?.then_some(tip))
+}
+
+/// True when `tip` holds the commit `sha`, or is that commit.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or does not know one of the two,
+/// and [`HarnessError::Usage`] for a name that starts with `-`.
+pub(crate) fn is_ancestor(root: &Path, sha: &str, tip: &str) -> Result<bool, HarnessError> {
+    reject_option(sha)?;
+    reject_option(tip)?;
+    let output = run(root, &["merge-base", "--is-ancestor", sha, tip])?;
     match output.status.code() {
-        Some(0) => Ok(Some(tip)),
-        Some(1) => Ok(None),
-        _ => Err(environment(
-            "git could not check the preview history".to_owned(),
-        )),
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(environment(format!(
+            "git could not check the history of {tip}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))),
     }
+}
+
+/// True while a merge of only the default branch `branch` into `HEAD` waits for its commit.
+///
+/// # Errors
+///
+/// As [`is_ancestor`].
+pub(crate) fn merges_default_branch(root: &Path, branch: &str) -> Result<bool, HarnessError> {
+    // The file has one line for each merged commit. As a revision the name gives only the first.
+    let path = own_dir(root)?.join("MERGE_HEAD");
+    let heads = match std::fs::read_to_string(&path) {
+        Ok(heads) => heads,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(environment(format!(
+                "cannot read {}: {error}",
+                path.display()
+            )));
+        }
+    };
+    let mut heads = heads.lines();
+    let (Some(merged), None) = (heads.next(), heads.next()) else {
+        return Ok(false);
+    };
+    match branch_tip(root, branch)? {
+        Some(tip) => is_ancestor(root, merged, tip.as_str()),
+        None => Ok(false),
+    }
+}
+
+/// The paths that the merge commit `sha` changed by hand: those where it differs from the merge
+/// that git makes of its parents by itself, such as a resolved conflict.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `sha` that starts with `-`.
+pub(crate) fn merge_edits(root: &Path, sha: &str) -> Result<Vec<PathBuf>, HarnessError> {
+    reject_option(sha)?;
+    let text = run_ok(
+        root,
+        &[
+            "show",
+            "--remerge-diff",
+            "--no-show-signature",
+            "--no-notes",
+            "--no-renames",
+            "--format=",
+            "--name-only",
+            "-z",
+            sha,
+            "--",
+        ],
+    )?;
+    Ok(paths(&text).collect())
 }
 
 /// Splits NUL-separated git output into paths.
@@ -1108,12 +1176,12 @@ fn parse_history(text: &str) -> Result<Vec<Commit>, HarnessError> {
         if !marker.is_empty() || !is_object_id(sha) || !message.ends_with('\n') {
             return Err(malformed());
         }
-        let mut parents = 0_u8;
+        let mut parents = Vec::new();
         for id in parent_ids.split_whitespace() {
             if id.len() != sha.len() || !is_object_id(id) {
                 return Err(malformed());
             }
-            parents = parents.saturating_add(1);
+            parents.push(id.to_owned());
         }
         let mut files = Vec::new();
         while let Some(path) = fields.next_if(|field| !field.is_empty()) {

@@ -4,6 +4,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 ## Next
 
+- You can update a branch with a merge of the default branch, also with "Update branch" on GitHub. Before, the `commits` step failed on it, so each update needed a rebase and a force push. A merge of any other branch still fails.
 - One command checks your work: `harness verify`. `harness verify <step>` runs one step. You no longer choose between `fast` and `full`; the old forms still work.
 - `harness verify <step>` says `INCOMPLETE`, not `PASS`, when the program of a report step with a `pattern` broke and found nothing. With `--report-only` it names each step that was skipped, removed, could not start, did not end by itself or examined nothing, and does not count it as passed. In a workspace, a repo without Git keeps naming the steps that wait for CI.
 - When `harness verify` passes, it also says what your change made worse, in at most 10 lines: a fix without a test, a new dependency, a type check turned off, copied code or a very large change. Each important line says where you can give a reason, and the reason removes it. It never fails the check. Change the levels in `harness/measures.toml`.

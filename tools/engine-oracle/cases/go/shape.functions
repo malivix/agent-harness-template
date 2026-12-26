@@ -1,0 +1,7 @@
+function first=6 last=17 role=function name=Add owner=Table decisions=3 depth=2 ifs=3 ands=1 ors=1
+function first=21 last=45 role=function name=arms decisions=6 depth=1 switches=5 arms=9 defaults=2
+function first=47 last=56 role=function name=loops decisions=2 depth=4 loops=2 endless=2
+function first=58 last=69 role=function name=outer decisions=1 depth=1 ifs=1
+function first=59 last=64 role=closure owner=outer decisions=1 depth=1 ifs=1
+function first=66 last=66 role=closure owner=outer
+function first=66 last=66 role=closure owner=outer

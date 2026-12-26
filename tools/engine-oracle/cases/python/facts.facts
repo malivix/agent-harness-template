@@ -1,0 +1,30 @@
+literal line=1 form=text text='"""Doc."""'
+import line=2 form=import module=os
+import line=2 form=import module=os.path alias=p
+import line=3 form=from module=pack.sub name=one level=2
+import line=3 form=from module=pack.sub name=two alias=t level=2
+import line=7 form=from name=* level=1
+type line=10 form=class name=Point
+type line=11 form=alias name=Pair
+literal line=11 form=text text='"int"'
+call line=15 form=call callee=a.b.c args=4
+literal line=15 form=number text=1
+literal line=15 form=number text=0x1F
+call line=16 form=call callee=super
+call line=16 form=call callee=?.run args=1
+literal line=17 form=text text='"x"'
+literal line=17 form=text text="'y'"
+call line=20 form=call callee=a.b args=1
+literal line=20 form=number text=1.5
+call line=21 form=call callee=?
+literal line=21 form=number text=0
+literal line=22 form=template text="f\"{a!r:>{10}} {a.f('z')}\""
+literal line=22 form=number text=10
+call line=22 form=call callee=a.f args=1
+literal line=22 form=text text="'z'"
+literal line=22 form=text text='"tail"'
+literal line=23 form=text text='rb"raw"'
+call line=24 form=call callee=Point args=1
+call line=25 form=call callee=a.mark args=1
+literal line=25 form=text text='"m"'
+literal line=26 form=text text='"""In."""'

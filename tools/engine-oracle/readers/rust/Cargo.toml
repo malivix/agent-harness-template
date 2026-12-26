@@ -1,0 +1,17 @@
+[package]
+name = "engine-oracle-rust"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+# Its own workspace and lock file: the runner must not gain a dependency from it.
+[workspace]
+
+[dependencies]
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+quote = "=1.0.47"
+syn = { version = "=3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
+
+[lints.rust]
+unsafe_code = "forbid"

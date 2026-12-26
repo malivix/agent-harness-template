@@ -1,0 +1,55 @@
+import line=1 form=import module=m name=default alias=D
+import line=1 form=import module=m name=a alias=b
+import line=1 form=import module=m name=c type_only=true
+import line=1 form=import module=m name=default alias=d
+import line=2 form=import module=ns name=* alias=ns
+import line=3 form=import module=side
+import line=4 form=import module=t name=T type_only=true
+import line=5 form=require module=old alias=old
+import line=6 form=export module=e name=x
+import line=6 form=export module=e name=y alias=z
+import line=7 form=export module=star name=*
+import line=8 form=export module=all name=* alias=all
+import line=10 form=export module=u name=U type_only=true
+import line=11 form=type module=far type_only=true
+type line=11 form=alias name=Far
+type line=13 form=class name=Point
+literal line=13 form=text text='"key"'
+literal line=13 form=number text=1
+type line=14 form=interface name=Shape
+literal line=14 form=text text='"round"'
+type line=15 form=enum name=Side
+type line=16 form=class name=Named
+import line=19 form=dynamic module=late
+call line=19 form=call callee=import args=1
+literal line=19 form=text text='"late"'
+import line=20 form=require module=req
+call line=20 form=call callee=require args=1
+literal line=20 form=text text='"req"'
+call line=21 form=call callee=p.x.max args=1
+literal line=21 form=number text=2
+call line=22 form=call callee=?.min args=2
+literal line=22 form=number text=3
+call line=23 form=call callee=p.f args=1
+literal line=23 form=text text='`plain`'
+call line=24 form=call callee=?
+literal line=24 form=number text=0
+call line=25 form=new callee=Point
+call line=26 form=new callee=ns.Point args=1
+literal line=26 form=number text=1n
+call line=27 form=call callee=this.go args=1
+literal line=27 form=regex text='/a"b/g'
+call line=28 form=tag callee=String.raw
+literal line=28 form=template text='`t ${p.g("in")} ${`deep`} end`'
+call line=28 form=call callee=p.g args=1
+literal line=28 form=text text='"in"'
+literal line=28 form=text text='`deep`'
+call line=29 form=call callee=super.go
+call line=30 form=call callee=p.#hidden args=2
+literal line=31 form=text text='"tip"'
+literal line=31 form=text text='"hole"'
+import line=33 form=import module=./d.json name=default alias=data
+literal line=33 form=text text='"json"'
+import line=34 form=export module=./e.json name=*
+literal line=34 form=text text='"type"'
+literal line=34 form=text text="'json'"

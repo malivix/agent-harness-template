@@ -1,0 +1,16 @@
+function first=7 last=7 role=closure owner=Table decisions=1 ternaries=1
+function first=8 last=16 role=function name=add owner=Table decisions=4 depth=2 ifs=3 ternaries=1 ands=1 ors=2
+function first=19 last=33 role=function name=arms decisions=5 depth=1 switches=2 arms=6 defaults=1 ands=1
+function first=36 last=44 role=function name=loops decisions=7 depth=2 loops=2 list_loops=3 list_filters=2 ands=1
+function first=47 last=58 role=function name=guarded decisions=4 depth=3 ifs=2 loops=2 handlers=2
+function first=61 last=74 role=function name=outer decisions=2 ternaries=2
+function first=63 last=64 role=function name=inner owner=outer ors=1
+function first=69 last=69 role=function name=method owner=Local
+function first=71 last=74 role=closure owner=outer decisions=1 ternaries=1 ands=1
+function first=77 last=78 role=function name=ordered decisions=1 ternaries=1
+function first=77 last=77 role=closure owner=ordered
+function first=77 last=77 role=closure owner=ordered decisions=1 ternaries=1
+function first=77 last=77 role=closure owner=ordered ors=1
+function first=78 last=78 role=closure owner=ordered
+function first=78 last=78 role=closure owner=ordered ands=1
+function first=78 last=78 role=closure owner=ordered ors=2

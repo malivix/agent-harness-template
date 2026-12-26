@@ -36,6 +36,7 @@ mod limits;
 mod links;
 mod names;
 mod notes;
+mod package_entry;
 mod past;
 mod project;
 mod project_parts;
@@ -60,7 +61,7 @@ pub use byte_source::ByteSource;
 pub use components::Components;
 pub use copies::{CopyBlock, CopyIndex, CopySpan, copy_index};
 pub use def_use::{DefUse, Definition, NameRead, def_use};
-pub use dependency::Dependency;
+pub use dependency::{Dependency, DependencyKind};
 pub use flow::{EdgeKind, FlowBlock, FlowEdge, FlowGraph, flow};
 pub use fuel::Fuel;
 pub use graph::Graph;
@@ -70,7 +71,6 @@ pub use history::{
     commit_lines, history,
 };
 pub use import_alias::ImportAlias;
-pub use kept::keep;
 pub use lexer::{LineBreaks, Scanner, tokens};
 pub use limits::Limits;
 pub use links::{
@@ -78,6 +78,7 @@ pub use links::{
 };
 pub use names::NameTable;
 pub use notes::Notes;
+pub use package_entry::{EntryKind, PackageEntry};
 pub use past::{PastValue, past};
 pub use project::Project;
 pub use project_parts::ProjectParts;
@@ -88,6 +89,7 @@ pub use reading::Reading;
 pub use record::record;
 pub use row_index::RowIndex;
 pub use source::{Checkout, changed_since, sources};
+pub(crate) use source::{PULL_REQUEST_EVENTS, event_file};
 pub use source_package::SourcePackage;
 pub use ticket::Ticket;
 pub use tree::{Moment, TreeReader, tree};

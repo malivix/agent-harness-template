@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
     FileId, FileRecord, Import, ImportForm, ImportKind, ItemKind, NameId, RowId, SourceLanguage,
+    Visibility,
 };
 use super::super::super::{Project, Work};
 use super::packages::Named;
@@ -15,25 +16,66 @@ use super::rust_scopes;
 pub(super) struct Bound {
     /// A module, by its row in `FileRecord::items`.
     pub(super) module: Option<u32>,
-    /// Another item.
-    pub(super) is_item: bool,
+    /// All that has the name here.
+    pub(super) kinds: Kinds,
+    /// What of it code outside of the module sees.
+    pub(super) handed_on: Kinds,
     /// The first import that brings it, in `FileRecord::imports`. A `mod x;` is none.
     pub(super) import: Option<u32>,
-    /// A `mod x;` makes it.
-    pub(super) is_declared: bool,
     /// The `#[path]` of that `mod x;`. `Several` when two of them, for two systems, differ.
     pub(super) path: Named<NameId>,
 }
 
+/// A set of the kinds of things that can share a name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Kinds(u8);
+
+impl Kinds {
+    /// A module with its code inside of the file.
+    pub(super) const INSIDE: Self = Self(1);
+    /// A `mod x;`.
+    pub(super) const DECLARED: Self = Self(2);
+    /// A type. A path can go on behind it, as in `Color::Red`.
+    pub(super) const TYPE: Self = Self(4);
+    /// A function, a constant or a variable. In Rust a type can have the same name.
+    pub(super) const VALUE: Self = Self(8);
+    /// Whatever an import brings.
+    pub(super) const IMPORT: Self = Self(16);
+    pub(super) const MODULE: Self = Self::INSIDE.or(Self::DECLARED);
+    pub(super) const ITEM: Self = Self::TYPE.or(Self::VALUE);
+    /// What a path can go on behind, but for a module.
+    pub(super) const WAY: Self = Self::TYPE.or(Self::IMPORT);
+    pub(super) const NO_MODULE: Self = Self::ITEM.or(Self::IMPORT);
+
+    pub(super) const fn or(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub(super) const fn has_any(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
 impl Bound {
+    fn add(&mut self, kind: Kinds, reach: Visibility) {
+        self.kinds = self.kinds.or(kind);
+        if reach != Visibility::Private {
+            self.handed_on = self.handed_on.or(kind);
+        }
+    }
+
+    fn bring(&mut self, row: u32, reach: Visibility) {
+        self.add(Kinds::IMPORT, reach);
+        self.import.get_or_insert(row);
+    }
+
     fn declare(&mut self, path: Option<NameId>) {
         let own = path.map_or(Named::No, Named::One);
-        self.path = if self.is_declared && self.path != own {
+        self.path = if self.kinds.has_any(Kinds::DECLARED) && self.path != own {
             Named::Several
         } else {
             own
         };
-        self.is_declared = true;
     }
 }
 
@@ -43,18 +85,24 @@ impl Bound {
 /// have no number of their own.
 pub(super) struct BoundNames<'a> {
     names: HashMap<(FileId, u32, &'a str), Bound>,
+    /// The rows of `use a::*`, by file and module.
+    stars: HashMap<(FileId, u32), Vec<u32>>,
 }
 
 impl<'a> BoundNames<'a> {
     pub(super) fn new(project: &'a Project, work: &Work) -> Result<Self, Reason> {
         let mut own = Self {
             names: HashMap::new(),
+            stars: HashMap::new(),
         };
         for record in project.records() {
             let rows = record.items.len() + record.imports.len() + record.import_names.len();
             match record.language {
                 SourceLanguage::Rust | SourceLanguage::Python => work.draw(rows as u64)?,
-                SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::Go => {
+                SourceLanguage::TypeScript
+                | SourceLanguage::Script
+                | SourceLanguage::JavaScript
+                | SourceLanguage::Go => {
                     continue;
                 }
             }
@@ -76,10 +124,14 @@ impl<'a> BoundNames<'a> {
             }
             let scope = rust_scopes::around(record, owner);
             let bound = self.at(record.file, scope, project.name(item.name));
+            let kind = match item.kind {
+                ItemKind::Module => Kinds::INSIDE,
+                ItemKind::Type => Kinds::TYPE,
+                ItemKind::Function | ItemKind::Constant | ItemKind::Variable => Kinds::VALUE,
+            };
+            bound.add(kind, item.visibility);
             if is_module {
                 bound.module.get_or_insert(row);
-            } else {
-                bound.is_item = true;
             }
         }
     }
@@ -90,9 +142,16 @@ impl<'a> BoundNames<'a> {
                 continue;
             }
             let scope = rust_scopes::of_import(record, import);
+            let reach = if import.hands_on {
+                Visibility::Package
+            } else {
+                Visibility::Private
+            };
             if import.form == ImportForm::Module {
                 let name = project.name(import.path);
-                self.at(record.file, scope, name).declare(import.file);
+                let bound = self.at(record.file, scope, name);
+                bound.declare(import.file);
+                bound.add(Kinds::DECLARED, reach);
                 continue;
             }
             for name in import.names.of(&record.import_names) {
@@ -100,8 +159,13 @@ impl<'a> BoundNames<'a> {
                     "self" => last_name(project, record.language, import),
                     here => Some(here),
                 };
-                if let Some(here) = here {
-                    self.at(record.file, scope, here).import.get_or_insert(row);
+                if here == Some("*") {
+                    self.stars
+                        .entry((record.file, scope))
+                        .or_default()
+                        .push(row);
+                } else if let Some(here) = here {
+                    self.at(record.file, scope, here).bring(row, reach);
                 }
             }
             if import.names.is_empty()
@@ -110,13 +174,18 @@ impl<'a> BoundNames<'a> {
                     |here| Some(project.name(here)),
                 )
             {
-                self.at(record.file, scope, here).import.get_or_insert(row);
+                self.at(record.file, scope, here).bring(row, reach);
             }
         }
     }
 
     fn at(&mut self, file: FileId, scope: u32, name: &'a str) -> &mut Bound {
         self.names.entry((file, scope, plain(name))).or_default()
+    }
+
+    /// The rows of the `use a::*` in the module `scope` of `file`.
+    pub(super) fn stars(&self, file: FileId, scope: u32) -> &[u32] {
+        self.stars.get(&(file, scope)).map_or(&[], Vec::as_slice)
     }
 
     /// What `name` stands for in the module `scope` of `file`.

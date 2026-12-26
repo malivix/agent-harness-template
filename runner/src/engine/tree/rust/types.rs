@@ -1,9 +1,11 @@
 //! Types, bounds and lists of types. They leave no nodes, except for the expressions inside
 //! them, such as the length of an array.
 
-use super::super::super::facts::{Keyword, LiteralUse, Operator, TokenKind, TokenSpan};
+use super::super::super::facts::{
+    Keyword, LiteralUse, NameMark, NameReach, Operator, TokenKind, TokenSpan,
+};
 use super::expressions::Mode;
-use super::{Done, Reader, position, words};
+use super::{Done, Reader, words};
 
 /// Whether `A + B` is one type here. Behind `as` the `+` is a sum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,46 +135,9 @@ impl Reader<'_> {
         };
         self.needed_type(Bounds::Allowed)?;
         if self.on.eat_operator(Operator::Semicolon)? {
-            self.length(end)?;
+            self.loose(|reader| reader.value(Mode::Plain, LiteralUse::Other))?;
         }
         self.close_group(end)
-    }
-
-    /// A value inside a type, up to `end`. Plain sums of names and numbers leave no statement.
-    fn length(&mut self, end: u32) -> Done {
-        let first = self.on.place();
-        let is_plain = |token| match self.token(token) {
-            (TokenKind::Name | TokenKind::Number, _) => true,
-            (TokenKind::Operator, code) => matches!(
-                Operator::from_code(code),
-                Some(
-                    Operator::PathSeparator
-                        | Operator::Plus
-                        | Operator::Minus
-                        | Operator::Star
-                        | Operator::Slash
-                        | Operator::ShiftLeft
-                )
-            ),
-            (TokenKind::Keyword, code) => matches!(
-                Keyword::from_code(code),
-                Some(Keyword::SelfType | Keyword::Crate | Keyword::Super | Keyword::SelfValue)
-            ),
-            _ => false,
-        };
-        let plain = (first..end).take_while(|&token| is_plain(token)).count();
-        self.on.fuel().draw(plain as u64)?;
-        if first + position(plain) < end {
-            return self.loose(|reader| reader.value(Mode::Plain, LiteralUse::Other));
-        }
-        while self.on.place() < end {
-            if self.on.kind() == TokenKind::Number {
-                self.literal(LiteralUse::Other)?;
-            } else {
-                self.on.step()?;
-            }
-        }
-        Ok(())
     }
 
     /// The types between `()`. The name of a lone one is handed out.
@@ -262,9 +227,20 @@ impl Reader<'_> {
         self.on.is_operator(Operator::Less) || self.on.is_operator(Operator::ShiftLeft)
     }
 
-    /// Reads the list between `<` and `>` when it is here: types, lifetimes, values and their
-    /// names, both where they are made and where they are given.
+    /// Reads the list between `<` and `>` when it is here: types, lifetimes and values that are
+    /// given.
     pub(super) fn generics(&mut self) -> Done {
+        self.angles(None)
+    }
+
+    /// Reads a list that makes names: `<T: A, const N: usize>`. The result is their rows.
+    pub(super) fn type_parameters(&mut self, reach: NameReach) -> Done<usize> {
+        let start = self.on.tree().names.len();
+        self.angles(Some(reach))?;
+        Ok(start)
+    }
+
+    fn angles(&mut self, reach: Option<NameReach>) -> Done {
         if !self.is_angle_open() {
             return Ok(());
         }
@@ -275,8 +251,14 @@ impl Reader<'_> {
         } else {
             self.split = (first, 1);
         }
+        let mut is_first = true;
         while !self.closes_angle()? {
             let since = self.on.place();
+            if let Some(reach) = reach.filter(|_| is_first) {
+                self.attributes()?;
+                self.type_parameter(reach);
+            }
+            is_first = self.on.is_operator(Operator::Comma);
             self.generic()?;
             if self.on.place() == since {
                 // Without its `>` the list has no end that is known.
@@ -286,6 +268,15 @@ impl Reader<'_> {
         }
         self.on.leave();
         Ok(())
+    }
+
+    /// The name here starts a part of a list that makes names.
+    fn type_parameter(&mut self, reach: NameReach) {
+        let offset = u32::from(self.on.is_keyword(Keyword::Const));
+        if self.on.ahead(offset).0 == TokenKind::Name {
+            let token = self.on.place() + offset;
+            self.on.tree().names.push(NameMark { token, reach });
+        }
     }
 
     /// One piece of such a list.

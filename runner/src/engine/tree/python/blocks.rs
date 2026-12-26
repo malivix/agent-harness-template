@@ -238,7 +238,10 @@ impl Python<'_> {
             match own.reader.mate() {
                 Some(end) if own.is(Operator::ParenOpen) && own.is_at(end + 1, Operator::Colon) => {
                     own.reader.step()?;
-                    own.resources()?;
+                    // `with ():` takes the empty tuple.
+                    if own.reader.place() < end {
+                        own.resources()?;
+                    }
                     own.leave_group(end)
                 }
                 _ => own.resources(),

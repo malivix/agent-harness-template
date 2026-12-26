@@ -43,11 +43,12 @@ pub struct Store {
 }
 
 impl Store {
-    /// The store below `main_checkout`. It touches no file, so it cannot fail.
+    /// The store below `git_folder`, which all worktrees share. It touches no file, so it cannot
+    /// fail.
     #[must_use]
-    pub fn open(main_checkout: &Path, mode: StoreMode) -> Self {
+    pub fn open(git_folder: &Path, mode: StoreMode) -> Self {
         Self {
-            folder: StoreFolder::below(main_checkout),
+            folder: StoreFolder::below(git_folder),
             mode,
             report: Mutex::new(StoreReport::default()),
         }

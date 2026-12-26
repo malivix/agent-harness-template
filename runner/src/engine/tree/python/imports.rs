@@ -1,9 +1,7 @@
 //! Imports.
 
 use super::super::super::answer::Reason;
-use super::super::super::facts::{
-    ImportKind, ImportMark, ImportNameMark, Keyword, Operator, Rows, TokenKind,
-};
+use super::super::super::facts::{ImportMark, ImportNameMark, Keyword, Operator, Rows, TokenKind};
 use super::context::Scope;
 use super::{Python, rows};
 
@@ -76,12 +74,11 @@ impl Python<'_> {
     }
 
     fn import_mark(&self, token: u32, path: Rows) -> ImportMark {
-        let kind = self.context.imports;
         ImportMark {
             owner: self.context.owner,
             // Each name at the top of a file can be imported from it, also one that it imported.
-            hands_on: self.context.scope == Scope::Module && kind != ImportKind::Late,
-            ..ImportMark::new(token, path, kind)
+            hands_on: self.context.scope == Scope::Module,
+            ..ImportMark::new(token, path, self.context.imports)
         }
     }
 

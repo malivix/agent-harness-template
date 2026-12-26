@@ -4,6 +4,7 @@ use super::super::super::facts::{
     Keyword, LiteralUse, Node, NodeIndex, NodeKind, Operator, TokenKind,
 };
 use super::expressions::Mode;
+use super::items::Stands;
 use super::operand::{Form, Operand};
 use super::scope::{Around, Scope};
 use super::types::Bounds;
@@ -49,7 +50,7 @@ impl Reader<'_> {
     }
 
     fn statement(&mut self, end: u32) -> Done {
-        if self.can_start_item() && self.item()? || self.on.place() >= end {
+        if self.can_start_item() && self.item(Stands::InCode)? || self.on.place() >= end {
             return Ok(());
         }
         if self.on.eat_operator(Operator::Semicolon)? {
@@ -172,12 +173,17 @@ impl Reader<'_> {
     fn let_statement(&mut self) -> Done {
         let statement = self.on.open(NodeKind::Statement)?;
         self.on.step()?;
-        self.patterns()?;
+        let has_else = self.has_else()?;
+        if has_else {
+            self.patterns()?;
+        } else {
+            self.sure(Self::patterns)?;
+        }
         if self.on.eat_operator(Operator::Colon)? {
             self.needed_type(Bounds::Allowed)?;
         }
         if self.eat_equal()? {
-            if self.has_else()? {
+            if has_else {
                 let node = self.on.open(NodeKind::If)?;
                 self.condition(Mode::Plain)?;
                 if self.on.eat_keyword(Keyword::Else)? && self.on.is_operator(Operator::BraceOpen) {
@@ -194,7 +200,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// True when the value here belongs to a `let ... else`. The language forbids a `}` before
+    /// True when the statement here is a `let ... else`. The language forbids a `}` before
     /// that `else`, and one always stands before the `else` of an `if`.
     fn has_else(&mut self) -> Done<bool> {
         let mut place = self.on.place();

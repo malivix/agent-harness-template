@@ -145,6 +145,7 @@ impl Script<'_> {
             let is_short = self.reader.kind() == TokenKind::Name
                 && !self.is_operator_ahead(1, Operator::Colon);
             if is_short {
+                self.mark_field(self.reader.place());
                 self.name(target)?;
             } else {
                 if !self.reader.eat_operator(Operator::Ellipsis)? {

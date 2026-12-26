@@ -7,6 +7,7 @@ mod python;
 mod reader;
 mod rust;
 mod script;
+mod usage;
 
 pub use moment::Moment;
 pub use reader::TreeReader;
@@ -34,7 +35,9 @@ pub fn tree(
     match language {
         SourceLanguage::Rust => rust::tree(reader),
         SourceLanguage::Python => python::tree(reader),
-        SourceLanguage::TypeScript | SourceLanguage::Script => script::tree(reader),
+        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+            script::tree(reader, language)
+        }
         SourceLanguage::Go => go::tree(reader),
     }
 }

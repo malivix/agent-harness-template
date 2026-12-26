@@ -146,6 +146,33 @@ fn a_shallow_clone_says_that_commits_are_missing() {
     assert_eq!(bases(&goal(&fixture, Some("feat"), &[])), Ok(vec![feat]));
 }
 
+/// The newest common commit stands behind the cut, and an older one is still reached.
+#[test]
+fn a_shallow_clone_does_not_offer_an_older_base() {
+    let (fixture, [start, main, _]) = branches("target_shallow_older");
+    fixture.git(&["merge", "-q", "--no-edit", "main"]);
+    fixture.write("d", "1");
+    let cut = fixture.commit("after the merge");
+    fixture.git(&["branch", "-q", "old", &start]);
+    assert_eq!(
+        bases(&goal(&fixture, Some("main"), &[])),
+        Ok(vec![main.clone()])
+    );
+    // The way to `main` is cut, and a second one to `start` is not.
+    fixture.git(&["checkout", "-q", "-b", "side", "old"]);
+    fixture.write("e", "1");
+    fixture.commit("side");
+    fixture.git(&["merge", "-q", "--no-edit", &cut]);
+    fixture.write(".git/shallow", &format!("{cut}\n"));
+    assert_eq!(
+        bases(&goal(&fixture, Some("main"), &[])),
+        Err(Reason::ShallowHistory)
+    );
+    // A cut behind the base hides nothing.
+    fixture.write(".git/shallow", &format!("{start}\n"));
+    assert_eq!(bases(&goal(&fixture, Some("main"), &[])), Ok(vec![main]));
+}
+
 #[test]
 fn two_branches_that_merged_each_other_have_two_bases() {
     let (fixture, [_, main, feat]) = branches("target_crossed");

@@ -1,45 +1,13 @@
-//! Recognizes a clone that does not hold all old files, and asks Git without fetching them.
+//! Asks Git without fetching anything and without a program of the repository, and recognizes a
+//! clone that does not hold all old files.
 
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::process::Command;
 
 use super::{Index, environment, run};
 use crate::exit::HarnessError;
-
-/// The settings that make a clone partial.
-const KEYS: &str = r"^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$";
-
-/// True when the clone at `root` fetches old files only when somebody reads them. There a list of
-/// changed lines would fetch each of them, one by one.
-///
-/// # Errors
-///
-/// When Git cannot be asked.
-pub fn is_partial(root: &Path) -> Result<bool, HarnessError> {
-    let output = run(root, &["config", "-z", "--get-regexp", KEYS])?;
-    match output.status.code() {
-        Some(0) => Ok(output.stdout.split(|byte| *byte == 0).any(says_partial)),
-        // No such key.
-        Some(1) => Ok(false),
-        _ => Err(environment(format!(
-            "git config failed in {}: {}",
-            root.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))),
-    }
-}
-
-/// One setting, as `git config -z` prints it: the key, a line end and the value. A key alone
-/// means "true".
-fn says_partial(setting: &[u8]) -> bool {
-    let end = setting.iter().position(|byte| *byte == b'\n');
-    let (key, value) = setting.split_at(end.unwrap_or(setting.len()));
-    let is_off = matches!(
-        value.to_ascii_lowercase().as_slice(),
-        b"\n" | b"\nfalse" | b"\nno" | b"\noff" | b"\n0"
-    );
-    !key.is_empty() && !is_off
-}
 
 /// A Git command that reads what the clone holds: it fetches nothing, so a missing old file is
 /// an error at once. It leaves the index file as it is, and it never climbs above `root` when a
@@ -62,9 +30,64 @@ pub(crate) fn offline(root: &Path) -> Command {
     command
 }
 
-/// The path that Git prints as `bytes`. On Unix a name can be any bytes.
-pub(crate) fn path_from(bytes: &[u8]) -> PathBuf {
-    super::path_of(bytes)
+/// The settings that name a program for a filter, or make a file without it an error.
+const FILTERS: &str = r"^filter\..*\.(clean|process|required)$";
+
+/// [`offline`] without the filters that the attributes name. To compare a file, Git would start
+/// their programs, and a filter could also hide an edit.
+pub(crate) fn unfiltered(root: &Path) -> Result<Command, HarnessError> {
+    const EMPTY: &str = "HARNESS_EMPTY";
+    let output = run(
+        root,
+        &["config", "-z", "--name-only", "--get-regexp", FILTERS],
+    )?;
+    if !matches!(output.status.code(), Some(0 | 1)) {
+        return Err(environment(format!(
+            "git config failed in {}: {}",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let mut command = offline(root);
+    command.env(EMPTY, "");
+    let names = output.stdout.split(|byte| *byte == 0);
+    let names = names.filter_map(|name| std::str::from_utf8(name).ok()?.rsplit_once('.'));
+    let names: BTreeSet<&str> = names.map(|(name, _)| name).collect();
+    for name in names {
+        for key in ["clean", "process", "required"] {
+            // The name can have a `=`, which `-c` takes for the end of the key.
+            command.arg(format!("--config-env={name}.{key}={EMPTY}"));
+        }
+    }
+    Ok(command)
+}
+
+/// True when the clone at `root` got files from a server that sends the others only when somebody
+/// reads them: Git marks each pack from there. It costs no start of Git.
+///
+/// # Errors
+///
+/// When a folder cannot be read.
+pub fn is_partial(root: &Path) -> std::io::Result<bool> {
+    let Some((_, common)) = super::folders(root) else {
+        return Ok(false);
+    };
+    has_promised_packs(&common)
+}
+
+/// As [`is_partial`], for the Git folder that all worktrees share.
+pub(crate) fn has_promised_packs(common: &Path) -> std::io::Result<bool> {
+    let packs = match std::fs::read_dir(common.join("objects/pack")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        packs => packs?,
+    };
+    for pack in packs {
+        let path = pack?.path();
+        if path.extension().is_some_and(|ending| ending == "promisor") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -73,29 +96,22 @@ mod tests {
     use crate::fixture::Fixture;
 
     #[test]
-    fn a_clone_with_a_filter_is_partial() {
+    fn a_clone_with_a_filter_is_partial_also_without_its_settings() {
         let fixture = Fixture::new("partial_clone_is_seen");
         fixture.git_init();
+        fixture.write("a", "a\n");
+        fixture.commit("a");
         assert!(!is_partial(fixture.root()).unwrap());
-        fixture.git(&["config", "remote.origin.promisor", "false"]);
-        assert!(!is_partial(fixture.root()).unwrap());
-        fixture.git(&["config", "remote.origin.partialCloneFilter", "blob:none"]);
-        assert!(is_partial(fixture.root()).unwrap());
-    }
-
-    #[test]
-    fn each_key_alone_is_enough() {
-        for (key, value) in [
-            ("remote.a.b.promisor", "true"),
-            ("extensions.partialClone", "origin"),
-        ] {
-            let fixture = Fixture::new("partial_clone_by_one_key");
-            fixture.git_init();
-            fixture.git(&["config", key, value]);
-            assert!(is_partial(fixture.root()).unwrap(), "{key}");
-        }
-        assert!(says_partial(b"remote.origin.promisor"), "no value is true");
-        assert!(!says_partial(b""));
+        fixture.git(&["config", "uploadpack.allowFilter", "true"]);
+        let url = format!("file://{}", fixture.root().display());
+        fixture.git(&["clone", "-q", "--filter=blob:none", &url, "clone"]);
+        let clone = fixture.root().join("clone");
+        let at = clone.to_str().unwrap();
+        fixture.git(&["-C", at, "worktree", "add", "-q", "tree"]);
+        fixture.git(&["-C", at, "config", "--remove-section", "remote.origin"]);
+        assert!(is_partial(&clone).unwrap());
+        assert!(is_partial(&clone.join("tree")).unwrap());
+        assert!(!is_partial(&fixture.root().join("nowhere")).unwrap());
     }
 
     #[test]

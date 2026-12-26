@@ -354,6 +354,46 @@ fn fields_are_read_and_written() {
 }
 
 #[test]
+fn only_a_whole_side_is_compared() {
+    use LiteralUse::{Compared, Other};
+    for (text, wanted) in [
+        ("x = b == 1 + c", Other),
+        ("x = b + 1 == c", Other),
+        ("x = b == -1", Compared),
+        ("x = -1 == b", Compared),
+        ("x = b < 1 && c", Compared),
+    ] {
+        let parsed = body(text);
+        assert_eq!(parsed.tree.literals[0].usage, wanted, "{text}");
+    }
+}
+
+/// As `go/parser` decides it: what can only be a type makes a list of it.
+#[test]
+fn a_bracket_behind_a_new_type_is_a_list_or_a_length() {
+    for (text, is_list) in [
+        ("type A[P (*int),] int", true),
+        ("type A[P (int), Q any] int", true),
+        ("type A[P (interface{})] int", true),
+        ("type A[P *int,] int", true),
+        ("type A[P *C | ~int] int", true),
+        ("type A[P *struct{}] int", true),
+        ("type A[P *[]int] int", true),
+        ("type A[P any] int", true),
+        ("type A [n * 2]int", false),
+        ("type A [n * f(1, 2)]int", false),
+        ("type A [n * C | D]int", false),
+        ("type A [n(2)]int", false),
+        ("type A [n]int", false),
+        ("type A [n * (m)]int", false),
+    ] {
+        let parsed = parse(&format!("package p\n{text}\n"));
+        assert_eq!(parsed.tree.gaps, [], "{text}");
+        assert_eq!(parsed.list_of_types(), is_list, "{text}");
+    }
+}
+
+#[test]
 fn literals_know_their_use() {
     use LiteralUse::{Built, Compared, Expected, Key, Other, Passed, Pattern};
     let parsed = body(

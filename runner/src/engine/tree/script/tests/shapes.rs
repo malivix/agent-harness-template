@@ -85,8 +85,15 @@ fn parameters_run_first_in_the_body() {
     );
     assert_eq!(
         shape("g((a = b()) => c())"),
-        "Statement(Call(Closure(Condition(Statement(Call) Call))))"
+        "Statement(Call(Closure(Condition(Statement(Define Call) Call))))"
     );
+    // The names of a closure have no rows, so its body makes each of them.
+    assert_eq!(
+        shape("f(a => a, () => 1, function (this: A, b, { c }, ...d) { })"),
+        "Statement(Call(Closure(Condition(Statement(Define))) Closure(Condition) \
+         Closure(Block(Statement(Define Define Define)))))"
+    );
+    assert_eq!(read("f((a, b) => a)").tree.parameters, []);
 }
 
 #[test]
@@ -120,6 +127,41 @@ fn an_arm_goes_on_only_when_control_can_pass() {
     ] {
         let text = format!("function f() {{ switch (a) {{ case 1: {body} case 2: }} }}");
         assert!(!shape(&text).contains("Arm+1("), "{body}");
+    }
+}
+
+/// The lexer joins the end of a list of types with the `=` behind it.
+#[test]
+fn a_list_of_types_can_end_right_before_an_equal_or_an_arrow() {
+    for list in ["A<T>", "A<A<T>>", "A<A<A<T>>>"] {
+        for text in [
+            "const f = (x): LIST=>{ if (x) y() };",
+            "x ? (b): LIST=>c : d",
+            "class B { f = (): LIST=>x }",
+            "type B<U extends LIST>=C;",
+            "type B<U = LIST>={ a: U };",
+            "type B<U = 1>=C",
+            "let a: LIST=b",
+            "function f(a: LIST=b) {}",
+        ] {
+            let joined = text.replace("LIST", list);
+            let apart = joined.replace(">=", "> =");
+            assert_eq!(shape(&joined), shape(&apart), "{joined}");
+        }
+    }
+    assert_eq!(shape("a >= b"), "Statement");
+    assert!(read("a: b >=> c").gaps() > 0);
+}
+
+#[test]
+fn rare_forms_are_read() {
+    for text in [
+        "x ? (y) : z => w\nx: for (;;) {}",
+        "1e5.x",
+        "1n.x",
+        "x ? (b): c =>\n  d : e",
+    ] {
+        shape(text);
     }
 }
 

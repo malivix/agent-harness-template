@@ -2,8 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    FunctionFlags, ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NodeKind, Operator, Rows,
-    TokenKind, TokenSpan, TypeForm, TypeMark, Visibility,
+    FunctionFlags, ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NameReach, NodeKind,
+    Operator, Rows, TokenKind, TokenSpan, TypeForm, TypeMark, Visibility,
 };
 use super::item::{Context, Naming};
 use super::operand::Suffixes;
@@ -34,13 +34,14 @@ impl Script<'_> {
             }
             self.type_mark(item, TypeForm::Record)
         });
-        self.type_parameters()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         let bases = self.heritage()?;
         if let Some(item) = item {
             self.end_signature(item);
             self.scope.owner = Some(item);
         }
         self.class_body()?;
+        self.end_names(names);
         self.scope = outer;
         if let Some(item) = item {
             self.end_item(item);
@@ -98,7 +99,7 @@ impl Script<'_> {
             let mut operand = self.value(Context::PLAIN, first)?;
             self.suffixes(&mut operand, Suffixes::All)?;
             self.segments.truncate(operand.base);
-            self.type_parameters()?;
+            self.type_list()?;
             let last = self.reader.last().max(first);
             parent = Some(TokenSpan { first, last });
         }

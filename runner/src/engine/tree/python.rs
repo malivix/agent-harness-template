@@ -9,6 +9,11 @@
 //!   of them counts a level. All chains are loops.
 //! - A name is written with `Define` at its first place in a scope and with `Assign` later.
 //!   [`Names`] knows which it is.
+//!
+//! **What grows faster than the text.** The nodes in front of an `if` or a `for` move when that
+//! word comes. So a ternary inside the first part of a ternary, or a generator inside the first
+//! part of a generator, costs more with each level. From about 80 levels on a small file ends as
+//! [`Reason::OutOfFuel`].
 
 mod blocks;
 mod calls;
@@ -63,6 +68,7 @@ const MATCH: (TokenKind, u32) = (TokenKind::Name, 0);
 const CASE: (TokenKind, u32) = (TokenKind::Name, 1);
 const TYPE: (TokenKind, u32) = (TokenKind::Name, 2);
 const UNDERSCORE: (TokenKind, u32) = (TokenKind::Name, 3);
+const LAZY: (TokenKind, u32) = (TokenKind::Name, 4);
 
 struct Python<'a> {
     reader: TreeReader<'a>,

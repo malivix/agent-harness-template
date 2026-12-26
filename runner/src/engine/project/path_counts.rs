@@ -1,7 +1,8 @@
 //! Counts the paths through each function, from the inside to the outside.
 //!
 //! What a path is here: a way from the start of a function to one of its ends, where a loop is
-//! passed at most once. It is exact for branches and jumps that the tree shows. A named `break` is
+//! passed at most once. It is exact for branches and jumps that the tree shows,
+//! but for a condition that mixes `&&` with `||` in brackets of its own: see [`RunOfNodes`]. A named `break` is
 //! taken as one of the nearest loop. A closure counts as if it ran once where it stands, because
 //! its nodes count for the function around it. Every `?` is one more end.
 

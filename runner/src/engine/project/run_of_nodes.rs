@@ -4,8 +4,8 @@ use super::ways::{Exits, Ways, plus, times};
 
 /// Parts that are passed one after the other: statements, or an expression with its `&&` and `||`.
 ///
-/// `&&` binds closer than `||`. Round brackets leave no node, so `(a || b) && c` is counted as
-/// `a || b && c`.
+/// `&&` binds closer than `||`. Round brackets leave no node and `!` neither, so `(a || b) && c` is
+/// counted as `a || b && c`: 4 ways and not 5. The number is an estimate where both are mixed.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::engine) struct RunOfNodes {
     /// Ways through the part since the last operator.

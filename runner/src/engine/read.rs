@@ -27,6 +27,9 @@ pub(super) struct Steps {
     pub(super) tree: u64,
 }
 
+/// A file above this size gets its memory at once, and gives it back at once.
+pub(super) const LARGE_BYTES: usize = 1 << 20;
+
 /// Turns the bytes of a file into tokens and a tree. Tests give their own.
 pub(super) type Parse = fn(SourceLanguage, &[u8], &mut Tokens, &mut Tree) -> Result<Steps, Reason>;
 
@@ -48,14 +51,23 @@ pub fn read(
     read_with(set, bytes, plan, limits, parse)
 }
 
-fn parse(
+pub(super) fn parse(
     language: SourceLanguage,
     text: &[u8],
     into: &mut Tokens,
     nodes: &mut Tree,
 ) -> Result<Steps, Reason> {
+    let is_large = text.len() > LARGE_BYTES;
+    if is_large {
+        // A list that grows is copied, and for a moment both copies are there. Memory that nobody
+        // writes to costs nothing.
+        into.reserve(text.len().min(Limits::FILE_TOKENS) + 1);
+    }
     let mut lexer = Fuel::for_text(text.len());
     tokens(language, text, &mut lexer, into)?;
+    if is_large {
+        nodes.reserve(into.len());
+    }
     let mut reader = Fuel::for_tree(into.len());
     tree(language, text, into, &mut reader, nodes)?;
     Ok(Steps {

@@ -8,6 +8,7 @@ use super::super::super::facts::{
     ClosureMark, Keyword, LiteralUse, Node, NodeKind, Operator, TokenKind, TokenSpan,
 };
 use super::super::Moment;
+use super::super::usage::{Side, usage_between};
 use super::operators::{BINARY, COMPARING, GOING_ON, STARTING, has};
 use super::target::Target;
 use super::value::Value;
@@ -118,32 +119,56 @@ impl Python<'_> {
     /// Operands with operators between them, without `if` and `lambda`.
     pub(super) fn operands(&mut self) -> Result<Value, Reason> {
         let mut value = self.operand()?;
+        let mut before = None;
         // The keyword of the last `and` or `or`. Equal ones in a row are one run.
         let mut run = None;
         loop {
             let (kind, code) = self.reader.ahead(0);
-            let is_comparing = match self.reader.keyword() {
+            let side = match self.reader.keyword() {
                 Some(word @ (Keyword::And | Keyword::Or)) => {
                     self.short_circuit(word, run)?;
                     run = Some(word);
-                    false
+                    Side::Parts
                 }
-                Some(Keyword::In | Keyword::Is) => true,
+                Some(Keyword::In | Keyword::Is) => Side::Compares,
                 Some(Keyword::Not) if self.is_not_in() => {
                     self.reader.step()?;
-                    true
+                    Side::Compares
                 }
-                None if kind == TokenKind::Operator && has(BINARY, code) => has(COMPARING, code),
-                _ => return Ok(value),
+                None if kind == TokenKind::Operator && has(COMPARING, code) => Side::Compares,
+                None if kind == TokenKind::Operator && has(BINARY, code) => Side::Joins,
+                _ => {
+                    if before.is_some() {
+                        self.set_usage(value, self.usage_between(before, None));
+                        value = Value::OTHER;
+                    }
+                    return Ok(value);
+                }
             };
+            self.set_usage(value, self.usage_between(before, Some(side)));
             self.reader.step()?;
-            if is_comparing {
-                self.compared(value)?;
-            } else {
-                self.operand()?;
+            if side == Side::Compares {
+                // `is not` is one operator.
+                self.reader.eat_keyword(Keyword::Not)?;
             }
-            value = Value::OTHER;
+            before = Some(side);
+            // Several texts beside each other are one value, and all of them have its use.
+            let usage = match side {
+                Side::Parts => self.context.usage,
+                Side::Compares | Side::Joins => self.usage_between(before, None),
+            };
+            value = self.using(usage, Self::operand)?;
         }
+    }
+
+    /// In an assertion the compared value is the expected one.
+    fn usage_between(&self, before: Option<Side>, after: Option<Side>) -> LiteralUse {
+        let own = self.context.usage;
+        let usage = usage_between(before, after, own);
+        if usage == LiteralUse::Compared && own == LiteralUse::Expected {
+            return own;
+        }
+        usage
     }
 
     fn is_not_in(&self) -> bool {
@@ -161,19 +186,6 @@ impl Python<'_> {
             self.set_flag(node, Node::RUN_START);
         }
         Ok(())
-    }
-
-    /// The operand behind an operator that compares. `before` is the one before it.
-    fn compared(&mut self, before: Value) -> Result<(), Reason> {
-        let usage = if self.context.usage == LiteralUse::Expected {
-            LiteralUse::Expected
-        } else {
-            LiteralUse::Compared
-        };
-        self.set_usage(before, usage);
-        // `is not` is one operator.
-        self.reader.eat_keyword(Keyword::Not)?;
-        self.using(usage, Self::operand).map(drop)
     }
 
     /// One operand with the signs before it, or `name := value`.
@@ -212,7 +224,15 @@ impl Python<'_> {
                 call.is_awaited = true;
             }
         }
-        Ok(if has_sign { Value::OTHER } else { value })
+        Ok(if has_sign {
+            // `-1` is still one number.
+            Value {
+                literal: value.literal,
+                ..Value::OTHER
+            }
+        } else {
+            value
+        })
     }
 
     /// An atom with all that follows it: `.name`, `(...)` and `[...]`. With a target, the last
@@ -300,7 +320,9 @@ impl Python<'_> {
         let mut count = 0;
         self.using(LiteralUse::Other, |python| {
             python.below(NodeKind::Condition, |body| {
+                let names = body.reader.open(NodeKind::Statement)?;
                 count = body.closure_parameters()?;
+                body.reader.close_or_drop(names);
                 if !body.eat(Operator::Colon)? {
                     body.unknown();
                 }

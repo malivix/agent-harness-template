@@ -24,6 +24,7 @@ pub use file_lines::FileLines;
 pub use history_scope::HistoryScope;
 
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::Work;
 use super::answer::{Origin, Reason};
@@ -32,7 +33,7 @@ use crate::store::Store;
 use clock::Clock;
 use fact::Fact as _;
 use recall::{Recall, Recalled, Trust};
-use repository::Repository;
+use repository::{Dated, Repository};
 
 /// Commits with their files.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,15 +43,17 @@ pub struct History {
     /// The Unix time at which the oldest one was made, or `i64::MAX` without a commit. The time of
     /// an author can lie before it.
     pub reaches_back_to: i64,
-    /// All of the scope is here. False when a shallow clone is cut within it.
+    /// All of the scope is here. False when a shallow clone is cut within it, or when a year has
+    /// more commits than are read.
     pub complete: bool,
     /// Whether some came from the store.
     pub origin: Origin,
 }
 
-/// How far back [`HistoryScope::Year`] goes, from the time of the head and not from now: so the
-/// same head has the same history on each day.
-const YEAR: i64 = 365 * 24 * 60 * 60;
+const DAY: i64 = 24 * 60 * 60;
+/// How far back [`HistoryScope::Year`] goes, from the newest commit and not from now: so the same
+/// head has the same history on each day.
+const YEAR: i64 = 365 * DAY;
 /// The most commits of [`HistoryScope::Year`].
 const MOST: usize = 5_000;
 
@@ -143,11 +146,16 @@ fn year(
     clock: &Clock<'_>,
 ) -> Result<History, Reason> {
     let mut listed = repository.list(head, MOST)?;
-    let newest = listed.first().ok_or(Reason::Unreadable)?.time;
-    listed.retain(|commit| commit.time >= newest.saturating_sub(YEAR));
-    let in_scope = listed.len();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |now| now.as_secs().try_into().unwrap_or(i64::MAX));
+    let (in_scope, since, has_all) = span(&listed, now);
+    listed.truncate(in_scope);
     listed.retain(|commit| !repository.is_cut(&commit.id));
-    let oldest = listed.iter().map(|commit| commit.time).min();
+    if listed.is_empty() {
+        return Err(Reason::ShallowHistory);
+    }
+    let times = listed.iter().map(|commit| commit.time);
+    let oldest = times.filter(|&time| time >= since).min();
     let ids: Vec<ObjectId> = listed.iter().map(|commit| commit.id).collect();
     let recalled = if repository.is_partial() {
         names(repository, &ids, clock)?
@@ -164,11 +172,30 @@ fn year(
     let stored = pairs.filter(|(_, is_stored)| **is_stored);
     let oldest_stored = stored.map(|(commit, _)| commit.time).min();
     Ok(History {
-        reaches_back_to: oldest.ok_or(Reason::ShallowHistory)?,
-        complete: in_scope == recalled.facts.len(),
+        reaches_back_to: oldest.unwrap_or(since),
+        complete: has_all && in_scope == recalled.facts.len(),
         origin: oldest_stored.map_or(Origin::Fresh, |time| Origin::Stored { oldest: time }),
         commits: recalled.facts,
     })
+}
+
+/// How many of the commits, which Git lists by time as far as the parents allow, belong to the
+/// year, when it began, and whether no more of them can stand behind the last one.
+fn span(listed: &[Dated], now: i64) -> (usize, i64, bool) {
+    // A clock that was wrong once can put a commit into the future, and then all others would be
+    // too old. Clocks differ by some hours at most. When all are too new, the own clock is wrong.
+    let latest = now.saturating_add(DAY);
+    let is_possible = |commit: &&Dated| commit.time <= latest;
+    let newest = listed.iter().filter(is_possible).map(|it| it.time).max();
+    let latest = newest.map_or(i64::MAX, |_| latest);
+    let newest = newest.or_else(|| listed.iter().map(|it| it.time).max());
+    let since = newest.unwrap_or(now).saturating_sub(YEAR);
+    // An older one before the last one of the year has a wrong time: what it stands on is newer.
+    let last = listed
+        .iter()
+        .rposition(|commit| (since..=latest).contains(&commit.time));
+    let has_all = listed.len() < MOST || listed.last().is_some_and(|oldest| oldest.time < since);
+    (last.map_or(0, |last| last + 1), since, has_all)
 }
 
 /// The commits of a partial clone. They are not stored: their lines are missing.

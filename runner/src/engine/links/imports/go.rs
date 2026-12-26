@@ -47,7 +47,10 @@ pub(super) fn find(
             files.extend(spots.iter().map(|spot| spot.file));
             return Ok(Found::Files);
         }
-        if packages.needs(places, Family::Go, folder, name).is_some() {
+        if packages
+            .needs(places, Family::Go, (folder, false), name)
+            .is_some()
+        {
             return Ok(Found::Outside(import.path));
         }
     }

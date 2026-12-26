@@ -1,28 +1,23 @@
 //! Copies the functions that flow needs while their file is read.
 
-use super::NameTable;
 use super::answer::Reason;
 use super::facts::{
-    Comment, FileText, FunctionMark, KeptFunction, NameId, Node, RowRef, TextGap, TokenKind, Tokens,
+    Comment, FileText, FunctionMark, KeptFunction, NameId, Node, RowRef, TextGap, TextName,
+    TokenKind, Tokens,
 };
 use super::names::Texts;
 
 /// Copies the function at `row` of `file.tree.functions`, with the names in the numbers of
-/// `names`.
+/// `texts`.
 ///
 /// The functions inside it are copied too. When its name stands before its first token, as in
 /// `const f = () => 1`, the node of the function has the first token instead.
 ///
 /// # Errors
 ///
-/// As [`NameTable::add`], or [`Reason::UnknownForm`] when the file has no such row or its tokens
+/// As `NameTable::add`, or [`Reason::UnknownForm`] when the file has no such row or its tokens
 /// do not fit.
-pub fn keep(file: &FileText<'_>, row: u32, names: &mut NameTable) -> Result<KeptFunction, Reason> {
-    keep_with(file, row, &mut Texts::new(file, names))
-}
-
-/// As [`keep`]. A name that `texts` already gave costs no search.
-pub(super) fn keep_with(
+pub(super) fn keep(
     file: &FileText<'_>,
     row: u32,
     texts: &mut Texts<'_>,
@@ -116,6 +111,7 @@ impl<'a> Part<'a> {
             line_starts: line_starts.collect(),
             comments: self.comments(),
             gaps: self.gaps(),
+            text_names: self.text_names(texts)?,
             ..Tokens::default()
         })
     }
@@ -158,6 +154,18 @@ impl<'a> Part<'a> {
             start: gap.start - self.start,
             end: gap.end - self.start,
             ..*gap
+        });
+        moved.collect()
+    }
+
+    fn text_names(&self, texts: &mut Texts<'_>) -> Result<Vec<TextName>, Reason> {
+        let all = &self.all.text_names;
+        let next = all.partition_point(|text| (text.token as usize) < self.first);
+        let inside = all[next..].iter();
+        let inside = inside.map_while(|text| Some((self.local(text.token)?, text.name)));
+        let moved = inside.map(|(token, name)| {
+            let name = texts.name(name)?.number();
+            Ok(TextName { token, name })
         });
         moved.collect()
     }

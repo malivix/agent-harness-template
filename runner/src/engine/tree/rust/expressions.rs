@@ -4,6 +4,7 @@
 use super::super::super::facts::{
     Access, Keyword, LiteralUse, Node, NodeKind, Operator, TokenKind,
 };
+use super::super::usage::{Side, usage_between};
 use super::operand::{Form, Operand};
 use super::{Done, Reader, words};
 
@@ -26,6 +27,21 @@ enum Act {
     Compare,
     Range,
     Other,
+}
+
+impl Act {
+    fn side(self) -> Side {
+        match self {
+            Self::Compare => Side::Compares,
+            Self::Logic(_) | Self::Write(_) => Side::Parts,
+            Self::Range | Self::Other => Side::Joins,
+        }
+    }
+}
+
+/// What the operator does with a literal beside it. `None` when it stands between no values.
+pub(super) fn side(operator: Option<Operator>) -> Option<Side> {
+    act(operator).map(Act::side)
 }
 
 fn act(operator: Option<Operator>) -> Option<Act> {
@@ -120,9 +136,12 @@ impl Reader<'_> {
             mode
         };
         let mut left = left;
-        let mut run = None;
+        let (mut run, mut last) = (None, None);
         while let Some(act) = self.next_act() {
             let before = self.names.len();
+            let side = Some(act.side());
+            self.settle(left, usage_between(last, side, LiteralUse::Other));
+            last = side;
             match act {
                 Act::Logic(kind) => {
                     let node = self.on.leaf(kind)?;
@@ -137,22 +156,12 @@ impl Reader<'_> {
                 }
                 Act::Compare | Act::Range | Act::Other => {}
             }
-            if act == Act::Compare {
-                self.settle(left, LiteralUse::Compared);
-            } else {
-                self.settle(left, LiteralUse::Other);
-            }
             self.on.step()?;
             if act == Act::Range && !self.starts_value(0, mode) {
                 left = Operand::new(left.first, Form::Other);
                 continue;
             }
-            let usage = if act == Act::Compare {
-                LiteralUse::Compared
-            } else {
-                LiteralUse::Other
-            };
-            left = self.operand(mode, usage)?;
+            left = self.operand(mode, usage_between(side, None, LiteralUse::Other))?;
             self.names.truncate(before);
             if left.form == Form::Absent {
                 self.unexpected();
@@ -175,9 +184,7 @@ impl Reader<'_> {
         let Form::Literal(row) = operand.form else {
             return;
         };
-        if let Some(mark) = self.on.tree().literals.get_mut(row)
-            && mark.usage != LiteralUse::Compared
-        {
+        if let Some(mark) = self.on.tree().literals.get_mut(row) {
             mark.usage = usage;
         }
     }

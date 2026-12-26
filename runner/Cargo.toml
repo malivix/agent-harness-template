@@ -21,6 +21,11 @@ path = "src/main.rs"
 name = "step-probe"
 path = "src/bin/step-probe.rs"
 
+# It compares itself with answers that were written by hand.
+[[example]]
+name = "engine_dump"
+test = true
+
 [dependencies]
 cargo_metadata = "=0.23.1"
 globset = "=0.4.21"

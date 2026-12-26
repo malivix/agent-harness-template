@@ -1,5 +1,6 @@
 //! What stands on the disk: one look at many files, and the bytes of one.
 
+use std::collections::HashSet;
 use std::fs::{File, Metadata};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,38 @@ const TICK: Duration = Duration::from_millis(20);
 
 fn is_absence(error: &std::io::Error) -> bool {
     matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
+/// Those folders on the way to `paths` that are links. What stands behind one is no file of this
+/// project, and Git says that the files below it are gone.
+pub(super) fn linked_folders<'a>(
+    root: &Path,
+    paths: impl Iterator<Item = &'a Path>,
+    threads: usize,
+) -> HashSet<&'a Path> {
+    let mut folders = HashSet::new();
+    for path in paths {
+        for folder in path.ancestors().skip(1) {
+            // Whoever put it in did the same with the folders above.
+            if folder == Path::new("") || !folders.insert(folder) {
+                break;
+            }
+        }
+    }
+    let folders: Vec<&Path> = folders.into_iter().collect();
+    let are_links = each(&folders, threads, |folder| root.join(folder).is_symlink());
+    let folders = folders.into_iter().zip(are_links);
+    folders
+        .filter_map(|(folder, is_link)| is_link.then_some(folder))
+        .collect()
+}
+
+/// Looks at `path` below `root`. A file behind one of the `linked` folders is absent.
+pub(super) fn look_below(root: &Path, path: &Path, linked: &HashSet<&Path>) -> FileLook {
+    if !linked.is_empty() && path.ancestors().any(|folder| linked.contains(folder)) {
+        return FileLook::Absent;
+    }
+    look(&root.join(path))
 }
 
 /// Looks at a path, and not at what a link leads to.

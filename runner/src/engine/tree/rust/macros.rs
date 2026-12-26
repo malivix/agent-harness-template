@@ -1,8 +1,21 @@
-//! Calls and declarations of macros. Only the literals inside are written down.
+//! Calls and declarations of macros.
+//!
+//! What a macro does with its text is known only to the macro. Two things are read all the same:
+//!
+//! - The items inside of a call that stands between items, as in `cfg_rt! { mod a; }`. The macro
+//!   gives them out, or nobody would write them so.
+//! - The literals, because assertions are macros.
+//!
+//! A function gets [`FunctionFlags::UNREAD_PART`] when a macro in it holds a word that would
+//! count, such as `if`. The calls in a macro have no row anywhere: who asks whether something is
+//! used must ask the names.
 
 use super::super::super::facts::{
-    CallMark, Keyword, LiteralUse, Node, NodeKind, Operator, Rows, TokenKind,
+    CallMark, FunctionFlags, Keyword, LiteralUse, Node, NodeKind, Operator, Rows, TokenKind,
 };
+use super::super::usage::{Side, usage_between};
+use super::expressions::side;
+use super::items::Stands;
 use super::{Done, Reader, position, rows, words};
 
 /// What a macro does with its literals, by its name.
@@ -36,8 +49,9 @@ impl Reader<'_> {
         }
         if self.is_macro_here() {
             let statement = self.open_at(NodeKind::Statement, first)?;
-            self.call_macro(before)?;
+            let form = self.start_macro(before)?;
             self.on.close(statement);
+            self.macro_body(form, Stands::BetweenItems)?;
             self.on.eat_operator(Operator::Semicolon)?;
         } else {
             self.gap_since(first);
@@ -48,6 +62,12 @@ impl Reader<'_> {
 
     /// Reads from the `!` on. The names of the path stand in `names` from `before` on.
     pub(super) fn call_macro(&mut self, before: usize) -> Done {
+        let form = self.start_macro(before)?;
+        self.macro_body(form, Stands::InCode)
+    }
+
+    /// The same up to the bracket.
+    fn start_macro(&mut self, before: usize) -> Done<MacroForm> {
         let name = self.on.last();
         let node = self.open_at(NodeKind::Call, name)?;
         self.change(node, |node| node.flags = Node::MACRO);
@@ -76,14 +96,17 @@ impl Reader<'_> {
             _ => MacroForm::Unknown,
         };
         self.on.step()?;
-        self.macro_literals(form)
+        Ok(form)
     }
 
-    /// Reads the bracket here and everything in it.
-    fn macro_literals(&mut self, form: MacroForm) -> Done {
+    /// Reads the bracket here and everything in it. `stands` says where the call does.
+    fn macro_body(&mut self, form: MacroForm, stands: Stands) -> Done {
         let Some(end) = self.open_group()? else {
             return Ok(());
         };
+        if stands == Stands::BetweenItems && self.holds_item(end)? {
+            return self.macro_items(end);
+        }
         let mut argument = 0_u32;
         // The end of the last bracket inside: what stands before it is no argument itself.
         let mut inner = 0;
@@ -101,37 +124,154 @@ impl Reader<'_> {
             }
             if is_top && self.on.is_operator(Operator::Comma) {
                 argument = argument.saturating_add(1);
-            } else if is_top && let Some(mate) = self.on.mate() {
-                inner = mate;
+            } else if let Some(mate) = self.on.mate() {
+                if is_top {
+                    inner = mate;
+                }
+                self.on.step()?;
+                // `if #[cfg(a)] { mod b; } else { mod c; }`.
+                if stands == Stands::BetweenItems && self.holds_item(mate)? {
+                    self.macro_items(mate)?;
+                }
+                continue;
+            } else if self.would_count() {
+                self.part_unread();
             }
             self.on.step()?;
         }
         self.close_group(end)
     }
 
+    /// Reads the items up to `end`, where the bracket around them closes. The last one can stand
+    /// without its `;`.
+    fn macro_items(&mut self, end: u32) -> Done {
+        self.on.enter()?;
+        let outer = self.scope.macro_end.replace(end);
+        self.items(end)?;
+        self.scope.macro_end = outer;
+        self.on.leave();
+        self.close_group(end)
+    }
+
+    /// An item stands between here and `end`, and not only in a bracket there.
+    fn holds_item(&mut self, end: u32) -> Done<bool> {
+        let mut place = self.on.place();
+        while place < end {
+            self.on.fuel().draw(1)?;
+            if let (TokenKind::Keyword, code) = self.token(place)
+                && let Some(keyword) = Keyword::from_code(code)
+            {
+                let next = self.token(place + 1);
+                let has_name = matches!(
+                    keyword,
+                    Keyword::Fn
+                        | Keyword::Struct
+                        | Keyword::Enum
+                        | Keyword::Mod
+                        | Keyword::Trait
+                        | Keyword::Type
+                        | Keyword::Const
+                        | Keyword::Static
+                );
+                let is_item = matches!(keyword, Keyword::Use | Keyword::Impl | Keyword::Extern)
+                    || (has_name && next.0 == TokenKind::Name)
+                    || (keyword == Keyword::Static
+                        && next == (TokenKind::Keyword, Keyword::Ref.code()));
+                if is_item {
+                    return Ok(true);
+                }
+            }
+            place = self.next_beside(place).unwrap_or(place + 1);
+        }
+        Ok(false)
+    }
+
+    /// The token here would be a branch, a jump, a wait or a function in a text that is read.
+    fn would_count(&self) -> bool {
+        if let Some(keyword) = self.on.keyword() {
+            return matches!(
+                keyword,
+                Keyword::If
+                    | Keyword::Match
+                    | Keyword::For
+                    | Keyword::While
+                    | Keyword::Loop
+                    | Keyword::Return
+                    | Keyword::Break
+                    | Keyword::Continue
+                    | Keyword::Await
+                    | Keyword::Fn
+                    | Keyword::Mod
+            );
+        }
+        match self.on.operator() {
+            // The arms of `select!`.
+            Some(Operator::FatArrow) => true,
+            // `a && b` and `a?`, but not `&&a`, `|| a` or `?a`.
+            Some(Operator::And | Operator::Or | Operator::Question) => {
+                let before = self.token(self.on.last());
+                match before {
+                    (TokenKind::Name | TokenKind::Number | TokenKind::Text, _) => true,
+                    (TokenKind::Keyword, code) => matches!(
+                        Keyword::from_code(code),
+                        Some(Keyword::True | Keyword::False | Keyword::SelfValue)
+                    ),
+                    (TokenKind::Operator, code) => matches!(
+                        Operator::from_code(code),
+                        Some(
+                            Operator::ParenClose
+                                | Operator::BracketClose
+                                | Operator::BraceClose
+                                | Operator::Question
+                        )
+                    ),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// The counts of the function around are lower bounds.
+    fn part_unread(&mut self) {
+        let Some(own) = self.scope.function else {
+            return;
+        };
+        if let Some(mark) = self.on.tree().functions.get_mut(own as usize) {
+            mark.flags = mark.flags.with(FunctionFlags::UNREAD_PART);
+        }
+    }
+
     fn macro_usage(&self, form: MacroForm, argument: u32, end: u32) -> LiteralUse {
         let place = self.on.place();
-        let before = self.token(place - 1);
-        let compares = |(kind, code): (TokenKind, u32)| {
-            kind == TokenKind::Operator
-                && matches!(
-                    Operator::from_code(code),
-                    Some(Operator::Same | Operator::Different)
-                )
+        // A comma, the bracket around it and its end leave the literal alone.
+        let starts = |token: u32| {
+            self.token_is(token, Operator::Comma)
+                || self.on.tokens().mate.get(token as usize) == Some(&end)
         };
-        let comma = (TokenKind::Operator, Operator::Comma.code());
-        let opens = self.on.tokens().mate.get(place as usize - 1) == Some(&end);
-        let is_whole =
-            (before == comma || opens) && (place + 1 == end || self.on.ahead(1) == comma);
-        if form == MacroForm::Condition && (compares(before) || compares(self.on.ahead(1)))
-            || form == MacroForm::Comparison && is_whole && argument < 2
+        let side = |token: u32| side(self.operator_at(token)).unwrap_or(Side::Joins);
+        let mut before = place - 1;
+        if self.token_is(before, Operator::Minus)
+            && (starts(before - 1) || side(before - 1) != Side::Joins)
         {
-            return LiteralUse::Expected;
+            before -= 1;
         }
-        match (is_whole, form == MacroForm::List) {
-            (true, true) => LiteralUse::Built,
-            (true, false) => LiteralUse::Passed,
-            (false, _) => LiteralUse::Other,
+        let after = place + 1;
+        let before = (!starts(before)).then(|| side(before));
+        let is_end = after == end || self.token_is(after, Operator::Comma);
+        let alone = match form {
+            MacroForm::Comparison if argument < 2 => LiteralUse::Expected,
+            MacroForm::List => LiteralUse::Built,
+            MacroForm::Comparison | MacroForm::Condition | MacroForm::Unknown => LiteralUse::Passed,
+        };
+        let usage = usage_between(before, (!is_end).then(|| side(after)), alone);
+        if usage != LiteralUse::Compared {
+            return usage;
+        }
+        if form == MacroForm::Condition {
+            LiteralUse::Expected
+        } else {
+            LiteralUse::Other
         }
     }
 
@@ -140,7 +280,7 @@ impl Reader<'_> {
         for _ in 0..3 {
             self.on.step()?;
         }
-        self.macro_literals(MacroForm::Unknown)?;
+        self.macro_body(MacroForm::Unknown, Stands::InCode)?;
         self.on.eat_operator(Operator::Semicolon)?;
         Ok(())
     }
@@ -150,10 +290,10 @@ impl Reader<'_> {
         self.on.step()?;
         self.on.step()?;
         if self.on.is_operator(Operator::ParenOpen) {
-            self.macro_literals(MacroForm::Unknown)?;
+            self.macro_body(MacroForm::Unknown, Stands::InCode)?;
         }
         if self.on.is_operator(Operator::BraceOpen) {
-            return self.macro_literals(MacroForm::Unknown);
+            return self.macro_body(MacroForm::Unknown, Stands::InCode);
         }
         self.unexpected();
         Ok(())

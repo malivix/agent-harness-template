@@ -20,6 +20,7 @@ pub(in crate::engine) const WORDS: &[&str] = &[
     "async",
     "constructor",
     "declare",
+    "exports",
     "from",
     "get",
     "global",
@@ -46,8 +47,8 @@ pub(in crate::engine) const WORDS: &[&str] = &[
     "using",
 ];
 
-/// See [`tokens`](super::tokens). `language` tells `TypeScript` from `Script`: only the second
-/// one has markup.
+/// See [`tokens`](super::tokens). Only `TypeScript` has no
+/// markup.
 pub(super) fn tokens(
     language: SourceLanguage,
     text: &[u8],
@@ -58,7 +59,7 @@ pub(super) fn tokens(
         scanner: Scanner::new(language, text, WORDS, fuel, into)?,
         text,
         modes: Vec::new(),
-        has_markup: language == SourceLanguage::Script,
+        has_markup: language != SourceLanguage::TypeScript,
         no_pattern_until: 0,
         brackets: Vec::new(),
         brackets_end: 0,
@@ -211,7 +212,8 @@ impl Lexer<'_> {
         let length = rest.iter().position(|&byte| {
             let is_sign = matches!(byte, b'+' | b'-') && matches!(before, b'e' | b'E') && !has_base;
             let is_dot = byte == b'.' && !has_dot;
-            has_dot |= is_dot;
+            // `1e5.x` and `1n.x` read a field.
+            has_dot |= is_dot || matches!(byte, b'e' | b'E' | b'n');
             before = byte;
             is_number &=
                 has_base || !byte.is_ascii_alphabetic() || matches!(byte, b'e' | b'E' | b'n');
@@ -704,7 +706,7 @@ fn is_wide_space(letter: char) -> bool {
 
 /// What the tokens so far say about the next one.
 mod before {
-    use super::{Keyword, Operator, TokenKind, Tokens};
+    use super::{Keyword, Operator, TokenKind, Tokens, WORDS};
 
     fn operator(tokens: &Tokens, index: usize) -> Option<Operator> {
         let is_operator = tokens.kind[index] == TokenKind::Operator;
@@ -742,11 +744,10 @@ mod before {
                 Some(Operator::BracketClose | Operator::Increment | Operator::Decrement) => false,
                 _ => true,
             },
-            TokenKind::Name
-            | TokenKind::Number
-            | TokenKind::Text
-            | TokenKind::TemplateEnd
-            | TokenKind::Markup => false,
+            TokenKind::Name => is_after_target(tokens, last),
+            TokenKind::Number | TokenKind::Text | TokenKind::TemplateEnd | TokenKind::Markup => {
+                false
+            }
             TokenKind::TemplateStart
             | TokenKind::Lifetime
             | TokenKind::LineEnd
@@ -802,16 +803,113 @@ mod before {
             );
         }
         operator(tokens, first).is_none_or(|before| {
-            matches!(
-                before,
-                Operator::Semicolon
-                    | Operator::BraceOpen
-                    | Operator::BraceClose
-                    | Operator::ParenClose
-                    | Operator::FatArrow
-                    | Operator::Greater
-            )
+            (before == Operator::Colon && is_statement_colon(tokens, first))
+                || matches!(
+                    before,
+                    Operator::Semicolon
+                        | Operator::BraceOpen
+                        | Operator::BraceClose
+                        | Operator::ParenClose
+                        | Operator::FatArrow
+                        | Operator::Greater
+                )
         })
+    }
+
+    /// The most tokens that a look back passes, so many of them cost no more than the file.
+    const MOST_BACK: usize = 32;
+
+    /// The token before the one at `index`, or before its partner when it closes a bracket.
+    fn step_back(tokens: &Tokens, index: usize) -> Option<usize> {
+        let mate = tokens.mate[index];
+        let first = if mate == Tokens::NONE {
+            index
+        } else {
+            index.min(mate as usize)
+        };
+        first.checked_sub(1)
+    }
+
+    /// The `:` at `index` ends `case a:`, `default:` or a label. A block follows, and no object.
+    fn is_statement_colon(tokens: &Tokens, index: usize) -> bool {
+        let Some(last) = index.checked_sub(1) else {
+            return false;
+        };
+        let starts_statement = |name: usize| {
+            name == 0
+                || matches!(
+                    operator(tokens, name - 1),
+                    Some(
+                        Operator::Semicolon
+                            | Operator::BraceClose
+                            | Operator::ParenClose
+                            | Operator::Colon
+                    )
+                )
+                || tokens.flags[name] & Tokens::AFTER_BREAK != 0
+        };
+        if keyword(tokens, last) == Some(Keyword::Default)
+            || (tokens.kind[last] == TokenKind::Name && starts_statement(last))
+        {
+            return true;
+        }
+        // Each `:` on the way back needs a `?` of its own, or it is the one before a value.
+        let mut colons = 0_u32;
+        let mut place = Some(last);
+        for _ in 0..MOST_BACK {
+            let Some(own) = place else {
+                return false;
+            };
+            match (keyword(tokens, own), operator(tokens, own)) {
+                (Some(Keyword::Case), _) => return colons == 0,
+                (_, Some(Operator::Colon)) => colons += 1,
+                (_, Some(Operator::Question)) if colons > 0 => colons -= 1,
+                (_, Some(Operator::Question | Operator::Semicolon | Operator::BraceOpen)) => {
+                    return false;
+                }
+                _ => {}
+            }
+            place = step_back(tokens, own);
+        }
+        false
+    }
+
+    /// The name at `index` is the `of` of `for (const a of b)`, so a value follows.
+    fn is_after_target(tokens: &Tokens, index: usize) -> bool {
+        if WORDS.get(tokens.value[index] as usize) != Some(&"of") {
+            return false;
+        }
+        let mut place = index.checked_sub(1);
+        let ends_target = |own: usize| {
+            tokens.kind[own] == TokenKind::Name
+                || matches!(
+                    operator(tokens, own),
+                    Some(Operator::BraceClose | Operator::BracketClose | Operator::ParenClose)
+                )
+        };
+        if !place.is_some_and(ends_target) {
+            return false;
+        }
+        for _ in 0..MOST_BACK {
+            let Some(own) = place else {
+                return false;
+            };
+            match operator(tokens, own) {
+                Some(Operator::ParenOpen) if own > 0 => {
+                    let before = keyword(tokens, own - 1);
+                    let is_await = before == Some(Keyword::Await) && own > 1;
+                    let before = if is_await {
+                        keyword(tokens, own - 2)
+                    } else {
+                        before
+                    };
+                    return before == Some(Keyword::For);
+                }
+                Some(Operator::Semicolon | Operator::BraceOpen | Operator::Equal) => return false,
+                _ => place = step_back(tokens, own),
+            }
+        }
+        false
     }
 
     /// The `!` at `index` stands behind a value, as in `x! / y`.
@@ -851,14 +949,24 @@ mod before {
                     | Keyword::Yield
                     | Keyword::Await
                     | Keyword::Throw
+                    | Keyword::Typeof
+                    | Keyword::Void
             )
         })
     }
 
-    /// A member of a type can start here.
+    /// A member of a type can start here, or one with the name `void` or `typeof` did.
     pub(super) fn is_member_start(tokens: &Tokens) -> bool {
-        is_after(tokens, Operator::BraceOpen)
-            || is_after(tokens, Operator::Semicolon)
-            || is_after(tokens, Operator::Comma)
+        let Some(last) = tokens.len().checked_sub(1) else {
+            return false;
+        };
+        let is_name = matches!(keyword(tokens, last), Some(Keyword::Typeof | Keyword::Void));
+        let before = last.checked_sub(usize::from(is_name));
+        before.is_some_and(|before| {
+            matches!(
+                operator(tokens, before),
+                Some(Operator::BraceOpen | Operator::Semicolon | Operator::Comma)
+            )
+        })
     }
 }

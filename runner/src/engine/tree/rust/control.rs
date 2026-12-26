@@ -179,7 +179,7 @@ impl Reader<'_> {
             self.scope.loops = loops.saturating_add(1);
         } else if self.on.eat_keyword(Keyword::For)? {
             let condition = self.on.open(NodeKind::Condition)?;
-            self.patterns()?;
+            self.sure(Self::patterns)?;
             if self.on.eat_keyword(Keyword::In)? {
                 self.value(Mode::Header, LiteralUse::Other)?;
             } else {

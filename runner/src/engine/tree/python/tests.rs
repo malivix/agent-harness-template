@@ -2,7 +2,6 @@
 
 mod damage;
 mod marks;
-mod second_reader;
 mod shapes;
 
 use super::super::super::Fuel;

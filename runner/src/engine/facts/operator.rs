@@ -268,7 +268,9 @@ impl Operator {
         let own = match language {
             SourceLanguage::Rust => RUST,
             SourceLanguage::Python => PYTHON,
-            SourceLanguage::TypeScript | SourceLanguage::Script => SCRIPT,
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                SCRIPT
+            }
             SourceLanguage::Go => GO,
         };
         let is_long = rest.get(1).is_some_and(u8::is_ascii_punctuation);

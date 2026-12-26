@@ -1,15 +1,26 @@
 //! Patterns. Each name that one makes leaves a `Define`.
 
-use super::super::super::facts::{Keyword, LiteralUse, NodeKind, Operator, TokenKind};
+use super::super::super::facts::{
+    Keyword, LiteralUse, NameMark, NameReach, NodeKind, Operator, TokenKind,
+};
 use super::{Done, Reader, words};
 
 impl Reader<'_> {
-    /// A pattern without choices at its top, for the parameters of a closure.
-    pub(super) fn pattern(&mut self) -> Done {
+    /// A pattern without choices at its top, for a parameter.
+    pub(super) fn parameter_pattern(&mut self) -> Done {
         self.on.enter()?;
-        self.one_pattern()?;
+        self.sure(Self::one_pattern)?;
         self.on.leave();
         Ok(())
+    }
+
+    /// Reads a pattern that fits always: of a parameter, a loop or a `let`. There a large letter
+    /// starts a new name, or the name of the only value of a type.
+    pub(super) fn sure<T>(&mut self, read: impl FnOnce(&mut Self) -> Done<T>) -> Done<T> {
+        let before = std::mem::replace(&mut self.is_sure, true);
+        let done = read(self)?;
+        self.is_sure = before;
+        Ok(done)
     }
 
     /// `A | B | C`. The result is how many there are.
@@ -140,7 +151,8 @@ impl Reader<'_> {
     }
 
     /// True when the name here is a new one. The text does not tell a constant from it, but by
-    /// custom only constants and variants start with a large letter.
+    /// custom only constants and variants start with a large letter. `TokenMarks` keeps the doubt
+    /// about a large one that is made.
     fn makes_name(&self) -> bool {
         let is_path = matches!(
             self.operator_ahead(1),
@@ -149,7 +161,15 @@ impl Reader<'_> {
             )
         );
         let first = self.on.text(self.on.place()).first();
-        !is_path && !first.is_some_and(u8::is_ascii_uppercase)
+        !is_path && (self.is_sure || !first.is_some_and(u8::is_ascii_uppercase))
+    }
+
+    /// Notes that the name at `token` stands for a field too.
+    pub(super) fn mark_field(&mut self, token: u32) {
+        if self.token(token).0 == TokenKind::Name {
+            let reach = NameReach::Field;
+            self.on.tree().names.push(NameMark { token, reach });
+        }
     }
 
     /// Patterns between `()` or `[]`.
@@ -177,11 +197,15 @@ impl Reader<'_> {
             if self.on.place() >= end {
                 break;
             }
-            if self.operator_ahead(1) == Some(Operator::Colon) {
+            let is_short = self.operator_ahead(1) != Some(Operator::Colon);
+            if !is_short {
                 self.on.step()?;
                 self.on.step()?;
             }
             self.patterns()?;
+            if is_short {
+                self.mark_field(self.on.last());
+            }
             self.next_in_list(end)?;
         }
         self.close_group(end)

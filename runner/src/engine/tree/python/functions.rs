@@ -116,7 +116,7 @@ impl Python<'_> {
 
     fn type_parameters_of_function(&mut self) -> Result<(), Reason> {
         if self.is(Operator::BracketOpen) {
-            self.below(NodeKind::Statement, Self::type_parameters)?;
+            self.below(NodeKind::Statement, |own| own.type_parameters(None))?;
         }
         Ok(())
     }

@@ -38,6 +38,13 @@ pub(super) fn is_pointer(bytes: &[u8]) -> bool {
     bytes.starts_with(POINTER)
 }
 
+/// The size of the content that a Git LFS pointer stands for.
+pub(super) fn pointed_size(pointer: &[u8]) -> Option<u64> {
+    let mut lines = pointer.split(|byte| *byte == b'\n');
+    let size = lines.find_map(|line| line.strip_prefix(b"size "))?;
+    std::str::from_utf8(size).ok()?.trim_end().parse().ok()
+}
+
 /// All lines of a text. Without a text the range has no end, so every place counts as changed:
 /// what nobody compared must not read as untouched.
 pub(super) fn all(text: Option<&[u8]>) -> Vec<LineRange> {

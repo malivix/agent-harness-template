@@ -2,7 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    Keyword, LiteralUse, MemberKind, MemberMark, Operator, TokenKind, TokenSpan,
+    Keyword, LiteralUse, MemberKind, MemberMark, NameMark, NameReach, Operator, TokenKind,
+    TokenSpan, Tokens,
 };
 use super::{Go, length};
 
@@ -46,11 +47,9 @@ impl Go<'_> {
             }
             (_, Some(Keyword::Func)) => {
                 self.reader.step()?;
-                let rows = self.parameters()?;
-                self.take_off(rows.start);
+                self.parameters_of_type()?;
                 if self.reader.is_operator(Operator::ParenOpen) {
-                    let results = self.parameters()?;
-                    self.take_off(results.start);
+                    self.parameters_of_type()?;
                     return Ok(false);
                 }
                 Ok(self.starts_type())
@@ -132,12 +131,14 @@ impl Go<'_> {
     }
 
     /// `[P any, Q ~int | string]`.
-    pub(super) fn type_parameters(&mut self) -> Result<(), Reason> {
+    pub(super) fn type_parameters(&mut self, reach: NameReach) -> Result<(), Reason> {
         let Some(end) = self.open_group()? else {
             return Ok(());
         };
         while self.reader.place() < end {
-            self.expect_name()?;
+            if let Some(token) = self.expect_name()? {
+                self.reader.tree().names.push(NameMark { token, reach });
+            }
             if self.reader.eat_operator(Operator::Comma)? {
                 continue;
             }
@@ -169,24 +170,55 @@ impl Go<'_> {
             return Ok(false);
         }
         let next = self.reader.ahead(2);
-        if next != (TokenKind::Operator, Operator::Star.code()) {
-            let (comma, tilde) = (Operator::Comma.code(), Operator::Tilde.code());
-            let is_sign =
-                next == (TokenKind::Operator, comma) || next == (TokenKind::Operator, tilde);
-            let is_call = next == (TokenKind::Operator, Operator::ParenOpen.code());
-            return Ok(is_sign || (starts_type(next) && !is_call));
+        let is = |operator: Operator| next == (TokenKind::Operator, operator.code());
+        if !is(Operator::Star) && !is(Operator::ParenOpen) {
+            return Ok(is(Operator::Comma) || is(Operator::Tilde) || starts_type(next));
         }
-        // `[P *C]` is a product, unless a comma or a union shows that it is a list.
-        let Some(end) = self.reader.mate() else {
-            return Ok(false);
-        };
-        let first = self.reader.place();
-        self.reader.fuel().draw(u64::from(end - first))?;
+        // `[P *C]` is a product and `[P (C)]` a call, unless something in there can only be a part
+        // of a list or of a type.
+        self.holds_type(self.reader.place() + 2)
+    }
+
+    /// True when a comma, or something that can only be a type, follows in the bracket around.
+    fn holds_type(&mut self, first: u32) -> Result<bool, Reason> {
         let tokens = self.reader.tokens();
-        let signs = [Operator::Comma, Operator::Tilde, Operator::BitOr].map(Operator::code);
-        let range = first as usize..end as usize;
-        let mut inside = tokens.kind[range.clone()].iter().zip(&tokens.value[range]);
-        Ok(inside.any(|(&kind, value)| kind == TokenKind::Operator && signs.contains(value)))
+        let mut place = first as usize;
+        // The brackets that are open here. What stands in those of a call is no part of it.
+        let mut depth = 0_u32;
+        // True behind a value. A bracket there is a call or an element.
+        let mut has_value = false;
+        while let (Some(&kind), Some(&code)) = (tokens.kind.get(place), tokens.value.get(place)) {
+            self.reader.fuel().draw(1)?;
+            match (kind, Operator::from_code(code)) {
+                (TokenKind::End, _) => return Ok(false),
+                (TokenKind::Keyword, _) => return Ok(starts_type((kind, code))),
+                (TokenKind::Operator, Some(Operator::Tilde)) => return Ok(true),
+                (TokenKind::Operator, Some(Operator::Comma)) if depth == 0 => return Ok(true),
+                // `[]int`, but not the element `a[1]`.
+                (TokenKind::Operator, Some(Operator::BracketOpen)) if !has_value => {
+                    return Ok(true);
+                }
+                (TokenKind::Operator, Some(Operator::ParenOpen)) if !has_value => depth += 1,
+                (TokenKind::Operator, Some(operator)) if operator.is_closing() => {
+                    let Some(outer) = depth.checked_sub(1) else {
+                        return Ok(false);
+                    };
+                    depth = outer;
+                    has_value = true;
+                }
+                (TokenKind::Operator, Some(operator)) if operator.closed_by().is_some() => {
+                    let mate = tokens.mate[place];
+                    if mate == Tokens::NONE {
+                        return Ok(false);
+                    }
+                    place = mate as usize;
+                    has_value = true;
+                }
+                _ => has_value = kind != TokenKind::Operator,
+            }
+            place += 1;
+        }
+        Ok(false)
     }
 
     /// `struct { a, b int; T }`. Its fields become members when it is
@@ -282,11 +314,9 @@ impl Go<'_> {
                 return self.interface_method(item);
             }
             self.reader.step()?;
-            let rows = self.parameters()?;
-            self.take_off(rows.start);
+            self.parameters_of_type()?;
             if self.reader.is_operator(Operator::ParenOpen) {
-                let results = self.parameters()?;
-                self.take_off(results.start);
+                self.parameters_of_type()?;
             } else if self.starts_type() {
                 self.any_type()?;
             }

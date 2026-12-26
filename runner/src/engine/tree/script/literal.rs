@@ -2,6 +2,7 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{LiteralMark, LiteralUse, Operator, TokenKind};
+use super::super::usage::{Side, usage_between};
 use super::item::Context;
 use super::{Script, operator_token};
 
@@ -31,7 +32,7 @@ pub(super) fn expected_argument(first: Option<&[u8]>, name: &[u8]) -> Option<u32
 }
 
 impl Script<'_> {
-    /// Writes the literal here and moves over it. `first` is where its expression began.
+    /// Writes the literal here and moves over it. `first` is where its operand began.
     pub(super) fn literal(&mut self, first: u32, context: Context) -> Result<(), Reason> {
         let usage = self.usage(first, context);
         self.mark_literal(usage);
@@ -54,11 +55,15 @@ impl Script<'_> {
             let sign = self.token(first);
             sign == operator_token(Operator::Minus) || sign == operator_token(Operator::Plus)
         };
-        let before = place.checked_sub(1).map(|before| self.token(before));
+        let before = if place == first || has_sign {
+            first
+                .checked_sub(1)
+                .and_then(|before| side(self.token(before)))
+        } else {
+            // Another sign, such as `!`, makes another value of it.
+            Some(Side::Joins)
+        };
         let after = self.reader.ahead(1);
-        if before.is_some_and(compares) || compares(after) {
-            return LiteralUse::Compared;
-        }
         let is_whole = matches!(after.0, TokenKind::End | TokenKind::TemplateEnd)
             || [
                 Operator::Comma,
@@ -70,11 +75,8 @@ impl Script<'_> {
             ]
             .iter()
             .any(|&end| after == operator_token(end));
-        if (place == first || has_sign) && is_whole {
-            context.usage
-        } else {
-            LiteralUse::Other
-        }
+        let after = (!is_whole).then(|| side(after).unwrap_or(Side::Joins));
+        usage_between(before, after, context.usage)
     }
 
     /// Kind and value of any token.
@@ -90,19 +92,42 @@ impl Script<'_> {
     }
 }
 
-fn compares((kind, value): (TokenKind, u32)) -> bool {
-    kind == TokenKind::Operator
-        && matches!(
-            Operator::from_code(value),
-            Some(
-                Operator::Same
-                    | Operator::Different
-                    | Operator::SameStrict
-                    | Operator::DifferentStrict
-                    | Operator::Less
-                    | Operator::Greater
-                    | Operator::LessOrEqual
-                    | Operator::GreaterOrEqual
-            )
-        )
+/// What a token does as an operator between two values. `None` when it is none.
+fn side((kind, value): (TokenKind, u32)) -> Option<Side> {
+    if kind != TokenKind::Operator {
+        return None;
+    }
+    let operator = Operator::from_code(value)?;
+    if matches!(
+        operator,
+        Operator::Same
+            | Operator::Different
+            | Operator::SameStrict
+            | Operator::DifferentStrict
+            | Operator::Less
+            | Operator::Greater
+            | Operator::LessOrEqual
+            | Operator::GreaterOrEqual
+    ) {
+        return Some(Side::Compares);
+    }
+    if matches!(operator, Operator::And | Operator::Or | Operator::Coalesce) {
+        return Some(Side::Parts);
+    }
+    matches!(
+        operator,
+        Operator::Plus
+            | Operator::Minus
+            | Operator::Star
+            | Operator::Slash
+            | Operator::Percent
+            | Operator::Power
+            | Operator::BitAnd
+            | Operator::BitOr
+            | Operator::Caret
+            | Operator::ShiftLeft
+            | Operator::ShiftRight
+            | Operator::ShiftRightZero
+    )
+    .then_some(Side::Joins)
 }

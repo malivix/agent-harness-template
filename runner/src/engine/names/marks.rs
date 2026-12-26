@@ -1,7 +1,7 @@
 //! How each name of a file is used, as far as the tokens and the tree say.
 
 use super::super::facts::{
-    FileText, Keyword, NameFlags, NodeKind, Operator, SourceLanguage, TokenKind, Tokens,
+    FileText, Keyword, NameFlags, NameReach, NodeKind, Operator, SourceLanguage, TokenKind, Tokens,
 };
 
 /// One byte for each token.
@@ -19,6 +19,10 @@ const KEY: u8 = 4;
 const CLOSURE_FIRST: u8 = 8;
 /// The last token of a closure.
 const CLOSURE_LAST: u8 = 16;
+/// The name can mean one that a type around it makes, such as a type parameter.
+const REACHED: u8 = 32;
+/// It names a field too, as `x` in `Point { x }`.
+const FIELD: u8 = 64;
 
 impl TokenMarks {
     /// The marks of `file`.
@@ -63,11 +67,50 @@ impl TokenMarks {
         for name in tree.arguments.iter().filter_map(|argument| argument.name) {
             marks.set(name, KEY);
         }
+        for name in &tree.names {
+            let mark = match name.reach {
+                NameReach::Function | NameReach::Until(_) => MADE,
+                NameReach::Nowhere => KEY,
+                NameReach::Field => FIELD,
+            };
+            marks.set(name.token, mark);
+        }
+        marks.reach(file);
         for closure in &tree.closures {
             marks.set(closure.span.first, CLOSURE_FIRST);
             marks.set(closure.span.last, CLOSURE_LAST);
         }
         marks
+    }
+
+    /// Marks each use of a name between the token that makes it and the last one that it reaches.
+    fn reach(&mut self, file: &FileText<'_>) {
+        let tokens = file.tokens;
+        let names = file.tree.names.iter().filter_map(|name| match name.reach {
+            NameReach::Until(last) => Some((name.token, last)),
+            NameReach::Function | NameReach::Nowhere | NameReach::Field => None,
+        });
+        let mut names = names.peekable();
+        // Types lie inside each other, so the last one that began is the first one that ends.
+        let mut open: Vec<(u32, u32)> = Vec::new();
+        let mut reached = vec![0_u32; tokens.names.len() as usize];
+        let count = u32::try_from(tokens.len()).unwrap_or(u32::MAX);
+        for token in names.peek().map_or(count, |&(first, _)| first)..count {
+            let is_name = tokens.kind[token as usize] == TokenKind::Name;
+            let name = tokens.value[token as usize];
+            while let Some((_, ended)) = open.pop_if(|&mut (last, _)| last < token) {
+                reached[ended as usize] -= 1;
+            }
+            while let Some((_, last)) = names.next_if(|&(first, _)| first <= token) {
+                if is_name {
+                    open.push((last, name));
+                    reached[name as usize] += 1;
+                }
+            }
+            if is_name && reached[name as usize] > 0 {
+                self.set(token, REACHED);
+            }
+        }
     }
 
     /// True when a closure starts at `first` and one ends at `last`.
@@ -77,16 +120,41 @@ impl TokenMarks {
 
     /// How the name at `token` is used there. `None` for a declaration.
     pub(in crate::engine) fn usage(&self, file: &FileText<'_>, token: u32) -> Option<NameFlags> {
+        let usage = self.own_usage(file, token);
+        if self.has(token, FIELD) {
+            return Some(usage.unwrap_or_default().with(NameFlags::KEY));
+        }
+        usage
+    }
+
+    /// As [`TokenMarks::usage`], without the field of the same name.
+    fn own_usage(&self, file: &FileText<'_>, token: u32) -> Option<NameFlags> {
         if self.has(token, DECLARED) {
             return None;
         }
         if self.has(token, MADE) {
-            return Some(NameFlags::MADE_HERE);
+            // `let MAX = f();` makes a name, but `let Unit = f();` compares with one.
+            let is_large = file.language == SourceLanguage::Rust
+                && file
+                    .tokens
+                    .text(token, file.text)
+                    .first()
+                    .is_some_and(u8::is_ascii_uppercase);
+            return Some(if is_large {
+                NameFlags::MADE_HERE.with(NameFlags::PLAIN)
+            } else {
+                NameFlags::MADE_HERE
+            });
         }
         if self.has(token, KEY) {
             return Some(NameFlags::KEY);
         }
-        Some(written_usage(file, token))
+        let usage = written_usage(file, token);
+        Some(if self.has(token, REACHED) && usage.has(NameFlags::PLAIN) {
+            usage.with(NameFlags::MADE_HERE)
+        } else {
+            usage
+        })
     }
 
     fn has(&self, token: u32, mark: u8) -> bool {
@@ -123,9 +191,14 @@ fn written_usage(file: &FileText<'_>, token: u32) -> NameFlags {
         Some(Operator::BraceOpen | Operator::Comma | Operator::Semicolon)
     );
     match file.language {
-        // `Point { x: 1 }`. A field that is declared has a row of its own.
-        SourceLanguage::Rust if is_first && after == Some(Operator::Colon) => NameFlags::KEY,
-        SourceLanguage::TypeScript | SourceLanguage::Script => {
+        // `Point { x: 1 }` and the type `fn(x: u8)`. A field that is declared has a row of its own.
+        SourceLanguage::Rust
+            if (is_first || before == Some(Operator::ParenOpen))
+                && after == Some(Operator::Colon) =>
+        {
+            NameFlags::KEY
+        }
+        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
             let is_optional = after == Some(Operator::Question)
                 && operator(tokens, token + 2) == Some(Operator::Colon);
             let is_key = is_optional || after == Some(Operator::Colon);
@@ -133,6 +206,10 @@ fn written_usage(file: &FileText<'_>, token: u32) -> NameFlags {
                 // `case a, b:` and `(a, b) ? c, d : e` are rare, and they look like a key.
                 (true, Some(Operator::Comma)) if !is_in_braces(tokens, token) => both,
                 (true, _) if is_first => NameFlags::KEY,
+                // Types only: `(a: A, ...b: B[]) => C`, `[a: A]` and `{ [a: string]: A }`.
+                (true, Some(Operator::ParenOpen | Operator::BracketOpen | Operator::Ellipsis)) => {
+                    NameFlags::KEY
+                }
                 // The members of an interface can stand without a separator.
                 (true, None) if starts_line(tokens, token) => both,
                 _ => NameFlags::PLAIN,

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use super::super::answer::Reason;
-use super::super::facts::{FileText, NameId, Operator, TokenKind, TokenSpan};
+use super::super::facts::{FileText, NameId, Operator, TokenKind, TokenSpan, Tokens};
 use super::super::{Fuel, NameTable};
 
 /// Gives the texts of one file their numbers. A name is looked up in the table once per file, and
@@ -62,6 +62,18 @@ impl<'a> Texts<'a> {
         }
         self.table
             .add(&readable(tokens.text(token, self.file.text)))
+    }
+
+    /// The name of an item, a function or a member that starts at `token`. A computed one, such as
+    /// `[Symbol.iterator]`, and that of an `impl` for `[u8; 4]` reach to the end of the bracket.
+    pub(in crate::engine) fn declared(&mut self, token: u32) -> Result<NameId, Reason> {
+        let last = self.file.tokens.mate.get(token as usize);
+        match last {
+            Some(&last) if last != Tokens::NONE && last > token => {
+                self.written(TokenSpan { first: token, last })
+            }
+            _ => self.token(token),
+        }
     }
 
     /// The names at `tokens`, joined.

@@ -8,11 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The null device that stands in for the global git config.
-#[cfg(not(windows))]
-const NULL_DEVICE: &str = "/dev/null";
-#[cfg(windows)]
-const NULL_DEVICE: &str = "NUL";
+use crate::git::NULL_DEVICE;
 
 /// The fixed author and committer.
 const NAME: &str = "fixture";

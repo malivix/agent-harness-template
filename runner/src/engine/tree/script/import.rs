@@ -134,21 +134,24 @@ impl Script<'_> {
         let mut has_plain = false;
         while self.reader.place() < mate {
             let since = self.reader.place();
-            // `type`, `type as`, `type as as` and `type as as as` are all allowed.
-            let next = self.reader.ahead(1).0;
+            // `type`, `type as`, `type as as` and `type as as as` are all allowed. In the third
+            // one the name is `type`.
+            let is_name = |offset| {
+                let kind = self.reader.ahead(offset).0;
+                matches!(kind, TokenKind::Name | TokenKind::Keyword | TokenKind::Text)
+            };
             let is_type = self.is_word(Word::Type)
-                && matches!(next, TokenKind::Name | TokenKind::Keyword | TokenKind::Text)
+                && is_name(1)
                 && (self.word_ahead(1) != Some(Word::As)
-                    || self.word_ahead(2) == Some(Word::As)
-                    || self.is_operator_ahead(2, Operator::Comma)
-                    || self.is_operator_ahead(2, Operator::BraceClose));
+                    || !is_name(2)
+                    || (self.word_ahead(2) == Some(Word::As) && is_name(3)));
             if is_type {
                 self.reader.step()?;
             }
             has_plain |= !is_type;
             let name = self.reader.place();
             let value = self.reader.value();
-            let is_name = self.reader.kind() == TokenKind::Name;
+            let is_own = self.reader.kind() == TokenKind::Name;
             self.reader.step()?;
             let mut here = None;
             if self.eat_word(Word::As)? {
@@ -161,7 +164,7 @@ impl Script<'_> {
             }
             if has_path {
                 self.import_name(name, here);
-            } else if is_name {
+            } else if is_own {
                 self.exported.push(value);
             }
             if self.reader.place() < mate {

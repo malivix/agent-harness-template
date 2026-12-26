@@ -423,7 +423,7 @@ fn the_base_of_random_changes_equals_the_commit() {
 }
 
 #[test]
-fn a_run_with_one_base_starts_git_at_most_eight_times() {
+fn a_run_with_one_base_starts_git_eight_times() {
     let fixture = repository("source_starts", &[("a.rs", "a\n"), ("b.rs", "b\n")]);
     let main = fixture.git(&["rev-parse", "main"]);
     fixture.write("a.rs", "b\n");
@@ -454,10 +454,10 @@ fn a_run_with_one_base_starts_git_at_most_eight_times() {
         "main",
         &fixture.git(&["commit-tree", "-p", &main, "-m", "x", "HEAD^{tree}"]),
     ]);
-    assert_eq!(run(), 7);
+    assert_eq!(run(), 8);
     // No `origin/HEAD` and an `origin/main`: one more name, and no more starts.
     fixture.git(&["update-ref", "refs/remotes/origin/main", "main"]);
-    assert_eq!(run(), 7);
+    assert_eq!(run(), 8);
 }
 
 #[test]
@@ -719,7 +719,7 @@ fn links_and_pointers_are_named_and_not_followed() {
 }
 
 #[test]
-fn a_repository_inside_this_one_is_a_gap_only_when_git_tracks_it() {
+fn a_repository_inside_this_one_is_a_gap() {
     let fixture = repository("source_modules", &[("a.rs", "a\n")]);
     for name in ["module", "other"] {
         fixture.write(&format!("{name}/b.rs"), "b\n");
@@ -740,9 +740,126 @@ fn a_repository_inside_this_one_is_a_gap_only_when_git_tracks_it() {
         .iter()
         .map(|gap| (&*gap.path, gap.reason))
         .collect();
-    assert_eq!(gaps, [(Path::new("module"), Reason::PartUnread)]);
+    let unread = |name| (Path::new(name), Reason::PartUnread);
+    assert_eq!(gaps, [unread("module"), unread("other")]);
     assert_eq!(set.files.len(), 1);
     assert!(changed_since(&set).unwrap().is_empty());
+
+    fs::create_dir(fixture.root().join("third")).unwrap();
+    let inner = fixture.root().join("other/.git");
+    fs::rename(inner, fixture.root().join("third/.git")).unwrap();
+    let later = changed_since(&set).unwrap();
+    assert_eq!(
+        paths_of(&later),
+        [Path::new("other/b.rs"), Path::new("third")]
+    );
+}
+
+/// The files of a worktree belong to another task, and a run there looks at them.
+#[test]
+fn a_worktree_inside_this_checkout_is_no_gap() {
+    let fixture = repository("source_worktree", &[("a.rs", "a\n")]);
+    fixture.git(&["worktree", "add", "-q", "tasks/one", "main"]);
+    let set = list(&fixture, "main");
+    assert_eq!(set.gaps, []);
+    assert_eq!(set.files.len(), 1);
+    assert!(changed_since(&set).unwrap().is_empty());
+}
+
+#[test]
+fn an_edit_between_the_look_and_the_differences_is_seen() {
+    let fixture = repository("source_between", &[("a.rs", "a\n"), ("b.rs", "b\n")]);
+    let path = fixture.root().join("a.rs");
+    BETWEEN.set(Some(Box::new(move || {
+        fs::write(path, "other\n").unwrap();
+    })));
+    let set = list(&fixture, "main");
+    let is_in_change = change(&set, "a.rs").is_some();
+    let later = changed_since(&set).unwrap();
+    assert!(is_in_change || paths_of(&later) == [Path::new("a.rs")]);
+}
+
+/// A filter that makes the edited text equal to the old one, and leaves a mark when it runs.
+#[cfg(unix)]
+#[test]
+fn a_filter_of_the_repository_neither_runs_nor_hides_an_edit() {
+    let files = [("a.rs", "old\n"), ("b.rs", "b\n"), ("c.rs", "$Id$\n")];
+    let fixture = repository("source_filter", &files);
+    fixture.write(".gitattributes", "a.rs filter=x=y\nc.rs ident\n");
+    fixture.commit("attributes");
+    let mark = fixture.root().join(".git/ran");
+    let program = format!("touch '{}'; echo old", mark.display());
+    for key in ["clean", "process"] {
+        fixture.git(&["config", &format!("filter.x=y.{key}"), &program]);
+    }
+    fixture.git(&["config", "filter.x=y.required", "true"]);
+    fixture.write("a.rs", "new\n");
+    fixture.write("c.rs", "$Id: hidden $\n");
+    let set = list(&fixture, "main");
+    for path in ["a.rs", "c.rs"] {
+        let edit = change(&set, path).unwrap_or_else(|| panic!("{path} is not in the change"));
+        assert_eq!(
+            (&edit.added, &edit.removed),
+            (&lines(1, 1), &lines(1, 1)),
+            "{path}"
+        );
+        assert!(versions(&set, path)[0].hidden, "{path}");
+    }
+    assert!(change(&set, "b.rs").is_none());
+    fixture.write("a.rs", "newer\n");
+    let later = changed_since(&set).unwrap();
+    assert_eq!(paths_of(&later), [Path::new("a.rs")]);
+    assert!(!mark.exists(), "the filter ran");
+}
+
+/// Git LFS holds a pointer, and the checkout has the content.
+#[test]
+fn a_large_file_with_the_size_of_its_pointer_is_no_change() {
+    let pointer = |size: u32| {
+        let id = "0".repeat(64);
+        format!("version https://git-lfs.github.com/spec/v1\noid sha256:{id}\nsize {size}\n")
+    };
+    let (small, code) = (pointer(4), pointer(3));
+    let files = [("a.bin", small.as_str()), ("b.rs", code.as_str())];
+    let fixture = repository("source_lfs", &files);
+    fixture.write(".gitattributes", "* filter=lfs\n");
+    fixture.commit("attributes");
+    fixture.write("a.bin", "four");
+    fixture.write("b.rs", "ab\n");
+    let set = list(&fixture, "main");
+    assert!(change(&set, "a.bin").is_none());
+    assert!(change(&set, "b.rs").is_some());
+    fixture.write("a.bin", "fours");
+    assert!(change(&list(&fixture, "main"), "a.bin").is_some());
+}
+
+#[test]
+fn a_worktree_setting_cannot_send_git_elsewhere() {
+    let fixture = repository("source_elsewhere", &[("a.rs", "a\n")]);
+    fixture.write(".git/elsewhere/a.rs", "a\n");
+    let elsewhere = fixture.root().join(".git/elsewhere");
+    fixture.git(&["config", "core.worktree", elsewhere.to_str().unwrap()]);
+    fixture.write("a.rs", "changed\n");
+    fixture.write("new.rs", "n\n");
+    let set = list(&fixture, "main");
+    assert!(change(&set, "a.rs").is_some());
+    assert!(change(&set, "new.rs").is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_became_a_link_is_not_followed() {
+    let fixture = repository("source_linked", &[("dir/in/a.rs", "a\n"), ("b.rs", "b\n")]);
+    let set = list(&fixture, "main");
+    let root = fixture.root();
+    fs::rename(root.join("dir"), root.join(".git/dir")).unwrap();
+    std::os::unix::fs::symlink(".git/dir", root.join("dir")).unwrap();
+    let later = changed_since(&set).unwrap();
+    assert!(paths_of(&later).contains(&Path::new("dir/in/a.rs")));
+    let new = list(&fixture, "main");
+    let edit = change(&new, "dir/in/a.rs").unwrap();
+    assert_eq!(edit.status, ChangeStatus::Deleted);
+    assert!(!side(&new, SideSet::HEAD).contains_key(Path::new("dir/in/a.rs")));
 }
 
 #[test]
@@ -779,7 +896,7 @@ fn a_partial_clone_names_what_it_does_not_hold() {
     let url = format!("file://{full}");
     fixture.git(&["config", "remote.origin.url", &url]);
     fixture.git(&["config", "remote.origin.promisor", "true"]);
-    fixture.git(&["config", "remote.origin.partialCloneFilter", "blob:none"]);
+    fixture.write(".git/objects/pack/pack-1.promisor", "");
     let partial = list(&fixture, "main");
     assert_eq!(
         text_of(&partial, SideSet::base(BASE), "a.rs"),
@@ -850,4 +967,17 @@ fn the_number_of_threads_changes_nothing() {
     );
     assert_eq!(one, with(8));
     assert_eq!(one, with(0));
+}
+
+type Step = std::cell::RefCell<Option<Box<dyn FnOnce()>>>;
+
+thread_local! {
+    /// What a test does between the first look and the question for the differences.
+    static BETWEEN: Step = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn between_look_and_differences() {
+    if let Some(work) = BETWEEN.with_borrow_mut(Option::take) {
+        work();
+    }
 }

@@ -11,8 +11,8 @@ use crate::engine::facts::{
     SourceLanguage, SourceSet, Visibility,
 };
 use crate::engine::{
-    Dependency, ImportAlias, ImportGraph, NameTable, Project, ProjectParts, ProjectSettings,
-    SourcePackage, Work, imports,
+    Dependency, DependencyKind, EntryKind, ImportAlias, ImportGraph, NameTable, PackageEntry,
+    Project, ProjectParts, ProjectSettings, SourcePackage, Work, imports,
 };
 
 /// The parts of a project that a test sets.
@@ -54,7 +54,8 @@ impl World {
         self
     }
 
-    /// `needs` and `entries` are lists with spaces between. `a=b` needs `b` and calls it `a`.
+    /// `needs` and `entries` are lists with spaces between. `a=b` needs `b` and calls it `a`. What
+    /// starts with `build:` is for a build script, and a `.rs` that is no `lib.rs` is a program.
     pub(super) fn package(mut self, name: &str, folder: &str, entries: &str, needs: &str) -> Self {
         let names = |list: &str| {
             list.split_whitespace()
@@ -70,14 +71,19 @@ impl World {
             language,
             name: name.to_owned(),
             folder: PathBuf::from(folder),
-            entries: names(entries).iter().map(PathBuf::from).collect(),
+            entries: names(entries).iter().map(|entry| entry_of(entry)).collect(),
             dependencies: needs
                 .split_whitespace()
                 .map(|need| {
+                    let (need, kind) = match need.strip_prefix("build:") {
+                        Some(need) => (need, DependencyKind::Build),
+                        None => (need, DependencyKind::Normal),
+                    };
                     let (own, package) = need.split_once('=').unwrap_or((need, need));
                     Dependency {
                         name: own.to_owned(),
                         package: package.to_owned(),
+                        kind,
                     }
                 })
                 .collect(),
@@ -197,8 +203,32 @@ impl World {
     }
 }
 
+fn kind_of(text: &str) -> ItemKind {
+    match text.split_once(' ') {
+        Some(("mod", _)) => ItemKind::Module,
+        Some(("struct", _)) => ItemKind::Type,
+        _ => ItemKind::Function,
+    }
+}
+
+fn entry_of(text: &str) -> PackageEntry {
+    let (path, kind) = match text.strip_prefix("build:") {
+        Some(path) => (path, EntryKind::Build),
+        None if SourceLanguage::of(Path::new(text)) == Some(SourceLanguage::Rust)
+            && !text.ends_with("lib.rs") =>
+        {
+            (text, EntryKind::Program)
+        }
+        None => (text, EntryKind::Library),
+    };
+    PackageEntry {
+        path: PathBuf::from(path),
+        kind,
+    }
+}
+
 /// Reads the lines of a file into its record. A line is an import, or an item that starts with
-/// `fn`, `def` or `mod`. `mod x {` lasts until its `}`. `mod x; y.rs` is a module in that file.
+/// `fn`, `struct`, `def` or `mod`. An import with `pub` before it hands on what it brings. `mod x {` lasts until its `}`. `mod x; y.rs` is a module in that file.
 fn fill(record: &mut FileRecord, lines: &[String], names: &mut NameTable) {
     let mut items: Vec<Item> = Vec::new();
     let mut found: Vec<Import> = Vec::new();
@@ -210,13 +240,15 @@ fn fill(record: &mut FileRecord, lines: &[String], names: &mut NameTable) {
             items[row as usize].lines.last = line;
             continue;
         }
+        let hands_on = text.starts_with("pub ");
+        let text = text.trim_start_matches("pub ");
         let is_import = text.starts_with("mod ") && text.contains(';');
-        let item = ["fn ", "def ", "mod "]
+        let item = ["fn ", "struct ", "def ", "mod "]
             .iter()
             .find_map(|start| text.strip_prefix(start))
             .filter(|_| !is_import);
         if let Some(name) = item {
-            let is_module = text.starts_with("mod ");
+            let kind = kind_of(text);
             let owner = open.last().map(|&row| RowId::new(row));
             if name.ends_with('{') {
                 open.push(u32::try_from(items.len()).unwrap());
@@ -224,11 +256,7 @@ fn fill(record: &mut FileRecord, lines: &[String], names: &mut NameTable) {
             let name = names.add(name.trim_end_matches([' ', '{'])).unwrap();
             items.push(Item {
                 name,
-                kind: if is_module {
-                    ItemKind::Module
-                } else {
-                    ItemKind::Function
-                },
+                kind,
                 visibility: Visibility::Public,
                 signature: name,
                 owner,
@@ -240,13 +268,16 @@ fn fill(record: &mut FileRecord, lines: &[String], names: &mut NameTable) {
         let (form, text) = match text.split_once(' ') {
             Some(("mod", rest)) => (ImportForm::Module, rest),
             Some(("extern", rest)) => (ImportForm::Package, rest),
-            _ => (ImportForm::Path, text.as_str()),
+            _ => (ImportForm::Path, text),
         };
         let (text, file) = text.split_once("; ").unwrap_or((text, ""));
         let (text, new_name) = match text.split_once(" as ") {
             Some((text, name)) if !text.contains([' ', '{']) => (text, name),
             _ => (text, ""),
         };
+        // The reader notes the `::` and does not keep it in the path.
+        let is_global = text.starts_with("::");
+        let text = text.trim_start_matches("::");
         let (level, path, list) = split(record.language, text.trim_end_matches(';'));
         let start = u32::try_from(brought.len()).unwrap();
         for name in list {
@@ -269,7 +300,8 @@ fn fill(record: &mut FileRecord, lines: &[String], names: &mut NameTable) {
             level,
             form,
             kind: ImportKind::Normal,
-            hands_on: false,
+            hands_on,
+            is_global,
             line,
         });
     }
@@ -303,9 +335,10 @@ fn split(language: SourceLanguage, text: &str) -> (u16, &str, Vec<&str>) {
             }
             None => (0, text.strip_prefix("import ").unwrap(), Vec::new()),
         },
-        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::Go => {
-            (0, text, Vec::new())
-        }
+        SourceLanguage::TypeScript
+        | SourceLanguage::Script
+        | SourceLanguage::JavaScript
+        | SourceLanguage::Go => (0, text, Vec::new()),
     }
 }
 

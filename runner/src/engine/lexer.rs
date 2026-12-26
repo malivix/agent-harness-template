@@ -32,7 +32,7 @@ pub fn tokens(
     match language {
         SourceLanguage::Rust => rust::tokens(text, fuel, into),
         SourceLanguage::Python => python::tokens(text, fuel, into),
-        SourceLanguage::TypeScript | SourceLanguage::Script => {
+        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
             script::tokens(language, text, fuel, into)
         }
         SourceLanguage::Go => go::tokens(text, fuel, into),

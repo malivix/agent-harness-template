@@ -3,7 +3,9 @@
 use super::super::Fuel;
 use super::super::Limits;
 use super::super::answer::Reason;
-use super::super::facts::{Comment, Keyword, Operator, SourceLanguage, TextGap, TokenKind, Tokens};
+use super::super::facts::{
+    Comment, Keyword, Operator, SourceLanguage, TextGap, TextName, TokenKind, Tokens,
+};
 use super::LineBreaks;
 
 /// Moves over the bytes of a file and writes its tokens. All lexers use it.
@@ -222,6 +224,22 @@ impl<'a> Scanner<'a> {
         let end = self.place();
         let value = self.tokens.names.add(self.text, name_start, end);
         self.emit(kind, value, start)
+    }
+
+    /// The bytes from `start` to here.
+    #[must_use]
+    pub fn read_since(&self, start: u32) -> &'a [u8] {
+        let read = self.text.get(start as usize..self.place);
+        read.unwrap_or_default()
+    }
+
+    /// Writes that the next token is a text which uses the name from `start` to `end`.
+    pub fn text_name(&mut self, start: u32, end: u32) {
+        let (token, name) = (
+            self.next_token(),
+            self.tokens.names.add(self.text, start, end),
+        );
+        self.tokens.text_names.push(TextName { token, name });
     }
 
     /// Moves over the longest operator here, writes it and finds the partner of a bracket. `None`

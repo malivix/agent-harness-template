@@ -96,7 +96,7 @@ impl ScriptFiles<'_> {
         let entries = own.and_then(|own| self.packages.get(own)).into_iter();
         let mut entries = entries.flat_map(|package| &package.entries);
         let named = entries.find_map(|entry| {
-            let entry = entry.to_str()?;
+            let entry = entry.path.to_str()?;
             let (above, name) = entry.rsplit_once('/').unwrap_or(("", entry));
             self.file(self.places.walk(ROOT, above)?, name)
         });

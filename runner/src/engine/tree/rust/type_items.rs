@@ -1,8 +1,8 @@
 //! Items that declare a type or add to one.
 
 use super::super::super::facts::{
-    ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, Operator, Rows, TokenKind, TokenSpan,
-    TypeForm, TypeMark, Visibility,
+    ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NameReach, Operator, Rows, TokenKind,
+    TokenSpan, TypeForm, TypeMark, Visibility,
 };
 use super::expressions::Mode;
 use super::types::Bounds;
@@ -47,7 +47,7 @@ impl Reader<'_> {
         let mark = self.new_type(item, TypeForm::Record);
         let start = self.on.tree().members.len();
         self.item_name()?;
-        self.generics()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         self.where_clause()?;
         if self.on.is_operator(Operator::BraceOpen) {
             self.fields()?;
@@ -61,6 +61,7 @@ impl Reader<'_> {
         self.set_members(mark, start);
         self.end_signature(item);
         self.end_item(item);
+        self.end_names(names);
         Ok(())
     }
 
@@ -101,7 +102,7 @@ impl Reader<'_> {
         let mark = self.new_type(item, TypeForm::Choice);
         let start = self.on.tree().members.len();
         self.item_name()?;
-        self.generics()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         self.where_clause()?;
         if !self.on.is_operator(Operator::BraceOpen) {
             self.unexpected();
@@ -118,6 +119,7 @@ impl Reader<'_> {
         self.set_members(mark, start);
         self.end_signature(item);
         self.end_item(item);
+        self.end_names(names);
         Ok(())
     }
 
@@ -144,15 +146,8 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// A value outside of a statement. A lone number needs no statement of its own.
-    pub(super) fn loose_value(&mut self, usage: LiteralUse) -> Done {
-        let ends = matches!(
-            self.operator_ahead(1),
-            Some(Operator::Comma | Operator::BraceClose | Operator::BracketClose)
-        );
-        if self.on.kind() == TokenKind::Number && ends {
-            return self.literal(usage);
-        }
+    /// A value outside of a statement.
+    fn loose_value(&mut self, usage: LiteralUse) -> Done {
         self.loose(|reader| reader.value(Mode::Plain, usage))
     }
 
@@ -164,7 +159,7 @@ impl Reader<'_> {
             self.new_type(item, TypeForm::Alias);
         }
         self.item_name()?;
-        self.generics()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         if self.on.eat_operator(Operator::Colon)? {
             self.any_type(Bounds::Allowed)?;
         }
@@ -176,6 +171,7 @@ impl Reader<'_> {
         self.end_signature(item);
         self.expect(Operator::Semicolon)?;
         self.end_item(item);
+        self.end_names(names);
         Ok(())
     }
 
@@ -185,7 +181,7 @@ impl Reader<'_> {
         let mark = self.new_type(item, TypeForm::Interface);
         let start = self.on.tree().bases.len();
         self.item_name()?;
-        self.generics()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         // `trait A: B + C {}` and `trait A = B + C;`.
         while self.on.eat_operator(Operator::Colon)? || self.eat_equal()? {
             self.bases()?;
@@ -200,6 +196,7 @@ impl Reader<'_> {
             self.expect(Operator::Semicolon)?;
         }
         self.end_item(item);
+        self.end_names(names);
         Ok(())
     }
 
@@ -221,31 +218,33 @@ impl Reader<'_> {
 
     pub(super) fn impl_item(&mut self, first: u32) -> Done {
         self.skip_words(Keyword::Impl)?;
-        self.generics()?;
+        let names = self.type_parameters(NameReach::Until(0))?;
         self.on.eat_keyword(Keyword::Const)?;
         self.on.eat_operator(Operator::Not)?;
-        let mut own = self.on.place();
+        let first_type = self.on.place();
         let mut name = self.any_type(Bounds::Allowed)?;
         let start = self.on.tree().bases.len();
         if self.on.eat_keyword(Keyword::For)? {
             let span = TokenSpan {
-                first: own,
-                last: self.on.last().saturating_sub(1).max(own),
+                first: first_type,
+                last: self.on.last().saturating_sub(1).max(first_type),
             };
             self.on.tree().bases.push(span);
-            own = self.on.place();
             name = self.any_type(Bounds::Allowed)?;
         }
         // It can be used wherever its type can, and the types say who can use them.
         let item = self.new_item(ItemKind::Type, first, Visibility::Public);
-        if let Some(item) = self.on.tree().items.get_mut(item as usize) {
-            item.name = name.unwrap_or(own);
-        }
         let is_of_trait = self.on.tree().bases.len() > start;
         let mark = self.new_type(item, TypeForm::Extension);
         self.set_bases(mark, start);
         self.where_clause()?;
         self.end_signature(item);
+        // A type such as `(A, B)` or `dyn A` has no name. Then the `{` stands for it, which no
+        // name can be equal to.
+        let name = name.unwrap_or(self.on.place());
+        if let Some(item) = self.on.tree().items.get_mut(item as usize) {
+            item.name = name;
+        }
         // Who can call a method of a trait is said at the trait.
         self.scope.member_of = Some(if is_of_trait {
             Visibility::Public
@@ -254,6 +253,7 @@ impl Reader<'_> {
         });
         self.item_body(item)?;
         self.end_item(item);
+        self.end_names(names);
         Ok(())
     }
 }

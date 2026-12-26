@@ -31,10 +31,12 @@ impl Script<'_> {
         })
     }
 
-    /// `new a.b(x)`, `new a` and `new.target`. The reader stands at `new`.
-    pub(super) fn new_value(&mut self) -> Result<(), Reason> {
+    /// `new a.b(x)`, `new a` and `new.target`. The reader stands at `new`. The result is the row
+    /// of the call.
+    pub(super) fn new_value(&mut self) -> Result<Option<u32>, Reason> {
         self.reader.enter()?;
         self.reader.step()?;
+        let mut made = None;
         if self.reader.eat_operator(Operator::Dot)? {
             self.reader.step()?;
         } else {
@@ -47,14 +49,15 @@ impl Script<'_> {
                 self.call_with(&mut operand, |_, _| Ok(Rows::default()))?;
             }
             self.segments.truncate(operand.base);
-            let call = operand.call.map(|call| call as usize);
+            made = operand.call;
+            let call = made.map(|call| call as usize);
             let call = call.and_then(|call| self.reader.tree().calls.get(call).copied());
             if let Some(node) = call.and_then(|call| self.reader.node(call.node)) {
                 node.flags = Node::NEW;
             }
         }
         self.reader.leave();
-        Ok(())
+        Ok(made)
     }
 
     /// Writes a call around what `inside` reads.

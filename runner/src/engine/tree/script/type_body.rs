@@ -2,18 +2,28 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    FunctionFlags, ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NodeKind, Operator, Rows,
-    TokenKind, TypeForm, Visibility,
+    FunctionFlags, ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NameReach, NodeKind,
+    Operator, Rows, TokenKind, TypeForm, Visibility,
 };
 use super::item::Context;
 use super::word::Word;
 use super::{Script, row};
 
+/// The start of a type.
+struct Head {
+    /// Its row in `Tree::items`.
+    item: u32,
+    /// Its row in `Tree::types`.
+    mark: usize,
+    /// Its type parameters, in `Tree::names`.
+    names: usize,
+}
+
 impl Script<'_> {
     /// `interface A<T> extends B, C { ... }`.
     pub(super) fn interface(&mut self) -> Result<(), Reason> {
         let node = self.reader.open(NodeKind::Statement)?;
-        let (item, mark) = self.type_head(TypeForm::Interface)?;
+        let Head { item, mark, names } = self.type_head(TypeForm::Interface)?;
         let base = self.members.len();
         let start = row(self.reader.tree().bases.len());
         if self.reader.eat_keyword(Keyword::Extends)? {
@@ -23,6 +33,7 @@ impl Script<'_> {
         self.type_members(item)?;
         self.end_signature(item);
         self.end_item(item);
+        self.end_names(names);
         self.end_type(Some(mark), base, Rows { start, end });
         self.reader.close(node);
         Ok(())
@@ -31,9 +42,11 @@ impl Script<'_> {
     /// `type A<T> = ...`.
     pub(super) fn alias(&mut self) -> Result<(), Reason> {
         let node = self.reader.open(NodeKind::Statement)?;
-        let (item, mark) = self.type_head(TypeForm::Alias)?;
+        let Head { item, mark, names } = self.type_head(TypeForm::Alias)?;
         let base = self.members.len();
-        self.expect(Operator::Equal)?;
+        if !self.eat_equal()? {
+            self.unknown_here();
+        }
         let place = self.reader.place();
         let end = self.type_end(place)?;
         let mate = self.reader.mate();
@@ -56,6 +69,7 @@ impl Script<'_> {
         }
         self.end_signature(item);
         self.end_item(item);
+        self.end_names(names);
         self.end_type(Some(mark), base, Rows::default());
         self.end_statement()?;
         self.reader.close(node);
@@ -66,7 +80,7 @@ impl Script<'_> {
     pub(super) fn enumeration(&mut self) -> Result<(), Reason> {
         let node = self.reader.open(NodeKind::Statement)?;
         self.reader.eat_keyword(Keyword::Const)?;
-        let (item, mark) = self.type_head(TypeForm::Choice)?;
+        let Head { item, mark, names } = self.type_head(TypeForm::Choice)?;
         let base = self.members.len();
         if !self.reader.is_operator(Operator::BraceOpen) {
             self.unknown_here();
@@ -83,6 +97,7 @@ impl Script<'_> {
         }
         self.end_signature(item);
         self.end_item(item);
+        self.end_names(names);
         self.end_type(Some(mark), base, Rows::default());
         self.reader.close(node);
         Ok(())
@@ -104,7 +119,7 @@ impl Script<'_> {
     }
 
     /// The word, the name and the type parameters.
-    fn type_head(&mut self, form: TypeForm) -> Result<(u32, usize), Reason> {
+    fn type_head(&mut self, form: TypeForm) -> Result<Head, Reason> {
         let visibility = self.take_export();
         let name = self.reader.place() + 1;
         let item = self.item(name, ItemKind::Type, visibility);
@@ -114,8 +129,8 @@ impl Script<'_> {
             self.unknown_here();
         }
         self.reader.step()?;
-        self.type_parameters()?;
-        Ok((item, mark))
+        let names = self.type_parameters(NameReach::Until(0))?;
+        Ok(Head { item, mark, names })
     }
 
     /// The type up to `end` is a union of literals alone, such as `"a" | "b"`.
@@ -215,7 +230,7 @@ impl Script<'_> {
     /// `(a: B): C` and `new (a: B): C` have no name.
     fn call_signature(&mut self) -> Result<(), Reason> {
         self.reader.eat_keyword(Keyword::New)?;
-        self.type_parameters()?;
+        self.type_parameters(NameReach::Function)?;
         let end = self.reader.mate().unwrap_or(self.reader.place()) + 1;
         self.pass_type(end)?;
         self.annotation()?;

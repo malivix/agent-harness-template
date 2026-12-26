@@ -2,7 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    ImportKind, ImportMark, Keyword, LiteralUse, Operator, TokenKind, TokenSpan,
+    ImportKind, ImportMark, Keyword, LiteralUse, NameMark, NameReach, Operator, TokenKind,
+    TokenSpan,
 };
 use super::word::Word;
 use super::{Pair, Script, keyword_of, operator_of, operator_token};
@@ -16,6 +17,8 @@ pub(super) struct TypeLooks {
     /// Each `<` that starts no list of types, the first one last. In `a < b < c < d` one look
     /// fails for all of them, so none is looked at again.
     comparisons: Vec<u32>,
+    /// Where the last type or list of types ended that the reader passed. A `>=` there closes it.
+    passed: Option<u32>,
 }
 
 impl Script<'_> {
@@ -84,31 +87,66 @@ impl Script<'_> {
 
     /// Moves over `=`. In `let a: B<C>= 1` the lexer joined it with the end of the type.
     pub(super) fn eat_equal(&mut self) -> Result<bool, Reason> {
+        let place = self.reader.place();
         let is_here = self.reader.is_operator(Operator::Equal)
-            || (self.closes_types_with_equal()
-                && self
-                    .looks
-                    .last
-                    .is_some_and(|(_, end)| end == self.reader.place()));
+            || (self.looks.passed == Some(place) && self.closes_types_with_equal(place));
         if is_here {
             self.reader.step()?;
         }
         Ok(is_here)
     }
 
-    fn closes_types_with_equal(&self) -> bool {
-        self.reader.is_operator(Operator::GreaterOrEqual)
-            || self.reader.is_operator(Operator::ShiftRightEqual)
-            || self.reader.is_operator(Operator::ShiftRightZeroEqual)
+    /// Moves over `=>`. In `(): A<B>=> c` the lexer joined a part of it with the end of the type.
+    pub(super) fn eat_arrow(&mut self) -> Result<bool, Reason> {
+        let place = self.reader.place();
+        if self.is_at(place, Operator::FatArrow) {
+            self.reader.step()?;
+            return Ok(true);
+        }
+        let is_here = self.looks.passed == Some(place) && self.arrow_end(place) != place;
+        if is_here {
+            self.reader.step()?;
+            self.reader.step()?;
+        }
+        Ok(is_here)
     }
 
-    /// Moves over `<T, U>` when it is here.
-    pub(super) fn type_parameters(&mut self) -> Result<(), Reason> {
+    /// The token behind the `=>` at `token`, where a type ends. `token` itself when none is there.
+    pub(super) fn arrow_end(&self, token: u32) -> u32 {
+        if self.is_at(token, Operator::FatArrow) {
+            token + 1
+        } else if self.closes_types_with_equal(token) && self.is_at(token + 1, Operator::Greater) {
+            token + 2
+        } else {
+            token
+        }
+    }
+
+    fn closes_types_with_equal(&self, token: u32) -> bool {
+        self.is_at(token, Operator::GreaterOrEqual)
+            || self.is_at(token, Operator::ShiftRightEqual)
+            || self.is_at(token, Operator::ShiftRightZeroEqual)
+    }
+
+    /// Moves over the types `<T, U>` when they are here.
+    pub(super) fn type_list(&mut self) -> Result<(), Reason> {
+        self.angles(None)
+    }
+
+    /// Moves over `<T extends A, U = B>` when it is here, a list that makes names. They
+    /// stand in `Tree::names` from the result on.
+    pub(super) fn type_parameters(&mut self, reach: NameReach) -> Result<usize, Reason> {
+        let start = self.reader.tree().names.len();
+        self.angles(Some(reach))?;
+        Ok(start)
+    }
+
+    fn angles(&mut self, reach: Option<NameReach>) -> Result<(), Reason> {
         if !self.reader.is_operator(Operator::Less) {
             return Ok(());
         }
         if let Some(end) = self.arguments_end(self.reader.place())? {
-            return self.pass_type(end);
+            return self.pass(end, reach);
         }
         self.unknown_here();
         self.reader.step()
@@ -116,6 +154,16 @@ impl Script<'_> {
 
     /// Moves to `end` over tokens that belong to types. Literals and `import("x")` count there.
     pub(super) fn pass_type(&mut self, end: u32) -> Result<(), Reason> {
+        self.pass(end, None)
+    }
+
+    /// The same. With a `reach` the `<` here opens a list that makes names.
+    fn pass(&mut self, end: u32, reach: Option<NameReach>) -> Result<(), Reason> {
+        // For each open bracket how far the names reach that its list makes, if it makes some.
+        let mut open: Vec<Option<NameReach>> = Vec::new();
+        // The next name is the first one of its part of the list.
+        let mut is_first = false;
+        let mut makes = reach;
         while self.reader.place() < end && !self.reader.at_end() {
             if self.reader.is_keyword(Keyword::Import) {
                 self.imported_type()?;
@@ -124,9 +172,68 @@ impl Script<'_> {
             if self.is_literal() {
                 self.mark_literal(LiteralUse::Other);
             }
+            match self.reader.operator() {
+                Some(Operator::Less) => {
+                    let made = makes.take().or_else(|| self.starts_function_type());
+                    is_first = made.is_some();
+                    open.push(made);
+                }
+                // `A<<T>(a: T) => T>`.
+                Some(Operator::ShiftLeft) => {
+                    is_first = true;
+                    open.extend([None, Some(NameReach::Function)]);
+                }
+                Some(Operator::Greater | Operator::GreaterOrEqual) => drop(open.pop()),
+                Some(Operator::ShiftRight | Operator::ShiftRightEqual) => {
+                    open.truncate(open.len().saturating_sub(2));
+                }
+                Some(Operator::ShiftRightZero | Operator::ShiftRightZeroEqual) => {
+                    open.truncate(open.len().saturating_sub(3));
+                }
+                Some(Operator::Comma) => is_first = matches!(open.last(), Some(Some(_))),
+                Some(operator) if operator.is_closing() => drop(open.pop()),
+                Some(operator) if operator.closed_by().is_some() => open.push(None),
+                Some(_) => {}
+                None => self.type_name(&mut is_first, open.last().copied().flatten()),
+            }
             self.reader.step()?;
         }
+        self.looks.passed = Some(end);
         Ok(())
+    }
+
+    /// Marks the name here when it is a new one: the first of a part of a list, `infer T`, or
+    /// `[K in A]`.
+    fn type_name(&mut self, is_first: &mut bool, list: Option<NameReach>) {
+        if self.reader.kind() != TokenKind::Name {
+            // `const T` and `in T`.
+            return;
+        }
+        let token = self.reader.place();
+        let next = self.reader.ahead(1);
+        let is_word = self.is_word(Word::Out) && next.0 == TokenKind::Name;
+        let before = token.checked_sub(1).map(|before| self.token(before));
+        let is_inferred = before.and_then(Word::of) == Some(Word::Infer);
+        let is_key = keyword_of(next) == Some(Keyword::In)
+            && before == Some(operator_token(Operator::BracketOpen));
+        let reach = match list {
+            Some(reach) if *is_first && !is_word => reach,
+            _ if is_inferred || is_key => NameReach::Function,
+            _ => return,
+        };
+        *is_first = false;
+        self.reader.tree().names.push(NameMark { token, reach });
+    }
+
+    /// The `<` here stands where a type starts, as in `a: <T>(b: T) => T`. Behind a name it opens
+    /// a list of types for that name.
+    fn starts_function_type(&self) -> Option<NameReach> {
+        let before = self.reader.place().checked_sub(1)?;
+        let before = self.token(before);
+        let ends_name = matches!(before.0, TokenKind::Name | TokenKind::Text)
+            || keyword_of(before).is_some_and(|word| word != Keyword::New)
+            || operator_of(before).is_some_and(Operator::is_closing);
+        (!ends_name).then_some(NameReach::Function)
     }
 
     /// A number, a text or a template starts here. A text up to the next hole is only a part.
@@ -217,6 +324,10 @@ impl<'s, 'a> Look<'s, 'a> {
 
     /// A type with its conditions: `A extends B ? C : D`.
     fn whole(&mut self) -> Result<bool, Reason> {
+        // `[a < b, a < b, ...]` looks like lists inside of lists.
+        if self.script.reader.is_deepest() {
+            return Ok(false);
+        }
         self.script.reader.enter()?;
         let is_type = self.conditional()?;
         self.script.reader.leave();

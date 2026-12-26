@@ -269,8 +269,67 @@ fn text_literal(scanner: &mut Scanner<'_>, start: u32) -> Result<(), Reason> {
 
 /// Writes a text that has its end. It can carry a type like a number, which only macros take.
 fn end_text(scanner: &mut Scanner<'_>, start: u32) -> Result<(), Reason> {
+    text_names(scanner, start)?;
     name_end(scanner)?;
     scanner.emit(TokenKind::Text, 0, start)
+}
+
+/// Writes the names that a text uses when a macro formats it: `"{count:>width$}"`.
+fn text_names(scanner: &mut Scanner<'_>, start: u32) -> Result<(), Reason> {
+    let text = scanner.read_since(start);
+    // The bytes of `b"{a}"` and `c"{a}"` are no format.
+    if matches!(text.first(), Some(b'b' | b'c')) || !text.contains(&b'{') {
+        return Ok(());
+    }
+    // Each byte is looked at a few times at most: a part ends where the next one starts.
+    scanner.fuel().draw(text.len() as u64)?;
+    let next = |from: usize, fits: fn(u8) -> bool| {
+        let rest = text.get(from..).unwrap_or_default();
+        let found = rest.iter().position(|&byte| fits(byte));
+        found.map_or(text.len(), |found| from + found)
+    };
+    let mut place = 0;
+    loop {
+        let open = next(place, |byte| byte == b'{');
+        if open == text.len() {
+            return Ok(());
+        }
+        place = open + 1;
+        if text.get(place) == Some(&b'{') {
+            // Two of them stand for one that is written.
+            place += 1;
+            continue;
+        }
+        if text[..open].ends_with(b"\\u") {
+            continue;
+        }
+        let end = next(place, |byte| matches!(byte, b'{' | b'}'));
+        let mut is_first = true;
+        while place < end {
+            let is_raw = text[place..end].starts_with(b"r#");
+            let first = place + if is_raw { 2 } else { 0 };
+            let last = next(first, |byte| {
+                !starts_name(byte) && class(byte) != Class::Digit
+            })
+            .min(end);
+            let behind = next(last, |byte| byte != b' ').min(end);
+            // The value itself, or a width or precision such as `width$`.
+            let is_used = if is_first {
+                behind == end || text[behind] == b':'
+            } else {
+                text.get(last) == Some(&b'$')
+            };
+            let is_name = first < last && class(text[first]) != Class::Digit;
+            if is_used && is_name && &text[first..last] != b"_" {
+                // A file has at most 8 MiB.
+                let byte = |inside: usize| start + u32::try_from(inside).unwrap_or(u32::MAX);
+                scanner.text_name(byte(first), byte(last));
+            }
+            is_first = false;
+            place = last.max(place) + 1;
+        }
+        place = end;
+    }
 }
 
 /// The text from `start` to here has no end, or it is none.

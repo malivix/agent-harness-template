@@ -31,6 +31,8 @@ pub(super) struct Scope {
     pub(super) member_of: Option<Visibility>,
     /// The text of `#[path = "x.rs"]` before the item that is read.
     pub(super) file: Option<u32>,
+    /// The end of the bracket of a macro whose items are read.
+    pub(super) macro_end: Option<u32>,
     pub(super) around: Around,
     /// The body of the function, opened before its `{` by an expression in the signature.
     pub(super) early_block: Option<NodeIndex>,

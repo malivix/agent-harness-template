@@ -13,6 +13,7 @@ use super::{Done, Reader, position, rows, words};
 struct Paths {
     token: u32,
     hands_on: bool,
+    is_global: bool,
     /// The last mark, while the path has not changed since.
     open: Option<usize>,
 }
@@ -22,11 +23,11 @@ impl Reader<'_> {
         let mut paths = Paths {
             token: self.on.place(),
             hands_on: visibility != Visibility::Private,
+            is_global: false,
             open: None,
         };
         self.on.step()?;
         let base = self.names.len();
-        self.on.eat_operator(Operator::PathSeparator)?;
         self.import_tree(&mut paths, base, 0)?;
         self.names.truncate(base);
         self.expect(Operator::Semicolon)?;
@@ -38,6 +39,8 @@ impl Reader<'_> {
         self.on.enter()?;
         let mut up = up;
         let start = self.on.place();
+        let was_global = paths.is_global;
+        paths.is_global |= self.on.eat_operator(Operator::PathSeparator)?;
         while self.operator_ahead(1) == Some(Operator::PathSeparator) && self.is_path_name() {
             let is_only_self = self.names.len() == base
                 || self.names.len() == base + 1
@@ -59,7 +62,6 @@ impl Reader<'_> {
             if let Some(end) = self.open_group()? {
                 let length = self.names.len();
                 while self.on.place() < end {
-                    self.on.eat_operator(Operator::PathSeparator)?;
                     self.import_tree(paths, base, up)?;
                     self.names.truncate(length);
                     self.next_in_list(end)?;
@@ -74,6 +76,7 @@ impl Reader<'_> {
         if has_own_path {
             paths.open = None;
         }
+        paths.is_global = was_global;
         self.on.leave();
         Ok(())
     }
@@ -100,6 +103,7 @@ impl Reader<'_> {
                 owner,
                 level: up,
                 hands_on: paths.hands_on,
+                is_global: paths.is_global,
                 ..ImportMark::new(paths.token, path, kind)
             });
             paths.open = Some(tree.imports.len() - 1);

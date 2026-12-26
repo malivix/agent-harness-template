@@ -1,11 +1,14 @@
 //! The files of a run: what Git lists, which class they have and what the change is.
 //!
-//! The way of a list: [`target`] finds the commits, [`lists`] asks Git for the files and the
-//! differences, [`disk`] looks at each file once, and [`versions`] joins all of it. The second
-//! look asks for the list again and compares the looks.
+//! The way of a list: [`target`] finds the commits, [`lists`] asks Git for the files, [`disk`]
+//! looks at each file once, Git gives the differences, and [`versions`] joins all of it. The
+//! second look asks for the list again and compares the looks. The first look comes before the
+//! differences: an edit between the two is then in the differences, and a later one changes the
+//! look.
 //!
-//! Starts of Git with one merge base: objects, merge base, files, differences and commits for the
-//! list, one for the old versions, and one or two for the second look.
+//! Starts of Git with one merge base: objects, merge base, files, converted files, commits and
+//! differences for the list, one for the old versions, and one or two for the second look. One
+//! more in a shallow clone, and before each question for differences when a file is converted.
 
 mod bases;
 mod call;
@@ -20,6 +23,7 @@ mod target;
 mod versions;
 
 pub use checkout::Checkout;
+pub(crate) use event::{PULL_REQUEST_EVENTS, event_file};
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -29,9 +33,9 @@ use self::bases::Bases;
 use self::call::Call;
 use self::class::Mark;
 use self::event::Vars;
-use self::lists::{Difference, FileList, Listed};
+use self::lists::{Difference, FileList, Listed, Word};
 use self::objects::Objects;
-use self::target::Goal;
+use self::target::{GitFolder, Goal};
 use self::versions::{Head, Joined};
 use super::answer::{Gap, Reason};
 use super::facts::{
@@ -46,7 +50,7 @@ use crate::git::{self, Commit, partial};
 /// commit that the change goes to; without one it is found as `verify` finds it.
 ///
 /// A repository without a base, with too many or with no Git is no error: `Change::bases` says so.
-/// A repository that Git tracks inside this one is a gap: its files are not listed.
+/// Another repository inside this one is a gap: its files are not listed.
 ///
 /// # Errors
 ///
@@ -80,7 +84,8 @@ fn sources_with(
             files: Vec::new(),
             commits: Vec::new(),
         };
-        let heads = first_look(root, list, limits.threads);
+        let looks = looks(root, &list, limits.threads);
+        let heads = heads(root, list, &looks, limits.threads);
         Listing {
             joined: versions::only_heads(root, heads),
             modules: Vec::new(),
@@ -116,25 +121,32 @@ pub fn changed_since(set: &SourceSet) -> Result<Unread, HarnessError> {
             "the second look needs the list of the first one",
         ));
     }
-    let list = if has_git(root)? {
-        lists::files(&Call::start(root, lists::FILES)?.bytes()?)?.files
+    let (list, others) = if has_git(root)? {
+        let list = lists::files(&Call::start(root, lists::FILES)?.bytes()?)?;
+        let others = others(root, &list);
+        (list.files, others)
     } else {
-        walked(root)?
+        (walked(root)?, Vec::new())
     };
     let threads = Limits::gate().threads;
     let known: HashSet<&Path> = heads.iter().map(|(_, file)| &*file.path).collect();
     let is_new = |listed: &Listed| !known.contains(&*listed.path);
     let new: Vec<Listed> = list.into_iter().filter(is_new).collect();
-    let new_looks = disk::each(&new, threads, |listed| disk::look(&root.join(&listed.path)));
+    let new_looks = looks(root, &new, threads);
     // Git still lists a file that somebody deleted. It was not there before either.
     let new = new
         .iter()
         .zip(new_looks)
         .filter(|(_, look)| *look != FileLook::Absent);
+    let new = new.map(|(listed, _)| &listed.path);
+    let is_known = |path: &&Arc<Path>| set.gaps.iter().any(|gap| gap.path == **path);
+    let new = new.chain(others.iter().filter(|path| !is_known(path)));
     let gap = |path: &Arc<Path>| Gap::file(path, Reason::ChangedMeanwhile);
 
+    let paths = heads.iter().map(|(_, file)| &*file.path);
+    let linked = disk::linked_folders(root, paths, threads);
     let now = disk::each(&heads, threads, |(_, file)| {
-        disk::look(&root.join(&file.path))
+        disk::look_below(root, &file.path, &linked)
     });
     let differs = heads.iter().zip(now);
     let differs = differs.filter(|((_, file), look)| file.look != *look);
@@ -143,7 +155,7 @@ pub fn changed_since(set: &SourceSet) -> Result<Unread, HarnessError> {
     let file = |id: FileId| set.file(id).map(|file| (id, gap(&file.path)));
     Ok(Unread {
         files: edited.into_iter().filter_map(file).collect(),
-        list: new.map(|(listed, _)| gap(&listed.path)).collect(),
+        list: new.map(gap).collect(),
     })
 }
 
@@ -168,7 +180,9 @@ fn without_equal(set: &SourceSet, differs: Vec<FileId>) -> Result<Vec<FileId>, H
     let Some(base) = base.filter(|_| differs.iter().any(was_equal)) else {
         return Ok(differs);
     };
-    let call = Call::start(&set.root, &difference_words("--no-renames", base))?;
+    let filters = Filters::of(heads_of(set).map(|(_, file)| file.hidden));
+    let words = difference_words("--no-renames", base);
+    let call = differences_with(&set.root, &words, filters)?;
     let changed = lists::changes(&call.bytes()?)?;
     let changed: HashSet<&Path> = changed.iter().map(|one| &*one.path).collect();
     let is_edited = |id: &FileId| {
@@ -189,36 +203,35 @@ fn has_git(root: &Path) -> Result<bool, HarnessError> {
 /// The files without Git, by the walker of the runner. It leaves out links.
 fn walked(root: &Path) -> Result<Vec<Listed>, HarnessError> {
     let paths = crate::walk::files(root, &["**"])?;
-    let listed = paths.into_iter().map(|path| Listed {
-        path: Arc::from(path),
-        id: None,
-        hidden: false,
-        link: false,
-    });
+    let listed = paths.into_iter().map(|path| Listed::untracked(path.into()));
     Ok(listed.collect())
 }
 
-/// The first look at each file. One that Git lists and that is gone is left out, but for one that
-/// Git hides: there nobody knows whether it was deleted.
-fn first_look(root: &Path, list: Vec<Listed>, threads: usize) -> Vec<Head> {
-    let looks = disk::each(&list, threads, |listed| {
-        let path = root.join(&listed.path);
-        let look = disk::look(&path);
+/// A look at each file.
+fn looks(root: &Path, list: &[Listed], threads: usize) -> Vec<FileLook> {
+    let paths = list.iter().map(|listed| &*listed.path);
+    let linked = disk::linked_folders(root, paths, threads);
+    disk::each(list, threads, |listed| {
+        disk::look_below(root, &listed.path, &linked)
+    })
+}
+
+/// The files with their first look and their marks. One that Git lists and that is gone is left
+/// out, but for one that Git hides: there nobody knows whether it was deleted.
+fn heads(root: &Path, list: Vec<Listed>, looks: &[FileLook], threads: usize) -> Vec<Head> {
+    let both: Vec<(&Listed, &FileLook)> = list.iter().zip(looks).collect();
+    let marks = disk::each(&both, threads, |(listed, look)| {
         let is_code = SourceLanguage::of(&listed.path).is_some();
-        let is_read = is_code && matches!(look, FileLook::There(stamp) if stamp.is_regular);
-        let mark = if is_read {
-            class::mark_of(&disk::start(&path))
+        if is_code && matches!(look, FileLook::There(stamp) if stamp.is_regular) {
+            class::mark_of(&disk::start(&root.join(&listed.path)))
         } else {
             Mark::None
-        };
-        (look, mark)
+        }
     });
-    let heads = list
-        .into_iter()
-        .zip(looks)
-        .map(|(listed, (look, mark))| Head { listed, look, mark });
+    let heads = list.into_iter().zip(looks).zip(marks);
+    let heads = heads.map(|((listed, &look), mark)| Head { listed, look, mark });
     heads
-        .filter(|head| head.look != FileLook::Absent || head.listed.hidden)
+        .filter(|head| head.look != FileLook::Absent || head.listed.word == Word::Hidden)
         .collect()
 }
 
@@ -226,7 +239,7 @@ fn first_look(root: &Path, list: Vec<Listed>, threads: usize) -> Vec<Head> {
 #[derive(Debug)]
 struct Listing {
     joined: Joined,
-    /// The repositories inside this one that Git tracks.
+    /// The other repositories inside this one.
     modules: Vec<Arc<Path>>,
     /// Without the changed files: `joined` has them.
     change: Change,
@@ -244,10 +257,18 @@ fn from_git(
     let goal = target::find(root, target, most, vars, &mut objects)?;
     // They work side by side; each answer is taken when it is needed.
     let files = Call::start(root, lists::FILES)?;
-    let started = Differences::start(root, &goal)?;
+    let converted = Call::start(root, lists::CONVERTED)?;
     let commits = commits(root, &goal)?;
-    let FileList { files, modules } = lists::files(&files.bytes()?)?;
-    let heads = first_look(root, files, limits.threads);
+    let mut list = lists::files(&files.bytes()?)?;
+    lists::mark_converted(&mut list.files, &converted.bytes()?)?;
+    let modules = others(root, &list);
+    let looks = looks(root, &list.files, limits.threads);
+    #[cfg(test)]
+    tests::between_look_and_differences();
+    let words = list.files.iter().map(|file| file.word);
+    let filters = Filters::of(words.map(|word| word == Word::Converted));
+    let started = Differences::start(root, &goal, filters)?;
+    let heads = heads(root, list.files, &looks, limits.threads);
     let (bases, joined) = match started.finish(root)? {
         Ok(differences) => {
             let joined = versions::join(root, heads, &differences, &mut objects)?;
@@ -271,6 +292,16 @@ fn from_git(
     })
 }
 
+/// The other repositories inside this one. A worktree of this repository is none: its files are
+/// those of another task.
+fn others(root: &Path, list: &FileList) -> Vec<Arc<Path>> {
+    let own = GitFolder::of(root);
+    let is_other =
+        |path: &&Arc<Path>| !own.is_same_repository(&GitFolder::of(&root.join(&***path)));
+    let nested = list.nested.iter().filter(is_other);
+    list.modules.iter().chain(nested).cloned().collect()
+}
+
 /// The commits of the branch, newest first.
 fn commits(root: &Path, goal: &Goal) -> Result<Vec<Commit>, HarnessError> {
     let Some((from, to)) = goal.branch else {
@@ -285,20 +316,48 @@ fn difference_words<'a>(renames: &'a str, base: &'a str) -> Vec<&'a str> {
     [lists::CHANGES, &[renames, base, "--"]].concat()
 }
 
+/// Whether a file of the list can have a filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Filters {
+    Absent,
+    Present,
+}
+
+impl Filters {
+    fn of(mut converted: impl Iterator<Item = bool>) -> Self {
+        if converted.any(|is_converted| is_converted) {
+            Self::Present
+        } else {
+            Self::Absent
+        }
+    }
+}
+
+/// Asks for differences. Filters are turned off first, which costs one more start of Git.
+fn differences_with(root: &Path, words: &[&str], filters: Filters) -> Result<Call, HarnessError> {
+    let git = match filters {
+        Filters::Absent => partial::offline(root),
+        Filters::Present => partial::unfiltered(root)?,
+    };
+    Call::start_with(git, words)
+}
+
 /// The differences to each base, each from its own Git.
 #[derive(Debug)]
 struct Differences {
+    filters: Filters,
     running: Result<Vec<(String, Call)>, Reason>,
 }
 
 impl Differences {
-    fn start(root: &Path, goal: &Goal) -> Result<Self, HarnessError> {
+    fn start(root: &Path, goal: &Goal, filters: Filters) -> Result<Self, HarnessError> {
         let running = match &goal.bases {
             Err(why) => Err(*why),
             Ok(bases) => {
                 let start = |base: &ObjectId| {
                     let base = base.to_string();
-                    let call = Call::start(root, &difference_words("-M", &base))?;
+                    let words = difference_words("-M", &base);
+                    let call = differences_with(root, &words, filters)?;
                     Ok((base, call))
                 };
                 Ok(bases
@@ -307,7 +366,7 @@ impl Differences {
                     .collect::<Result<_, HarnessError>>()?)
             }
         };
-        Ok(Self { running })
+        Ok(Self { filters, running })
     }
 
     /// The answers. A partial clone can lack the old texts that show a rename with edits. There
@@ -321,10 +380,10 @@ impl Differences {
         for (base, call) in running {
             let answer = match call.bytes() {
                 Ok(answer) => answer,
-                Err(error) if !partial::is_partial(root)? => return Err(error),
+                Err(error) if !partial::is_partial(root).unwrap_or(false) => return Err(error),
                 Err(_) => {
                     let words = difference_words("-M100%", &base);
-                    let again = Call::start(root, &words)?.finish()?;
+                    let again = differences_with(root, &words, self.filters)?.finish()?;
                     if !again.status.success() {
                         return Ok(Err(Reason::PartialClone));
                     }

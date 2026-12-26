@@ -28,7 +28,7 @@
 /// | `Return`, `Throw` | the nodes of its expressions | - |
 ///
 /// **Names that a signature makes.** The parameters of a closure and the named results of Go have
-/// no rows of their own, so the first `Statement` of the body has a `Define` for each. The
+/// no rows of their own, so a `Statement` at the start of the body has a `Define` for each. The
 /// parameters of a function with a name stand in `Tree::parameters`. `count` counts the receiver
 /// of a method too: `self` of Rust and Python, and `(t T)` of Go.
 ///
@@ -82,7 +82,8 @@ pub enum NodeKind {
     /// A name that is made here, also by a loop, a pattern or a handler. Its token is the name.
     Define,
     /// A call. Its token is the last name of what is called, or the last token of that when it is
-    /// no name. `MACRO` for a macro of Rust, whose inside is not read. `NEW` for `new A()`.
+    /// no name. `MACRO` for a macro of Rust, whose inside leaves no nodes unless it holds items.
+    /// `NEW` for `new A()`.
     Call,
     /// An `await`.
     Await,

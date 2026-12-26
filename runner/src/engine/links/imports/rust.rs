@@ -3,7 +3,7 @@
 use super::super::super::ProjectSettings;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{FileId, FileRecord, Import, ImportForm, NameId, RowId};
-use super::bound_names::plain;
+use super::bound_names::{Kinds, plain};
 use super::packages::{Family, Named};
 use super::rust_crates::RustCrates;
 use super::rust_module::{Holder, Module, stem};
@@ -114,7 +114,7 @@ impl<'a> Rust<'a> {
             Some(path) => around.at_path(self.tables, project.name(path)),
             None => around.in_its_file(self.tables, plain(project.name(import.path))),
         });
-        self.end(module, &[], files)
+        self.end(own, module, &[], files)
     }
 
     /// Follows the path of `import` with `name` and then `rest` behind it.
@@ -127,7 +127,6 @@ impl<'a> Rust<'a> {
     ) -> Result<Found, Reason> {
         let project = self.tables.project;
         let text = project.name(import.path);
-        let is_global = text.starts_with("::");
         let name = name.map(|name| project.name(name));
         let parts: Vec<&str> = text.split("::").chain(name).filter(is_name).collect();
         let parts: Vec<&str> = parts.iter().chain(rest).map(|part| plain(part)).collect();
@@ -144,7 +143,7 @@ impl<'a> Rust<'a> {
                 ImportForm::Package => self.root(own.record.file),
                 ImportForm::Path | ImportForm::Module => self.start(own, import.level),
             };
-            return self.end(from, &[], files);
+            return self.end(own, from, &[], files);
         };
         if is_own {
             let (from, parts) = if first == "crate" {
@@ -160,20 +159,32 @@ impl<'a> Rust<'a> {
         }
         let folder = self.tables.places.folder_of(own.record.file);
         let packages = &self.tables.packages;
-        // "std" and "core" are always there, and so is each package of the manifest. A `use` that
-        // could also mean a module of the same name does not compile (error E0659).
-        if matches!(first, "std" | "core") {
-            return Ok(outside());
-        }
-        let needed = packages.needs(&self.tables.places, Family::Rust, folder, first);
+        // "std" and "core" are always there, and so is each package of the manifest.
+        let is_std = matches!(first, "std" | "core");
+        let is_build = self.is_build(own.record.file);
+        let needed = packages.needs(&self.tables.places, Family::Rust, (folder, is_build), first);
         let package = packages.named(Family::Rust, needed.unwrap_or(first), folder);
-        if needed.is_some() {
+        if is_std || needed.is_some() {
+            // A `use` that can also mean a module here does not compile (error E0659), so
+            // something about the module or about the package is not understood.
+            let is_module = |here: Module<'_>| {
+                let (kinds, _) = here.kinds(self.tables, first);
+                kinds.has_any(Kinds::MODULE)
+            };
+            if import.form == ImportForm::Path
+                && !import.is_global
+                && self.start(own, 0).is_some_and(is_module)
+            {
+                return Ok(Found::Nothing);
+            }
             return match package {
-                Named::No => Ok(outside()),
-                Named::One(_) | Named::Several => self.library(package.only(), &parts[1..], files),
+                Named::One(_) | Named::Several if !is_std => {
+                    self.library(own, package.only(), &parts[1..], files)
+                }
+                Named::No | Named::One(_) | Named::Several => Ok(outside()),
             };
         }
-        if !is_global && import.form != ImportForm::Package {
+        if !import.is_global && import.form != ImportForm::Package {
             let path = UsePath {
                 level: 0,
                 parts: &parts,
@@ -183,12 +194,19 @@ impl<'a> Rust<'a> {
                 return Ok(found);
             }
         }
-        match package {
-            Named::One(_) | Named::Several => self.library(package.only(), &parts[1..], files),
-            Named::No if matches!(first, "alloc" | "proc_macro" | "test") => Ok(outside()),
-            Named::No if import.form == ImportForm::Package => Ok(Found::Nothing),
-            Named::No => self.edition_2015(own, &parts, files),
+        // Without a dependency only the library of the own package has a name here.
+        let around = packages.around(Family::Rust, folder);
+        let library = package.only().filter(|&library| around == Some(library));
+        if library.is_some() {
+            return self.library(own, library, &parts[1..], files);
         }
+        if matches!(first, "alloc" | "proc_macro" | "test") {
+            return Ok(outside());
+        }
+        if import.form == ImportForm::Package {
+            return Ok(Found::Nothing);
+        }
+        self.edition_2015(own, &parts, files)
     }
 
     /// The module that a path with `level` times `super` starts from.
@@ -276,7 +294,7 @@ impl<'a> Rust<'a> {
                 return Ok(found);
             }
         }
-        self.end(from, path.parts, files)
+        self.end(own, from, path.parts, files)
     }
 
     /// Follows a path from the module of the import itself: its modules and items, then its other
@@ -291,23 +309,24 @@ impl<'a> Rust<'a> {
             return Ok(Found::Nothing);
         };
         let tables = self.tables;
-        let child = module.child(tables, &self.crates, first);
-        if child.is_some_and(|child| child.holder != Holder::Unknown)
-            || module.binds(tables, |bound| bound.is_item, first)
-        {
-            return self.end(Some(module), path.parts, files);
-        }
-        let get = |name: &str| {
-            let bound = tables.names.get(own.record.file, module.scope, name);
-            let row = bound.and_then(|bound| bound.import);
-            row.filter(|&row| row != own.row)
+        let (kinds, _) = module.kinds(tables, first);
+        let wanted = if path.parts.len() == 1 {
+            Kinds::ITEM
+        } else {
+            // The path goes on, and it does so behind no function.
+            Kinds::TYPE
         };
-        if let Some(row) = get(first) {
+        let child = module.child(tables, &self.crates, first);
+        if child.is_some_and(|child| child.holder != Holder::Unknown) || kinds.has_any(wanted) {
+            return self.end(own, Some(module), path.parts, files);
+        }
+        let bound = tables.names.get(own.record.file, module.scope, first);
+        let row = bound.and_then(|bound| bound.import);
+        if let Some(row) = row.filter(|&row| row != own.row) {
             return self.through(own, row, path.parts, files);
         }
-        // Only the first star is followed. With a second one the name could come from either.
-        match get("*") {
-            Some(row) => self.through_star(own, row, path.parts, files),
+        match self.through_stars(own, module, path.parts)? {
+            Some(module) => self.end(own, Some(module), path.parts, files),
             None => Ok(Found::Nothing),
         }
     }
@@ -339,17 +358,37 @@ impl<'a> Rust<'a> {
         self.follow(next, import, (name, &parts[1..]), files)
     }
 
-    /// Follows `use a::*` to a module or an item with the name of the first part.
-    fn through_star(
-        &self,
+    /// The module whose `use a::*` in `here` brings the first part. `None` when that is not certain:
+    /// then no star brings it, or another one could bring it too.
+    fn through_stars<'s>(
+        &'s self,
         own: Use<'_>,
-        row: u32,
+        here: Module<'_>,
         parts: &[&str],
-        files: &mut Vec<FileId>,
-    ) -> Result<Found, Reason> {
-        let Some(import) = own.record.imports.get(row as usize) else {
-            return Ok(Found::Nothing);
-        };
+    ) -> Result<Option<Module<'s>>, Reason> {
+        let mut found = None;
+        for &row in self.tables.names.stars(own.record.file, here.scope) {
+            if row == own.row {
+                continue;
+            }
+            self.tables.work.draw(1)?;
+            let Some(module) = self.behind_star(own, row) else {
+                return Ok(None);
+            };
+            if self.shows(own, module, parts) {
+                if found.replace(module).is_some() {
+                    return Ok(None);
+                }
+            } else if module.has_stars(self.tables) {
+                return Ok(None);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The module `a` of a `use a::*`, when it is one of this crate that was read.
+    fn behind_star(&self, own: Use<'_>, row: u32) -> Option<Module<'_>> {
+        let import = own.record.imports.get(row as usize)?;
         let text = self.tables.project.name(import.path);
         let mut path = text.split("::").filter(is_name).peekable();
         let from = if path.next_if_eq(&"crate").is_some() {
@@ -359,20 +398,34 @@ impl<'a> Rust<'a> {
         } else {
             None
         };
-        let module = path.try_fold(from, |at, name| {
-            let next = at?.child(self.tables, &self.crates, plain(name))?;
-            Some(Some(next))
-        });
-        let Some(Some(module)) = module else {
-            return Ok(Found::Nothing);
-        };
-        let is_there = module.child(self.tables, &self.crates, parts[0]).is_some()
-            || module.binds(self.tables, |_| true, parts[0]);
-        if is_there {
-            self.end(Some(module), parts, files)
+        let module = path.try_fold(from?, |at, name| {
+            at.child(self.tables, &self.crates, plain(name))
+        })?;
+        (!module.files().is_empty()).then_some(module)
+    }
+
+    /// True when `module` has the first part and code at `own` sees it.
+    fn shows(&self, own: Use<'_>, module: Module<'_>, parts: &[&str]) -> bool {
+        let (kinds, open) = module.kinds(self.tables, parts[0]);
+        let wanted = if parts.len() == 1 {
+            Kinds::MODULE.or(Kinds::NO_MODULE)
         } else {
-            Ok(Found::Nothing)
-        }
+            Kinds::MODULE.or(Kinds::WAY)
+        };
+        open.has_any(wanted) || kinds.has_any(wanted) && self.is_within(own, module)
+    }
+
+    /// True when `own` stands in `module` or in a module below it. Such code sees all in it.
+    fn is_within(&self, own: Use<'_>, module: Module<'_>) -> bool {
+        let mut around = (0..=u16::MAX).map_while(|level| self.start(own, level));
+        around.any(|around| around.meets(&module))
+    }
+
+    /// True when a build script holds `file`, and nothing else does.
+    fn is_build(&self, file: FileId) -> bool {
+        let root = self.root(file);
+        let files = root.as_ref().map_or(&[][..], Module::files);
+        !files.is_empty() && files.iter().all(|&start| self.crates.is_build(start))
     }
 
     /// Before the edition of 2018 a path without `self` starts at the crate. The manifest rows do
@@ -386,7 +439,7 @@ impl<'a> Rust<'a> {
         let root = self.root(own.record.file);
         let child = root.and_then(|root| root.child(self.tables, &self.crates, parts[0]));
         if child.is_some_and(|child| child.holder != Holder::Unknown) {
-            return self.end(root, parts, files);
+            return self.end(own, root, parts, files);
         }
         Ok(Found::Nothing)
     }
@@ -394,6 +447,7 @@ impl<'a> Rust<'a> {
     /// Follows a path in the library of another package. `None` when it is not known which one.
     fn library(
         &self,
+        own: Use<'_>,
         package: Option<u32>,
         parts: &[&str],
         files: &mut Vec<FileId>,
@@ -401,12 +455,13 @@ impl<'a> Rust<'a> {
         let library = package.and_then(|package| self.crates.library(package));
         let library = library.filter(|spot| spot.is_sure);
         let root = library.map(|spot| Module::of_file(self.tables, &self.crates, spot.file));
-        self.end(root, parts, files)
+        self.end(own, root, parts, files)
     }
 
     /// Goes down from `from` as long as there are modules, and takes the file of the last one.
     fn end(
         &self,
+        own: Use<'_>,
         from: Option<Module<'_>>,
         parts: &[&str],
         files: &mut Vec<FileId>,
@@ -419,16 +474,33 @@ impl<'a> Rust<'a> {
             let Some(next) = module.child(self.tables, &self.crates, first) else {
                 break;
             };
+            let (_, open) = module.kinds(self.tables, first);
+            let other = if after.is_empty() {
+                Kinds::NO_MODULE
+            } else {
+                Kinds::WAY
+            };
+            // `mod run; pub use run::run;`: from outside the name is the function.
+            if open.has_any(other) && !open.has_any(Kinds::MODULE) && !self.is_within(own, module) {
+                break;
+            }
             module = next;
             rest = after;
         }
-        let has_rest = |first: &str| {
-            module.scope == TOP
-                || [first, "*"]
-                    .iter()
-                    .any(|name| module.binds(self.tables, |_| true, name))
+        let is_known = match rest {
+            [] => true,
+            [last] => {
+                // A macro can make an item that nobody sees here, but not in a module in a file.
+                let (kinds, _) = module.kinds(self.tables, last);
+                module.scope == TOP
+                    || kinds.has_any(Kinds::NO_MODULE)
+                    || module.has_stars(self.tables)
+            }
+            [first, ..] => {
+                let (kinds, _) = module.kinds(self.tables, first);
+                kinds.has_any(Kinds::WAY) || module.has_stars(self.tables)
+            }
         };
-        let is_known = rest.first().is_none_or(|first| has_rest(first));
         let found = module.files();
         self.tables
             .work

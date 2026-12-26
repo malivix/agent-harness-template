@@ -61,7 +61,7 @@ pub(super) fn add(root: &Path, rows: &BTreeMap<Key, Vec<u8>>) {
 /// All files of the store with this ending.
 pub(super) fn files(root: &Path, ending: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut folders = vec![root.join(".harness/store/v1")];
+    let mut folders = vec![root.join("harness/store/v1")];
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
@@ -90,7 +90,7 @@ fn rows_come_back_in_a_later_run() {
     let fixture = Fixture::new("store_rows_come_back");
     let root = fixture.root();
     assert!(read(root).is_empty());
-    assert!(!root.join(".harness").exists(), "reading makes no folder");
+    assert!(!root.join("harness").exists(), "reading makes no folder");
     add(root, &made(0..100));
     add(root, &made(100..130));
     let rows = read(root);
@@ -99,8 +99,6 @@ fn rows_come_back_in_a_later_run() {
     let other = Context::new(Kind::Commits, &[b"another Git"]);
     assert!(open(root).rows(Kind::Commits, &other).is_empty());
     assert!(open(root).rows(Kind::CommitLines, &context()).is_empty());
-    let ignore = root.join(".harness/store/.gitignore");
-    assert_eq!(fs::read_to_string(ignore).unwrap(), "*\n");
     assert_eq!(files(root, "part").len(), 0);
 }
 
@@ -117,7 +115,7 @@ fn the_place_of_a_table_is_the_one_of_the_design() {
     };
     let bytes = fs::read(table).unwrap();
     let seal = &bytes[bytes.len() - 32..];
-    let expected = Path::new(".harness/store/v1/commits-1/g00000001-00000000")
+    let expected = Path::new("harness/store/v1/commits-1/g00000001-00000000")
         .join(hex(&context().0[..8]))
         .join(format!("{}.tab", hex(&seal[..16])));
     assert_eq!(place, expected);
@@ -398,14 +396,14 @@ fn another_version_keeps_its_tables() {
     let root = fixture.root();
     add(root, &made(0..5));
     let own = files(root, "tab")[0].clone();
-    let own_kind = root.join(".harness/store/v1/commits-1");
+    let own_kind = root.join("harness/store/v1/commits-1");
     let mut bytes = fs::read(&own).unwrap();
     bytes[12] = 2;
     let end = bytes.len() - 32;
     let seal = crate::sha256::digest(&bytes[..end]);
     bytes[end..].copy_from_slice(&seal);
     let inside = own.strip_prefix(&own_kind).unwrap();
-    let other = root.join(".harness/store/v1/commits-2").join(inside);
+    let other = root.join("harness/store/v1/commits-2").join(inside);
     fs::create_dir_all(other.parent().unwrap()).unwrap();
     fs::write(&other, &bytes).unwrap();
     // One lies in the wrong folder: it is not read and not deleted.

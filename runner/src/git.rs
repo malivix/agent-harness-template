@@ -23,13 +23,21 @@ pub use ignore_rule::IgnoreRule;
 
 /// The null device. A hooks path there holds no hook.
 #[cfg(not(windows))]
-const NULL_DEVICE: &str = "/dev/null";
+pub(crate) const NULL_DEVICE: &str = "/dev/null";
 #[cfg(windows)]
-const NULL_DEVICE: &str = "NUL";
+pub(crate) const NULL_DEVICE: &str = "NUL";
 
-/// Variables that would point git at another repository than the one at the root, or at
-/// attributes from another tree than the checkout's own.
-const REPO_VARIABLES: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_ATTR_SOURCE"];
+/// Variables that would point git at another repository than the one at the root, at attributes
+/// from another tree than the checkout's own, or at another form of a diff.
+const REPO_VARIABLES: &[&str] = &[
+    "GIT_DIR",
+    "GIT_COMMON_DIR",
+    "GIT_WORK_TREE",
+    "GIT_ATTR_SOURCE",
+    "GIT_SHALLOW_FILE",
+    "GIT_DIFF_OPTS",
+    "GIT_EXTERNAL_DIFF",
+];
 
 /// Whether a git call keeps the caller's `GIT_INDEX_FILE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +83,9 @@ fn plain_command(root: &Path, index: Index) -> Command {
 /// The git command every helper runs. In tests its env is the scoped fixture env instead, so
 /// no outer `GIT_*` variable reaches a fixture repository.
 ///
+/// The files are those at `root`. `core.worktree` in the repository's config can name another
+/// folder, and git would then compare the files there.
+///
 /// Replace objects are off for every call. A `git replace` keeps the SHA of a commit and
 /// shows another tree, so with them on a SHA no longer names its content.
 ///
@@ -90,7 +101,14 @@ fn command(root: &Path, index: Index) -> Command {
     };
     #[cfg(not(test))]
     let mut command = plain_command(root, index);
+    // Below the top of a checkout, and beside an empty `.git`, git takes a repository further up.
+    let own = root.join(".git");
+    if own.is_file() || own.join("HEAD").is_file() {
+        command.env("GIT_WORK_TREE", ".");
+    }
     command.env("GIT_NO_REPLACE_OBJECTS", "1");
+    // Grafts change the parents of a commit in the same way. No file can stand below a device.
+    command.env("GIT_GRAFT_FILE", format!("{NULL_DEVICE}/none"));
     command.args(["-c", "core.fsmonitor=false"]);
     command.args(["-c", &format!("core.hooksPath={NULL_DEVICE}")]);
     for event in [
@@ -434,13 +452,13 @@ pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
 
 /// The path that git prints as `bytes`. On Unix a name can be any bytes.
 #[cfg(unix)]
-fn path_of(bytes: &[u8]) -> PathBuf {
+pub(crate) fn path_of(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
 }
 
 #[cfg(not(unix))]
-fn path_of(bytes: &[u8]) -> PathBuf {
+pub(crate) fn path_of(bytes: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
@@ -712,6 +730,21 @@ fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let text = run_ok(root, &args)?;
     Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// The Git folder of the checkout at `root` and the one that all its worktrees share, without a
+/// start of Git. `None` when no `.git` stands at `root`.
+pub(crate) fn folders(root: &Path) -> Option<(PathBuf, PathBuf)> {
+    let at = root.join(".git");
+    if at.is_dir() {
+        return Some((at.clone(), at));
+    }
+    let text = std::fs::read_to_string(&at).ok()?;
+    let own = root.join(text.strip_prefix("gitdir: ")?.trim_end());
+    let shared = std::fs::read_to_string(own.join("commondir"));
+    // A submodule has no such file: its folder is its own.
+    let shared = shared.map_or_else(|_| own.clone(), |name| own.join(name.trim_end()));
+    Some((own, shared))
 }
 
 /// The Git folder of the one checkout at `root`.

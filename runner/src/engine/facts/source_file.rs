@@ -17,7 +17,8 @@ pub struct SourceFile {
     pub class: PathClass,
     /// The class that the change would give it, when that is another one.
     pub new_class: Option<PathClass>,
-    /// Git was told to hide edits of it.
+    /// Git says nothing sure about edits of it: it was told to hide them, or it converts the text
+    /// before it compares.
     pub hidden: bool,
     /// Where it stands.
     pub side: SideSet,

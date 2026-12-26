@@ -188,6 +188,7 @@ impl Reader<'_> {
                 self.on.step()?;
                 self.value(Mode::Plain, LiteralUse::Built)?;
             } else if self.on.kind() == TokenKind::Name {
+                self.mark_field(self.on.place());
                 self.on.step()?;
             }
             self.next_in_list(end)?;

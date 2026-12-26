@@ -6,10 +6,19 @@ use std::sync::Arc;
 use super::call::fault;
 use crate::engine::facts::{ChangeStatus, ObjectId};
 use crate::exit::HarnessError;
-use crate::git::partial::path_from;
+use crate::git::path_of;
 
 /// Today's files: those that Git tracks and those that it would add, in one start.
 pub(super) const FILES: &[&str] = &["ls-files", "-v", "-s", "-o", "--exclude-standard", "-z"];
+
+/// The tracked files whose text Git converts before it compares them: by a filter, by `ident` or
+/// from another encoding. What Git says of them is not about the bytes on the disk.
+pub(super) const CONVERTED: &[&str] = &[
+    "ls-files",
+    "-z",
+    "--",
+    ":(exclude,attr:!filter !ident !working-tree-encoding)",
+];
 
 /// The files that differ from the commit that follows. Each flag that a setting of the user
 /// could change is named.
@@ -33,16 +42,39 @@ const MODULE: &[u8] = b"160000";
 /// The mode of a link.
 const LINK: &[u8] = b"120000";
 
+/// What Git says about the edits of a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Word {
+    /// Each edit.
+    Good,
+    /// Nothing: it was told not to look.
+    Hidden,
+    /// It compares another text than the one on the disk, see [`CONVERTED`].
+    Converted,
+}
+
 /// A file of today.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Listed {
     pub(super) path: Arc<Path>,
     /// What Git holds of it. `None` for a file that Git does not track.
     pub(super) id: Option<ObjectId>,
-    /// Git was told not to look for edits.
-    pub(super) hidden: bool,
+    /// What the word of Git about its edits is worth.
+    pub(super) word: Word,
     /// Git holds it as a link, so its object is a path and no text.
     pub(super) link: bool,
+}
+
+impl Listed {
+    /// A file that Git does not hold.
+    pub(super) fn untracked(path: Arc<Path>) -> Self {
+        Self {
+            path,
+            id: None,
+            word: Word::Good,
+            link: false,
+        }
+    }
 }
 
 /// The answer to [`FILES`].
@@ -52,6 +84,8 @@ pub(super) struct FileList {
     pub(super) files: Vec<Listed>,
     /// Other repositories that Git tracks as one entry. Nobody reads their files here.
     pub(super) modules: Vec<Arc<Path>>,
+    /// Folders with a `.git` of their own that Git does not track.
+    pub(super) nested: Vec<Arc<Path>>,
 }
 
 /// A file that differs from a commit.
@@ -67,22 +101,16 @@ pub(super) struct Difference {
 }
 
 /// Reads the answer to [`FILES`].
-///
-/// A repository that Git does not track, such as the checkout of another session, is no file of
-/// this project and is left out, as Git itself does.
 pub(super) fn files(answer: &[u8]) -> Result<FileList, HarnessError> {
     let mut list = FileList::default();
     for record in records(answer)? {
         let unknown = || fault("git ls-files gave a line that is not known");
         let (tag, rest) = record.split_first_chunk::<2>().ok_or_else(unknown)?;
         if tag == b"? " {
-            if !rest.ends_with(b"/") {
-                list.files.push(Listed {
-                    path: path(rest),
-                    id: None,
-                    hidden: false,
-                    link: false,
-                });
+            if let Some(folder) = rest.strip_suffix(b"/") {
+                list.nested.push(path(folder));
+            } else {
+                list.files.push(Listed::untracked(path(rest)));
             }
             continue;
         }
@@ -96,11 +124,11 @@ pub(super) fn files(answer: &[u8]) -> Result<FileList, HarnessError> {
         if mode == MODULE {
             list.modules.push(path);
         } else {
-            let hidden = tag[0] == b'S' || tag[0].is_ascii_lowercase();
+            let is_hidden = tag[0] == b'S' || tag[0].is_ascii_lowercase();
             list.files.push(Listed {
                 path,
                 id: Some(id),
-                hidden,
+                word: if is_hidden { Word::Hidden } else { Word::Good },
                 link: mode == LINK,
             });
         }
@@ -110,6 +138,21 @@ pub(super) fn files(answer: &[u8]) -> Result<FileList, HarnessError> {
     list.files.dedup_by(|a, b| a.path == b.path);
     list.modules.dedup();
     Ok(list)
+}
+
+/// Marks the files that stand in the answer to [`CONVERTED`].
+pub(super) fn mark_converted(files: &mut [Listed], answer: &[u8]) -> Result<(), HarnessError> {
+    for name in records(answer)? {
+        let path = path_of(name);
+        if let Ok(place) = files.binary_search_by(|file| (*file.path).cmp(&path)) {
+            let file = &mut files[place];
+            // A hidden one is not compared, so nothing is converted.
+            if file.word == Word::Good {
+                file.word = Word::Converted;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Reads the answer to [`CHANGES`].
@@ -170,7 +213,7 @@ fn records(answer: &[u8]) -> Result<Vec<&[u8]>, HarnessError> {
 }
 
 fn path(bytes: &[u8]) -> Arc<Path> {
-    Arc::from(path_from(bytes))
+    Arc::from(path_of(bytes))
 }
 
 fn object(hex: &[u8]) -> Option<ObjectId> {
@@ -194,7 +237,13 @@ mod tests {
         let seen: Vec<(&str, bool, bool)> = list
             .files
             .iter()
-            .map(|file| (file.path.to_str().unwrap(), file.id.is_some(), file.hidden))
+            .map(|file| {
+                (
+                    file.path.to_str().unwrap(),
+                    file.id.is_some(),
+                    file.word == Word::Hidden,
+                )
+            })
             .collect();
         let expected = [
             ("a b\t.rs", true, false),
@@ -205,6 +254,7 @@ mod tests {
         ];
         assert_eq!(seen, expected);
         assert_eq!(list.modules, [Arc::from(Path::new("module"))]);
+        assert_eq!(list.nested, [Arc::from(Path::new("other"))]);
     }
 
     #[test]

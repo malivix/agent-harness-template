@@ -102,6 +102,10 @@ impl Script<'_> {
                 self.type_span()?;
             }
         }
+        if has_signs {
+            // `await (!f())` waits for no call.
+            operand.call = None;
+        }
         Ok(if has_signs || is_cast {
             self.not_alone(operand)
         } else {
@@ -145,7 +149,7 @@ impl Script<'_> {
                 (Some(Operator::Less), _)
                     if !self.is_arrow(self.reader.place(), context.colon)? =>
                 {
-                    self.type_parameters()?;
+                    self.type_list()?;
                 }
                 (_, Some(Keyword::Await)) => {
                     self.reader.leaf(NodeKind::Await)?;
@@ -287,7 +291,7 @@ impl Script<'_> {
                 return self.chain_start(operand);
             }
             Some(Keyword::Null | Keyword::True | Keyword::False) => self.reader.step()?,
-            Some(Keyword::New) => self.new_value()?,
+            Some(Keyword::New) => operand.call = self.new_value()?,
             Some(Keyword::Function) => return self.function_value(context, operand),
             Some(Keyword::Class) => {
                 let naming = self.value_naming(context)?;
@@ -322,6 +326,7 @@ impl Script<'_> {
                 operand.is_partial = inner.is_partial;
                 operand.name = inner.name;
                 operand.written = inner.written;
+                operand.call = inner.call;
             }
             _ => self.segments.truncate(operand.base),
         }
@@ -472,6 +477,9 @@ impl Script<'_> {
 
     /// Moves over `<T>` in `f<T>(x)`. False when the `<` here compares.
     fn type_arguments(&mut self) -> Result<bool, Reason> {
+        if !self.gives_types {
+            return Ok(false);
+        }
         let Some(end) = self.arguments_end(self.reader.place())? else {
             return Ok(false);
         };

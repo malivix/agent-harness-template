@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::super::super::ProjectSettings;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{FileId, FileRecord, Import, SourceLanguage};
+use super::bound_names::Kinds;
 use super::packages::{Family, Named};
 use super::places::{ROOT, Spot};
 use super::rust_scopes::TOP;
@@ -168,7 +169,7 @@ impl<'a> Python<'a> {
         let (packages, places) = (&self.tables.packages, &self.tables.places);
         names.any(|name| {
             packages
-                .needs(places, Family::Python, folder, name)
+                .needs(places, Family::Python, (folder, false), name)
                 .is_some()
         })
     }
@@ -299,7 +300,7 @@ impl<'a> Python<'a> {
         let row = bound.import.and_then(|row| rows?.get(row as usize));
         // `from . import name` in the package binds the module itself.
         let is_module = row.is_some_and(|row| row.level == 1 && project.name(row.path).is_empty());
-        bound.is_item || !is_module
+        bound.kinds.has_any(Kinds::ITEM) || !is_module
     }
 }
 

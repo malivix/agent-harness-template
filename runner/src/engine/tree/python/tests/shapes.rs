@@ -64,8 +64,8 @@ fn a_try_keeps_its_parts_in_order() {
 fn a_match_counts_arms_and_patterns() {
     check(&[
         (
-            "match a, b:\n  case 1 | -2.5 | 1+2j: c\n  case (d): e\n",
-            "Switch2(Condition Arm3(Condition Block(Statement)) \
+            "match a, b:\n  case 1 | -2.5 | 1+2j | +3 | +4-5j: c\n  case (d): e\n",
+            "Switch2(Condition Arm5(Condition Block(Statement)) \
              DefaultArm1(Condition(Define:d) Block(Statement)))",
         ),
         (
@@ -123,6 +123,7 @@ fn a_name_is_made_once_in_each_scope() {
             "Statement(Call:f Define:a Define:c) Block(Statement)",
         ),
         ("with (yield a): pass", "Statement Block(Statement)"),
+        ("with (): pass", "Statement Block(Statement)"),
         (
             "(a.b), [c, *d], e[f()].g = 1",
             "Statement(Define:c Define:d Call:f)",
@@ -205,7 +206,7 @@ fn a_function_holds_what_its_head_computes() {
         ),
         (
             "lambda a, *b, c=f(), **d: a or b",
-            "Statement(Closure4(Condition(Define:a Define:b Define:c Call:f Define:d Or!)))",
+            "Statement(Closure4(Condition(Statement(Define:a Define:b Define:c Call:f Define:d) Or!)))",
         ),
         (
             "class A[T](f(B), metaclass=C):\n  a = 1\n  def g(self): pass",

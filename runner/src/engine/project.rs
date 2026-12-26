@@ -222,6 +222,8 @@ impl Project {
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]
+mod name_tests;
+#[cfg(test)]
 mod read_tests;
 #[cfg(test)]
 mod record_tests;

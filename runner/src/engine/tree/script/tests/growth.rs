@@ -70,6 +70,13 @@ const FLAT: &[Growing] = &[
     growing("case ", "", ""),
     growing("let a: ", "", ""),
     growing("async ", "", ""),
+    growing("a < b, ", "", ""),
+    growing("of /", "", ""),
+    growing("case 1: { a }\n/", "", ""),
+    growing("exports.a = ", "b", ""),
+    growing("a << b << ", "c", ""),
+    growing("a < b < ", "c", ""),
+    growing("f<", "a", ""),
 ];
 
 /// Forms that lie inside each other. More than 256 of them end with a reason, so they are measured
@@ -77,9 +84,6 @@ const FLAT: &[Growing] = &[
 const NESTED: &[Growing] = &[
     growing("x: ", "a", ""),
     growing("(a) => ", "b", ""),
-    growing("a << b << ", "c", ""),
-    growing("a < b < ", "c", ""),
-    growing("f<", "a", ""),
     growing("`${", "a", "}`"),
     growing("(", "a", ")"),
     growing("[", "a", "]"),

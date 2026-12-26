@@ -53,8 +53,15 @@ fn super_and_self_count_from_the_module_of_the_file() {
         "src/cart/line/part.rs",
     ];
     assert_eq!(found(world, "src/cart/line.rs", &deep), wanted);
-    let beside = ["super::cart", "self::text", "super::super::x", "text::a"];
-    let near = ["src/cart.rs", "src/util/text.rs", "?", "src/util/text.rs"];
+    let text = "src/util/text.rs";
+    let beside = [
+        "mod text;",
+        "super::cart",
+        "self::text",
+        "super::super::x",
+        "text::a",
+    ];
+    let near = [text, "src/cart.rs", text, "?", text];
     assert_eq!(found(shop(), "src/util/mod.rs", &beside), near);
 }
 
@@ -91,7 +98,7 @@ fn packages_come_before_modules_of_the_same_name() {
         "out: std::fmt",
         "out: serde::Deserialize",
         "?",
-        "out: ::core::mem",
+        "out: core::mem",
         "out: alloc::vec",
     ];
     assert_eq!(found(world, "src/lib.rs", &lines), wanted);
@@ -110,6 +117,7 @@ fn another_import_of_the_module_is_followed() {
         "crate::cart {*}",
         "line::price",
     ];
+    let world = shop().file("src/cart.rs", &["pub mod line;", "fn total"]);
     let wanted = [
         "src/util/text.rs",
         "src/util/text.rs",
@@ -121,7 +129,7 @@ fn another_import_of_the_module_is_followed() {
         "src/cart.rs",
         "src/cart/line.rs",
     ];
-    assert_eq!(found(shop(), "src/other.rs", &lines), wanted);
+    assert_eq!(found(world, "src/other.rs", &lines), wanted);
 }
 
 #[test]
@@ -133,7 +141,7 @@ fn crates_of_one_workspace_meet_at_the_library() {
             "b/src/main.rs",
             &["shop_a::one::X", "shop_a::Y", "shop_b::Z", "shop_a"],
         )
-        .package("shop_a", "a", "", "")
+        .package("shop_a", "a", "a/src/lib.rs", "")
         .package("shop_b", "b", "b/src/main.rs", "shop_a");
     let wanted = ["a/src/one.rs", "a/src/lib.rs", "?", "a/src/lib.rs"];
     assert_eq!(
@@ -162,7 +170,12 @@ fn tests_and_programs_are_crates_of_their_own() {
         )
         .files(&["tests/serde.rs"])
         .file("src/main.rs", &["shop::start", "crate::own", "fn own"])
-        .package("shop", "", "src/lib.rs", "serde");
+        .package(
+            "shop",
+            "",
+            "src/lib.rs src/main.rs tests/all.rs tests/serde.rs",
+            "serde",
+        );
     let own = "tests/common/mod.rs";
     assert_eq!(
         world.found("tests/all.rs"),
@@ -179,7 +192,7 @@ fn a_root_is_known_only_through_mod() {
         shop()
             .file("src/cart/line.rs", &["crate::start"])
             .file("src/main.rs", main)
-            .package("shop", "", "", "")
+            .package("shop", "", "src/lib.rs src/main.rs", "")
     };
     assert_eq!(world(&[]).found("src/cart/line.rs"), ["src/lib.rs"]);
     let both = world(&["mod cart;"]).found("src/cart/line.rs");
@@ -329,8 +342,157 @@ fn a_package_can_have_another_name_in_imports() {
             "app/src/main.rs",
             &["base::one::X", "json::Value", "shop_core::one::X"],
         )
-        .package("shop_core", "core", "", "")
-        .package("app", "app", "", "base=shop_core json=serde_json");
-    let wanted = ["core/src/one.rs", "out: json::Value", "core/src/one.rs"];
+        .package("shop_core", "core", "core/src/lib.rs", "")
+        .package(
+            "app",
+            "app",
+            "app/src/main.rs",
+            "base=shop_core json=serde_json",
+        );
+    // By its own name it is no dependency, so the last line does not compile.
+    let wanted = ["core/src/one.rs", "out: json::Value", "?"];
     assert_eq!(world.found("app/src/main.rs"), wanted);
+}
+
+/// With `autotests = false` a file in `tests/` can be a module of the only test.
+#[test]
+fn a_file_in_tests_is_a_crate_only_when_the_manifest_says_so() {
+    let world = |entries: &str| {
+        World::new()
+            .file("src/lib.rs", &[])
+            .file("tests/all.rs", &["mod cart;", "mod util;", "fn start"])
+            .file("tests/cart.rs", &["crate::util::x", "super::start"])
+            .file("tests/util.rs", &["fn x"])
+            .package("shop", "", entries, "")
+            .found("tests/cart.rs")
+    };
+    let one = world("src/lib.rs tests/all.rs");
+    assert_eq!(one, ["tests/util.rs", "tests/all.rs"]);
+    let each = world("src/lib.rs tests/all.rs tests/cart.rs tests/util.rs");
+    assert_eq!(each, ["?", "?"]);
+}
+
+#[test]
+fn only_a_build_script_sees_what_is_needed_to_build() {
+    let world = World::new()
+        .file("app/src/lib.rs", &["mod version;", "version::Version"])
+        .file("app/src/version.rs", &["struct Version"])
+        .file(
+            "app/build.rs",
+            &["mod steps;", "version::stamp", "serde::X"],
+        )
+        .file("app/steps.rs", &["version::stamp"])
+        .file("version/src/lib.rs", &["fn stamp"])
+        .package("version", "version", "version/src/lib.rs", "")
+        .package(
+            "app",
+            "app",
+            "app/src/lib.rs build:app/build.rs",
+            "build:version serde",
+        );
+    let (own, other) = ("app/src/version.rs", "version/src/lib.rs");
+    assert_eq!(world.found("app/src/lib.rs"), [own, own]);
+    assert_eq!(world.found("app/build.rs"), ["app/steps.rs", other, "?"]);
+    assert_eq!(world.found("app/steps.rs"), [other]);
+}
+
+/// `use common::X` beside `mod common;` and a package `common` does not compile (E0659).
+#[test]
+fn a_name_of_a_package_and_of_a_module_beside_is_a_doubt() {
+    let world = World::new()
+        .file("app/src/lib.rs", &[])
+        .file(
+            "app/tests/all.rs",
+            &[
+                "mod common;",
+                "::common::Shared",
+                "common::Shared",
+                "self::common::local",
+            ],
+        )
+        .file("app/tests/common/mod.rs", &["fn local"])
+        .file("common/src/lib.rs", &["struct Shared"])
+        .package("common", "common", "common/src/lib.rs", "")
+        .package("app", "app", "app/src/lib.rs app/tests/all.rs", "common");
+    let own = "app/tests/common/mod.rs";
+    let wanted = [own, "common/src/lib.rs", "?", own];
+    assert_eq!(world.found("app/tests/all.rs"), wanted);
+}
+
+/// A path goes on behind a module or a type, and never behind a function.
+#[test]
+fn a_function_does_not_hide_the_module_that_an_import_brings() {
+    let world = shop()
+        .file("src/b.rs", &["mod kind {", "struct Real", "}"])
+        .file("src/lib.rs", &["mod b;", "mod shadow;"]);
+    let lines = ["crate::b::kind", "fn kind", "kind::Real"];
+    let wanted = ["src/b.rs", "src/b.rs"];
+    assert_eq!(found(world, "src/shadow.rs", &lines), wanted);
+}
+
+#[test]
+fn a_module_in_the_file_comes_before_a_file_that_nobody_declares() {
+    let world = shop().files(&["src/inl/unix.rs"]);
+    let lines = ["mod unix {", "struct Inline", "}", "self::unix::Inline"];
+    assert_eq!(found(world, "src/inl.rs", &lines), ["src/inl.rs"]);
+}
+
+/// Nothing in the text has the name, but the code compiles, so a macro made the module.
+#[test]
+fn a_file_that_nobody_declares_is_a_module_only_without_another_way() {
+    let world = |lines: &[&str]| {
+        let world = shop().file("src/util/mod.rs", lines);
+        found(world, "src/cart/line.rs", &["crate::util::text::X"])
+    };
+    assert_eq!(world(&[]), ["src/util/text.rs"]);
+    assert_eq!(world(&["fn text"]), ["?"]);
+    assert_eq!(
+        world(&["crate::cart {*}"]),
+        ["src/util/mod.rs"],
+        "the star can bring it"
+    );
+}
+
+#[test]
+fn a_star_brings_only_what_can_be_seen_and_only_when_no_other_can() {
+    let world = |a: &[&str], b: &[&str]| {
+        shop().file("src/a.rs", a).file("src/b.rs", b).file(
+            "src/lib.rs",
+            &["mod a;", "mod b;", "mod util;", "mod stars;"],
+        )
+    };
+    let lines = ["crate::a {*}", "crate::b {*}", "kind::Real"];
+    let last = |own: World| found(own, "src/stars.rs", &lines)[2].clone();
+    let b = ["mod kind {", "struct Real", "}"];
+    let private = world(&["crate::util as kind", "struct Other"], &b);
+    assert_eq!(last(private), "src/b.rs");
+    let both = world(&["pub crate::util as kind"], &b);
+    assert_eq!(last(both), "?");
+    let unknown = world(&["pub serde {*}"], &b);
+    assert_eq!(last(unknown), "?", "its own star can bring it too");
+}
+
+#[test]
+fn a_star_of_a_module_around_brings_also_what_is_private() {
+    let lines = ["crate::util", "mod tests {", "super {*}", "util::X", "}"];
+    let own = "src/own.rs";
+    assert_eq!(found(shop(), own, &lines), ["src/util/mod.rs", own, own]);
+}
+
+/// `mod run; pub use run::run;` is common. From outside the name is the function.
+#[test]
+fn a_function_with_the_name_of_its_private_module_is_found_where_it_is_handed_on() {
+    let world = |lines: &[&str]| {
+        shop()
+            .file("src/job.rs", lines)
+            .file("src/job/run.rs", &["fn run"])
+    };
+    let lines = ["crate::job::run", "crate::job::run::run"];
+    let (job, run) = ("src/job.rs", "src/job/run.rs");
+    let private = world(&["mod run;", "pub run {run}"]);
+    assert_eq!(found(private.clone(), "src/cart.rs", &lines), [job, job]);
+    let below = found(private, run, &["fn run", "super::run"]);
+    assert_eq!(below, [run], "below it the module can be seen");
+    let open = world(&["pub mod run;", "pub run {run}"]);
+    assert_eq!(found(open, "src/cart.rs", &lines), [run, run]);
 }

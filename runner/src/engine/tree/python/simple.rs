@@ -2,8 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    ItemKind, Keyword, LiteralUse, NodeKind, Operator, Rows, TokenKind, TokenSpan, Tokens,
-    TypeForm, TypeMark,
+    ImportKind, ItemKind, Keyword, LiteralUse, NameMark, NameReach, NodeKind, Operator, Rows,
+    TokenKind, TokenSpan, Tokens, TypeForm, TypeMark,
 };
 use super::operators::{UPDATING, has};
 use super::target::Target;
@@ -23,6 +23,14 @@ impl Python<'_> {
             }
         }
         self.end_line()
+    }
+
+    /// `lazy import a` and `lazy from a import b`, since Python 3.15.
+    fn is_lazy_import(&self) -> bool {
+        self.reader.ahead(0) == super::LAZY
+            && [Keyword::Import, Keyword::From]
+                .iter()
+                .any(|word| self.reader.ahead(1) == (TokenKind::Keyword, word.code()))
     }
 
     pub(super) fn is_at_line_end(&self) -> bool {
@@ -49,6 +57,18 @@ impl Python<'_> {
     }
 
     fn simple(&mut self) -> Result<(), Reason> {
+        if self.is_lazy_import() {
+            // The other file loads when somebody asks for the name.
+            self.reader.step()?;
+            let outer = std::mem::replace(&mut self.context.imports, ImportKind::Late);
+            if self.reader.is_keyword(Keyword::From) {
+                self.import_from()?;
+            } else {
+                self.import()?;
+            }
+            self.context.imports = outer;
+            return Ok(());
+        }
         match self.reader.keyword() {
             Some(Keyword::Return) => {
                 self.below(NodeKind::Return, |own| {
@@ -258,7 +278,8 @@ impl Python<'_> {
             bases: Rows::default(),
         });
         self.reader.step()?;
-        self.type_parameters()?;
+        let names = self.reader.tree().names.len();
+        self.type_parameters(Some(NameReach::Until(0)))?;
         if self.eat(Operator::Equal)? {
             self.expression()?;
         } else {
@@ -270,11 +291,13 @@ impl Python<'_> {
             item.signature.last = last;
             item.span.last = last;
         }
+        self.reader.tree().end_names(names, last);
         Ok(())
     }
 
-    /// `[T: Bound = Default, *Ts, **P]` behind a name, if it is there.
-    pub(super) fn type_parameters(&mut self) -> Result<(), Reason> {
+    /// `[T: Bound = Default, *Ts, **P]` behind a name, if it is there. Those of a type have
+    /// a `reach`. Those of a function do not leave its body.
+    pub(super) fn type_parameters(&mut self, reach: Option<NameReach>) -> Result<(), Reason> {
         let Some(end) = self.reader.mate() else {
             return Ok(());
         };
@@ -288,6 +311,10 @@ impl Python<'_> {
             }
             if self.reader.kind() != TokenKind::Name {
                 break;
+            }
+            let token = self.reader.place();
+            if let Some(reach) = reach {
+                self.reader.tree().names.push(NameMark { token, reach });
             }
             self.write_name(Target::Inner)?;
             if self.eat(Operator::Colon)? {

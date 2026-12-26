@@ -58,6 +58,28 @@ pub struct FileRecord {
 }
 
 impl FileRecord {
+    /// The bytes of its lists.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        size_of_val(&*self.functions)
+            + size_of_val(&*self.parameters)
+            + size_of_val(&*self.items)
+            + size_of_val(&*self.types)
+            + size_of_val(&*self.members)
+            + size_of_val(&*self.bases)
+            + size_of_val(&*self.field_uses)
+            + size_of_val(&*self.imports)
+            + size_of_val(&*self.import_names)
+            + size_of_val(&*self.calls)
+            + size_of_val(&*self.callee_names)
+            + size_of_val(&*self.arguments)
+            + size_of_val(&*self.literals)
+            + size_of_val(&*self.name_uses)
+            + size_of_val(&*self.copy_marks)
+            + size_of_val(&*self.notes)
+            + size_of_val(&*self.gaps)
+    }
+
     /// The record of a file without any row. Tests fill in what they need.
     #[must_use]
     pub fn empty(file: FileId, language: SourceLanguage) -> Self {

@@ -411,7 +411,9 @@ impl Keyword {
         match language {
             SourceLanguage::Rust => rust(word),
             SourceLanguage::Python => python(word),
-            SourceLanguage::TypeScript | SourceLanguage::Script => script(word),
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                script(word)
+            }
             SourceLanguage::Go => go(word),
         }
     }

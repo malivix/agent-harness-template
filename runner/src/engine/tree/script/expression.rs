@@ -37,6 +37,8 @@ impl Script<'_> {
         let mut run = None;
         let mut operand = self.operand(context)?;
         let mut is_single = true;
+        let named = context.naming;
+        let mut handed_out = None;
         while !operand.is_end {
             let Some(role) = self.role() else { break };
             is_single = false;
@@ -49,6 +51,9 @@ impl Script<'_> {
                     self.reader.step()?;
                 }
                 Role::Assignment { access, logical } => {
+                    if access == Access::Write && self.is_common_export(&operand) {
+                        handed_out.get_or_insert(self.reader.place());
+                    }
                     self.write(operand.written, access)?;
                     if let Some(kind) = logical {
                         self.logical(kind, Node::RUN_START)?;
@@ -65,6 +70,9 @@ impl Script<'_> {
             operand = self.operand(context)?;
         }
         self.close_all(base);
+        if let Some(first) = handed_out {
+            self.hand_out(first, named)?;
+        }
         self.reader.leave();
         Ok(is_single.then_some(operand))
     }

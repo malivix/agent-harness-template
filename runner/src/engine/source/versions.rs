@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::class::Mark;
 use super::disk;
 use super::lines::{self, Lines};
-use super::lists::{Difference, Listed};
+use super::lists::{Difference, Listed, Word};
 use super::objects::Objects;
 use super::{Bases, class};
 use crate::engine::facts::{
@@ -164,8 +164,8 @@ impl<'a> Join<'a> {
             }
             match listed.id {
                 None => self.states[place].differs.add(base),
-                // Git says nothing about its edits, so its text is compared here.
-                Some(id) if listed.hidden && !listed.link => {
+                // Git says nothing sure about its edits, so its text is compared here.
+                Some(id) if listed.word != Word::Good && !listed.link => {
                     self.states[place].differs.add(base);
                     old.push(Old {
                         head: Some(place),
@@ -196,6 +196,7 @@ impl<'a> Join<'a> {
         let lines = match (old_text, new_text) {
             (Some(a), Some(b)) if lines::is_text(a) && lines::is_text(b) => lines::compare(a, b),
             (Some(a), Some(b)) if a == b => None,
+            (Some(a), _) if self.is_pointed_at(old, a) => None,
             _ => Some(Lines {
                 added: old.head.map_or_else(Vec::new, |_| lines::all(new_text)),
                 removed: lines::all(old_text),
@@ -259,6 +260,18 @@ impl<'a> Join<'a> {
                 .push(changed(path, old_path, status, lines.unwrap_or_default()));
         }
         Ok(())
+    }
+
+    /// Whether `text` is what Git LFS holds in the place of today's file. Its size must do: the
+    /// content is large, and no reader looks at it. A file with code has no such excuse.
+    fn is_pointed_at(&self, old: &Old, text: &[u8]) -> bool {
+        let Some(head) = old.head.and_then(|place| self.heads.get(place)) else {
+            return false;
+        };
+        head.listed.word == Word::Converted
+            && SourceLanguage::of(&head.listed.path).is_none()
+            && lines::is_pointer(text)
+            && lines::pointed_size(text) == Some(disk::size(head.look))
     }
 
     /// The files that the first base does not have.
@@ -335,7 +348,7 @@ fn today(head: &Head, state: &State, bases: usize) -> SourceFile {
         language: SourceLanguage::of(path),
         class,
         new_class: (own != class).then_some(own),
-        hidden: head.listed.hidden,
+        hidden: head.listed.word != Word::Good,
         side: same
             .into_iter()
             .fold(SideSet::HEAD, |side, base| side.with(SideSet::base(base))),

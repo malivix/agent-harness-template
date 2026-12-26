@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use super::super::answer::PairKind;
 use super::super::facts::{
-    BodyKey, FileId, FileRecord, NameId, Pair, RowId, RowRef, SideSet, SourceSet,
+    BodyKey, FileId, FileRecord, NameId, Pair, RowRef, SideSet, SourceSet, TypeForm,
 };
 
 /// A function of a changed file.
@@ -17,8 +17,10 @@ struct Place {
     row: RowRef,
     /// The number of its path. For the rule of the renames, that of the path now.
     path: u32,
-    /// The number of the names of everything around it.
+    /// The number of everything around it, where an `impl` counts with its trait and its types.
     owner: u32,
+    /// The same by the names alone.
+    named_owner: u32,
     name: NameId,
     body: BodyKey,
 }
@@ -71,7 +73,8 @@ impl<'a> Pairing<'a> {
     /// that are gone stand at the end.
     ///
     /// The rules, from the surest on: the same place, and there an equal body before the order;
-    /// an equal body elsewhere, with the same names first; the place after a rename. A function
+    /// an equal body elsewhere, with the same names first; the place after a rename or in an
+    /// `impl` that is written in another way. A function
     /// without a partner is new or gone. When the other side was not read as a whole, that is a
     /// guess too.
     pub(in crate::engine) fn of(&mut self, base: SideSet) -> Vec<Pair> {
@@ -99,7 +102,8 @@ impl<'a> Pairing<'a> {
         for own in rule.old.iter_mut() {
             own.path = self.renamed.get(&own.path).copied().unwrap_or(own.path);
         }
-        rule.pair(place, |_| PairKind::Guessed);
+        let named_place = |own: &Place| (own.path, own.named_owner, own.name);
+        rule.pair(named_place, |_| PairKind::Guessed);
         let kind = |has_gap| {
             if has_gap {
                 PairKind::Guessed
@@ -143,10 +147,12 @@ impl<'a> Pairing<'a> {
         let path = self.paths[id.index()];
         into.extend((0..).zip(&record.functions).map(|(row, function)| {
             let owner = function.owner.and_then(|owner| owners.get(owner.index()));
+            let (owner, named_owner) = owner.copied().unwrap_or_default();
             Place {
                 row: RowRef { file: id, row },
                 path,
-                owner: owner.copied().unwrap_or(0),
+                owner,
+                named_owner,
                 name: function.name,
                 body: function.body,
             }
@@ -195,42 +201,43 @@ impl Rule<'_> {
     }
 }
 
-/// Numbers for the names of everything around a function: equal names, equal number.
+/// Numbers for everything around a function: equal names, equal number.
 #[derive(Debug, Default)]
 struct Owners {
-    /// From the number of what is around and a name to the next number. 0 is the file.
+    /// From the number of what is around and a text to the next number. 0 is the file.
     numbers: HashMap<(u32, NameId), u32>,
 }
 
 impl Owners {
-    /// The number of each item of a record, with the item itself.
-    fn of_items(&mut self, record: &FileRecord) -> Vec<u32> {
-        const OPEN: u32 = u32::MAX;
-        let mut numbers = vec![OPEN; record.items.len()];
-        let mut way: Vec<u32> = Vec::new();
-        for start in (0..).take(numbers.len()) {
-            let mut around = 0;
-            let mut next = Some(start);
-            // Each item is on the way only once. A circle ends when the way is as long as the
-            // list, and a reader never writes one.
-            while let Some(item) = next.take_if(|_| way.len() < record.items.len()) {
-                let Some(&number) = numbers.get(item as usize) else {
-                    break;
-                };
-                if number != OPEN {
-                    around = number;
-                    break;
-                }
-                way.push(item);
-                next = record.items[item as usize].owner.map(RowId::row);
-            }
-            while let Some(item) = way.pop() {
-                let key = (around, record.items[item as usize].name);
-                let free = u32::try_from(self.numbers.len() + 1).unwrap_or(OPEN - 1);
-                around = *self.numbers.entry(key).or_insert(free);
-                numbers[item as usize] = around;
+    /// The two numbers of each item of a record, with the item itself: see [`Place`].
+    fn of_items(&mut self, record: &FileRecord) -> Vec<(u32, u32)> {
+        let mut extensions = vec![false; record.items.len()];
+        for own in &record.types {
+            if own.form == TypeForm::Extension
+                && let Some(is_it) = extensions.get_mut(own.item as usize)
+            {
+                *is_it = true;
             }
         }
+        let mut numbers: Vec<(u32, u32)> = Vec::with_capacity(record.items.len());
+        for (item, is_extension) in record.items.iter().zip(extensions) {
+            // The items around an item come before it.
+            let around = item.owner.and_then(|owner| numbers.get(owner.index()));
+            let (around, named_around) = around.copied().unwrap_or_default();
+            // Many an `impl` of one type has a function `fmt`.
+            let text = if is_extension {
+                item.signature
+            } else {
+                item.name
+            };
+            let own = self.number(around, text);
+            numbers.push((own, self.number(named_around, item.name)));
+        }
         numbers
+    }
+
+    fn number(&mut self, around: u32, text: NameId) -> u32 {
+        let free = u32::try_from(self.numbers.len() + 1).unwrap_or(u32::MAX);
+        *self.numbers.entry((around, text)).or_insert(free)
     }
 }

@@ -5,7 +5,7 @@ use super::super::facts::{
     CallMark, ClosureMark, Keyword, Node, NodeIndex, NodeKind, Operator, Rows, SourceLanguage,
     TokenKind, TokenSpan, Tokens, Tree,
 };
-use super::super::{Fuel, Scanner, TreeReader};
+use super::super::{Fuel, Scanner, TreeReader, lexer};
 use crate::fixture::Random;
 
 fn lex(text: &str) -> Tokens {
@@ -139,6 +139,57 @@ fn shape(tree: &Tree) -> Vec<(NodeKind, u32)> {
         .iter()
         .map(|node| (node.kind, node.size))
         .collect()
+}
+
+/// Flow asks the tree where a name is made. A parameter that is missing there reads as the outer
+/// variable of the same name.
+#[test]
+fn a_closure_makes_its_parameters_in_its_body_in_each_language() {
+    for (language, text) in [
+        (SourceLanguage::Rust, "fn f() { g(|total, b| total + b); }"),
+        (
+            SourceLanguage::Go,
+            "package a\nfunc f() { g(func(total, b int) int { return total + b }) }",
+        ),
+        (
+            SourceLanguage::Python,
+            "def f():\n  g(lambda total, b: total + b)\n",
+        ),
+        (
+            SourceLanguage::TypeScript,
+            "function f() { g((total: A, b) => total + b); }",
+        ),
+        (
+            SourceLanguage::Script,
+            "function f() { g(function (total, b) { return total + b; }); }",
+        ),
+        (
+            SourceLanguage::JavaScript,
+            "function f() { g((total, b) => total + b); }",
+        ),
+    ] {
+        let mut tokens = Tokens::default();
+        let bytes = text.as_bytes();
+        let mut lexing = Fuel::for_text(text.len());
+        lexer::tokens(language, bytes, &mut lexing, &mut tokens).unwrap();
+        let mut tree = Tree::default();
+        let mut reading = Fuel::for_tree(tokens.len());
+        super::tree(language, bytes, &tokens, &mut reading, &mut tree).unwrap();
+        let [closure] = &tree.closures[..] else {
+            panic!("{language:?}: {:?}", tree.closures);
+        };
+        let first = closure.node.index();
+        let size = tree.nodes[first].size as usize;
+        assert_eq!(tree.nodes[first].count, 2, "{language:?}");
+        let shape = tree.nodes[first + 1..=first + size].iter();
+        let shape: Vec<NodeKind> = shape.map(|node| node.kind).take(4).collect();
+        let [NodeKind::Block | NodeKind::Condition, rest @ ..] = &shape[..] else {
+            panic!("{language:?}: {shape:?}");
+        };
+        let wanted = [NodeKind::Statement, NodeKind::Define, NodeKind::Define];
+        assert_eq!(rest, wanted, "{language:?}");
+        assert!(tree.parameters.is_empty(), "{language:?}");
+    }
 }
 
 #[test]

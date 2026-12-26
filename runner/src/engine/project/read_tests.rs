@@ -13,7 +13,7 @@ use super::super::facts::{
     KeptFunction, PathClass, RowRef, SideSet, SourceFile, SourceLanguage, SourceSet, TokenKind,
     Tokens,
 };
-use super::super::read::read_with;
+use super::super::read::{parse, read_with};
 use super::super::{ByteSource, Limits, Notes, Project, ReadPlan, Reading, Work};
 use super::small;
 use crate::fixture::Random;
@@ -29,6 +29,8 @@ struct Memory {
     texts: Vec<Result<Vec<u8>, Reason>>,
     renamed: Vec<ChangedFile>,
     units: Vec<&'static dyn Unit>,
+    /// The readers of the real languages, and not [`small`].
+    is_real: bool,
 }
 
 impl ByteSource for Memory {
@@ -111,7 +113,8 @@ impl Memory {
             needs,
             settings: Vec::new(),
         };
-        read_with(&Arc::new(set), source, plan, limits, small::parse).unwrap()
+        let parse = if self.is_real { parse } else { small::parse };
+        read_with(&Arc::new(set), source, plan, limits, parse).unwrap()
     }
 }
 
@@ -297,6 +300,155 @@ fn functions_are_paired_by_name_then_body_then_rename() {
     assert_eq!(found, expected);
     let twice = reading.bases.as_ref().unwrap()[0].pairs()[2];
     assert_eq!(twice.base.unwrap().row, 4, "the one with the equal body");
+}
+
+/// A file before and after, in a real language.
+fn before_and_after(path: &str, old: &str, new: &str) -> Reading {
+    let memory = Memory {
+        is_real: true,
+        ..Memory::default()
+    };
+    let memory = memory.add(path, SideSet::HEAD, new);
+    memory
+        .add(path, base(0), old)
+        .read(1, BASE, &with_threads(1))
+}
+
+/// Everything after the first edit has the order and another body, so only the place can tell.
+#[test]
+fn a_function_is_paired_with_the_one_in_the_same_impl_or_with_the_same_computed_name() {
+    let cases = [
+        (
+            "a.rs",
+            "impl From<A> for E { fn from(a: A) { x(1) } } impl From<B> for E { fn from(b: B) { y(1) } }",
+            "impl From<B> for E { fn from(b: B) { y(2) } } impl From<A> for E { fn from(a: A) { x(2) } }",
+        ),
+        (
+            "a.rs",
+            "impl T for (A, B) { fn f() { x(1) } } impl T for [A; 2] { fn f() { y(1) } }",
+            "impl T for [A; 2] { fn f() { y(2) } } impl T for (A, B) { fn f() { x(2) } }",
+        ),
+        (
+            "a.ts",
+            "class C { [a.b]() { x(1) } [a.c]() { y(1) } }",
+            "class C { [a.c]() { y(2) } [a.b]() { x(2) } }",
+        ),
+        (
+            "a.ts",
+            "const o = { [a]() { x(1) }, [b]() { y(1) } }",
+            "const o = { [b]() { y(2) }, [a]() { x(2) } }",
+        ),
+    ];
+    for (path, old, new) in cases {
+        let reading = before_and_after(path, old, new);
+        let project = &reading.bases.as_ref().unwrap()[0];
+        let rows: Vec<_> = project
+            .pairs()
+            .iter()
+            .map(|pair| (pair.head.unwrap().row, pair.base.unwrap().row, pair.kind))
+            .collect();
+        let wanted = [(0, 1, PairKind::Same), (1, 0, PairKind::Same)];
+        assert_eq!(rows, wanted, "{new}");
+    }
+}
+
+#[test]
+fn an_impl_that_is_written_in_another_way_keeps_its_functions_as_a_guess() {
+    let old = "impl<T> A<T> { fn f() { x(1) } }";
+    let new = "impl<T: B> A<T> where T: C { fn f() { x(2) } }";
+    let reading = before_and_after("a.rs", old, new);
+    let pairs = pairs(&reading);
+    assert_eq!(pairs.len(), 1);
+    assert_eq!(
+        (pairs[0].1.as_str(), pairs[0].2),
+        ("a.rs:f", PairKind::Guessed)
+    );
+}
+
+/// `::a` is always a package. Without the mark it could be a module of the same name.
+#[test]
+fn the_leading_separator_of_an_import_reaches_the_record() {
+    let text = "use ::a::B; use c::D; use {::e::F, g::H}; use ::{i::J, k}; use l;";
+    let reading = before_and_after("a.rs", "", text);
+    let names = reading.head.names();
+    let record = &reading.head.records()[0];
+    let found: Vec<_> = record
+        .imports
+        .iter()
+        .map(|import| {
+            let brought = import.names.of(&record.import_names).iter();
+            let brought: Vec<&str> = brought.map(|name| names.name(name.name)).collect();
+            (names.name(import.path), brought.join(","), import.is_global)
+        })
+        .map(|(path, brought, is_global)| (format!("{path}/{brought}"), is_global))
+        .collect();
+    let global: Vec<&str> = found
+        .iter()
+        .filter(|own| own.1)
+        .map(|own| own.0.as_str())
+        .collect();
+    let near: Vec<&str> = found
+        .iter()
+        .filter(|own| !own.1)
+        .map(|own| own.0.as_str())
+        .collect();
+    assert_eq!(global, ["a/B", "e/F", "i/J", "/k"], "{found:?}");
+    assert_eq!(near, ["c/D", "g/H", "/l"], "{found:?}");
+}
+
+/// The end of a template has all the lines from its last hole on.
+#[test]
+fn a_function_that_ends_in_a_template_has_all_its_lines() {
+    let text = "// x\nconst main = (a) => `one ${a}\ntwo\nthree\nfour`\n";
+    let reading = before_and_after("a.ts", "", text);
+    let function = &reading.head.records()[0].functions[0];
+    assert_eq!((function.lines.first, function.lines.last), (2, 5));
+    assert_eq!(function.counts.code_lines, 4);
+}
+
+#[test]
+fn the_sample_takes_as_many_functions_from_one_file_as_it_needs() {
+    let text = "fn a() { 1; } fn b() { 2; } fn c() { 3; } fn d() { 4; }";
+    let memory = Memory::default().add("a.rs", SideSet::HEAD, text);
+    let count = |sample| {
+        let limits = Limits {
+            sample,
+            ..with_threads(1)
+        };
+        kept(&memory.read(0, FLOW, &limits).head).len()
+    };
+    assert_eq!([count(1), count(3), count(9)], [1, 3, 4]);
+}
+
+/// A few files of such text would need far more memory than their size tells.
+#[test]
+fn a_file_with_a_record_out_of_all_proportion_is_a_gap() {
+    let read = |text: &str| {
+        let memory = Memory {
+            is_real: true,
+            ..Memory::default()
+        };
+        let memory = memory.add("a.rs", SideSet::HEAD, text);
+        let reading = memory.read(0, BASE, &with_threads(1));
+        let gaps = reading.gaps.files.iter().map(|(_, gap)| gap.reason);
+        gaps.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        read(&"fn f(){} ".repeat(1_000)),
+        [],
+        "a small one is no danger"
+    );
+    assert_eq!(read(&"fn f(){} ".repeat(100_000)), [Reason::TooLarge]);
+    // Each text has a place in the table of names, and the tree does not say that they differ.
+    let texts: Vec<String> = (0..200_000).map(|own| format!("\"{own:x}\"")).collect();
+    let texts = format!("const A: &[&str] = &[{}];", texts.join(","));
+    assert_eq!(read(&texts), [Reason::TooLarge]);
+    assert_eq!(
+        read(
+            &"/// Says it.\npub fn name(argument: u8) {\n    call(argument);\n}\n\n".repeat(30_000)
+        ),
+        []
+    );
 }
 
 #[test]

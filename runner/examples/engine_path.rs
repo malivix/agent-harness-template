@@ -6,20 +6,24 @@
 //! It reads only `Cargo.toml` as a manifest. In other languages an import of a package of the
 //! project is so among the unresolved ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
 
+use harness_runner::engine::answer::{Gap, Reason};
 use harness_runner::engine::facts::{FactGroup, FactSet, SourceLanguage, SourceSet};
 use harness_runner::engine::{
-    Checkout, Dependency, Graph, HistoryScope, Limits, Project, ProjectSettings, ReadPlan,
-    SourcePackage, Work, changed_since, commit_lines, history, read, sources,
+    Checkout, Dependency, DependencyKind, EntryKind, Graph, HistoryScope, Limits, PackageEntry,
+    Project, ProjectSettings, ReadPlan, SourcePackage, Work, changed_since, commit_lines, history,
+    read, sources,
 };
 use harness_runner::output;
 use harness_runner::store::{Store, StoreMode};
+use serde_json::Value;
 
 type Done<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -110,68 +114,100 @@ fn past(set: &SourceSet, store: &Path, (work, clock): (&Work, &mut Clock), name:
     Ok(())
 }
 
-/// The crates of the folder. A manifest that cannot be read ends the run: the rest would only
-/// look right.
+/// The crates of the folder, as `cargo metadata` lists them: a search by place would not see what a
+/// manifest turns off. A manifest that Cargo cannot read is a gap.
 fn crates(root: &Path, set: &SourceSet) -> Done<ProjectSettings> {
-    let mut packages = Vec::new();
-    for file in &set.files {
-        if !file.path.ends_with("Cargo.toml") {
-            continue;
-        }
-        let manifest: toml::Table = std::fs::read_to_string(root.join(&file.path))?.parse()?;
-        let name = manifest
-            .get("package")
-            .and_then(|package| package.get("name")?.as_str());
-        let Some(name) = name else {
-            continue;
-        };
-        let own = |place: &str| manifest.get(place)?.get("name")?.as_str();
-        let folder = file.path.parent().unwrap_or(Path::new(""));
-        let programs = manifest.get("bin").and_then(toml::Value::as_array);
-        let targets = manifest
-            .get("lib")
-            .into_iter()
-            .chain(programs.into_iter().flatten());
-        let entries = targets.filter_map(|target| Some(folder.join(target.get("path")?.as_str()?)));
-        let mut dependencies = Vec::new();
-        list_needs(&manifest, &mut dependencies);
-        for target in tables(manifest.get("target")) {
-            list_needs(target, &mut dependencies);
-        }
-        packages.push(SourcePackage {
-            language: SourceLanguage::Rust,
-            name: own("lib").unwrap_or(name).replace('-', "_"),
-            folder: folder.to_owned(),
-            entries: entries.collect(),
-            dependencies,
-        });
-    }
-    Ok(ProjectSettings {
-        packages,
+    let mut found = ProjectSettings {
+        packages: Vec::new(),
         aliases: Vec::new(),
         source_folders: Vec::new(),
         gaps: Vec::new(),
-    })
+    };
+    let root = root.canonicalize()?;
+    let mut known = HashSet::new();
+    for file in &set.files {
+        let manifest = root.join(&file.path);
+        if !file.path.ends_with("Cargo.toml") || known.contains(&manifest) {
+            continue;
+        }
+        let mut cargo = Command::new("cargo");
+        cargo.args([
+            "metadata",
+            "--no-deps",
+            "--offline",
+            "--format-version=1",
+            "--manifest-path",
+        ]);
+        let answer = cargo.arg(&manifest).output()?;
+        if !answer.status.success() {
+            found.gaps.push(Gap::file(&file.path, Reason::Unreadable));
+            continue;
+        }
+        let answer: Value = serde_json::from_slice(&answer.stdout)?;
+        for package in list(&answer["packages"]) {
+            let place = PathBuf::from(text(&package["manifest_path"]));
+            // The workspace of a manifest can reach out of the folder, and lists all its members.
+            if known.insert(place.clone())
+                && let Ok(place) = place.strip_prefix(&root)
+            {
+                found.packages.push(package_of(package, &root, place));
+            }
+        }
+    }
+    found
+        .packages
+        .sort_by(|one, two| one.folder.cmp(&two.folder));
+    Ok(found)
 }
 
-fn tables(value: Option<&toml::Value>) -> impl Iterator<Item = &toml::Table> {
-    let all = value.and_then(toml::Value::as_table);
-    all.into_iter()
-        .flat_map(toml::Table::values)
-        .filter_map(toml::Value::as_table)
-}
-
-fn list_needs(manifest: &toml::Table, into: &mut Vec<Dependency>) {
-    for place in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        let needs = manifest.get(place).and_then(toml::Value::as_table);
-        for (name, need) in needs.into_iter().flatten() {
-            let package = need.get("package").and_then(toml::Value::as_str);
-            into.push(Dependency {
-                name: name.replace('-', "_"),
-                package: package.unwrap_or(name).replace('-', "_"),
+fn package_of(package: &Value, root: &Path, manifest: &Path) -> SourcePackage {
+    let mut name = text(&package["name"]);
+    let mut entries = Vec::new();
+    for target in list(&package["targets"]) {
+        let kinds: Vec<&str> = list(&target["kind"]).filter_map(Value::as_str).collect();
+        let programs = ["bin", "test", "example", "bench"];
+        let kind = if kinds.contains(&"custom-build") {
+            EntryKind::Build
+        } else if kinds.iter().any(|kind| programs.contains(kind)) {
+            EntryKind::Program
+        } else {
+            name = text(&target["name"]);
+            EntryKind::Library
+        };
+        if let Ok(path) = Path::new(text(&target["src_path"])).strip_prefix(root) {
+            entries.push(PackageEntry {
+                path: path.to_owned(),
+                kind,
             });
         }
     }
+    let needs = list(&package["dependencies"]).map(|need| {
+        let own = text(&need["name"]);
+        Dependency {
+            name: need["rename"].as_str().unwrap_or(own).replace('-', "_"),
+            package: own.replace('-', "_"),
+            kind: if need["kind"] == "build" {
+                DependencyKind::Build
+            } else {
+                DependencyKind::Normal
+            },
+        }
+    });
+    SourcePackage {
+        language: SourceLanguage::Rust,
+        name: name.replace('-', "_"),
+        folder: manifest.parent().unwrap_or(Path::new("")).to_owned(),
+        entries,
+        dependencies: needs.collect(),
+    }
+}
+
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
 }
 
 fn print_gaps(project: &Project) -> Done {

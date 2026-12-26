@@ -1,8 +1,13 @@
-//! What a CI run says about its target. The rules are those of `commands/verify/event.rs`.
+//! What a CI run says about its target. The rules are those of `commands/verify/event.rs`, which
+//! reads the event file with this module too.
 
 use std::io::Read as _;
+use std::path::Path;
 
 use serde_json::Value;
+
+/// The events that are about a pull request.
+pub(crate) const PULL_REQUEST_EVENTS: &[&str] = &["pull_request", "pull_request_review"];
 
 /// A larger event file is not read.
 const EVENT_BYTES: u64 = 25 * 1024 * 1024;
@@ -38,7 +43,7 @@ impl Event {
             return Self::None;
         };
         let reference = text(vars, "GITHUB_REF").unwrap_or_default();
-        if !matches!(name.as_str(), "pull_request" | "pull_request_review") {
+        if !PULL_REQUEST_EVENTS.contains(&name.as_str()) {
             let branch = if name == "schedule" {
                 reference.strip_prefix("refs/heads/").map(str::to_owned)
             } else {
@@ -76,16 +81,32 @@ fn text(vars: Vars<'_>, name: &str) -> Option<String> {
 fn file(vars: Vars<'_>) -> Value {
     let read = || {
         let path = text(vars, "GITHUB_EVENT_PATH")?;
-        // A pipe would never end.
-        if !std::fs::metadata(&path).ok()?.is_file() {
-            return None;
-        }
-        let mut reader = std::fs::File::open(path).ok()?.take(EVENT_BYTES);
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        serde_json::from_str(&event_file(Path::new(&path)).ok()?).ok()
     };
     read().unwrap_or(Value::Null)
+}
+
+/// The text of an event file, or why it is not read. A file that grows is not read further than
+/// one byte past the limit.
+pub(crate) fn event_file(path: &Path) -> Result<String, String> {
+    let said = |error: std::io::Error| error.kind().to_string();
+    let too_large = || Err("event exceeds 25 MiB".to_owned());
+    let info = path.metadata().map_err(said)?;
+    // A pipe would never end.
+    if !info.is_file() {
+        return Err("expected a regular file".to_owned());
+    }
+    if info.len() > EVENT_BYTES {
+        return too_large();
+    }
+    let file = std::fs::File::open(path).map_err(said)?;
+    let mut text = String::new();
+    let mut reader = file.take(EVENT_BYTES + 1);
+    reader.read_to_string(&mut text).map_err(said)?;
+    if reader.limit() == 0 {
+        return too_large();
+    }
+    Ok(text)
 }
 
 fn value(event: &Value, place: &str) -> Option<String> {

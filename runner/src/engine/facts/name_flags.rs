@@ -10,7 +10,10 @@ pub struct NameFlags(pub u8);
 impl NameFlags {
     /// The function makes the name: a parameter, or a `Define` node. It hides an item of the same
     /// name, also from the functions inside. A name that a late import brings and a function or
-    /// type inside the function are not marked: they have rows of their own.
+    /// type inside the function are not marked: they have rows of their own. What the top of a file
+    /// makes, such as the parameter of a closure there, hides nothing in the functions of the file.
+    ///
+    /// A type parameter of a type is made here for each of its methods that uses it.
     pub const MADE_HERE: Self = Self(1);
     /// It stands after a dot, or as a key such as `{total: 1}` or `f(total=1)`.
     pub const KEY: Self = Self(2);

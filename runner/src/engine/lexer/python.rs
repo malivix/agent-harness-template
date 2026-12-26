@@ -11,7 +11,7 @@ use super::super::facts::{Operator, SourceLanguage, TokenKind, Tokens};
 use super::Scanner;
 
 /// Words that Python reserves only in some places. The tree reader knows them by these numbers.
-const SOFT_WORDS: &[&str] = &["match", "case", "type", "_"];
+const SOFT_WORDS: &[&str] = &["match", "case", "type", "_", "lazy"];
 
 /// See [`tokens`](super::tokens).
 pub(super) fn tokens(text: &[u8], fuel: &mut Fuel, into: &mut Tokens) -> Result<(), Reason> {
@@ -568,7 +568,8 @@ fn prefix(word: &[u8]) -> Option<Start> {
     }
 }
 
-/// True when a comment in the first two lines names an encoding other than UTF-8. Then the same
+/// True when a comment in the first two lines names an encoding other than UTF-8 or ASCII, which is
+/// a part of it. Then the same
 /// bytes are other names.
 fn names_other_encoding(text: &[u8]) -> bool {
     let mut lines = text.split(|&byte| byte == b'\n').take(2);
@@ -600,8 +601,10 @@ fn encoding(line: &[u8]) -> Option<&[u8]> {
 
 fn is_utf8(name: &[u8]) -> bool {
     let name = name.to_ascii_lowercase();
-    matches!(&name[..], b"utf8" | b"utf-8" | b"utf_8")
-        || name.starts_with(b"utf-8-")
+    matches!(
+        &name[..],
+        b"utf8" | b"utf-8" | b"utf_8" | b"ascii" | b"us-ascii"
+    ) || name.starts_with(b"utf-8-")
         || name.starts_with(b"utf_8_")
 }
 
@@ -775,7 +778,9 @@ mod tests {
         for text in refused {
             assert_eq!(read(text).err(), Some(Reason::NotText), "{text:?}");
         }
-        let taken: [&[u8]; 7] = [
+        let taken: [&[u8]; 9] = [
+            b"# -*- coding: ascii -*-\nx = 1",
+            b"# coding: US-ASCII\nx = 1",
             b"# -*- coding: utf-8 -*-\n",
             b"# coding=UTF8\n",
             b"# coding: utf-8-unix\n",

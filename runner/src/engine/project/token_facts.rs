@@ -75,11 +75,12 @@ impl TokenFacts {
         (name < self.names).then_some(name)
     }
 
-    /// The last line of a token. Only a text, a tag or a piece of a template has several.
+    /// The last line of a token. Only a text, a tag or the end of a template has several.
     #[inline]
     pub(in crate::engine) fn last_line(&self, tokens: &Tokens, token: usize) -> u32 {
-        let line = self.line[token];
-        if self.number[token] < Self::OPERANDS || self.name(self.number[token]).is_some() {
+        let (line, number) = (self.line[token], self.number[token]);
+        let is_short = number < Self::OPERANDS && number != TEMPLATE_END;
+        if is_short || self.name(number).is_some() {
             return line;
         }
         last_line(tokens, line, tokens.end[token])

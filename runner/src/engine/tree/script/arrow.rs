@@ -65,12 +65,13 @@ impl Script<'_> {
         let Some(end) = self.type_end(mate + 2)? else {
             return Ok(false);
         };
-        if !self.is_at(end, Operator::FatArrow) {
+        let body = self.arrow_end(end);
+        if body == end {
             return Ok(false);
         }
         // In `a ? (b) : c => d` the colon belongs to the `?`, but in `a ? (b): c => d : e` it
         // belongs to the function. The compiler decides by the second colon as well.
-        Ok(colon == Colon::Free || self.has_colon_after(end + 1)?)
+        Ok(colon == Colon::Free || self.has_colon_after(body)?)
     }
 
     /// True when a `:` follows the expression at `token`, which stands behind an `=>`.
@@ -104,7 +105,9 @@ impl Script<'_> {
         while !waiting.is_empty() {
             self.reader.fuel().draw(1)?;
             let pair = self.token(look.end);
-            if matches!(pair.0, TokenKind::End | TokenKind::TemplateEnd) {
+            if matches!(pair.0, TokenKind::End | TokenKind::TemplateEnd)
+                || self.starts_label(look.end)
+            {
                 break;
             }
             match operator_of(pair) {
@@ -125,6 +128,18 @@ impl Script<'_> {
             look.end = self.mate_of(look.end).unwrap_or(look.end) + 1;
         }
         Ok(look)
+    }
+
+    /// A statement with a label starts at `token`: `a: for (;;) {}` on a new line, behind a value.
+    fn starts_label(&self, token: u32) -> bool {
+        self.token(token).0 == TokenKind::Name
+            && self.is_at(token + 1, Operator::Colon)
+            && self.is_broken(token)
+            && token.checked_sub(1).is_some_and(|before| {
+                let before = self.token(before);
+                before.0 != TokenKind::Operator
+                    || operator_of(before).is_some_and(Operator::is_closing)
+            })
     }
 
     /// True when the `function` or `class` here is the whole value: nothing after its body goes

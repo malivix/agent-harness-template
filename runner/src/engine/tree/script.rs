@@ -11,6 +11,10 @@
 //! **A form that does not fit leaves a gap.** After each statement stands a semicolon, a line
 //! break or a closing bracket; after each group its partner. Where that is not so, the reader
 //! has lost the thread, and [`Script::unknown_here`] says it.
+//!
+//! **What grows faster than the text.** The nodes of a test move when its `?` comes. So a test
+//! inside a test inside a test costs more with each level. From about 60 levels on a small file
+//! ends as [`Reason::OutOfFuel`].
 
 mod arrow;
 mod call;
@@ -35,7 +39,8 @@ mod word;
 
 use super::super::answer::Reason;
 use super::super::facts::{
-    ArgumentMark, Keyword, MemberMark, NodeIndex, Operator, ParameterMark, Rows, TokenKind, Tokens,
+    ArgumentMark, Keyword, MemberMark, NodeIndex, Operator, ParameterMark, Rows, SourceLanguage,
+    TokenKind, Tokens,
 };
 use super::TreeReader;
 use arrow::ColonLook;
@@ -44,9 +49,10 @@ use types::TypeLooks;
 use word::Word;
 
 /// See [`tree`](super::tree). The reader stands at the first token.
-pub(super) fn tree(reader: TreeReader<'_>) -> Result<(), Reason> {
+pub(super) fn tree(reader: TreeReader<'_>, language: SourceLanguage) -> Result<(), Reason> {
     let mut script = Script {
         reader,
+        gives_types: language != SourceLanguage::JavaScript,
         scope: Scope::default(),
         is_exported: false,
         looks: TypeLooks::default(),
@@ -73,6 +79,8 @@ pub(super) fn tree(reader: TreeReader<'_>) -> Result<(), Reason> {
 /// their owner ends.
 struct Script<'a> {
     reader: TreeReader<'a>,
+    /// A call can give types, as in `f<T>(x)`. In JavaScript that compares.
+    gives_types: bool,
     scope: Scope,
     /// The next declaration stands behind `export`.
     is_exported: bool,

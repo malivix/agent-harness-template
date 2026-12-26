@@ -1,7 +1,9 @@
 //! Calls, imports, literals, types and uses of fields.
 
-use super::super::super::super::facts::{Access, ImportKind, LiteralUse, Node, Rows, TypeForm};
-use super::{Read, read};
+use super::super::super::super::facts::{
+    Access, ImportKind, LiteralUse, Node, Rows, SourceLanguage, TypeForm,
+};
+use super::{Read, read, try_read};
 
 fn sound(text: &str) -> Read<'_> {
     let read = read(text);
@@ -79,6 +81,53 @@ fn a_call_knows_its_loops_and_whether_it_is_awaited() {
         .map(|call| (call.loop_depth, call.is_awaited))
         .collect();
     assert_eq!(calls, [(0, false), (2, false), (2, true), (0, false)]);
+    for (text, wanted) in [
+        ("await (g())", vec![true]),
+        ("await (g() as any)", vec![true]),
+        ("await ((g)())!", vec![true]),
+        ("await new P(1)", vec![true]),
+        ("await new (g())", vec![false, true]),
+        ("await (!g())", vec![false]),
+        ("await (g(), a)", vec![false]),
+        ("await (a || g())", vec![false]),
+        ("await new P(1).a", vec![false]),
+    ] {
+        let awaited = sound(text);
+        let awaited = awaited.tree.calls.iter().map(|call| call.is_awaited);
+        assert_eq!(awaited.collect::<Vec<_>>(), wanted, "{text}");
+    }
+}
+
+/// Only TypeScript gives types to a call. JavaScript compares there.
+#[test]
+fn javascript_has_no_types_in_a_call() {
+    let calls = |language, text: &str| {
+        let read = try_read(language, text.as_bytes()).unwrap();
+        assert_eq!(read.gaps(), 0, "{text}");
+        let calls = read.tree.calls.iter();
+        let calls = calls.map(|call| {
+            let name = read.tree.nodes[call.node.index()].token;
+            format!("{} {}", read.token(name), call.arguments.len())
+        });
+        calls.collect::<Vec<_>>()
+    };
+    for (text, wanted) in [
+        ("assert(lo < hi, hi > (max));", vec!["assert 2"]),
+        ("min(a.x < b.x, c.y > (d.y + 1))", vec!["min 2"]),
+        ("z(i < 1, 2 > (q))", vec!["z 2"]),
+        ("a < b, c > (d)", vec![]),
+        ("new A < b > (c)", vec!["A 0"]),
+    ] {
+        assert_eq!(calls(SourceLanguage::JavaScript, text), wanted, "{text}");
+    }
+    for language in [SourceLanguage::TypeScript, SourceLanguage::Script] {
+        assert_eq!(calls(language, "f(a < b, c > (d))"), ["f 1", "a 1"]);
+    }
+    // Looks for types that go too deep say nothing about the file.
+    let list = "a < b, ".repeat(600);
+    for language in [SourceLanguage::TypeScript, SourceLanguage::JavaScript] {
+        assert_eq!(calls(language, &format!("x = [{list}]; f()")), ["f 0"]);
+    }
 }
 
 #[test]
@@ -106,6 +155,25 @@ fn an_import_has_its_path_and_names() {
             "'a'",
             Normal,
             vec!["A", "b"],
+        ),
+        ("import { type as } from 'a'", "'a'", TypeOnly, vec!["as"]),
+        (
+            "import { type as as } from 'a'",
+            "'a'",
+            Normal,
+            vec!["type as"],
+        ),
+        (
+            "import { type as as b } from 'a'",
+            "'a'",
+            TypeOnly,
+            vec!["as b"],
+        ),
+        (
+            "export { type as b, type as as } from 'a'",
+            "'a'",
+            Normal,
+            vec!["type b", "type as"],
         ),
         ("import a = require('b')", "'b'", Normal, vec!["= a"]),
         ("export { a as b } from 'c'", "'c'", Normal, vec!["a b"]),
@@ -138,6 +206,9 @@ fn a_literal_has_its_use() {
     for (text, wanted) in [
         ("f(1, -2, 3 + x)", vec![Passed, Passed, Other]),
         ("a === 1; 2 < b", vec![Compared, Compared]),
+        ("a === 1 + b; c + 2 < d", vec![Other, Other]),
+        ("a === -1; -2 < b", vec![Compared, Compared]),
+        ("a < 1 && 2 != b", vec![Compared, Compared]),
         ("x = { 'a': 1 }", vec![Key, Built]),
         ("switch (a) { case 1: }", vec![Pattern]),
         ("expect(1).toBe(2)", vec![Passed, Expected]),

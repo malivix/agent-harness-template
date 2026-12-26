@@ -1,8 +1,10 @@
 //! The `Tree` type.
 
 use super::{
-    ArgumentMark, CallMark, ClosureMark, FieldMark, FunctionMark, ImportMark, ImportNameMark,
-    ItemMark, LiteralMark, MemberMark, Node, ParameterMark, TokenGap, TokenSpan, TypeMark,
+    Argument, ArgumentMark, Call, CallMark, ClosureMark, FieldMark, FieldUse, Function,
+    FunctionMark, Import, ImportMark, ImportName, ImportNameMark, Item, ItemMark, Literal,
+    LiteralMark, Member, MemberMark, NameMark, NameReach, Node, Parameter, ParameterMark, TokenGap,
+    TokenSpan, TypeMark,
 };
 
 /// What a tree reader writes for one file. Every list is in reading order, and places are tokens
@@ -42,11 +44,47 @@ pub struct Tree {
     pub segments: Vec<u32>,
     /// Numbers and texts.
     pub literals: Vec<LiteralMark>,
+    /// The names that no other list has.
+    pub names: Vec<NameMark>,
     /// What was not understood.
     pub gaps: Vec<TokenGap>,
 }
 
 impl Tree {
+    /// The type parameters of a type, which stand in `names` from `start` on, hold up to `last`.
+    /// Those of a type inside of it know their end already.
+    pub(in crate::engine) fn end_names(&mut self, start: usize, last: u32) {
+        for name in self.names.iter_mut().skip(start) {
+            if name.reach == NameReach::Until(0) {
+                name.reach = NameReach::Until(last);
+            }
+        }
+    }
+
+    /// The bytes that the rows for these lists have in a record.
+    pub(in crate::engine) fn record_bytes(&self) -> usize {
+        self.functions.len() * size_of::<Function>()
+            + self.parameters.len() * size_of::<Parameter>()
+            + self.items.len() * size_of::<Item>()
+            + self.members.len() * size_of::<Member>()
+            + self.field_uses.len() * size_of::<FieldUse>()
+            + self.imports.len() * size_of::<Import>()
+            + self.import_names.len() * size_of::<ImportName>()
+            + self.calls.len() * size_of::<Call>()
+            + self.arguments.len() * size_of::<Argument>()
+            + self.literals.len() * size_of::<Literal>()
+    }
+
+    /// Makes room for all that `tokens` tokens can give in the longest lists. A call has at least
+    /// three tokens, and an argument has its comma.
+    pub(in crate::engine) fn reserve(&mut self, tokens: usize) {
+        self.nodes.reserve_exact(tokens);
+        self.segments.reserve_exact(tokens);
+        self.literals.reserve_exact(tokens);
+        self.calls.reserve_exact(tokens / 3);
+        self.arguments.reserve_exact(tokens / 2);
+    }
+
     /// Empties the lists and keeps their memory.
     pub(in crate::engine) fn clear(&mut self) {
         self.nodes.clear();
@@ -64,6 +102,7 @@ impl Tree {
         self.arguments.clear();
         self.segments.clear();
         self.literals.clear();
+        self.names.clear();
         self.gaps.clear();
     }
 }

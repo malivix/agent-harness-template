@@ -12,7 +12,7 @@ use crate::fixture::Fixture;
 
 /// A store with nine tables to join, in its second generation, and what a run does with it.
 pub(super) fn prepare(root: &Path) {
-    drop(fs::remove_dir_all(root.join(".harness")));
+    drop(fs::remove_dir_all(root.join("harness")));
     add(root, &made(0..2));
     open(root).clear(Kind::Commits);
     let store = open(root);
@@ -108,10 +108,10 @@ fn an_error_while_a_kind_is_emptied_leaves_it_full_or_empty() {
 fn a_link_in_the_path_turns_the_store_off() {
     let fixture = Fixture::new("store_link_in_path");
     let places = [
-        ".harness",
-        ".harness/store",
-        ".harness/store/v1",
-        ".harness/store/v1/commits-1",
+        "harness",
+        "harness/store",
+        "harness/store/v1",
+        "harness/store/v1/commits-1",
     ];
     for (number, place) in places.into_iter().enumerate() {
         let root = &fixture.root().join(number.to_string());

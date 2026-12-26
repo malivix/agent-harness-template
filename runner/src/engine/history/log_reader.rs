@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use super::super::answer::Reason;
 use super::super::facts::{ChangeStatus, ObjectId};
-use super::repository::{path_of, unreadable};
+use super::repository::unreadable;
+use crate::git::path_of;
 
 /// What stands at the start of each commit in the log.
 #[derive(Clone, Debug, PartialEq, Eq)]

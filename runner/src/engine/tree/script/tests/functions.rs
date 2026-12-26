@@ -1,6 +1,6 @@
 //! Functions, their owners and their names.
 
-use super::super::super::super::facts::{FunctionFlags, ParameterKind};
+use super::super::super::super::facts::{FunctionFlags, ParameterKind, Visibility};
 use super::{Read, read};
 
 /// Each function as `owner.name`, with `!` when it has no body.
@@ -151,4 +151,41 @@ fn only_what_other_files_see_is_public() {
     assert_eq!(public("class A { a() {} }"), Vec::<String>::new());
     assert_eq!(public("export const a = { b() {} }"), Vec::<String>::new());
     assert_eq!(public("export function a() { function b() {} }"), ["a"]);
+    // CommonJS.
+    let four = "function a() {} function b() {} const c = () => 1; class D { d() {} }";
+    for (text, wanted) in [
+        ("module.exports = { a, D }", vec!["a", "d"]),
+        ("module.exports = { x: a, b: 1, c() {} }", vec!["a"]),
+        ("module.exports = a", vec!["a"]),
+        ("module.exports.x = b; exports.y = c", vec!["b", "c"]),
+        ("exports = module.exports = a", vec!["a"]),
+        ("exports.x = exports.y = a", vec!["a"]),
+        (
+            "if (x) { module.exports = { ...{ a }, b } }",
+            vec!["a", "b"],
+        ),
+        // Nobody knows which one comes out of a call.
+        ("module.exports = wrap(a, [new D()])", vec!["a", "d"]),
+        ("module.exports = x ? a : b", vec!["a", "b"]),
+        (
+            "module.exports = { x: () => a(b), y: function () { c() } }",
+            vec![],
+        ),
+        (
+            "module.exports = class extends D { x() { a() } }",
+            vec!["x"],
+        ),
+        ("module.exports = { x: y.a, z: (b) => c }", vec![]),
+        (
+            "exports = { a }; module.a = b; a.exports = c; x = a",
+            vec![],
+        ),
+        ("exports.x === a; exports.x += b", vec![]),
+    ] {
+        assert_eq!(public(&format!("{four} {text}")), wanted, "{text}");
+    }
+    let read = read("const a = exports.b = () => { }; const c = 1");
+    let items: Vec<_> = read.tree.items.iter().map(|item| item.visibility).collect();
+    assert_eq!(items, [Visibility::Public, Visibility::Private]);
+    assert_eq!(public("module.exports = function a() {}"), ["a"]);
 }

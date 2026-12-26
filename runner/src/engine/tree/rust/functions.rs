@@ -1,7 +1,7 @@
 //! Functions with a name.
 
 use super::super::super::facts::{
-    FunctionFlags, FunctionMark, ItemKind, Keyword, NodeKind, Operator, ParameterKind,
+    FunctionFlags, FunctionMark, ItemKind, Keyword, NameReach, NodeKind, Operator, ParameterKind,
     ParameterMark, Rows, TokenKind, TokenSpan, Visibility,
 };
 use super::scope::Around;
@@ -48,7 +48,7 @@ impl Reader<'_> {
         self.scope.around = Around::Signature;
         self.scope.loops = 0;
         self.item_name()?;
-        self.generics()?;
+        self.type_parameters(NameReach::Function)?;
         let start = self.on.tree().parameters.len();
         self.parameters()?;
         let parameters = rows(start, self.on.tree().parameters.len());
@@ -67,7 +67,7 @@ impl Reader<'_> {
             mark.parameters = parameters;
             mark.result = result;
             if !has_body {
-                mark.flags = flags.with(FunctionFlags::NO_BODY);
+                mark.flags = mark.flags.with(FunctionFlags::NO_BODY);
             }
         }
         Ok(())
@@ -168,7 +168,7 @@ impl Reader<'_> {
         let is_name = self.on.ahead(offset).0 == TokenKind::Name
             && self.operator_ahead(offset + 1) == Some(Operator::Colon);
         if !is_name {
-            self.loose(Self::pattern)?;
+            self.loose(Self::parameter_pattern)?;
             return Ok(None);
         }
         if offset == 1 {

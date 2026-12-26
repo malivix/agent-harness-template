@@ -236,6 +236,15 @@ impl<'a> TreeReader<'a> {
         }
     }
 
+    /// Ends a node as [`TreeReader::close`], or takes it back when nothing is below it.
+    pub fn close_or_drop(&mut self, node: NodeIndex) {
+        if self.tree.nodes.len() == node.index() + 1 {
+            self.tree.nodes.pop();
+        } else {
+            self.close(node);
+        }
+    }
+
     /// Writes a node with nothing below, at the next token.
     ///
     /// # Errors
@@ -334,6 +343,13 @@ impl<'a> TreeReader<'a> {
         }
         self.depth += 1;
         Ok(())
+    }
+
+    /// The next [`TreeReader::enter`] fails. A look ahead asks, because what it tries can be wrong
+    /// and then says nothing about the file.
+    #[must_use]
+    pub fn is_deepest(&self) -> bool {
+        self.depth >= Limits::DEPTH
     }
 
     /// Back from one level. After an error it does not matter.

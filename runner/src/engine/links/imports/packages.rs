@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::super::super::facts::SourceLanguage;
-use super::super::super::{ProjectSettings, SourcePackage};
+use super::super::super::{DependencyKind, ProjectSettings, SourcePackage};
 use super::places::Places;
 
 /// How many things have a name.
@@ -45,7 +45,9 @@ impl Family {
         match language {
             SourceLanguage::Rust => Self::Rust,
             SourceLanguage::Python => Self::Python,
-            SourceLanguage::TypeScript | SourceLanguage::Script => Self::Script,
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                Self::Script
+            }
             SourceLanguage::Go => Self::Go,
         }
     }
@@ -76,8 +78,9 @@ pub(super) struct Packages<'a> {
     around: [Vec<u32>; 4],
     /// The folder of each package, when a file stands below it.
     folders: Vec<Option<u32>>,
-    /// The own name of each package that one may import, by the name in the import.
-    needed: HashMap<(u32, &'a str), &'a str>,
+    /// The own name of each package that one may import, by the name in the import and by whether a
+    /// build script asks.
+    needed: HashMap<(u32, &'a str, bool), &'a str>,
 }
 
 impl<'a> Packages<'a> {
@@ -100,8 +103,13 @@ impl<'a> Packages<'a> {
                 own.around[family.index()][folder as usize] = number;
             }
             let needs = package.dependencies.iter();
-            own.needed
-                .extend(needs.map(|need| ((number, need.name.as_str()), need.package.as_str())));
+            own.needed.extend(needs.map(|need| {
+                let is_build = need.kind == DependencyKind::Build;
+                (
+                    (number, need.name.as_str(), is_build),
+                    need.package.as_str(),
+                )
+            }));
         }
         // A folder has a larger number than the one above, so that one is done already.
         for around in &mut own.around {
@@ -153,17 +161,17 @@ impl<'a> Packages<'a> {
     }
 
     /// The own name of the package that an import in `folder` calls `name`, when a manifest that
-    /// counts there depends on it.
+    /// counts there depends on it. Only a build script sees what is needed to build.
     pub(super) fn needs(
         &self,
         places: &Places<'_>,
         family: Family,
-        folder: u32,
+        (folder, is_build): (u32, bool),
         name: &str,
     ) -> Option<&'a str> {
         let mut next = self.around(family, folder);
         while let Some(number) = next {
-            if let Some(package) = self.needed.get(&(number, name)) {
+            if let Some(package) = self.needed.get(&(number, name, is_build)) {
                 return Some(package);
             }
             if !family.sees_above() {

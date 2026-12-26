@@ -3,6 +3,7 @@
 mod clones;
 mod facts;
 mod stored;
+mod years;
 
 use std::path::Path;
 
@@ -34,7 +35,12 @@ fn work() -> Work {
 
 fn store(root: &Path) -> Store {
     let max_bytes = 256 << 20;
-    Store::open(root, StoreMode::On { max_bytes })
+    // A worktree gets its own, so that two can be compared.
+    Store::open(&git_folder(root), StoreMode::On { max_bytes })
+}
+
+fn git_folder(root: &Path) -> std::path::PathBuf {
+    crate::git::folders(root).unwrap().0
 }
 
 fn off() -> Store {
@@ -59,8 +65,6 @@ fn with_store(root: &Path, head: &str) -> (History, Vec<CommitLines>, Vec<String
 /// A repository with a commit of each kind and a file of each status. Returns its head.
 fn full_repository(fixture: &Fixture) -> String {
     fixture.git_init();
-    // The store is not part of the project.
-    fixture.write(".git/info/exclude", ".harness\n");
     let lines: Vec<String> = (0..30).map(|line| format!("line {line}\n")).collect();
     let lines = lines.concat();
     fixture.write("a/b.txt", &lines);
@@ -122,6 +126,7 @@ fn add_hard_files(fixture: &Fixture) -> String {
     fixture.write("move 1", &numbers(200));
     fixture.write("move 2", &numbers(300));
     fixture.write("no end", "one");
+    fixture.write("empty lines", "\na\n\n");
     // A patch without context would leave out the equal end first and show other lines.
     let end: Vec<String> = (0..12).map(|line| format!("{line:0200}\n")).collect();
     let end = format!("{}z\nz\n", end.concat());
@@ -138,9 +143,17 @@ fn add_hard_files(fixture: &Fixture) -> String {
     fixture.write("moved 1", &numbers(200).replace("205\n", "x\n"));
     fixture.write("moved 2", &numbers(300).replace("305\n", "x\n"));
     fixture.write("no end", "two\nthree");
+    fixture.write("empty lines", "\nb\n\n");
     fixture.write("long end", &format!("c\nc\nd\na\nd\nc\na\na\nd\nd\n{end}"));
     tree("0b");
     fixture.git(&["rev-parse", "HEAD"])
+}
+
+/// Puts a commit with this text into the repository and gives its ID.
+fn add_commit(fixture: &Fixture, text: &str) -> String {
+    fixture.write(".git/new-commit", &format!("{}\n", text.trim_end()));
+    let args = ["hash-object", "-t", "commit", "-w", ".git/new-commit"];
+    fixture.git(&args)
 }
 
 #[cfg(unix)]

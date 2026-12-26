@@ -273,7 +273,8 @@ fn imports_know_when_they_count() {
     use ImportKind::{Late, Normal, TypeOnly};
     let text = "import a.b as c, d\nfrom ...e.f import g as h, i\nfrom .... import *\n\
                 if typing.TYPE_CHECKING:\n  import j\nelse:\n  import k\n\
-                def l():\n  from m import n\nclass o:\n  import p\n";
+                def l():\n  from m import n\nclass o:\n  import p\n\
+                lazy import q.r as s, t; lazy from .u import (v as w, x)\nlazy = lazy\n";
     let file = file(text);
     let imports: Vec<(String, String, u16, ImportKind, bool)> = file
         .tree
@@ -317,12 +318,37 @@ fn imports_know_when_they_count() {
             one("k", "", 0, Normal, true),
             one("m", "n", 0, Late, false),
             one("p", "", 0, Normal, false),
+            one("q.r~s", "", 0, Late, true),
+            one("t", "", 0, Late, true),
+            one("u", "v~w x", 1, Late, true),
         ]
     );
     let owners = file.tree.imports.iter().map(|own| own.owner);
     let owners = owners.map(|own| own.map(|own| file.text(file.tree.items[own as usize].name)));
     let owners: Vec<Option<&str>> = owners.collect();
-    assert_eq!(owners[5..], [None, Some("l"), Some("o")]);
+    assert_eq!(owners[5..8], [None, Some("l"), Some("o")]);
+}
+
+#[test]
+fn only_a_whole_side_is_compared() {
+    use LiteralUse::{Compared, Expected, Key, Other};
+    for (text, wanted) in [
+        ("a == 1 + b", Other),
+        ("a + 1 == b", Other),
+        ("a == -1", Compared),
+        ("-1 == a", Compared),
+        ("-1 + b == a", Other),
+        ("a == -1 + b", Other),
+        ("a < 1 and b", Compared),
+        ("a or 1 not in b", Compared),
+        ("f(a + 1)", Other),
+        ("assert a == 1 + b", Other),
+        ("assert a and (b == -1)", Expected),
+        ("{-1: a}", Key),
+    ] {
+        let file = file(text);
+        assert_eq!(file.tree.literals[0].usage, wanted, "{text}");
+    }
 }
 
 #[test]

@@ -2,8 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    ClosureMark, FunctionFlags, FunctionMark, ItemKind, NodeIndex, NodeKind, Operator,
-    ParameterKind, ParameterMark, Rows, TokenKind, TokenSpan, Visibility,
+    ClosureMark, FunctionFlags, FunctionMark, ItemKind, NameMark, NameReach, NodeIndex, NodeKind,
+    Operator, ParameterKind, ParameterMark, Rows, TokenKind, TokenSpan, Visibility,
 };
 use super::{Go, Scope, length};
 
@@ -42,7 +42,7 @@ impl Go<'_> {
         };
         self.reader.step()?;
         if self.reader.is_operator(Operator::BracketOpen) {
-            self.type_parameters()?;
+            self.type_parameters(NameReach::Function)?;
         }
         let mut signature = self.signature()?;
         signature.parameters.start = start;
@@ -193,8 +193,17 @@ impl Go<'_> {
             // A type of another package has no methods here.
             return Ok(None);
         }
-        let name = u32::try_from(name).unwrap_or(u32::MAX);
-        Ok(Some(self.owner_of_methods(name)))
+        // In `List[K, V]` the names are new ones.
+        let first = u32::try_from(name).unwrap_or(u32::MAX);
+        for (token, kind) in (first..=span.last).zip(&tokens.kind[name..]).skip(1) {
+            if *kind == TokenKind::Name {
+                self.reader.tree().names.push(NameMark {
+                    token,
+                    reach: NameReach::Function,
+                });
+            }
+        }
+        Ok(Some(self.owner_of_methods(first)))
     }
 
     /// A method of an interface: a function without a body. It stands at its name.
@@ -275,6 +284,19 @@ impl Go<'_> {
     /// Takes off all rows of `Tree::parameters` from `start` on.
     pub(super) fn take_off(&mut self, start: u32) {
         self.reader.tree().parameters.truncate(start as usize);
+    }
+
+    /// The parameters in the type of a function. Their names only explain it.
+    pub(super) fn parameters_of_type(&mut self) -> Result<(), Reason> {
+        let rows = self.parameters()?;
+        let tree = self.reader.tree();
+        let names = rows.of(&tree.parameters).iter().filter_map(|own| own.name);
+        tree.names.extend(names.map(|token| NameMark {
+            token,
+            reach: NameReach::Nowhere,
+        }));
+        self.take_off(rows.start);
+        Ok(())
     }
 
     /// `(a, b int, c ...string)` or `(int, string)`.

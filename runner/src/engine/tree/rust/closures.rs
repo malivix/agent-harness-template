@@ -88,50 +88,39 @@ impl Reader<'_> {
             let kind = self.body_kind(self.on.place(), mode);
             return Ok((0, self.on.open(kind)?));
         }
-        let (end, makes_names) = self.closing_bar()?;
+        let end = self.closing_bar()?;
         let kind = self.body_kind(end + 1, mode);
         let body = self.on.open(kind)?;
         if !self.expect(Operator::BitOr)? {
             return Ok((0, body));
         }
-        let names = if kind == NodeKind::Block && makes_names {
-            Some(self.on.open(NodeKind::Statement)?)
-        } else {
-            None
-        };
+        let names = self.on.open(NodeKind::Statement)?;
         let mut count = 0_u16;
         while self.on.place() < end {
             self.attributes()?;
-            self.pattern()?;
+            self.parameter_pattern()?;
             if self.on.eat_operator(Operator::Colon)? {
                 self.needed_type(Bounds::Allowed)?;
             }
             count = count.saturating_add(1);
             self.next_in_list(end)?;
         }
-        if let Some(names) = names {
-            self.on.close(names);
-        }
+        self.on.close_or_drop(names);
         self.expect(Operator::BitOr)?;
         Ok((count, body))
     }
 
-    /// Finds the second bar from the first one, and whether a name stands between them.
-    fn closing_bar(&mut self) -> Done<(u32, bool)> {
-        let mut makes_names = false;
+    /// Finds the second bar from the first one.
+    fn closing_bar(&mut self) -> Done<u32> {
         let mut place = self.on.place() + 1;
         while !self.token_is(place, Operator::BitOr) {
             self.on.fuel().draw(1)?;
-            let (kind, word) = self.token(place);
             let Some(next) = self.next_beside(place) else {
                 break;
             };
-            // A pattern in brackets can hold names too.
-            let is_name = kind == TokenKind::Name && word != words::UNDERSCORE;
-            makes_names |= is_name || next > place + 2;
             place = next;
         }
-        Ok((place, makes_names))
+        Ok(place)
     }
 
     /// The body at `place` is a block when nothing goes on behind its `}`.

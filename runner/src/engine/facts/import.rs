@@ -24,6 +24,8 @@ pub struct Import {
     pub kind: ImportKind,
     /// It also hands the names on: `pub use`, `export from`, `export type from`.
     pub hands_on: bool,
+    /// It starts with the `::` of Rust, so its first name is a package and no module.
+    pub is_global: bool,
     /// Its line.
     pub line: u32,
 }

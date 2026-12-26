@@ -8,9 +8,9 @@ use super::super::facts::{
     FileId, FileRecord, FileText, FunctionFlags, KeptFunction, NameId, RowRef, SideSet, SourceFile,
     SourceLanguage, SourceSet, Tokens, Tree,
 };
-use super::super::kept::keep_with;
+use super::super::kept::keep;
 use super::super::names::Texts;
-use super::super::read::Parse;
+use super::super::read::{LARGE_BYTES, Parse};
 use super::super::record::unsorted_record;
 use super::super::{Budget, ByteSource, Limits, NameTable, WorkCounts};
 use super::hashes::fixed;
@@ -73,12 +73,18 @@ struct Worker<'a> {
     done: WorkerResult,
 }
 
-/// Files above this size give their memory back at once.
-const LARGE_BYTES: u64 = 1 << 20;
 /// Memory for a byte of source: the columns of a file full of short tokens, while they grow.
 const BYTES_PER_BYTE: u64 = 40;
 /// Memory for the largest file. The limit of 2 million tokens keeps it below.
 const MOST_BYTES: u64 = 120 << 20;
+/// The bytes of a record that stay, for each byte of the file. Of 16 public
+/// projects no record above 200 KB has more than 3.4; a file full of `fn f(){}` has 18.
+const RECORD_BYTES_PER_BYTE: usize = 5;
+/// What a record may have on top, so a small file is never too large.
+const SMALL_RECORD: usize = 2 << 20;
+/// What a different name costs beside the record: its place in the table of the worker and in the
+/// one of all, and its new number.
+const NAME_BYTES: usize = 48;
 /// Tokens that are copied for flow, for each token of the file. Functions inside of functions are
 /// copied with each one around them.
 const COPIES: u64 = 8;
@@ -103,8 +109,10 @@ pub(in crate::engine) fn read_files(shared: &Shared<'_>) -> WorkerResult {
     {
         worker.take(id);
     }
-    worker.done.counts.name_steps = worker.done.names.steps();
-    worker.done
+    let mut done = worker.done;
+    done.counts.name_steps = done.names.steps();
+    done.names = done.names.into_texts();
+    done
 }
 
 impl Worker<'_> {
@@ -126,7 +134,7 @@ impl Worker<'_> {
             Ok(Err(reason)) => self.done.gaps.push((id, reason)),
             Err(_panic) => self.done.gaps.push((id, Reason::Unreadable)),
         }
-        if !is_whole || file.size > LARGE_BYTES {
+        if !is_whole || file.size > LARGE_BYTES as u64 {
             self.bench = Bench::default();
         }
         drop(ticket);
@@ -149,6 +157,13 @@ impl Worker<'_> {
             tokens,
             tree,
         };
+        // The rows of the tree alone can say it, before the record takes the memory.
+        let most = file.text.len().saturating_mul(RECORD_BYTES_PER_BYTE);
+        let most = most.saturating_add(SMALL_RECORD);
+        let names = tokens.names.len() as usize * NAME_BYTES;
+        if tree.record_bytes() + names > most {
+            return Err(Reason::TooLarge);
+        }
         let mut texts = Texts::new(&file, &mut self.done.names);
         let record = unsorted_record(&file, &mut texts, self.shared.units)?;
         let mut read = ReadFile {
@@ -157,6 +172,12 @@ impl Worker<'_> {
             unkept: Vec::new(),
             names: Vec::new(),
         };
+        let count = texts.table().len();
+        list_names(&mut self.seen, count, id, &mut read);
+        // Now the texts count too, which have a number as a name has.
+        if read.record.bytes() + read.names.len() * NAME_BYTES > most {
+            return Err(Reason::TooLarge);
+        }
         let candidates = self.shared.keep(&file, &mut texts, &mut read)?;
         for candidate in candidates {
             self.done.sample.add(candidate, &self.shared.sample_limit);
@@ -169,24 +190,23 @@ impl Worker<'_> {
             tree_steps: steps.tree,
             ..WorkCounts::default()
         });
-        self.list_names(id, &mut read);
         Ok(read)
     }
+}
 
-    /// Finds the different names of the record. The step that joins the tables then looks each up
-    /// once per file.
-    fn list_names(&mut self, id: FileId, read: &mut ReadFile) {
-        self.seen.resize(self.done.names.len() as usize, 0);
-        let (seen, names) = (&mut self.seen, &mut read.names);
-        change_names(&mut read.record, |name| {
-            if let Some(last) = seen.get_mut(name.index())
-                && std::mem::replace(last, id.0 + 1) != id.0 + 1
-            {
-                names.push(name);
-            }
-            name
-        });
-    }
+/// Finds the different names of the record. The step that joins the tables then looks each up
+/// once per file. `count` is the number of names in the table of the worker.
+fn list_names(seen: &mut Vec<u32>, count: u32, id: FileId, read: &mut ReadFile) {
+    seen.resize(count as usize, 0);
+    let names = &mut read.names;
+    change_names(&mut read.record, |name| {
+        if let Some(last) = seen.get_mut(name.index())
+            && std::mem::replace(last, id.0 + 1) != id.0 + 1
+        {
+            names.push(name);
+        }
+        name
+    });
 }
 
 impl Shared<'_> {
@@ -201,6 +221,7 @@ impl Shared<'_> {
         let Some(changed) = &self.changed else {
             return Ok(candidates);
         };
+        let mut picked = Vec::new();
         let is_changed = changed.get(file.id.index()).copied().unwrap_or(true);
         let can_be_sample = file.file.side.has(SideSet::HEAD) && file.file.class.may_get_finding();
         // Counted before the look at the sample, so it is the same for any number of threads.
@@ -224,7 +245,7 @@ impl Shared<'_> {
             };
             room = left;
             if is_changed {
-                into.kept.push(keep_with(file, row, texts)?);
+                into.kept.push(keep(file, row, texts)?);
             }
             if !can_be_sample {
                 continue;
@@ -232,13 +253,19 @@ impl Shared<'_> {
             let name = file.tokens.text(mark.name, file.text);
             let hash = fixed(file.file.path.as_os_str().as_encoded_bytes(), name);
             if self.sample_limit.allows(hash) {
-                let function = (!is_changed).then(|| keep_with(file, row, texts));
-                candidates.push(Candidate {
-                    hash,
-                    row: RowRef { file: file.id, row },
-                    function: function.transpose()?,
-                });
+                picked.push((hash, row));
             }
+        }
+        // Only the best of one file can be among the best of all, so only they are copied.
+        picked.sort_unstable();
+        picked.truncate(self.limits.sample);
+        for (hash, row) in picked {
+            let function = (!is_changed).then(|| keep(file, row, texts));
+            candidates.push(Candidate {
+                hash,
+                row: RowRef { file: file.id, row },
+                function: function.transpose()?,
+            });
         }
         Ok(candidates)
     }

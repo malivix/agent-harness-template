@@ -19,7 +19,7 @@ pub struct KeptFunction {
     /// Its text, from its first word to its last token.
     pub text: Box<[u8]>,
     /// Its tokens. Places are bytes of `text`, partners are tokens of this list, and the value of
-    /// a name is a [`NameId`]. `Tokens::names` is empty.
+    /// a name is a [`NameId`], also in `Tokens::text_names`. `Tokens::names` is empty.
     pub tokens: Tokens,
     /// Its nodes. The first one is the function itself, and tokens are those of this list.
     pub nodes: Box<[Node]>,

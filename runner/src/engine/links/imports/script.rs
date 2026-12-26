@@ -119,7 +119,7 @@ impl<'a> Script<'a> {
             return Ok(spot.map_or(Target::Nothing, Target::Ours));
         }
         if packages
-            .needs(places, Family::Script, folder, name)
+            .needs(places, Family::Script, (folder, false), name)
             .is_some()
         {
             return Ok(Target::Outside);

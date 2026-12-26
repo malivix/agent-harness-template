@@ -4,6 +4,7 @@ use super::super::super::answer::Reason;
 use super::super::super::facts::{
     Access, FieldMark, Keyword, LiteralUse, Node, NodeKind, Operator, TokenSpan,
 };
+use super::super::usage::{Side, usage_between};
 use super::{Go, length};
 
 /// What an expression turned out to be, as far as the code around it asks.
@@ -67,7 +68,7 @@ impl Go<'_> {
             let value = self.value()?;
             let after = self.reader.operator().filter(|&here| is_binary(here));
             if let Form::Literal(row) = value.form {
-                self.use_literal(row, usage_between(before, after, usage));
+                self.use_literal(row, usage_between(before, after.map(side), usage));
             }
             let Some(operator) = after else {
                 let is_literal = matches!(value.form, Form::Literal(_));
@@ -86,7 +87,7 @@ impl Go<'_> {
                 run = Some(kind);
             }
             self.reader.step()?;
-            before = Some(operator);
+            before = Some(side(operator));
         };
         self.reader.leave();
         Ok(value)
@@ -277,23 +278,12 @@ fn short_circuit(operator: Operator) -> Option<NodeKind> {
     }
 }
 
-/// The use of a literal between two operators. `alone` holds when there is none.
-fn usage_between(
-    before: Option<Operator>,
-    after: Option<Operator>,
-    alone: LiteralUse,
-) -> LiteralUse {
-    let sides = [before, after];
-    let mut found = sides.iter().flatten().copied();
-    // `a == 1 + b` compares the sum, and `a == 1 && b` the number.
-    let is_whole = found
-        .clone()
-        .all(|side| is_comparison(side) || short_circuit(side).is_some());
-    if before.is_none() && after.is_none() {
-        alone
-    } else if is_whole && found.any(is_comparison) {
-        LiteralUse::Compared
+fn side(operator: Operator) -> Side {
+    if is_comparison(operator) {
+        Side::Compares
+    } else if short_circuit(operator).is_some() {
+        Side::Parts
     } else {
-        LiteralUse::Other
+        Side::Joins
     }
 }

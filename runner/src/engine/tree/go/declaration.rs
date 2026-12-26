@@ -2,8 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    ImportKind, ImportMark, ImportNameMark, ItemKind, ItemMark, Keyword, NodeKind, Operator, Rows,
-    TokenKind, TokenSpan, TypeForm, TypeMark, Visibility,
+    ImportKind, ImportMark, ImportNameMark, ItemKind, ItemMark, Keyword, NameReach, NodeKind,
+    Operator, Rows, TokenKind, TokenSpan, TypeForm, TypeMark, Visibility,
 };
 use super::{Go, length};
 
@@ -145,8 +145,10 @@ impl Go<'_> {
             if !self.scope.is_local {
                 self.remember_type(name, item);
             }
+            let names = self.reader.tree().names.len();
             self.type_body(item)?;
             let last = self.reader.last();
+            self.reader.tree().end_names(names, last);
             if let Some(item) = self.reader.tree().items.get_mut(item as usize) {
                 item.signature.last = last;
                 item.span.last = last;
@@ -158,7 +160,7 @@ impl Go<'_> {
 
     fn type_body(&mut self, item: u32) -> Result<(), Reason> {
         if self.declares_type_parameters()? {
-            self.type_parameters()?;
+            self.type_parameters(NameReach::Until(0))?;
         }
         let is_alias = self.reader.eat_operator(Operator::Equal)?;
         let (members, bases) = self.member_counts();

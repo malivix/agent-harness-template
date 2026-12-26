@@ -3,6 +3,7 @@
 //! Without a target the rules are those of `verify` (ruling R-16): the branch must not choose
 //! what it is compared with. Where `verify` finds no merge base, neither does this module.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::call::{Call, fault};
@@ -89,6 +90,9 @@ pub(super) fn find(
         0 if clone.is_shallow() => Err(Reason::ShallowHistory),
         0 => Err(Reason::NoMergeBase),
         count if count > most => Err(Reason::TooManyBases),
+        _ if clone.hides_a_base(root, [head.id, target_commit], &bases)? => {
+            Err(Reason::ShallowHistory)
+        }
         _ => Ok(bases),
     };
     let branch = (bases.is_ok() && target_commit != head.id).then_some((target_commit, head.id));
@@ -218,27 +222,17 @@ fn merge_bases(root: &Path, one: ObjectId, other: ObjectId) -> Result<Vec<Object
     }
 }
 
-/// What the folder of Git tells without a start of Git.
-struct GitFolder {
+/// What the folder of Git tells, most often without a start of Git.
+pub(super) struct GitFolder {
     /// The folder of this checkout, and the one that all checkouts share.
     folders: Option<(PathBuf, PathBuf)>,
 }
 
 impl GitFolder {
-    fn of(root: &Path) -> Self {
-        let at = root.join(".git");
-        let folders = if at.is_dir() {
-            Some((at.clone(), at))
-        } else {
-            std::fs::read_to_string(&at).ok().and_then(|text| {
-                let own = root.join(text.strip_prefix("gitdir: ")?.trim_end());
-                let shared = std::fs::read_to_string(own.join("commondir"));
-                // A submodule has no such file: its folder is its own.
-                let shared = shared.map_or_else(|_| own.clone(), |name| own.join(name.trim_end()));
-                Some((own, shared))
-            })
-        };
-        Self { folders }
+    pub(super) fn of(root: &Path) -> Self {
+        Self {
+            folders: git::folders(root),
+        }
     }
 
     fn shares(&self, file: &str) -> bool {
@@ -248,6 +242,37 @@ impl GitFolder {
 
     fn is_shallow(&self) -> bool {
         self.shares("shallow")
+    }
+
+    /// Whether a newer common commit can stand behind the cut of a shallow clone: when the
+    /// history is cut on the way from one of the two `tips` to `bases`.
+    fn hides_a_base(
+        &self,
+        root: &Path,
+        tips: [ObjectId; 2],
+        bases: &[ObjectId],
+    ) -> Result<bool, HarnessError> {
+        let Some((_, shared)) = self.folders.as_ref().filter(|_| self.is_shallow()) else {
+            return Ok(false);
+        };
+        let cuts = std::fs::read_to_string(shared.join("shallow"));
+        let cuts = cuts.map_err(|error| fault(&format!("the file `shallow`: {error}")))?;
+        let cuts: HashSet<&str> = cuts.lines().collect();
+        let names = tips.iter().chain(bases).map(ObjectId::to_string);
+        let names: Vec<String> = names.collect();
+        let mut words = vec!["rev-list"];
+        words.extend(names[..2].iter().map(String::as_str));
+        words.push("--not");
+        words.extend(names[2..].iter().map(String::as_str));
+        let answer = Call::start(root, &words)?.bytes()?;
+        let answer = String::from_utf8_lossy(&answer);
+        Ok(answer.lines().any(|commit| cuts.contains(commit)))
+    }
+
+    /// Whether `other` is a checkout of the same repository, such as a worktree of `workon`.
+    pub(super) fn is_same_repository(&self, other: &Self) -> bool {
+        let shared = |folder: &Self| folder.folders.as_ref()?.1.canonicalize().ok();
+        shared(self).is_some_and(|own| shared(other) == Some(own))
     }
 
     fn names_default(&self) -> bool {

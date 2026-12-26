@@ -2,8 +2,8 @@
 
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    ItemKind, LiteralUse, MemberKind, NodeKind, Operator, Rows, TokenKind, TokenSpan, TypeForm,
-    TypeMark, Visibility,
+    ItemKind, LiteralUse, MemberKind, NameReach, NodeKind, Operator, Rows, TokenKind, TokenSpan,
+    TypeForm, TypeMark, Visibility,
 };
 use super::context::{Context, Scope};
 use super::{Python, row, rows};
@@ -40,7 +40,8 @@ impl Python<'_> {
         };
         let names = self.names.enter();
         let fields = self.fields.enter();
-        self.type_parameters()?;
+        let type_names = self.reader.tree().names.len();
+        self.type_parameters(Some(NameReach::Until(0)))?;
         let bases = self.bases()?;
         self.reader.close(head);
         let signature = TokenSpan {
@@ -52,6 +53,7 @@ impl Python<'_> {
         self.fields.leave(&fields);
         self.names.leave(&names);
         self.context = outer;
+        self.reader.tree().end_names(type_names, self.end);
         let form = self.form(bases);
         let members = self.take_members(before, form);
         let span = TokenSpan {

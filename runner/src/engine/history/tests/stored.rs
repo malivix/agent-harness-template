@@ -172,7 +172,7 @@ fn attributes_of_the_repository_turn_the_store_off() {
     assert_eq!(context(root, &head, Kind::Commits), None);
     let (found, _, notes) = with_store(root, &head);
     assert_eq!((found.origin, notes.len()), (Origin::Fresh, 0));
-    assert!(!root.join(".harness").exists());
+    assert!(!root.join(".git/harness").exists());
 }
 
 #[test]

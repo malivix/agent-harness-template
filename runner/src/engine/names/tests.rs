@@ -24,22 +24,6 @@ fn equal_texts_have_one_number() {
     assert_eq!(names.len(), 3);
 }
 
-#[test]
-fn a_joined_table_does_not_depend_on_who_read_what() {
-    let table = |texts: &[&str]| {
-        let mut names = NameTable::default();
-        for text in texts {
-            names.add(text).unwrap();
-        }
-        names
-    };
-    let mut all = table(&["x", "y"]);
-    let moved = all.join(&table(&["y", "z", "x"])).unwrap();
-    assert_eq!(moved, [1, 2, 0].map(NameId::new));
-    let alone = table(&["x", "y", "y", "z", "x"]);
-    assert!(all.texts().eq(alone.texts()));
-}
-
 /// Someone who knew the start value of one table could prepare names for it. Every table has its
 /// own, so those names cost nothing extra in another one.
 #[test]

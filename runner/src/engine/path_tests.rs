@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use super::facts::{FactGroup, FactSet, SideSet, SourceLanguage};
 use super::{
-    Checkout, Graph, History, HistoryScope, Limits, ProjectSettings, ReadPlan, SourcePackage, Work,
-    changed_since, commit_lines, history, read, sources,
+    Checkout, EntryKind, Graph, History, HistoryScope, Limits, PackageEntry, ProjectSettings,
+    ReadPlan, SourcePackage, Work, changed_since, commit_lines, history, read, sources,
 };
 use crate::fixture::Fixture;
 use crate::store::{Store, StoreMode};
@@ -38,7 +38,10 @@ fn settings() -> ProjectSettings {
             language: SourceLanguage::Rust,
             name: "shop".to_owned(),
             folder: PathBuf::new(),
-            entries: vec![PathBuf::from("src/lib.rs")],
+            entries: vec![PackageEntry {
+                path: PathBuf::from("src/lib.rs"),
+                kind: EntryKind::Library,
+            }],
             dependencies: Vec::new(),
         }],
         aliases: Vec::new(),
@@ -97,7 +100,10 @@ fn a_change_that_closes_a_cycle_is_seen_from_the_bytes_to_the_graph() {
     assert_eq!(price(&bases[0], SideSet::base(0)).cyclomatic(), 1);
 
     let run = || {
-        let store = Store::open(fixture.root(), StoreMode::On { max_bytes: 1 << 20 });
+        let store = Store::open(
+            &fixture.root().join(".git"),
+            StoreMode::On { max_bytes: 1 << 20 },
+        );
         let year: History = history(&set, HistoryScope::Year, &store, &work).unwrap();
         let lines = commit_lines(&set, &year, &store, &work).unwrap();
         (year.commits, lines, store.finish())

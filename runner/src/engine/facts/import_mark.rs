@@ -29,6 +29,8 @@ pub struct ImportMark {
     pub kind: ImportKind,
     /// It also hands the names on: `pub use`, `export from`, `export type from`.
     pub hands_on: bool,
+    /// It starts with the `::` of Rust, so its first name is a package and no module.
+    pub is_global: bool,
 }
 
 impl ImportMark {
@@ -47,6 +49,7 @@ impl ImportMark {
             form: ImportForm::Path,
             kind,
             hands_on: false,
+            is_global: false,
         }
     }
 }

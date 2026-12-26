@@ -34,7 +34,7 @@ impl Script<'_> {
         }
         if self.reader.is_operator(Operator::Less) {
             // `<Table<Row> rows={a}>`.
-            return self.type_parameters();
+            return self.type_list();
         }
         if self.reader.kind() == TokenKind::TemplateStart {
             return self.template();

@@ -2,6 +2,7 @@
 
 use super::super::super::facts::FileId;
 use super::Tables;
+use super::bound_names::Kinds;
 use super::packages::Named;
 use super::places::Spot;
 use super::rust_crates::RustCrates;
@@ -47,11 +48,12 @@ impl Module<'_> {
         }
     }
 
-    /// The module `name` in this one.
+    /// The module `name` in this one, when it has one: that of a `mod name;`, or of a `mod name { }`.
     ///
-    /// A file comes first, because an item can be `mod name;` as well as `mod name { }`. A file
-    /// where a crate starts is a module only when it is declared: `tests/serde.rs` is a test and
-    /// not what `use serde::X` in `tests/all.rs` means.
+    /// Where nothing here has the name, something unseen must bring it, most often a macro around
+    /// `mod name;`. Then a file at its place is taken, but not when a star can bring the name too,
+    /// and never one where a crate starts: `tests/serde.rs` is a test and not what `use serde::X` in
+    /// `tests/all.rs` means.
     pub(super) fn child(
         self,
         tables: &Tables<'_>,
@@ -64,42 +66,35 @@ impl Module<'_> {
             scope: TOP,
             folder: below,
         };
-        let declared = self.files().iter().find_map(|&file| {
-            let bound = tables.names.get(file, self.scope, name)?;
-            bound.is_declared.then_some(bound.path)
-        });
-        match declared {
-            Some(Named::One(path)) => {
-                let moved = self.at_path(tables, tables.project.name(path));
-                return moved.or(Some(unknown));
+        let get = |&file: &FileId| Some((file, tables.names.get(file, self.scope, name)?));
+        let mut bounds = self.files().iter().filter_map(get).peekable();
+        if bounds.peek().is_none() {
+            if self.has_stars(tables) {
+                return None;
             }
-            Some(Named::Several) => return Some(unknown),
-            Some(Named::No) | None => {}
+            let there = self.in_its_file(tables, name);
+            let is_module = |found: &Self| !found.files().iter().any(|&file| crates.is_root(file));
+            // A folder without the file: its module stands in one that was not found.
+            return there.filter(is_module).or(below.map(|_| unknown));
         }
-        let is_module = |file| declared.is_some() || !crates.is_root(file);
-        let found = self.in_its_file(tables, name);
-        let found = found.filter(|found| found.files().iter().all(|&file| is_module(file)));
-        if found.is_some() {
-            return found;
+        let mut inside = None;
+        for (file, bound) in bounds {
+            if bound.kinds.has_any(Kinds::DECLARED) {
+                let found = match bound.path {
+                    Named::One(path) => self.at_path(tables, tables.project.name(path)),
+                    Named::No => self.in_its_file(tables, name),
+                    Named::Several => None,
+                };
+                // Its file was not found: a build makes it, or nobody read it.
+                return found.or(Some(unknown));
+            }
+            inside = inside.or(bound.module.map(|scope| (file, scope)));
         }
-        let inside = self.files().iter().find_map(|&file| {
-            let bound = tables.names.get(file, self.scope, name)?;
-            Some((file, bound.module?))
-        });
-        if let Some((file, scope)) = inside {
-            return Some(Self {
-                holder: Holder::File(file),
-                scope,
-                folder: below,
-            });
-        }
-        // Its file was not found: a build makes it, or nobody read it.
-        if declared.is_some() {
-            return Some(unknown);
-        }
-        // A folder can also hold no code at all and only share the name of an item.
-        let below = below.filter(|_| !self.binds(tables, |_| true, name));
-        below.map(|_| unknown)
+        inside.map(|(file, scope)| Self {
+            holder: Holder::File(file),
+            scope,
+            folder: below,
+        })
     }
 
     /// The module of `mod name;` in this one: `name.rs` or `name/mod.rs`.
@@ -151,15 +146,24 @@ impl Module<'_> {
         }
     }
 
-    /// True when one of its files binds `name` in a way that `is_wanted` accepts.
-    pub(super) fn binds(
-        &self,
-        tables: &Tables<'_>,
-        is_wanted: impl Fn(super::bound_names::Bound) -> bool,
-        name: &str,
-    ) -> bool {
-        let bound = |&file: &FileId| tables.names.get(file, self.scope, name);
-        self.files().iter().filter_map(bound).any(is_wanted)
+    /// What has the name in it, and what of that code outside of it sees.
+    pub(super) fn kinds(&self, tables: &Tables<'_>, name: &str) -> (Kinds, Kinds) {
+        let get = |&file: &FileId| tables.names.get(file, self.scope, name);
+        let bounds = self.files().iter().filter_map(get);
+        bounds.fold(Default::default(), |(all, open), bound| {
+            (all.or(bound.kinds), open.or(bound.handed_on))
+        })
+    }
+
+    /// True when it has a `use a::*`, which can bring any name.
+    pub(super) fn has_stars(&self, tables: &Tables<'_>) -> bool {
+        let stars = |&file: &FileId| tables.names.stars(file, self.scope);
+        self.files().iter().any(|file| !stars(file).is_empty())
+    }
+
+    /// True when both are the same place in one of the files.
+    pub(super) fn meets(&self, other: &Self) -> bool {
+        self.scope == other.scope && self.files().iter().any(|file| other.files().contains(file))
     }
 }
 

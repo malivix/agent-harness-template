@@ -105,9 +105,9 @@ pub fn imports(
             let found = match record.language {
                 SourceLanguage::Rust => rust.find(record, (row, import), &mut files)?,
                 SourceLanguage::Python => python.find(record, import, &mut files)?,
-                SourceLanguage::TypeScript | SourceLanguage::Script => {
-                    script.find(record, import, &mut files)?
-                }
+                SourceLanguage::TypeScript
+                | SourceLanguage::Script
+                | SourceLanguage::JavaScript => script.find(record, import, &mut files)?,
                 SourceLanguage::Go => go::find(&tables, record, import, &mut files)?,
             };
             add(

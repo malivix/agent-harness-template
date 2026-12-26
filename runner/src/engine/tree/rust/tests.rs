@@ -6,8 +6,9 @@ use std::fmt::Write as _;
 use super::super::super::Fuel;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
-    Access, CallMark, FunctionFlags, ImportKind, ItemKind, LiteralUse, MemberKind, NodeKind,
-    ParameterKind, Rows, SourceLanguage, TokenKind, TokenSpan, Tokens, Tree, TypeForm, Visibility,
+    Access, CallMark, FunctionFlags, FunctionMark, ImportKind, ItemKind, LiteralUse, MemberKind,
+    NodeKind, ParameterKind, Rows, SourceLanguage, TokenKind, TokenSpan, Tokens, Tree, TypeForm,
+    Visibility,
 };
 use super::super::super::{lexer, tree as read_tree};
 use crate::fixture::Random;
@@ -237,7 +238,7 @@ fn a_match_has_an_arm_for_each_way() {
 fn a_let_with_else_is_a_branch() {
     assert_eq!(
         body("let Some(y) = x.find(|a| a) else { return 0 };"),
-        "Statement[Define=y If[Condition[Call:1[Closure:1[Condition[Define=a]]]] Block[Return]]]"
+        "Statement[Define=y If[Condition[Call:1[Closure:1[Condition[Statement[Define=a]]]]] Block[Return]]]"
     );
     assert_eq!(
         body("let y = if a { b } else { c } + d;"),
@@ -251,8 +252,8 @@ fn a_block_that_goes_on_is_part_of_a_statement() {
     assert_eq!(
         file.shape(),
         "Function[Block[Statement[Switch:1[Condition DefaultArm:1[Condition \
-         Block[Statement[Call:1[Closure:1[Condition[Define=x]]]]]]] \
-         Call:1[Closure:1[Condition[Define=y]]] Return+] Statement]]"
+         Block[Statement[Call:1[Closure:1[Condition[Statement[Define=x]]]]]]]] \
+         Call:1[Closure:1[Condition[Statement[Define=y]]]] Return+] Statement]]"
     );
     assert_eq!(
         body("{ a }.b(); vec! { 1 }.len(); vec! { 1 } c"),
@@ -315,8 +316,8 @@ fn writes_name_what_they_write() {
 #[test]
 fn only_new_names_in_patterns_are_defined() {
     assert_eq!(
-        body("let (ref a, mut b, None, MAX, C::D, 1..=5, e @ [f, .., -1], &g) = x;"),
-        "Statement[Define=a Define=b Define=e Define=f Define=g]"
+        body("if let (ref a, mut b, None, MAX, C::D, 1..=5, e @ [f, .., -1], &g) = x {}"),
+        "If[Condition[Define=a Define=b Define=e Define=f Define=g] Block]"
     );
     assert_eq!(
         body("const A: u8 = 1; static B: u8 = 2;"),
@@ -333,7 +334,7 @@ fn closures_have_marks_and_keep_their_names() {
         file.shape(),
         "Function[Block[Statement[Define=a Closure:2[Block[Statement[Define=x Define=y] \
          Statement]]] Statement[Call:3[Closure[Condition] Closure:1[Block] \
-         Closure:1[Condition[Define=z Block[Statement] Call]]]]]]"
+         Closure:1[Condition[Statement[Define=z] Block[Statement] Call]]]]]]"
     );
     let spans: Vec<String> = file
         .tree
@@ -416,6 +417,72 @@ fn literals_say_what_they_are_used_for() {
     );
 }
 
+/// A literal is compared when it is all of one side. The sum around it is another value.
+#[test]
+fn only_a_whole_side_is_compared() {
+    use LiteralUse::{Built, Compared, Expected, Other, Passed};
+    for (text, wanted) in [
+        ("x == 1 + b", vec![Other]),
+        ("a + 1 == b", vec![Other]),
+        ("x == -1", vec![Compared]),
+        ("-1 == x", vec![Compared]),
+        ("a < 1 && b", vec![Compared]),
+        ("a || 1 != b", vec![Compared]),
+        ("x == 1.max(2)", vec![Other, Passed]),
+        ("(1) == (x + 2)", vec![Other, Other]),
+        ("y = 1 == x", vec![Compared]),
+        ("assert_eq!(f(), -1)", vec![Expected]),
+        ("assert_eq!(-1, f(), \"m\")", vec![Expected, Passed]),
+        ("assert_eq!(f(), 1 - x)", vec![Other]),
+        ("assert_eq!(f(), x - 1)", vec![Other]),
+        ("assert!(x == -1)", vec![Expected]),
+        ("assert!(-1 == x && 2 != y)", vec![Expected, Expected]),
+        ("assert!(x < 5, \"m\")", vec![Expected, Passed]),
+        ("assert!(x == 1 + b)", vec![Other]),
+        ("assert!(x - 1 == b)", vec![Other]),
+        ("vec![-1]", vec![Built]),
+        ("other!(x == 1, -2)", vec![Other, Passed]),
+    ] {
+        let file = whole(&format!("fn f() {{ {text}; }}"));
+        let found: Vec<LiteralUse> = file.literals().into_iter().map(|one| one.1).collect();
+        assert_eq!(found, wanted, "{text}");
+    }
+}
+
+/// Such an `impl` has no name, and no word of it may look like one.
+#[test]
+fn a_type_without_a_name_gives_no_name_to_its_impl() {
+    for text in [
+        "impl A for m!(x) { fn f() {} }",
+        "impl dyn B + Send { fn f() {} }",
+        "impl A for (B, C) where B: D { fn f() {} }",
+        "impl<T> A for [T; 2] { fn f() {} }",
+        "impl A for fn(B) -> C { fn f() {} }",
+    ] {
+        let file = whole(text);
+        assert_eq!(file.word(file.tree.items[0].name), "{", "{text}");
+        assert_eq!(file.functions(), [("f".to_owned(), "{".to_owned())]);
+    }
+}
+
+/// Who may write an `impl` can stand before the `trait`.
+#[test]
+fn a_trait_can_say_who_implements_it() {
+    for text in [
+        "pub impl(self) trait A { fn f(); }",
+        "pub(crate) impl(crate) unsafe trait A { fn f(); }",
+        "impl(in a::b) auto trait A { fn f(); }",
+    ] {
+        let file = whole(text);
+        assert_eq!(file.functions(), [("f".to_owned(), "A".to_owned())]);
+        assert_eq!(file.tree.types[0].form, TypeForm::Interface);
+    }
+    assert_eq!(
+        whole("impl (A, B) {}").tree.types[0].form,
+        TypeForm::Extension
+    );
+}
+
 #[test]
 fn functions_have_items_owners_and_flags() {
     let file = whole(
@@ -439,7 +506,7 @@ fn functions_have_items_owners_and_flags() {
             ("d", "S"),
             ("e", "S"),
             ("f", "Vec"),
-            ("g", "("),
+            ("g", "{"),
             ("h", "T"),
             ("i", "T"),
             ("j", "m"),
@@ -672,7 +739,7 @@ fn signs_that_close_two_lists_are_taken_apart() {
     assert_eq!(body("a as usize as Vec<Vec<u8>> >> b < c"), "Statement");
     assert_eq!(
         body("a::<Vec<u8>>(|x| x << 1)"),
-        "Statement[Call:1[Closure:1[Condition[Define=x]]]]"
+        "Statement[Call:1[Closure:1[Condition[Statement[Define=x]]]]]"
     );
 }
 
@@ -694,7 +761,7 @@ fn a_header_ends_before_its_block() {
     assert_eq!(body("if break {}"), "If[Condition[Break] Block]");
     assert_eq!(
         body("if x.any(|y| y) {}"),
-        "If[Condition[Call:1[Closure:1[Condition[Define=y]]]] Block]"
+        "If[Condition[Call:1[Closure:1[Condition[Statement[Define=y]]]]] Block]"
     );
 }
 
@@ -710,16 +777,85 @@ fn expressions_outside_of_bodies_are_kept() {
 }
 
 #[test]
-fn a_macro_is_closed() {
+fn a_macro_in_a_function_is_closed() {
     let file = whole(
         "macro_rules! m { ($a:expr) => { fn hidden() { if true { 1 } } } } \
-         thread_local! { static A: u8 = 1; } fn f() { m!(if a { b() }); x::y! [c && d] }",
+         fn f() { m!(if a { b() }); x::y! [c && d] }",
     );
     assert_eq!(
         file.shape(),
-        "Statement[Call+] Function[Block[Statement[Call+] Statement[Call+]]]"
+        "Function[Block[Statement[Call+] Statement[Call+]]]"
     );
     assert_eq!(file.tree.functions.len(), 1);
+}
+
+/// What a macro hides from the counts of a function is said by the function.
+#[test]
+fn a_function_says_what_its_macros_hide() {
+    let hides = |body: &str| {
+        let file = whole(&format!("fn f() {{ {body} }}"));
+        file.tree.functions[0].flags.has(FunctionFlags::UNREAD_PART)
+    };
+    for body in [
+        "select! { a = b => { if c { d } } }",
+        "select! { a = b() => c, }",
+        "m!(a, [match b {}])",
+        "assert!(a && b)",
+        "assert!(a() || !b)",
+        "n!(a()?)",
+        "join!(a.await)",
+        "m! { fn g() {} }",
+        "macro_rules! m { () => { return } }",
+        "if a {} g(|x| m!(for y in x {}))",
+    ] {
+        assert!(hides(body), "{body}");
+    }
+    for body in [
+        "m!(a, &&b, || c, |x| d)",
+        "info!(?a, b = ?c)",
+        "if a { m!(b == 1) }",
+    ] {
+        assert!(!hides(body), "{body}");
+    }
+    // The function around is not the one that hides it.
+    let file = whole("fn a() { fn b() { m!(if c {}) } } fn d() -> [u8; m!(a?)];");
+    let flags = file.tree.functions.iter();
+    let flags = flags.map(|mark| mark.flags.has(FunctionFlags::UNREAD_PART));
+    assert_eq!(flags.collect::<Vec<_>>(), [false, true, true]);
+}
+
+/// `cfg_x! { mod a; }` gives its items out.
+#[test]
+fn a_macro_between_items_can_hold_items() {
+    let file = whole(
+        "cfg_x! { mod a; #[test] fn b() { if c { 1 } } } \
+         cfg_if! { if #[cfg(d)] { mod e; } else if #[cfg(f)] { use g::h; } else { fn i() {} } } \
+         impl J { cfg_x! { pub fn k(&self) {} } } \
+         thread_local! { static L: u8 = 1; static M: u8 = const { 2 } } \
+         lazy_static! { static ref N: u8 = 3; } \
+         #[cfg(test)] cfg_x! { fn o() {} } \
+         cfg_y! { cfg_x! { type P = u8 } } \
+         q! { a, 1 => [b; 2] }",
+    );
+    assert_eq!(
+        file.shape(),
+        "Statement[Call+] Function[Block[If[Condition Block[Statement]]]] \
+         Statement[Call+] Function[Block] \
+         Statement[Call+] Function:1[Block] \
+         Statement[Call+] Statement Statement[Block[Statement]] \
+         Statement[Call+] Statement \
+         Statement[Call+] Function[Block] \
+         Statement[Call+] Statement[Call+]"
+    );
+    assert_eq!(file.tree.imports.len(), 3);
+    let is_test = |mark: &FunctionMark| mark.flags.has(FunctionFlags::TEST);
+    let tests = file.tree.functions.iter().map(is_test);
+    assert_eq!(tests.collect::<Vec<_>>(), [true, false, false, true]);
+    assert_eq!(file.tree.literals.len(), 6);
+    // A form that only the macro knows is a gap, and what follows is read.
+    let gaps = read(b"m! { a: b; fn c() {} }").unwrap();
+    assert_eq!(gaps.gaps(), ["a", ": b ;"]);
+    assert_eq!(gaps.tree.functions.len(), 1);
 }
 
 #[test]
@@ -768,77 +904,6 @@ fn each_missing_part_is_named() {
     ] {
         assert!(!read(text.as_bytes()).unwrap().gaps().is_empty(), "{text}");
     }
-}
-
-/// Function, owner, lines and decisions as in `tools/engine-oracle`, whose own test compares
-/// the same list with the answer of `syn`.
-#[test]
-fn it_agrees_with_the_second_reader() {
-    let cases = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../tools/engine-oracle/cases/rust/"
-    );
-    let text = std::fs::read(format!("{cases}shape.rs")).unwrap();
-    let file = read(&text).unwrap();
-    assert_eq!(file.gaps(), Vec::<String>::new());
-    let answer = std::fs::read_to_string(format!("{cases}shape.functions")).unwrap();
-    let named = |line: &str, field: &str| -> String {
-        let found = line.split(' ').find_map(|part| part.strip_prefix(field));
-        found
-            .and_then(|rest| rest.strip_prefix('='))
-            .unwrap_or("0")
-            .to_owned()
-    };
-    let lines = answer.lines().filter(|line| line.starts_with("function "));
-    let wanted: Vec<[String; 7]> = lines
-        .map(|line| {
-            ["first", "last", "role", "name", "ifs", "ands", "arms"].map(|field| named(line, field))
-        })
-        .collect();
-    assert_eq!(rows_of(&file), wanted);
-}
-
-/// Each function and closure with a body, with the nodes that are in no other one inside it.
-fn rows_of(file: &File) -> Vec<[String; 7]> {
-    let line = |token: u32| {
-        file.tokens
-            .line_of(file.tokens.start[token as usize])
-            .to_string()
-    };
-    let named = file.tree.functions.iter();
-    let named = named.filter(|mark| !mark.flags.has(FunctionFlags::NO_BODY));
-    let named = named.map(|mark| {
-        let first = mark.name - 1;
-        (first, mark.span.last, mark.node, file.word(mark.name))
-    });
-    let closures = file.tree.closures.iter();
-    let closures =
-        closures.map(|mark| (mark.span.first, mark.span.last, mark.node, "0".to_owned()));
-    let mut all: Vec<_> = named.chain(closures).collect();
-    all.sort_by_key(|&(first, ..)| first);
-    let rows = all.into_iter().map(|(first, last, node, name)| {
-        let end = node.index() + 1 + file.tree.nodes[node.index()].size as usize;
-        let [mut ifs, mut ands, mut arms] = [0, 0, 0];
-        let mut index = node.index() + 1;
-        while index < end {
-            let inner = file.tree.nodes[index];
-            if matches!(inner.kind, NodeKind::Function | NodeKind::Closure) {
-                index += inner.size as usize;
-            }
-            ifs += usize::from(inner.kind == NodeKind::If);
-            ands += usize::from(inner.kind == NodeKind::And);
-            let is_arm = matches!(inner.kind, NodeKind::Arm | NodeKind::DefaultArm);
-            arms += usize::from(is_arm);
-            index += 1;
-        }
-        let role = if name == "0" { "closure" } else { "function" };
-        let numbers = [ifs, ands, arms].map(|number| number.to_string());
-        let [first, last] = [line(first), line(last)];
-        let words = [first, last, role.to_owned(), name];
-        let row: Vec<String> = words.into_iter().chain(numbers).collect();
-        row.try_into().unwrap()
-    });
-    rows.collect()
 }
 
 #[test]

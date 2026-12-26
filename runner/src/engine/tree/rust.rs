@@ -4,8 +4,8 @@
 //! as expected, the tokens up to the next place that is known become a gap. So a file with a
 //! form that is new to it never gives a tree that looks whole.
 //!
-//! What stands inside `name!(...)` is known only to the macro, so it is not read. Its literals
-//! are written down, because assertions are macros.
+//! What stands inside `name!(...)` is known only to the macro. `macros.rs` says what is read of
+//! it all the same, and how a function shows that a part of it was not.
 
 mod attributes;
 mod blocks;
@@ -43,6 +43,7 @@ pub(super) fn tree(reader: TreeReader<'_>) -> Result<(), Reason> {
         arguments: Vec::new(),
         chained: Vec::new(),
         split: (0, 0),
+        is_sure: false,
     };
     let end = position(reader.on.tokens().len()).saturating_sub(1);
     reader.items(end)
@@ -62,6 +63,8 @@ struct Reader<'a> {
     chained: Vec<NodeIndex>,
     /// A token, and how many of its characters were read: `>>` can close two lists of types.
     split: (u32, u8),
+    /// The pattern that is being read fits always.
+    is_sure: bool,
 }
 
 type Done<T = ()> = Result<T, Reason>;
@@ -133,6 +136,10 @@ impl Reader<'_> {
 
     /// Moves over `operator`, or marks a gap when something else is here.
     fn expect(&mut self, operator: Operator) -> Done<bool> {
+        if operator == Operator::Semicolon && self.scope.macro_end == Some(self.on.place()) {
+            // `thread_local! { static A: u8 = 1 }`.
+            return Ok(true);
+        }
         let is_here = self.on.eat_operator(operator)?;
         if !is_here {
             self.unexpected();

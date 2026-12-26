@@ -67,11 +67,12 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 ## 3. The two sides
 
-- One start of Git gives the file list, the blob IDs, the untracked files and the flags `skip-worktree` and `assume-unchanged`. Git hides edits of flagged files from its own diff, so the engine always compares those files itself.
+- One start of Git gives the file list, the blob IDs, the untracked files and the flags `skip-worktree` and `assume-unchanged`. Git hides edits of flagged files from its own diff, and a filter can hide them too, so the engine always compares those files itself.
 - The base is every best merge base (`git merge-base --all`). With several, *new* means absent at each of them. Above four, the base is unknown.
 - After the last byte is read, the engine asks Git again. A file that changed meanwhile makes the rows with that file in scope unknown.
 - Functions are paired by path, owner and name, then by equal body, then by rename. For a guessed pair no row says "worse".
-- With one merge base, a run starts Git at most 8 times. The runner's own start for the commit IDs is one of them.
+- With one merge base, a run starts Git 8 times, once more in a shallow clone and once more for each question about changes when files have a filter. The runner's own start for the commit IDs is one of them.
+- A repository inside of the project that Git does not list is named as unread, unless it is another worktree of the same one.
 - A shallow or partial clone, a Git LFS pointer or a missing Git is recognized first and named.
 
 **Generated and vendored files** get no findings, but their names, imports and calls are read, because one of them can hold the only caller. The rules at the merge base decide the class of a file. A change that marks its own file as generated is shown and gains nothing.
@@ -87,6 +88,7 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 | Danger | Limit |
 | --- | --- |
 | Large file | 8 MiB or 2 million tokens, then unread |
+| File with far more rows and names than text, such as 300,000 times `fn f(){}` | 5 bytes of record for each byte of text, and 2 MiB on top, then unread |
 | Deep nesting | 256 levels |
 | Input that makes a reader, a join or a unit slow | **fuel**: each step draws from a budget that grows with the input. When it is used up, the answer is "at least" or unknown |
 | Equal text repeated many times | only the start of a run is compared, and each compared token draws fuel |
@@ -94,6 +96,14 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 | Long history | 12 months and 5,000 commits, the same in every run |
 | Dense import graph | cycles are joined first, then reach in blocks; unknown above 50,000 modules |
 | Everything together, in the report step | 20 s |
+
+**Imports of Rust** need the manifest as `cargo metadata` reads it: all targets, and which dependencies are only for the build script. A name that a package and a module beside the import both have is doubtful, and so is one that two `use a::*` can bring.
+
+**What a reader cannot see.** These leave no gap, so a row on them has to know it:
+
+- Rust: items that a macro makes, and the bodies of `macro_rules!`. A call inside a macro has no row as a call, only its names count as used. A function whose macro holds a branch says that a part of it was not read.
+- Rust: how often a condition can run that mixes `&&` and `||` in brackets of its own. `(a || b) && c` is counted without the brackets.
+- JavaScript: exports through `Object.defineProperty`, `Object.assign` or a computed name.
 
 Fuel does not depend on a clock, so a test can check it. A step that may stop a change has fuel and no time limit, so a slow machine gives the same answer.
 
@@ -108,7 +118,7 @@ Fuel does not depend on a clock, so a test can check it. A step that may stop a 
 
 Coverage and mutant results are not stored: no local command reads them. Run results and marks stay in the ledger, because nobody can compute them again.
 
-**Place**: `.harness/store/v1/<kind>-<version>/<generation>/<context>/<seal>.tab`, shared by all worktrees and ignored by Git.
+**Place**: `harness/store/v1/<kind>-<version>/<generation>/<context>/<seal>.tab` in the Git folder that all worktrees share. Nothing there can be committed, so no branch can bring a table with it.
 
 **Format.** A table never changes after it has its name. Little endian:
 
@@ -120,7 +130,7 @@ Coverage and mutant results are not stored: no local command reads them. Run res
 | Rows | fixed fields and lists with their length first |
 | Seal | SHA-256 of all bytes before it; also the file name |
 
-A table has at most 64 MiB, and a writer aims at 8 MiB. The context holds everything else that a value depends on, such as the Git version and options.
+A table has at most 64 MiB, and a writer aims at 8 MiB. The context holds everything else that a value depends on, such as the Git version, the options and the rules that turn the log into facts.
 
 **Reading.** Check the size, the seal, the head and every bound. A table that fails does not exist, and the run computes the facts itself. The reader deletes a file only when its seal is wrong. It leaves a sound table of another version alone.
 
@@ -236,7 +246,7 @@ A row that the owner lets stop a change moves to a second step, `measure-gates`.
 - The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
 - Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
 - **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
-- Eight dense files of 8 MiB broke the memory limit: 691 to 863 MiB instead of 626. This is open.
+- Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for six kinds of text, with limits from 460 to 703 MiB. Four of the six kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.
 - **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. Time is compared only in the scheduled run, old and new program in turn, and only reported.
 
 ## 10. How it is proven right

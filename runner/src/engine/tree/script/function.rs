@@ -3,8 +3,8 @@
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
     ClosureMark, FunctionFlags, FunctionMark, ItemKind, Keyword, LiteralUse, MemberKind,
-    MemberMark, NodeIndex, NodeKind, Operator, ParameterKind, ParameterMark, Rows, TokenKind,
-    TokenSpan,
+    MemberMark, NameReach, NodeIndex, NodeKind, Operator, ParameterKind, ParameterMark, Rows,
+    TokenKind, TokenSpan,
 };
 use super::item::{Colon, Context, Naming};
 use super::pattern::Target;
@@ -33,6 +33,15 @@ struct Open {
     outer: Scope,
 }
 
+/// What says which names the parameters make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Names {
+    /// The rows of a function.
+    Rows,
+    /// Nodes in the body of a closure, which has no rows.
+    Nodes,
+}
+
 /// The nodes of a body that opened before the parameters.
 #[derive(Debug)]
 struct Early {
@@ -46,10 +55,17 @@ impl Script<'_> {
         let open = self.open_function(start)?;
         let early = self.open_early()?;
         let base = self.parameters.len();
+        let names = match start.naming {
+            Some(_) => Names::Rows,
+            None => Names::Nodes,
+        };
         let mut result = None;
         if self.reader.kind() == TokenKind::Name {
             // `x => ...`.
             let name = Some(self.reader.place());
+            if names == Names::Nodes {
+                self.reader.leaf(NodeKind::Define)?;
+            }
             self.parameters.push(ParameterMark {
                 name,
                 written: None,
@@ -57,11 +73,16 @@ impl Script<'_> {
             });
             self.reader.step()?;
         } else {
-            self.type_parameters()?;
-            self.parameters()?;
+            self.type_parameters(NameReach::Function)?;
+            self.parameters(names)?;
             if self.reader.eat_operator(Operator::Colon)? {
                 result = self.type_span()?;
             }
+        }
+        let count = self.parameters.len() - base;
+        if names == Names::Nodes {
+            // Its body has made the names, and nothing else asks for them.
+            self.parameters.truncate(base);
         }
         let rows = settle(
             &mut self.parameters,
@@ -77,6 +98,9 @@ impl Script<'_> {
         } else {
             start.flags.with(FunctionFlags::NO_BODY)
         };
+        if let Some(node) = self.reader.node(open.node) {
+            node.count = u16::try_from(count).unwrap_or(u16::MAX);
+        }
         self.close_function(&open, rows, result, flags);
         Ok(has_body)
     }
@@ -167,9 +191,6 @@ impl Script<'_> {
         self.reader.close(open.node);
         self.scope = open.outer;
         let last = self.reader.last();
-        if let Some(node) = self.reader.node(open.node) {
-            node.count = u16::try_from(parameters.len()).unwrap_or(u16::MAX);
-        }
         let Some(item) = open.item else {
             if let Some(mark) = self.reader.tree().closures.get_mut(open.row as usize) {
                 mark.span.last = last.max(mark.span.first);
@@ -196,7 +217,7 @@ impl Script<'_> {
 
     /// The body, if there is one.
     fn body(&mut self, early: &Early, colon: Colon) -> Result<bool, Reason> {
-        let is_arrow = self.reader.eat_operator(Operator::FatArrow)?;
+        let is_arrow = self.eat_arrow()?;
         let is_block = self.reader.is_operator(Operator::BraceOpen);
         let has_body = is_arrow || is_block;
         let kind = if is_block {
@@ -233,7 +254,7 @@ impl Script<'_> {
         Ok(has_body)
     }
 
-    fn parameters(&mut self) -> Result<(), Reason> {
+    fn parameters(&mut self, names: Names) -> Result<(), Reason> {
         if !self.reader.is_operator(Operator::ParenOpen) {
             self.unknown_here();
             return Ok(());
@@ -243,7 +264,7 @@ impl Script<'_> {
         };
         while self.reader.place() < mate {
             let since = self.reader.place();
-            self.parameter()?;
+            self.parameter(names)?;
             if self.reader.place() < mate {
                 self.expect(Operator::Comma)?;
             }
@@ -252,7 +273,7 @@ impl Script<'_> {
         self.leave_group(mate)
     }
 
-    fn parameter(&mut self) -> Result<(), Reason> {
+    fn parameter(&mut self, names: Names) -> Result<(), Reason> {
         self.decorators()?;
         let mut is_field = false;
         while self.is_field_word() && self.can_follow_modifier(1) {
@@ -267,6 +288,9 @@ impl Script<'_> {
         let mut name = None;
         if self.reader.kind() == TokenKind::Name {
             name = Some(place);
+            if names == Names::Nodes {
+                self.reader.leaf(NodeKind::Define)?;
+            }
             self.reader.step()?;
         } else if self.reader.eat_keyword(Keyword::This)? {
             name = Some(place);

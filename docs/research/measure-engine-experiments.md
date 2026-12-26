@@ -60,6 +60,19 @@ A strong row stops a change only after the owner says so for that row.
 | X17 | Does each remaining adapter see its own fault? | `outside_lists`, `builds`, `bench`, `runtime_checkers`, `coverage`, `overlay`, `counted_copy`, `data_rows`, `operations`: the faults of X8 per row, and an adapter that lies in 10 ways | per row as X8; lies accepted | as X8, and 0 lies accepted | 12 machine hours, $150 |
 | X18 | Is an answer of the reviewer to a question useful? | 60 real changes where a question has evidence | useful answers per question, two judges | a question stays if at least 1 in 3 answers is useful and at most 1 in 10 wrong. Else it is dropped | $60 |
 
+## Results
+
+Run on 2026-12-26 on one Apple M2 Max with other work beside it. The rules above were not changed.
+
+| # | Rule met | What was seen |
+| --- | --- | --- |
+| X1 | yes, as far as it ran | Functions that differ from the real parser: Rust 2 of 179,664, Go 0 of 279,511, Python 0 of 212,970, TypeScript and JavaScript 1 of 607,460. Each gap names its reason. Time and memory were inside the limits in 12 of 12 projects, in 7 runs each with 20 edited files: at most 2.9 s and 750 MiB. The steps for calls, flow, copies and rows are not built, so this is only a part of the later time. **Not run:** the hosted Linux and Windows workers with a cold cache |
+| X9 | **no** | 0 false stops in 1,000 runs, half of them under full load. But the first guard found only 5 of 6 planted slow spots. It was repaired and got 6 new ones, and again found 5. With one more input it finds all 12, which proves little. So it only reports: `cargo test --test engine_work -- --ignored`. It cannot see work that nobody counts, such as the lookups of names inside one file |
+| X10 | macOS and Linux yes | On each: 2,000 killed writers, over 2 million rows read, over 1,300 tables damaged, 2,000 rounds of emptying beside a run that joins tables, 80 runs of two versions in turn and a full disk: 0 wrong rows and 0 lost tables of the other version. Under a size limit of 60 kB, far below the real one, the other version's tables are dropped, as designed. Linux ran in a container. **Not run:** Windows, a network folder, 50 power cuts. The store stays off on Windows |
+| X11 | commits **no**, changed lines only just | Median saving at about 1,000 commits over six projects, 20 pairs each: 91 ms for commits (42 to 155) and 101 ms for changed lines (49 to 174). The rule asks for 100. Scaled to exactly 1,000 commits the second is 98 ms, so it is not settled. With 1,789 to 5,000 commits a year each kind saves 0.4 to 1.2 s. By the rule the kind `commits` goes; nothing was deleted, because the owner decides |
+
+X11 also found a fault: when a commit turns a link into a binary file, Git counts no lines but shows one. The changed lines of the whole year are then unknown. Django has such a commit.
+
 ## Order
 
 | After | Runs |

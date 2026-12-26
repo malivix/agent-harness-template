@@ -72,9 +72,6 @@ fn a_partial_clone_gives_names_in_a_second_and_fetches_nothing() {
             .unwrap()
             .count()
     };
-    // The list of files asks the settings, and history looks at the packs.
-    assert!(crate::git::partial::is_partial(&root).unwrap());
-    assert!(!crate::git::partial::is_partial(fixture.root()).unwrap());
     let before = packs();
     let start = Instant::now();
     let sources = sources(
@@ -100,7 +97,7 @@ fn a_partial_clone_gives_names_in_a_second_and_fetches_nothing() {
     assert_eq!(change.commits, found.commits[..2]);
     assert_eq!(packs(), before);
     assert!(
-        !root.join(".harness").exists(),
+        !root.join(".git/harness").exists(),
         "rows without lines are not stored"
     );
 }

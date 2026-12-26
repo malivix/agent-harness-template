@@ -13,11 +13,12 @@
 //! | 2 + n | path |
 //! | 2 + n | path before, empty when it is the same |
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{ByteReader, ByteWriter, CodecFault};
 use crate::engine::facts::{ChangeStatus, ObjectId};
 use crate::engine::{CommitFacts, CommitKind, FileChange};
+use crate::git::path_of;
 
 /// In place of a number of lines that is not known.
 const NO_LINES: u32 = u32::MAX;
@@ -160,19 +161,10 @@ fn bytes_of(path: &Path) -> &[u8] {
     path.to_str().unwrap_or_default().as_bytes()
 }
 
-#[cfg(unix)]
-fn path_of(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt as _;
-    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_of(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn id(byte: u8) -> ObjectId {

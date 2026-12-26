@@ -98,7 +98,10 @@ fn is_complete_switch(file: &FileText<'_>, node: Node) -> bool {
             tokens.kind.get(token) == Some(&TokenKind::Keyword)
                 && tokens.value.get(token) == Some(&Keyword::Select.code())
         }
-        SourceLanguage::Python | SourceLanguage::TypeScript | SourceLanguage::Script => false,
+        SourceLanguage::Python
+        | SourceLanguage::TypeScript
+        | SourceLanguage::Script
+        | SourceLanguage::JavaScript => false,
     }
 }
 

@@ -40,6 +40,21 @@ fn a_slash_divides_behind_a_value_and_starts_a_pattern_elsewhere() {
         ("{}\n/b/.test(c)", true),
         ("a = [/[/\\]]/, /b/]", true),
         ("a = `${b}` / c / d", false),
+        ("switch (x) { case 1: { a() }\n/re\"/.test(x) }", true),
+        ("switch (x) { case a ? b : c: { a() }\n/re/.test(x) }", true),
+        ("switch (x) { default: { a() }\n/re'/.test(x) }", true),
+        ("a: { b() }\n/re'/.test(x)", true),
+        ("a = b ? c : {} / d / e", false),
+        ("a = { b: {} / d / e }", false),
+        (
+            "for (const m of /a'b/g[Symbol.matchAll](s)) { if (m) g() }",
+            true,
+        ),
+        ("for (const { a, b: [c] } of /a'b/) {}", true),
+        ("for await (a.b of /c'/) {}", true),
+        ("for (of / b / c; ;) {}", false),
+        ("for (a = of / b / c; ;) {}", false),
+        ("f(a, of / b / c)", false),
     ] {
         let read = read(text);
         assert_eq!(read.gaps(), 0, "{text}");
@@ -117,6 +132,9 @@ fn a_smaller_sign_opens_a_tag_only_where_a_value_stands() {
         ("f(<T>(a)</T>)", true),
         ("a && <b>c > d</b>", true),
         ("a = b ? <c/> : <d.E<F> g />", true),
+        ("typeof <a/>", true),
+        ("void <a/>", true),
+        ("a = { void<T>(b: T): T { } }", false),
     ] {
         let kinds = read_markup(text).tokens.kind;
         assert_eq!(kinds.contains(&TokenKind::TemplateStart), has_tag, "{text}");

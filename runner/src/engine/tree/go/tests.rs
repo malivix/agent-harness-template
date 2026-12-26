@@ -60,6 +60,11 @@ impl Parsed {
         gaps.map(|gap| self.span(gap.span)).collect()
     }
 
+    /// True when a bracket behind the name of a type made names.
+    fn list_of_types(&self) -> bool {
+        !self.tree.names.is_empty()
+    }
+
     /// All nodes as `Kind+flags*count:token(below)`, without what is 0 or none.
     fn shape(&self) -> String {
         self.shape_of(0, self.tree.nodes.len())

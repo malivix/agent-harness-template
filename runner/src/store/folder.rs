@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 
 use super::{Context, Kind};
 
-/// The levels between the main checkout and the kinds.
-const LEVELS: [&str; 3] = [".harness", "store", "v1"];
+/// The levels between the Git folder and the kinds.
+const LEVELS: [&str; 3] = ["harness", "store", "v1"];
 
-/// Where the store of a project is: `.harness/store/v1` in the main checkout.
+/// Where the store of a project is: `harness/store/v1` in the Git folder that all worktrees share.
+/// No commit can bring files there, so each table was written on this machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreFolder {
     root: PathBuf,
@@ -18,12 +19,12 @@ pub struct StoreFolder {
 }
 
 impl StoreFolder {
-    /// The store of this main checkout. It creates nothing.
+    /// The store of the repository with this Git folder. It creates nothing.
     #[must_use]
-    pub fn below(main_checkout: &Path) -> Self {
+    pub fn below(git_folder: &Path) -> Self {
         Self {
-            root: main_checkout.to_owned(),
-            path: main_checkout.join(".harness/store/v1"),
+            root: git_folder.to_owned(),
+            path: git_folder.join("harness/store/v1"),
         }
     }
 
@@ -52,30 +53,18 @@ impl StoreFolder {
         Ok(Some(at))
     }
 
-    /// As [`StoreFolder::find`], and makes what is missing. The main checkout itself is not made.
+    /// As [`StoreFolder::find`], and makes what is missing. The Git folder itself is not made.
     pub(super) fn make(&self, inner: &[&str]) -> io::Result<PathBuf> {
         let mut at = self.root.clone();
         for level in LEVELS {
             at.push(level);
             disk::make_folder(&at)?;
         }
-        self.hide_from_git()?;
         for level in inner {
             at.push(level);
             disk::make_folder(&at)?;
         }
         Ok(at)
-    }
-
-    /// Git must not see the tables, also in a project that does not ignore `.harness`.
-    fn hide_from_git(&self) -> io::Result<()> {
-        let ignore = self.path.with_file_name(".gitignore");
-        match disk::state(&ignore) {
-            // An empty one is what a power failure leaves.
-            Ok(state) if state.is_none_or(|(size, _)| size > 0) => Ok(()),
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            Ok(_) | Err(_) => disk::put(&ignore, b"*\n", &self.path),
-        }
     }
 }
 

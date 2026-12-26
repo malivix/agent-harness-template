@@ -202,6 +202,21 @@ fn twice_the_text_costs_twice_the_steps() {
     }
 }
 
+/// The nodes in front of an `if` or a `for` move when that word comes, so each level costs more.
+/// Far beyond real code that ends with a reason and not with a wrong tree.
+#[test]
+fn ternaries_and_generators_inside_each_other_end_with_a_tree_or_a_reason() {
+    for (open, close) in [
+        ("(", " if b else c)"),
+        ("[", " if b else c for d in e]"),
+        ("f(", " for a in b)"),
+    ] {
+        let text = |count: usize| open.repeat(count) + "a" + &close.repeat(count);
+        check(&file(&text(25)));
+        assert_eq!(read(&text(250)).err(), Some(Reason::OutOfFuel), "{open}");
+    }
+}
+
 /// Any order of words gives a sound tree inside of the fuel.
 #[test]
 fn any_tokens_give_a_sound_tree() {

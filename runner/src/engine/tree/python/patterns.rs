@@ -77,7 +77,7 @@ impl Python<'_> {
         if kind == TokenKind::Name {
             return self.named_pattern();
         }
-        if kind == TokenKind::Number || self.is(Operator::Minus) {
+        if kind == TokenKind::Number || self.is(Operator::Minus) || self.is(Operator::Plus) {
             self.number_pattern()?;
         } else if kind == TokenKind::Operator {
             return self.group_pattern();
@@ -94,10 +94,12 @@ impl Python<'_> {
         Ok(false)
     }
 
-    /// `-1`, `2.5` or `1 + 2j`.
+    /// `-1`, `2.5` or `1 + 2j`, and from Python 3.15 on `+1`.
     fn number_pattern(&mut self) -> Result<(), Reason> {
         loop {
-            self.eat(Operator::Minus)?;
+            if !self.eat(Operator::Minus)? {
+                self.eat(Operator::Plus)?;
+            }
             if self.reader.kind() != TokenKind::Number {
                 self.unknown();
                 return Ok(());

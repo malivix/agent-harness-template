@@ -1,6 +1,6 @@
 //! The `Tokens` type.
 
-use super::{Comment, FileNames, LineOf, TextGap, TokenKind};
+use super::{Comment, FileNames, LineOf, TextGap, TextName, TokenKind};
 
 /// The tokens of one file, as columns: a reader that asks only for kinds touches only kinds.
 ///
@@ -28,6 +28,9 @@ pub struct Tokens {
     pub comments: Vec<Comment>,
     /// What the lexer did not know.
     pub gaps: Vec<TextGap>,
+    /// The names that texts use, in the order of the file. Only Rust has them: the texts of the other
+    /// languages have tokens for the code inside.
+    pub text_names: Vec<TextName>,
     /// The names of this file. Empty in a `KeptFunction`, whose names have project numbers.
     pub names: FileNames,
 }
@@ -85,6 +88,16 @@ impl Tokens {
         LineOf::new(&self.line_starts)
     }
 
+    /// Makes room for `count` tokens and not for more.
+    pub(in crate::engine) fn reserve(&mut self, count: usize) {
+        self.kind.reserve_exact(count);
+        self.value.reserve_exact(count);
+        self.start.reserve_exact(count);
+        self.end.reserve_exact(count);
+        self.mate.reserve_exact(count);
+        self.flags.reserve_exact(count);
+    }
+
     /// Empties the columns and keeps their memory.
     pub(in crate::engine) fn clear(&mut self) {
         self.kind.clear();
@@ -96,5 +109,6 @@ impl Tokens {
         self.line_starts.clear();
         self.comments.clear();
         self.gaps.clear();
+        self.text_names.clear();
     }
 }

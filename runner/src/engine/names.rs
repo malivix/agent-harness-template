@@ -65,14 +65,13 @@ impl NameTable {
         found.map(NameId::new)
     }
 
-    /// Adds all texts of `other` in its order. The result gives for each number there the number
-    /// here.
-    ///
-    /// # Errors
-    ///
-    /// As [`NameTable::add`].
-    pub fn join(&mut self, other: &Self) -> Result<Vec<NameId>, Reason> {
-        other.texts().map(|text| self.add(text)).collect()
+    /// Only the texts by their numbers. Nothing is found in it any more, so the memory for that is
+    /// free while the tables of all workers are joined.
+    pub(super) fn into_texts(self) -> Self {
+        Self {
+            slots: Slots::default(),
+            ..self
+        }
     }
 
     /// All texts, in the order of their numbers.

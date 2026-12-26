@@ -68,4 +68,7 @@ pub(in crate::engine) fn change_kept_names(
             *value = new(NameId::new(*value)).number();
         }
     }
+    for text in &mut kept.tokens.text_names {
+        text.name = new(NameId::new(text.name)).number();
+    }
 }

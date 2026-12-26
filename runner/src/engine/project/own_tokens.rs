@@ -125,6 +125,9 @@ impl Pass<'_> {
                 body = self.with_inner(body, inner);
             }
         }
+        for (start, end, _) in outline.own(position) {
+            self.text_names(start, end, row);
+        }
         counts.operands = counts.tokens - counts.operators;
         counts.distinct_operators = operators.iter().map(|bits| bits.count_ones()).sum();
         (counts, body)
@@ -148,13 +151,35 @@ impl Pass<'_> {
             return is_new;
         };
         let place = if is_new { u32::MAX } else { place };
+        self.used(operand, place, name, flags);
+        is_new
+    }
+
+    /// Adds a use of `name` to the one at `place` in `uses`, or as a new one.
+    fn used(&mut self, operand: usize, place: u32, name: u32, flags: NameFlags) {
         if let Some((_, known)) = self.uses.get_mut(place as usize) {
             *known = known.with(flags);
         } else {
             self.seen[operand].1 = u32::try_from(self.uses.len()).unwrap_or(u32::MAX);
             self.uses.push((name, flags));
         }
-        is_new
+    }
+
+    /// The names that the texts of these tokens use. Nobody knows whether they mean a local name,
+    /// so no link through one is certain, and none is lost.
+    fn text_names(&mut self, start: u32, end: u32, row: u32) {
+        let all = &self.file.tokens.text_names;
+        let next = all.partition_point(|own| own.token < start);
+        let own = row.wrapping_add(2);
+        for text in all[next..].iter().take_while(|text| text.token < end) {
+            // The first numbers of the operands are those of the names.
+            let operand = text.name as usize;
+            let (last, place) = self.seen[operand];
+            let place = if last == own { place } else { u32::MAX };
+            self.seen[operand] = (own, place);
+            let flags = NameFlags::PLAIN.with(NameFlags::MADE_HERE);
+            self.used(operand, place, text.name, flags);
+        }
     }
 
     fn with_inner(&self, body: BodyKey, position: u32) -> BodyKey {

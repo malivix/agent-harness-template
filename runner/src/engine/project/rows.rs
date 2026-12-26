@@ -41,7 +41,7 @@ impl RowMaker<'_, '_, '_> {
         more: FunctionFlags,
     ) -> Result<Function, Reason> {
         Ok(Function {
-            name: self.texts.token(mark.name)?,
+            name: self.texts.declared(mark.name)?,
             item: mark.item,
             owner: mark.owner.map(RowId::new),
             lines: self.lines(mark.span),
@@ -69,7 +69,7 @@ impl RowMaker<'_, '_, '_> {
         let marks = self.file.tree.items.iter();
         let rows = marks.map(|mark| {
             Ok(Item {
-                name: self.texts.token(mark.name)?,
+                name: self.texts.declared(mark.name)?,
                 kind: mark.kind,
                 visibility: mark.visibility,
                 signature: self.texts.written(mark.signature)?,
@@ -92,7 +92,7 @@ impl RowMaker<'_, '_, '_> {
         record.types = types.collect();
         let members = tree.members.iter().map(|mark| {
             Ok(Member {
-                name: self.texts.token(mark.name)?,
+                name: self.texts.declared(mark.name)?,
                 written: self.optional(mark.written)?,
                 kind: mark.kind,
                 line: self.line(mark.name),
@@ -143,6 +143,7 @@ impl RowMaker<'_, '_, '_> {
                 form: mark.form,
                 kind: mark.kind,
                 hands_on: mark.hands_on,
+                is_global: mark.is_global,
                 line: self.line(mark.token),
             })
         });

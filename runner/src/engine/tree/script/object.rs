@@ -1,7 +1,9 @@
 //! Object literals, and the names of members in general.
 
 use super::super::super::answer::Reason;
-use super::super::super::facts::{FunctionFlags, LiteralUse, Operator, TokenKind, Visibility};
+use super::super::super::facts::{
+    FunctionFlags, LiteralUse, NameMark, NameReach, Operator, TokenKind, Visibility,
+};
 use super::Script;
 use super::function::Start;
 use super::item::{Colon, Context, Naming};
@@ -56,10 +58,18 @@ impl Script<'_> {
         if self.reader.eat_operator(Operator::Colon)? {
             return self.expression(Self::property_context(name, Visibility::Private));
         }
-        if !is_name {
+        if is_name {
+            self.mark_field(name);
+        } else {
             self.unknown_here();
         }
         Ok(())
+    }
+
+    /// Notes that the name at `token` stands for a member too.
+    pub(super) fn mark_field(&mut self, token: u32) {
+        let reach = NameReach::Field;
+        self.reader.tree().names.push(NameMark { token, reach });
     }
 
     /// A function in an object that must have a body.

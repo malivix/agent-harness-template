@@ -29,6 +29,14 @@ enum Start {
     Macro,
 }
 
+/// Where an item or the call of a macro stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stands {
+    BetweenItems,
+    /// In the body of a function or in a value.
+    InCode,
+}
+
 /// What a keyword says about an item.
 enum Said {
     Starts(Start),
@@ -43,8 +51,7 @@ impl Reader<'_> {
         while self.on.place() < end {
             let since = self.on.place();
             if !self.on.eat_operator(Operator::Semicolon)?
-                && !self.item()?
-                && !self.item_macro()?
+                && !self.item(Stands::BetweenItems)?
                 && self.on.place() < end
             {
                 self.unknown_item(end)?;
@@ -69,9 +76,8 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// Reads an item with its attributes. False when none is here; then only attributes and a
-    /// visibility were read.
-    pub(super) fn item(&mut self) -> Done<bool> {
+    /// Reads an item with its attributes. Between items that can be the call of a macro. False when none is here; then only attributes and a visibility were read.
+    pub(super) fn item(&mut self, stands: Stands) -> Done<bool> {
         let before = self.scope;
         self.scope.file = None;
         let is_test = self.attributes()?;
@@ -83,16 +89,39 @@ impl Reader<'_> {
         self.scope.is_test |= is_test;
         let first = self.on.place();
         let visibility = self.visibility()?;
-        let start = self.item_start();
-        if let Some(start) = start {
+        if self.is_trait_restriction() {
+            self.on.step()?;
+            self.on.skip_group()?;
+        }
+        let is_item = if let Some(start) = self.item_start() {
             self.scope.around = Around::Items;
             self.scope.early_block = None;
             self.any_item(start, first, visibility)?;
-        } else if self.on.place() > first {
-            self.gap_since(first);
-        }
+            true
+        } else {
+            if self.on.place() > first {
+                self.gap_since(first);
+            }
+            stands == Stands::BetweenItems && self.item_macro()?
+        };
         self.scope = after;
-        Ok(start.is_some())
+        Ok(is_item)
+    }
+
+    /// `impl(crate)` before a `trait` says who can implement it.
+    fn is_trait_restriction(&self) -> bool {
+        if !self.on.is_keyword(Keyword::Impl) {
+            return false;
+        }
+        let Some(behind) = self.next_beside(self.on.place() + 1) else {
+            return false;
+        };
+        let starts = [Keyword::Trait, Keyword::Unsafe, Keyword::Const].map(Keyword::code);
+        self.operator_ahead(1) == Some(Operator::ParenOpen)
+            && match self.token(behind) {
+                (TokenKind::Keyword, code) => starts.contains(&code),
+                word => word == (TokenKind::Name, words::AUTO),
+            }
     }
 
     fn any_item(&mut self, start: Start, first: u32, written: Visibility) -> Done {
@@ -173,6 +202,12 @@ impl Reader<'_> {
             Some(Keyword::Mod) => Start::Module,
             Some(Keyword::Use) => Start::Use,
             Some(Keyword::Static) if is_name || next == Some(Keyword::Mut) => Start::Value,
+            // `lazy_static! { static ref A: B = c; }`.
+            Some(Keyword::Static)
+                if self.scope.macro_end.is_some() && next == Some(Keyword::Ref) =>
+            {
+                Start::Value
+            }
             Some(Keyword::Const) if is_name => Start::Value,
             Some(Keyword::Extern) if next == Some(Keyword::Crate) => Start::ExternCrate,
             Some(Keyword::Extern) => {
@@ -220,6 +255,12 @@ impl Reader<'_> {
         if let Some(item) = self.on.tree().items.get_mut(item as usize) {
             item.span.last = last.max(item.span.first);
         }
+    }
+
+    /// The names in `Tree::names` from `start` on hold up to the last token.
+    pub(super) fn end_names(&mut self, start: usize) {
+        let last = self.on.last();
+        self.on.tree().end_names(start, last);
     }
 
     /// Moves over the name of an item.

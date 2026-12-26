@@ -211,7 +211,27 @@ fn the_work_and_the_time_have_an_end() {
 fn neither_settings_nor_attributes_change_a_fact() {
     let fixture = Fixture::new("history_settings");
     full_repository(&fixture);
-    let head = add_hard_files(&fixture);
+    let unsigned = add_hard_files(&fixture);
+    // Nobody signed it. Git would start a program to look at it.
+    let signed = fixture.git(&["cat-file", "commit", &unsigned]).replacen(
+        "\n\n",
+        "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n none\n -----END PGP SIGNATURE-----\n\n",
+        1,
+    );
+    let signed = signed.replace("<fixture@", "<fixtür@");
+    let head = add_commit(&fixture, &signed);
+    let ran = fixture.root().join(".git/ran");
+    let signer = fixture.root().join(".git/signer");
+    fixture.write(
+        ".git/signer",
+        &format!("#!/bin/sh\ntouch '{}'\n", ran.display()),
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&signer, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let signer = signer.to_str().unwrap();
     let sources = sources(fixture.root(), &head, Err(Reason::NoMergeBase));
     let read = || {
         let found = history(&sources, HistoryScope::Year, &off(), &work()).unwrap();
@@ -240,11 +260,14 @@ fn neither_settings_nor_attributes_change_a_fact() {
         ("diff.renameLimit", "1"),
         ("diff.renames", "false"),
         ("diff.submodule", "log"),
+        ("diff.suppressBlankEmpty", "true"),
         ("format.pretty", "oneline"),
+        ("i18n.logOutputEncoding", "ISO-8859-1"),
         ("log.abbrevCommit", "true"),
         ("log.decorate", "full"),
         ("log.diffMerges", "first-parent"),
         ("log.showRoot", "false"),
+        ("gpg.program", signer),
         ("log.showSignature", "true"),
         ("core.hooksPath", "hooks"),
     ] {
@@ -254,4 +277,8 @@ fn neither_settings_nor_attributes_change_a_fact() {
     // Git reads this file whatever the options say, but no program of its own choice runs.
     fixture.write(".git/info/attributes", "*.txt diff=own\n");
     assert_eq!(read(), before);
+    assert!(!ran.exists(), "the program for signatures ran");
+    let graft = format!("{head}\n");
+    fixture.write(".git/info/grafts", &graft);
+    assert_eq!(read(), before, "grafts");
 }

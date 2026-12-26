@@ -3,24 +3,34 @@
 //!
 //! Use: `engine_dump <rust|go|python|typescript> <folder> [--facts]`.
 //!
+//! What the engine reads inside of a macro of Rust is left out, because the parsers of the oracle do
+//! not read it. Its literals and gaps stay.
+//!
+//! What a `FileRecord` holds is printed from it, because the measures see nothing else: names, texts
+//! up to 256 bytes, last lines, imports and callees. The tree gives what only the oracle has, such
+//! as closures of their own. Where the counts of a record are not the sums of those rows, a `gap`
+//! line says so.
+//!
 //! It differs from the form in two places. A `gap` line stands for each part that a reader of the
-//! engine did not understand, in every language. A Python name is printed as written and not in
-//! the form NFKC.
+//! engine did not understand, with the reason, in every language. A Python name is printed as
+//! written and not in the form NFKC.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::Arc;
 
 use harness_runner::engine::answer::Reason;
 use harness_runner::engine::facts::{
-    CallMark, FunctionFlags, FunctionMark, ImportKind, ImportMark, ImportNameMark, ItemKind,
-    Keyword, Node, NodeKind, Operator, Rows, SourceLanguage, TokenKind, TokenSpan, Tokens, Tree,
-    TypeForm, TypeMark,
+    ByteOrigin, Call, CallMark, FileId, FileLook, FileRecord, FileText, Function, FunctionFlags,
+    FunctionMark, Import, ImportKind, ImportMark, ItemKind, Keyword, Literal, NameId, Node,
+    NodeIndex, NodeKind, Operator, PathClass, SideSet, SourceFile, SourceLanguage, TokenKind,
+    TokenSpan, Tokens, Tree, TypeForm, TypeMark,
 };
-use harness_runner::engine::{Fuel, tokens, tree};
+use harness_runner::engine::{Fuel, NameTable, record, tokens, tree};
 use harness_runner::output;
 use serde_json::{Map, Value, json};
 
@@ -56,7 +66,11 @@ fn dump(language: &str, folder: &Path, mode: Mode) -> Result<(), Box<dyn Error>>
         "rust" => &[SourceLanguage::Rust],
         "go" => &[SourceLanguage::Go],
         "python" => &[SourceLanguage::Python],
-        "typescript" => &[SourceLanguage::TypeScript, SourceLanguage::Script],
+        "typescript" => &[
+            SourceLanguage::TypeScript,
+            SourceLanguage::Script,
+            SourceLanguage::JavaScript,
+        ],
         _ => return Err(format!("no reader for {language}").into()),
     };
     let (paths, listed_by) = listed(folder)?;
@@ -184,7 +198,34 @@ fn read_file(
     if let Err(reason) = parse(language, text, tokens, tree) {
         return file_line(path, "refused", reason.text(), text).to_string();
     }
+    let file = SourceFile {
+        path: Arc::from(path),
+        language: Some(language),
+        class: PathClass::Product,
+        new_class: None,
+        hidden: false,
+        side: SideSet::HEAD,
+        origin: ByteOrigin::Disk,
+        size: text.len() as u64,
+        look: FileLook::Unknown,
+    };
+    let file = FileText {
+        id: FileId(0),
+        file: &file,
+        language,
+        text,
+        tokens,
+        tree,
+    };
+    let mut names = NameTable::default();
+    let record = match record(&file, &mut names, &[]) {
+        Ok(record) => record,
+        Err(reason) => return file_line(path, "refused", reason.text(), text).to_string(),
+    };
     let source = Source {
+        macros: macros(tokens, tree),
+        record,
+        names,
         path: path.to_string_lossy().into_owned(),
         language,
         text,
@@ -192,11 +233,12 @@ fn read_file(
         tree,
     };
     let mut lines = file_line(path, "read", "", text).to_string();
+    let mut gaps = source.gaps();
     let rows = match mode {
-        Mode::Functions => source.functions(),
+        Mode::Functions => source.functions(&mut gaps),
         Mode::Facts => source.facts(),
     };
-    for row in source.gaps().into_iter().chain(rows) {
+    for row in gaps.iter().chain(&rows) {
         // Writing to a `String` cannot fail.
         if write!(lines, "\n{row}").is_err() {
             break;
@@ -215,8 +257,30 @@ fn parse(
     tree(language, text, into, &mut Fuel::for_tree(into.len()), nodes)
 }
 
+/// The brackets of all macros, as first and last token. The oracle does not look inside of them.
+fn macros(tokens: &Tokens, tree: &Tree) -> Vec<(u32, u32)> {
+    let nodes = tree.calls.iter();
+    let nodes = nodes.filter_map(|mark| tree.nodes.get(mark.node.index()));
+    let macros = nodes.filter(|node| node.has(Node::MACRO));
+    // The bracket stands behind the name and the `!`.
+    let opened = macros.map(|node| node.token + 2);
+    let mates = opened.filter_map(|open| Some((open, *tokens.mate.get(open as usize)?)));
+    // Those inside of another one add nothing, and the rest stand in order.
+    let mut spans: Vec<(u32, u32)> = Vec::new();
+    for (open, close) in mates.filter(|&(_, close)| close != Tokens::NONE) {
+        if spans.last().is_none_or(|&(_, last)| last < open) {
+            spans.push((open, close));
+        }
+    }
+    spans
+}
+
 /// One file and what the readers found in it.
 struct Source<'a> {
+    /// Its rows stand in the order of the marks in the tree.
+    record: FileRecord,
+    names: NameTable,
+    macros: Vec<(u32, u32)>,
     path: String,
     language: SourceLanguage,
     text: &'a [u8],
@@ -245,13 +309,17 @@ struct Decisions {
 }
 
 /// Something with a name or a body that code can stand in.
-struct Place {
+struct Place<'a> {
     first: u32,
     last: u32,
     name: String,
     /// What it is called as an owner. Empty for one that is passed over.
     owner_name: String,
     role: Role,
+    /// Its node. A type has none.
+    node: Option<NodeIndex>,
+    /// Its row in the record. Only a function has one.
+    row: Option<&'a Function>,
     counts: Decisions,
 }
 
@@ -272,6 +340,22 @@ struct Level {
 
 /// Tokens. All answers are empty for a token that does not exist.
 impl Source<'_> {
+    fn name(&self, name: NameId) -> &str {
+        self.names.name(name)
+    }
+
+    /// A name of the record with the `r#` that it does not keep, when `token` has it.
+    fn raw(&self, token: u32, name: &str) -> String {
+        let is_raw = self.tokens.text(token, self.text).starts_with(b"r#");
+        format!("{}{name}", if is_raw { "r#" } else { "" })
+    }
+
+    /// False inside of a macro.
+    fn is_outside(&self, token: u32) -> bool {
+        let next = self.macros.partition_point(|&(open, _)| open <= token);
+        next == 0 || self.macros[next - 1].1 < token
+    }
+
     fn written(&self, token: u32) -> String {
         String::from_utf8_lossy(self.tokens.text(token, self.text)).into_owned()
     }
@@ -313,15 +397,11 @@ impl Source<'_> {
             .flatten()
     }
 
-    fn before(&self, token: u32) -> Option<u32> {
-        (0..token).rev().find(|&own| !self.is_unwritten(own))
-    }
-
-    fn is_unwritten(&self, token: u32) -> bool {
-        matches!(
-            self.kind(token),
-            TokenKind::LineEnd | TokenKind::Indent | TokenKind::Dedent | TokenKind::End
-        )
+    /// The last line of a closure. It has no row, and ends with no token that nobody wrote.
+    fn end_line(&self, last: u32) -> u32 {
+        let end = self.tokens.end.get(last as usize);
+        self.tokens
+            .line_of(end.copied().unwrap_or(0).saturating_sub(1))
     }
 
     fn mate(&self, token: u32) -> u32 {
@@ -336,17 +416,6 @@ impl Source<'_> {
         self.tokens.line_of(start.copied().unwrap_or(0))
     }
 
-    /// The last line of the last token that somebody wrote.
-    fn last_line(&self, span: TokenSpan) -> u32 {
-        let mut last = span.last;
-        while last > span.first && self.is_unwritten(last) {
-            last -= 1;
-        }
-        let end = self.tokens.end.get(last as usize);
-        let end = end.copied().unwrap_or(0).saturating_sub(1);
-        self.tokens.line_of(end)
-    }
-
     fn find(&self, span: TokenSpan, wanted: Keyword) -> Option<u32> {
         (span.first..=span.last).find(|&token| self.keyword(token) == Some(wanted))
     }
@@ -354,7 +423,7 @@ impl Source<'_> {
     fn is_script(&self) -> bool {
         matches!(
             self.language,
-            SourceLanguage::TypeScript | SourceLanguage::Script
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript
         )
     }
 
@@ -371,23 +440,29 @@ impl Source<'_> {
 
     fn gaps(&self) -> Vec<Value> {
         let texts = self.tokens.gaps.iter();
-        let texts = texts.map(|gap| self.tokens.line_of(gap.start));
-        let parts = self.tree.gaps.iter().map(|gap| self.line(gap.span.first));
-        let mut lines: Vec<u32> = texts.chain(parts).collect();
-        lines.sort_unstable();
-        let rows = lines
+        let texts = texts.map(|gap| (self.tokens.line_of(gap.start), gap.reason.text()));
+        let parts = self.tree.gaps.iter();
+        let parts = parts.map(|gap| (self.line(gap.span.first), gap.reason.text()));
+        let mut found: Vec<(u32, &str)> = texts.chain(parts).collect();
+        found.sort_unstable();
+        let rows = found
             .into_iter()
-            .map(|line| self.row("gap", line, json!({})));
+            .map(|(line, reason)| self.gap(line, reason));
         rows.collect()
+    }
+
+    fn gap(&self, line: u32, reason: &str) -> Value {
+        self.row("gap", line, json!({"reason": reason}))
     }
 }
 
 /// Functions.
 impl Source<'_> {
-    fn functions(&self) -> Vec<Value> {
+    fn functions(&self, gaps: &mut Vec<Value>) -> Vec<Value> {
         let mut places = self.places();
         let around = Around::new(&places);
-        self.count(&mut places, &around);
+        self.count(&mut places);
+        self.compare_counts(&places, &around, gaps);
         let rows = places.iter().enumerate().filter_map(|(index, place)| {
             let role = match place.role {
                 Role::Function => "function",
@@ -402,13 +477,12 @@ impl Source<'_> {
             let owner = owner.map_or("", |owner| places[owner].owner_name.as_str());
             let owner = self.receiver(place).unwrap_or_else(|| owner.to_owned());
             let own = place.counts;
-            let span = TokenSpan {
-                first: place.first,
-                last: place.last,
-            };
+            let last = place
+                .row
+                .map_or_else(|| self.end_line(place.last), |row| row.lines.last);
             Some(
                 json!({"kind": "function", "path": self.path, "first": self.line(place.first),
-                "last": self.last_line(span), "role": role, "name": place.name, "owner": owner,
+                "last": last, "role": role, "name": place.name, "owner": owner,
                 "decisions": own.sum, "depth": own.depth, "ifs": own.ifs,
                 "loops": own.loops, "endless": own.endless, "switches": own.switches,
                 "arms": own.arms, "defaults": own.defaults, "ternaries": own.ternaries,
@@ -421,16 +495,24 @@ impl Source<'_> {
     }
 
     /// Everything that can hold or own code, an outer one before its inner ones.
-    fn places(&self) -> Vec<Place> {
-        let functions = self.tree.functions.iter();
-        let functions = functions.filter(|mark| !mark.flags.has(FunctionFlags::NO_BODY));
-        let mut places: Vec<Place> = functions.map(|mark| self.function(mark)).collect();
-        places.extend(self.tree.closures.iter().map(|mark| Place {
+    fn places(&self) -> Vec<Place<'_>> {
+        let functions = self.tree.functions.iter().zip(&self.record.functions);
+        let functions = functions.filter(|(mark, _)| {
+            !mark.flags.has(FunctionFlags::NO_BODY) && self.is_outside(mark.name)
+        });
+        let mut places: Vec<Place<'_>> = functions
+            .map(|(mark, row)| self.function(mark, row))
+            .collect();
+        let closures = self.tree.closures.iter();
+        let closures = closures.filter(|mark| self.is_outside(mark.span.first));
+        places.extend(closures.map(|mark| Place {
             first: mark.span.first,
             last: mark.span.last,
             name: String::new(),
             owner_name: String::new(),
             role: Role::Closure,
+            node: Some(mark.node),
+            row: None,
             counts: Decisions::default(),
         }));
         places.extend(
@@ -444,8 +526,8 @@ impl Source<'_> {
         places
     }
 
-    fn function(&self, mark: &FunctionMark) -> Place {
-        let name = self.function_name(mark);
+    fn function<'a>(&self, mark: &FunctionMark, row: &'a Function) -> Place<'a> {
+        let name = self.function_name(mark, row);
         let (first, role) = self.start_and_role(mark);
         Place {
             first,
@@ -453,20 +535,19 @@ impl Source<'_> {
             owner_name: name.clone(),
             name,
             role,
+            node: Some(mark.node),
+            row: Some(row),
             counts: Decisions::default(),
         }
     }
 
-    fn function_name(&self, mark: &FunctionMark) -> String {
+    fn function_name(&self, mark: &FunctionMark, row: &Function) -> String {
         // `export default function () {}` has only words where the name would stand.
         let word = self.keyword(mark.name);
         if matches!(word, Some(Keyword::Function | Keyword::Default)) && !self.is_member(mark) {
             return String::new();
         }
-        if self.operator(mark.name) == Some(Operator::BracketOpen) {
-            return self.whole(mark.name, self.mate(mark.name));
-        }
-        self.written(mark.name)
+        self.raw(mark.name, self.name(row.name))
     }
 
     /// `{ default() {} }` and `function: () => 1` do have such a name.
@@ -483,71 +564,36 @@ impl Source<'_> {
             let word = match self.language {
                 SourceLanguage::Rust => Keyword::Fn,
                 SourceLanguage::Go => Keyword::Func,
-                SourceLanguage::Python | SourceLanguage::TypeScript | SourceLanguage::Script => {
+                SourceLanguage::Python
+                | SourceLanguage::TypeScript
+                | SourceLanguage::Script
+                | SourceLanguage::JavaScript => {
                     return (first, Role::Function);
                 }
             };
             return (self.find(mark.span, word).unwrap_or(first), Role::Function);
         }
+        let role = if mark.flags.has(FunctionFlags::VALUE) {
+            Role::Closure
+        } else {
+            Role::Function
+        };
         let after_async = first + u32::from(self.keyword(first) == Some(Keyword::Async));
         let is_expression = self.keyword(after_async) == Some(Keyword::Function);
         if is_expression {
-            let is_value = mark.flags.has(FunctionFlags::VALUE) || self.is_operand(first);
-            let role = if is_value {
-                Role::Closure
-            } else {
-                Role::Function
-            };
             return (after_async, role);
         }
-        if mark.flags.has(FunctionFlags::VALUE) {
-            return (first, Role::Closure);
+        if role == Role::Closure {
+            return (first, role);
         }
-        (mark.name.max(first), Role::Function)
+        (mark.name.max(first), role)
     }
 
-    /// True when a `function` here is a value and no declaration.
-    fn is_operand(&self, token: u32) -> bool {
-        let Some(before) = self.before(token) else {
-            return false;
-        };
-        // `a = b[0]` can end without a semicolon, and then a declaration follows.
-        let flags = self.tokens.flags.get(token as usize);
-        let is_first = flags.is_some_and(|flags| flags & 1 != 0);
-        match (self.operator(before), self.keyword(before)) {
-            (Some(operator), _) if is_first => !matches!(
-                operator,
-                Operator::Semicolon
-                    | Operator::BraceOpen
-                    | Operator::BraceClose
-                    | Operator::ParenClose
-                    | Operator::BracketClose
-                    | Operator::Greater
-                    | Operator::ShiftRight
-                    | Operator::Increment
-                    | Operator::Decrement
-                    | Operator::Not
-            ),
-            (Some(operator), _) => !matches!(
-                operator,
-                Operator::Semicolon
-                    | Operator::BraceOpen
-                    | Operator::BraceClose
-                    | Operator::ParenClose
-            ),
-            (_, Some(word)) => {
-                !is_first
-                    && !matches!(
-                        word,
-                        Keyword::Export | Keyword::Default | Keyword::Else | Keyword::Do
-                    )
-            }
-            _ => false,
-        }
-    }
-
-    fn type_place(&self, mark: &TypeMark) -> Option<Place> {
+    fn type_place(&self, mark: &TypeMark) -> Option<Place<'_>> {
         let item = self.tree.items.get(mark.item as usize)?;
+        if !self.is_outside(item.name) {
+            return None;
+        }
         // Object types of TypeScript are passed over, and a Rust trait is an owner.
         if self.is_script() && mark.form != TypeForm::Record {
             return None;
@@ -569,12 +615,14 @@ impl Source<'_> {
             name: String::new(),
             owner_name: name,
             role: Role::Type,
+            node: None,
+            row: None,
             counts: Decisions::default(),
         })
     }
 
     /// The type of a Go method.
-    fn receiver(&self, place: &Place) -> Option<String> {
+    fn receiver(&self, place: &Place<'_>) -> Option<String> {
         let is_method = self.language == SourceLanguage::Go
             && place.role == Role::Function
             && self.operator(place.first + 1) == Some(Operator::ParenOpen);
@@ -591,37 +639,88 @@ impl Source<'_> {
         names.next().map(|name| self.written(name))
     }
 
-    fn count(&self, places: &mut [Place], around: &Around) {
+    /// Counts each node for the function or closure around it in the tree.
+    fn count(&self, places: &mut [Place<'_>]) {
+        let rows = places.iter().enumerate();
+        let rows: HashMap<usize, usize> = rows
+            .filter_map(|(row, place)| Some((place.node?.index(), row)))
+            .collect();
         let mut open: Vec<Level> = Vec::new();
         for (index, &node) in self.tree.nodes.iter().enumerate() {
             while open.pop_if(|level| level.end <= index).is_some() {}
-            if matches!(node.kind, NodeKind::Function | NodeKind::Closure) {
-                continue;
-            }
-            let mut place = around.function(places, node.token);
-            // A ternary has the token of its first part, and that can be a function.
-            if node.kind == NodeKind::Ternary
-                && let Some(own) = place.filter(|&own| places[own].first == node.token)
-            {
-                place = around.outer_function(places, own);
-            }
-            let outer = open.last().filter(|level| level.place == place);
-            let is_block = matches!(
-                node.kind,
-                NodeKind::If | NodeKind::Loop | NodeKind::Switch | NodeKind::Try
-            );
-            let opens = is_block && !(node.kind == NodeKind::If && node.has(Node::CHAINED));
-            let depth = outer.map_or(0, |level| level.depth) + u32::from(opens);
-            if let Some(place) = place {
-                let own = &mut places[place].counts;
-                own.depth = own.depth.max(depth);
-                self.count_node(own, node, index);
-            }
+            let outer = open.last();
+            let (place, depth) = if matches!(node.kind, NodeKind::Function | NodeKind::Closure) {
+                (rows.get(&index).copied(), 0)
+            } else {
+                let is_block = matches!(
+                    node.kind,
+                    NodeKind::If | NodeKind::Loop | NodeKind::Switch | NodeKind::Try
+                );
+                let opens = is_block && !(node.kind == NodeKind::If && node.has(Node::CHAINED));
+                let depth = outer.map_or(0, |level| level.depth) + u32::from(opens);
+                let place = outer.and_then(|level| level.place);
+                if let Some(place) = place {
+                    let own = &mut places[place].counts;
+                    own.depth = own.depth.max(depth);
+                    self.count_node(own, node, index);
+                }
+                (place, depth)
+            };
             open.push(Level {
                 end: index + 1 + node.size as usize,
                 place,
                 depth,
             });
+        }
+    }
+
+    /// A row of the record has the counts of the function and of its closures. What only one of the
+    /// two saw is a fault that no comparison with the oracle shows.
+    fn compare_counts(&self, places: &[Place<'_>], around: &Around, gaps: &mut Vec<Value>) {
+        let mut sums = vec![[0_u32; 6]; places.len()];
+        for (index, place) in places.iter().enumerate() {
+            let mut holder = index;
+            while places[holder].row.is_none()
+                && let Some(outer) = around.parents[holder]
+            {
+                holder = outer;
+            }
+            let own = place.counts;
+            let parts = [
+                own.ifs + own.ternaries,
+                own.arms - own.defaults,
+                own.ands + own.ors + own.coalesces,
+                own.loops + own.endless + own.list_loops + own.list_filters,
+                own.endless,
+                own.handlers,
+            ];
+            for (sum, part) in sums[holder].iter_mut().zip(parts) {
+                *sum += part;
+            }
+        }
+        for (place, sum) in places.iter().zip(sums) {
+            let Some(row) = place.row else { continue };
+            let own = &row.counts;
+            let counts = [
+                own.decisions,
+                own.arms,
+                own.short_circuits,
+                own.loops,
+                own.endless_loops,
+                own.handlers,
+            ];
+            // Inside of a macro only the record has something.
+            let has_macro = self
+                .macros
+                .iter()
+                .any(|&(open, _)| place.first < open && open < place.last);
+            if !has_macro && counts.map(u32::from) != sum {
+                let why = format!(
+                    "the record of {} counts {counts:?} and not {sum:?}",
+                    place.name
+                );
+                gaps.push(self.gap(self.line(place.first), &why));
+            }
         }
     }
 
@@ -689,7 +788,7 @@ struct Around {
 }
 
 impl Around {
-    fn new(places: &[Place]) -> Self {
+    fn new(places: &[Place<'_>]) -> Self {
         let mut open: Vec<usize> = Vec::new();
         let parents = places.iter().enumerate().map(|(index, place)| {
             while open
@@ -704,36 +803,17 @@ impl Around {
             parents: parents.collect(),
         }
     }
-
-    /// The innermost function around a token.
-    fn function(&self, places: &[Place], token: u32) -> Option<usize> {
-        let after = places.partition_point(|place| place.first <= token);
-        let found = after.checked_sub(1)?;
-        if places[found].last >= token && places[found].role != Role::Type {
-            return Some(found);
-        }
-        let mut outer = self.outer_function(places, found);
-        while let Some(own) = outer.filter(|&own| places[own].last < token) {
-            outer = self.outer_function(places, own);
-        }
-        outer
-    }
-
-    /// The function around a place.
-    fn outer_function(&self, places: &[Place], place: usize) -> Option<usize> {
-        let mut found = self.parents[place];
-        while let Some(own) = found.filter(|&own| places[own].role == Role::Type) {
-            found = self.parents[own];
-        }
-        found
-    }
 }
 
 /// Imports, calls, literals and types.
 impl Source<'_> {
     fn facts(&self) -> Vec<Value> {
-        let imports = self.tree.imports.iter().flat_map(|mark| self.import(mark));
-        let calls = self.tree.calls.iter().map(|mark| self.call(mark));
+        let imports = self.tree.imports.iter().zip(&self.record.imports);
+        let imports = imports
+            .filter(|(mark, _)| self.is_outside(mark.token))
+            .flat_map(|(mark, row)| self.import(mark, row));
+        let calls = self.tree.calls.iter().zip(&self.record.calls);
+        let calls = calls.filter_map(|(mark, row)| self.call(mark, row));
         // `import("m").T` is an import and no literal.
         let types = self.tree.imports.iter();
         let types = types.filter(|mark| self.is_script() && mark.kind == ImportKind::TypeOnly);
@@ -741,9 +821,15 @@ impl Source<'_> {
             .flat_map(|mark| mark.path.of(&self.tree.segments))
             .copied()
             .collect();
-        let literals = self.tree.literals.iter().map(|mark| mark.token);
-        let literals = literals.filter(|token| !paths.contains(token));
-        let literals = literals.map(|token| self.literal(token));
+        let literals = self.tree.literals.iter().zip(&self.record.literals);
+        let literals = literals
+            .filter(|(mark, _)| self.is_outside(mark.token) && !paths.contains(&mark.token))
+            .map(|(mark, row)| self.literal(mark.token, Some(row)));
+        // The oracle has every literal in a macro, also those of attributes and gaps.
+        let inside = self.macros.iter().flat_map(|&(open, close)| open..close);
+        let inside = inside
+            .filter(|&token| matches!(self.kind(token), TokenKind::Number | TokenKind::Text))
+            .map(|token| self.literal(token, None));
         let declared = self
             .tree
             .types
@@ -752,21 +838,43 @@ impl Source<'_> {
         imports
             .chain(calls)
             .chain(literals)
+            .chain(inside)
             .chain(declared)
             .collect()
     }
 
-    fn import(&self, mark: &ImportMark) -> Vec<Value> {
-        let names = mark.names.of(&self.tree.import_names);
+    fn import(&self, mark: &ImportMark, row: &Import) -> Vec<Value> {
         match self.language {
-            SourceLanguage::Rust => self.rust_import(mark, names),
-            SourceLanguage::Python => self.python_import(mark, names),
-            SourceLanguage::Go => vec![self.go_import(mark, names)],
-            SourceLanguage::TypeScript | SourceLanguage::Script => self.script_import(mark, names),
+            SourceLanguage::Rust => self.rust_import(mark, row),
+            SourceLanguage::Python => self.python_import(mark, row),
+            SourceLanguage::Go => vec![self.go_import(mark, row)],
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                self.script_import(mark, row)
+            }
         }
     }
 
-    fn rust_import(&self, mark: &ImportMark, names: &[ImportNameMark]) -> Vec<Value> {
+    /// The names of an import with the new ones. The record has the name again where none is, so
+    /// the tree says whether one was written.
+    fn brought(&self, mark: &ImportMark, row: &Import) -> Vec<(u32, String, String)> {
+        let marks = mark.names.of(&self.tree.import_names).iter();
+        let rows = row.names.of(&self.record.import_names);
+        let pairs = marks.zip(rows).map(|(own, there)| {
+            let here = own.here.map(|here| self.raw(here, self.name(there.here)));
+            let name = self.raw(own.name, self.name(there.name));
+            (own.name, name, here.unwrap_or_default())
+        });
+        pairs.collect()
+    }
+
+    fn here(&self, mark: &ImportMark, row: &Import) -> String {
+        let both = mark.here.zip(row.here);
+        both.map_or_else(String::new, |(token, here)| {
+            self.raw(token, self.name(here))
+        })
+    }
+
+    fn rust_import(&self, mark: &ImportMark, row: &Import) -> Vec<Value> {
         let words = [
             (Keyword::Use, "use"),
             (Keyword::Extern, "extern"),
@@ -779,79 +887,67 @@ impl Source<'_> {
             Some((token, *form))
         });
         let (token, form) = start.unwrap_or((mark.token, "use"));
-        let path = mark.path.of(&self.tree.segments);
-        let mut parts: Vec<String> = vec!["super".to_owned(); usize::from(mark.level)];
-        parts.extend(path.iter().map(|&own| self.written(own)));
-        let is_outside = form == "use" && self.operator(token + 1) == Some(Operator::PathSeparator);
-        let row = |module: &[String], name: &str, alias: String| {
-            let outside = if is_outside { "::" } else { "" };
+        let mut parts = vec!["super".to_owned(); usize::from(row.level)];
+        let path = self.name(row.path).split("::");
+        let tokens = mark.path.of(&self.tree.segments).iter();
+        parts.extend(tokens.zip(path).map(|(&own, part)| self.raw(own, part)));
+        let line = |module: &[String], name: &str, alias: &str| {
+            let outside = if row.is_global { "::" } else { "" };
             let written = format!("{outside}{}", module.join("::"));
             let fields = json!({"form": form, "module": written, "name": name, "alias": alias,
                 "level": 0, "type_only": false});
             self.row("import", self.line(token), fields)
         };
+        let names = self.brought(mark, row);
         if form == "use" && !names.is_empty() {
-            let rows = names.iter().map(|own| {
-                let alias = self.written_or_none(own.here);
-                row(&parts, &self.written(own.name), alias)
-            });
+            let rows = names.iter().map(|(_, name, here)| line(&parts, name, here));
             return rows.collect();
         }
-        let alias = self.written_or_none(mark.here);
         let (last, module) = match parts.split_last() {
             Some((last, module)) => (last.as_str(), module),
             None => ("", &[][..]),
         };
-        vec![row(module, last, alias)]
+        vec![line(module, last, &self.here(mark, row))]
     }
 
-    fn python_import(&self, mark: &ImportMark, names: &[ImportNameMark]) -> Vec<Value> {
-        let path = mark.path.of(&self.tree.segments).iter();
-        let module = path
-            .map(|&own| self.written(own))
-            .collect::<Vec<_>>()
-            .join(".");
+    fn python_import(&self, mark: &ImportMark, row: &Import) -> Vec<Value> {
         let is_from = self.keyword(mark.token) == Some(Keyword::From);
         let form = if is_from { "from" } else { "import" };
-        let row = |name: &str, alias: String| {
-            let fields = json!({"form": form, "module": module, "name": name, "alias": alias,
-                "level": mark.level, "type_only": false});
-            self.row("import", self.line(mark.token), fields)
+        let line = |name: &str, alias: &str| {
+            let fields = json!({"form": form, "module": self.name(row.path), "name": name,
+                "alias": alias, "level": row.level, "type_only": false});
+            self.row("import", row.line, fields)
         };
+        let names = self.brought(mark, row);
         if names.is_empty() {
             // The new name of a whole module: `import a.b as c`.
-            return vec![row("", self.written_or_none(mark.here))];
+            return vec![line("", &self.here(mark, row))];
         }
-        let rows = names.iter().map(|own| {
-            let alias = self.written_or_none(own.here);
-            let name = if is_from {
-                self.written(own.name)
-            } else {
-                String::new()
-            };
-            row(&name, alias)
-        });
+        let rows = names
+            .iter()
+            .map(|(_, name, here)| line(if is_from { name } else { "" }, here));
         rows.collect()
     }
 
-    fn go_import(&self, mark: &ImportMark, names: &[ImportNameMark]) -> Value {
+    fn go_import(&self, mark: &ImportMark, row: &Import) -> Value {
         let path = mark.path.of(&self.tree.segments).first();
         let path = path.copied().unwrap_or(mark.token);
         // The new name stands before the path: a name, `.` or `_`.
         let before = path.checked_sub(1).filter(|&token| {
             self.kind(token) == TokenKind::Name || self.operator(token) == Some(Operator::Dot)
         });
+        let names = mark.names.of(&self.tree.import_names);
         let alias = names.first().and_then(|own| own.here).or(before);
-        let fields = json!({"form": "import", "module": unquoted(&self.written(path)),
+        let fields = json!({"form": "import", "module": self.name(row.path),
             "name": "", "alias": self.written_or_none(alias),
             "level": 0, "type_only": false});
         self.row("import", self.line(alias.unwrap_or(path)), fields)
     }
 
-    fn script_import(&self, mark: &ImportMark, names: &[ImportNameMark]) -> Vec<Value> {
+    fn script_import(&self, mark: &ImportMark, row: &Import) -> Vec<Value> {
         let path = mark.path.of(&self.tree.segments).first();
         let path = path.copied().unwrap_or(mark.token);
-        let is_only_type = mark.kind == ImportKind::TypeOnly;
+        let is_only_type = row.kind == ImportKind::TypeOnly;
         let is_call = self.operator(path.saturating_sub(1)) == Some(Operator::ParenOpen);
         let word = path.saturating_sub(2);
         let form = if is_call && self.written(word) == "require" {
@@ -872,43 +968,44 @@ impl Source<'_> {
         } else {
             mark.token
         };
-        let row_of = |name: &str, alias: String, is_type: bool| {
-            let fields = json!({"form": form, "module": unquoted(&self.written(path)),
+        let line = |name: &str, alias: &str, is_type: bool| {
+            let fields = json!({"form": form, "module": self.name(row.path),
                 "name": name, "alias": alias, "level": 0, "type_only": is_type});
             self.row("import", self.line(token), fields)
         };
-        let row = |name: &str, alias: String| row_of(name, alias, is_only_type);
+        let names = self.brought(mark, row);
         if is_old_form {
-            let alias = names
-                .first()
-                .map(|own| self.written(own.here.unwrap_or(own.name)));
-            return vec![row("", alias.unwrap_or_default())];
+            let rows = row.names.of(&self.record.import_names).first();
+            let alias = rows.map_or("", |own| self.name(own.here));
+            return vec![line("", alias, is_only_type)];
         }
         if names.is_empty() || is_call {
-            return vec![row("", String::new())];
+            return vec![line("", "", is_only_type)];
         }
-        let rows = names.iter().map(|own| {
-            let alias = self.written_or_none(own.here);
+        let rows = names.iter().map(|(own, name, here)| {
             // `import D from "m"` brings the name `default`, which nobody wrote.
-            if self.keyword(own.name) == Some(Keyword::Import) {
-                return row("default", alias);
+            if self.keyword(*own) == Some(Keyword::Import) {
+                return line("default", here, is_only_type);
             }
             // `{ type a }` is only a type, and `{ type }` is a name.
-            let before = own.name.saturating_sub(1);
+            let before = own.saturating_sub(1);
             let is_type = self.written(before) == "type"
                 && matches!(
                     self.operator(before.saturating_sub(1)),
                     Some(Operator::BraceOpen | Operator::Comma)
                 );
-            let name = unquoted(&self.written(own.name));
-            row_of(&name, unquoted(&alias), is_only_type || is_type)
+            line(&unquoted(name), &unquoted(here), is_only_type || is_type)
         });
         rows.collect()
     }
 
-    fn call(&self, mark: &CallMark) -> Value {
+    /// `None` inside of a macro.
+    fn call(&self, mark: &CallMark, row: &Call) -> Option<Value> {
         let node = self.tree.nodes.get(mark.node.index());
         let token = node.map_or(0, |node| node.token);
+        if !self.is_outside(token) {
+            return None;
+        }
         let has = |flag| node.is_some_and(|node| node.has(flag));
         let names = mark.callee.of(&self.tree.segments);
         let form = if has(Node::MACRO) {
@@ -923,25 +1020,32 @@ impl Source<'_> {
         let count = if matches!(form, "macro" | "tag") {
             0
         } else {
-            Rows::len(mark.arguments)
+            row.arguments.of(&self.record.arguments).len()
         };
-        let fields = json!({"form": form, "callee": self.callee(mark, names), "args": count});
-        self.row("call", self.line(self.before_type_arguments(token)), fields)
+        let start = self.before_type_arguments(token);
+        let line = if start == token {
+            row.line
+        } else {
+            self.line(start)
+        };
+        let fields = json!({"form": form, "callee": self.callee(row, names), "args": count});
+        Some(self.row("call", line, fields))
     }
 
-    fn callee(&self, mark: &CallMark, names: &[u32]) -> String {
+    fn callee(&self, row: &Call, tokens: &[u32]) -> String {
         let mut text = String::new();
-        if mark.is_partial || names.is_empty() {
+        let names = row.callee.of(&self.record.callee_names);
+        if row.is_partial || names.is_empty() {
             text.push('?');
         }
-        for &name in names {
-            let is_path = self.operator(name.saturating_sub(1)) == Some(Operator::PathSeparator);
+        for (&token, &name) in tokens.iter().zip(names) {
+            let is_path = self.operator(token.saturating_sub(1)) == Some(Operator::PathSeparator);
             if is_path {
                 text.push_str("::");
             } else if !text.is_empty() {
                 text.push('.');
             }
-            text.push_str(&self.written(name));
+            text.push_str(&self.raw(token, self.name(name)));
         }
         text
     }
@@ -994,10 +1098,15 @@ impl Source<'_> {
                 || (self.kind(next) == TokenKind::Text && self.written(next).starts_with('`')))
     }
 
-    fn literal(&self, token: u32) -> Value {
+    /// A literal. One in a macro has no row.
+    fn literal(&self, token: u32, row: Option<&Literal>) -> Value {
         let is_template = self.kind(token) == TokenKind::TemplateStart;
         let last = if is_template { self.mate(token) } else { token };
-        let text = self.whole(token, last);
+        let mut text = self.whole(token, last);
+        // The record cuts a longer one.
+        if let Some(row) = row.filter(|_| text.len() <= 256) {
+            self.name(row.text).clone_into(&mut text);
+        }
         let is_char = matches!(self.language, SourceLanguage::Rust | SourceLanguage::Go)
             && text.trim_start_matches('b').starts_with('\'');
         let form = if is_template {
@@ -1013,13 +1122,17 @@ impl Source<'_> {
         };
         self.row(
             "literal",
-            self.line(token),
+            row.map_or_else(|| self.line(token), |row| row.line),
             json!({"form": form, "text": text}),
         )
     }
 
     fn declared_type(&self, mark: &TypeMark) -> Option<Value> {
         let item = self.tree.items.get(mark.item as usize)?;
+        let row = self.record.items.get(mark.item as usize)?;
+        if !self.is_outside(item.name) {
+            return None;
+        }
         let owner = item
             .owner
             .and_then(|owner| self.tree.items.get(owner as usize));
@@ -1038,7 +1151,7 @@ impl Source<'_> {
             (_, "type") => "alias",
             _ => "class",
         };
-        let fields = json!({"form": form, "name": self.written(item.name)});
+        let fields = json!({"form": form, "name": self.raw(item.name, self.name(row.name))});
         Some(self.row("type", self.line(item.name), fields))
     }
 
@@ -1066,4 +1179,129 @@ fn unquoted(text: &str) -> String {
         .strip_prefix(quotes)
         .and_then(|rest| rest.strip_suffix(quotes));
     inside.unwrap_or(text).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    type Fields = BTreeMap<String, String>;
+
+    /// A line such as `function name=f text='"a"'`, with the quotes of a shell.
+    fn wanted(line: &str) -> Fields {
+        let mut words = vec!["kind=".to_owned()];
+        let mut quote = None;
+        let mut letters = line.chars();
+        while let Some(letter) = letters.next() {
+            match (letter, quote) {
+                (_, Some(own)) if letter == own => quote = None,
+                ('\\', Some('"')) => words.last_mut().unwrap().extend(letters.next()),
+                ('\'' | '"', None) => quote = Some(letter),
+                (' ', None) => words.push(String::new()),
+                _ => words.last_mut().unwrap().push(letter),
+            }
+        }
+        let fields = words.iter().filter_map(|word| word.split_once('='));
+        fields
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect()
+    }
+
+    /// The fields of a row that say something, in the form of the hand-written answers.
+    fn written(row: &Value) -> Fields {
+        let fields = row.as_object().unwrap().iter();
+        let fields = fields.filter(|&(name, value)| {
+            name != "path" && ![json!(""), json!(0), json!(false)].contains(value)
+        });
+        let fields = fields.map(|(name, value)| {
+            let text = value.as_str().map(str::to_owned);
+            (name.clone(), text.unwrap_or_else(|| value.to_string()))
+        });
+        fields.collect()
+    }
+
+    fn rows(path: &str, text: &[u8], mode: Mode) -> Vec<Fields> {
+        let path = Path::new(path);
+        let language = SourceLanguage::of(path).unwrap();
+        let lines = read_file(path, language, text, mode, &mut Default::default());
+        let rows = lines.lines().skip(1);
+        rows.map(|row| written(&serde_json::from_str(row).unwrap()))
+            .collect()
+    }
+
+    /// The answers were written by hand, and the test of `tools/engine-oracle` compares them with
+    /// the parsers of the languages.
+    #[test]
+    fn it_gives_the_answers_that_were_written_by_hand() {
+        let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/engine-oracle/cases");
+        for (language, shape, facts) in [
+            ("rust", "shape.rs", "facts.rs"),
+            ("go", "shape.go", "facts.go"),
+            ("python", "shape.py", "facts.py"),
+            ("typescript", "shape.ts", "facts.tsx"),
+        ] {
+            let folder = cases.join(language);
+            for (name, mode, answer) in [
+                (shape, Mode::Functions, "shape.functions"),
+                (facts, Mode::Facts, "facts.facts"),
+            ] {
+                let text = std::fs::read(folder.join(name)).unwrap();
+                let answer = std::fs::read_to_string(folder.join(answer)).unwrap();
+                let mut answer: Vec<Fields> = answer.lines().map(wanted).collect();
+                let mut found = rows(name, &text, mode);
+                if mode == Mode::Facts {
+                    answer.sort();
+                    found.sort();
+                }
+                assert_eq!(found, answer, "{language} {name}");
+            }
+        }
+    }
+
+    /// The first token of a node does not say which function it belongs to.
+    #[test]
+    fn a_node_belongs_to_the_function_around_it_in_the_tree() {
+        let text = "function f(x) { for (;;) { switch (x) { \
+                    case 1: function g() {} for (const y of z) h(y); } } }";
+        let found = rows("a.ts", text.as_bytes(), Mode::Functions);
+        let field = |row: usize, name: &str| found[row].get(name).map(String::as_str);
+        assert_eq!(
+            [field(0, "name"), field(0, "depth")],
+            [Some("f"), Some("3")]
+        );
+        assert_eq!(
+            [field(1, "name"), field(1, "role")],
+            [Some("g"), Some("function")]
+        );
+    }
+
+    #[test]
+    fn a_gap_says_why() {
+        let found = rows("a.go", b"package a\nfunc f() { a := ? }", Mode::Functions);
+        let gaps = found.iter().filter(|row| row["kind"] == "gap");
+        let reasons: Vec<&str> = gaps.map(|row| row["reason"].as_str()).collect();
+        assert!(!reasons.is_empty(), "{found:?}");
+        assert!(reasons.iter().all(|reason| !reason.is_empty()));
+    }
+
+    /// The names, texts and lines are those of the record, and the measures see no others.
+    #[test]
+    fn a_row_has_what_the_record_says() {
+        let text = "class C { [a.b]() { return `x\n${1}\ny` } }";
+        let found = rows("a.ts", text.as_bytes(), Mode::Functions);
+        let field = |name: &str| found[0].get(name).map(String::as_str);
+        assert_eq!([field("name"), field("last")], [Some("[a.b]"), Some("3")]);
+    }
+
+    /// The parsers of the oracle do not read the inside of a macro.
+    #[test]
+    fn what_stands_in_a_macro_is_left_out() {
+        let text = "a! { mod b; fn c() { d(1); m!(2) } #[e = \"f\"] struct G; } fn h() {}";
+        assert_eq!(rows("a.rs", text.as_bytes(), Mode::Functions).len(), 1);
+        let found = rows("a.rs", text.as_bytes(), Mode::Facts);
+        let kinds: Vec<&str> = found.iter().map(|row| row["kind"].as_str()).collect();
+        assert_eq!(kinds, ["call", "literal", "literal", "literal"]);
+    }
 }

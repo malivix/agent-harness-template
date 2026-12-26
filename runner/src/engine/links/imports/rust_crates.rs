@@ -1,23 +1,22 @@
 //! The `RustCrates` type.
 
 use std::collections::HashMap;
-use std::path::Path;
 
-use super::super::super::facts::{FileId, Import, ImportForm, Item, ItemKind, SourceLanguage};
-use super::super::super::{BitSet, ProjectSettings};
+use super::super::super::facts::{FileId, Import, ImportForm, Item, ItemKind};
+use super::super::super::{BitSet, EntryKind, ProjectSettings};
 use super::Tables;
 use super::bound_names::plain;
 use super::packages::Family;
 use super::places::Spot;
 
-/// Where the crates of the project start.
-///
-/// A manifest names some of these files, and Cargo finds the others by their place
-/// (<https://doc.rust-lang.org/cargo/reference/cargo-targets.html#target-auto-discovery>).
+/// Where the crates of the project start, as the settings say. A search by place would be wrong
+/// where a manifest turns it off, as with `autotests = false`.
 pub(super) struct RustCrates<'a> {
     /// The files where a crate starts, by folder.
     roots: HashMap<u32, Vec<FileId>>,
     is_root: BitSet,
+    /// The build scripts among them.
+    is_build: BitSet,
     /// Which roots of a folder have the module `name`.
     declared: HashMap<(u32, &'a str), Vec<FileId>>,
     /// The library of each package.
@@ -29,38 +28,24 @@ impl<'a> RustCrates<'a> {
         let mut own = Self {
             roots: HashMap::new(),
             is_root: BitSet::default(),
+            is_build: BitSet::default(),
             declared: HashMap::new(),
             libraries: vec![None; settings.packages.len()],
         };
         let packages = &tables.packages;
         for (number, package) in packages.of(Family::Rust) {
             for entry in &package.entries {
-                let Some(spot) = tables.places.file_at(entry) else {
+                let Some(spot) = tables.places.file_at(&entry.path) else {
                     continue;
                 };
                 own.add(tables, spot.file);
-                let place = entry.strip_prefix(&package.folder).unwrap_or(entry);
-                let library = &mut own.libraries[number as usize];
-                if library.is_none() && !is_program(place) {
-                    *library = Some(spot);
+                match entry.kind {
+                    EntryKind::Library => own.libraries[number as usize] = Some(spot),
+                    EntryKind::Program => {}
+                    EntryKind::Build => {
+                        own.is_build.insert(spot.file.0);
+                    }
                 }
-            }
-            if let Some(spot) = tables.places.file_at(&package.folder.join("src/lib.rs")) {
-                own.libraries[number as usize] = Some(spot);
-            }
-        }
-        for (file, source) in tables.project.sources().numbered() {
-            if source.language != Some(SourceLanguage::Rust) {
-                continue;
-            }
-            let folder = tables.places.folder_of(file);
-            let around = packages.around(Family::Rust, folder);
-            let Some(package) = around.and_then(|number| packages.get(number)) else {
-                continue;
-            };
-            let place = source.path.strip_prefix(&package.folder);
-            if place.is_ok_and(is_found_by_cargo) {
-                own.add(tables, file);
             }
         }
         own
@@ -99,6 +84,11 @@ impl<'a> RustCrates<'a> {
         self.is_root.contains(file.0)
     }
 
+    /// True when a build script starts at `file`.
+    pub(super) fn is_build(&self, file: FileId) -> bool {
+        self.is_build.contains(file.0)
+    }
+
     /// True when a crate starts at a file in `folder`.
     pub(super) fn has_roots(&self, folder: u32) -> bool {
         self.roots.contains_key(&folder)
@@ -120,29 +110,5 @@ impl<'a> RustCrates<'a> {
     /// The library of a package.
     pub(super) fn library(&self, package: u32) -> Option<Spot> {
         self.libraries.get(package as usize).copied().flatten()
-    }
-}
-
-/// True for the places where Cargo looks for crates. `place` is below the folder of the package.
-fn is_found_by_cargo(place: &Path) -> bool {
-    place == Path::new("src/lib.rs") || is_program(place)
-}
-
-/// The same without the library.
-fn is_program(place: &Path) -> bool {
-    if place == Path::new("src/main.rs") || place == Path::new("build.rs") {
-        return true;
-    }
-    let folders = ["src/bin", "tests", "examples", "benches"];
-    let Some(rest) = folders
-        .iter()
-        .find_map(|folder| place.strip_prefix(folder).ok())
-    else {
-        return false;
-    };
-    match rest.components().count() {
-        1 => rest.extension().is_some_and(|ending| ending == "rs"),
-        2 => rest.file_name().is_some_and(|name| name == "main.rs"),
-        _ => false,
     }
 }

@@ -87,7 +87,7 @@ QM-52 can gate for core units after the first milestone, and never for other uni
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-91 | Commit header `type(scope)!: summary`, no `docs` or `chore` commit on `[commits] code_globs`, no merge commit, required `Harness-change:` trailer present | git harness | fast | gate | header 72 characters, trailer at least 8 words, 0 merge commits | `commits` |
+| QM-91 | Commit header `type(scope)!: summary`, no `docs` or `chore` commit on `[commits] code_globs`, no merge commit but one of only the default branch, required `Harness-change:` trailer present | git harness | fast | gate | header 72 characters, trailer at least 8 words, 0 merge commits but those of the default branch | `commits` |
 | QM-91.trailers | Other [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers) trailer values that are too short, made of blocklist words or outside the trailer block | git harness | fast | report | trailer at least 8 words, inside the trailer block | `commits` |
 
 ### 3.11 Harness and agent process

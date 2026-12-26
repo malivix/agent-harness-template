@@ -1,0 +1,114 @@
+# Measure engine: experiments
+
+Status: **Proposed** (agent)
+Owner: the owner
+Date: 2026-12-26
+
+These experiments decide what of the [measure engine](../measure-engine.md) is kept. **Every rule is fixed here before any run.** A rule changes only through a new version of this page, before the run that it concerns. [How to measure](how-to-measure.md) holds the general method and the known faults of the rig.
+
+## Terms
+
+- **Good change**: merged, not reverted, and not repaired in the same lines within 90 days.
+- **Judges**: two agents that know neither the author nor the arm. They mark a finding useful, true but useless, or wrong. A third agent decides ties. The owner marks 30 findings as a check. If he agrees with fewer than 24, the marks of that run do not count.
+- **Form**: one way to write a fault or a look-alike. One form placed in many files is still one form.
+- **Clean run**: a run on a version without a planted fault.
+- Costs are estimates. Money is for models only. All data comes from public projects or is synthetic.
+
+## How a row earns its level
+
+Each row has one path, fixed before it is written. A row whose path cannot be walked is weak now, not later.
+
+| Path | Rows | Weak | Medium | Strong |
+| --- | --- | --- | --- | --- |
+| smoke | 258 | 3 fault forms found and 3 look-alikes silent, in each language that the row names | - | - |
+| planted: an exact rule, or a formula on a record or report | 64 | as smoke | 10 fault forms and 20 look-alike forms by another author, in foreign code: all found, 0 false | 30 and 60 forms: all found, 0 false; 0 wrong on 320 good changes |
+| judged: a rule of thumb on source code | 41 | as smoke | 20 judged findings: at least half useful, at most 2 wrong | 60 judged findings, 0 wrong, and the row speaks on at most 5 % of good changes |
+| rig: the row starts something | 63 | as smoke | 5 different faults, each found in 5 of 5 runs, and 20 clean runs without a finding | 10 faults in two systems, and 60 clean runs over at least 12 good variants |
+
+The interval stands beside the level. With 95 % confidence, on one side:
+
+| Seen | Means |
+| --- | --- |
+| 10 of 10 found | at least 74 % |
+| 30 of 30 found | at least 90 % |
+| 0 false of 20 | at most 14 % |
+| 0 false of 60 | at most 4.9 % |
+| 0 false of 320 | at most 0.9 % |
+
+A strong row stops a change only after the owner says so for that row.
+
+## The experiments
+
+| # | Question | Arms and sample | Main number | Rule | Cost |
+| --- | --- | --- | --- | --- | --- |
+| X1 | Is the engine right and fast? | engine against real parsers (Python `ast`, `go/parser`, the TypeScript compiler, `syn`); 12 public projects, 3 per language, 50 k to 5 M lines; also a hosted Linux and Windows worker with a cold cache | differing functions per 10,000; time and memory against the budget | at most 1 per 10,000 in each language, no gap without a reason, limits held in 11 of 12. Else the tree rows of that language say unknown | 4 machine hours |
+| X2 | Do stored records of source files pay? | none; key SHA-256; key BLAKE3; key Git object ID with changed files hashed. 4 projects of 0.1 to 5 M lines; 1, 10 and 100 files edited; 30 pairs | median time of the engine step | build it only if an arm saves 0.3 s at 1 M **and** 1 s at 5 M lines, with 0 wrong answers in 2,000 edits and 500 rounds of three runs at once. Else the idea is closed | 5 machine hours |
+| X3 | How true are links without types? | per language 2,000 *certain* and 1,000 other links of the 12 projects, against the compiler's index | share of right *certain* links; true target outside certain and doubtful | at least 99 % right, and at most 1 % outside. Else every row on that link stays weak in that language | 6 machine hours |
+| X4 | How often is a row wrong or useless on real changes? | rows with the path `judged`. The engine runs over up to 5,000 merged changes of 40 public projects; per row at most 60 random findings are judged. Apart from that 320 good changes for all rows of `verify` | wrong and useless share per row, with its interval | 20 judged, half useful, at most 2 wrong: medium. 60 judged, 0 wrong, speaks on at most 5 % of the 320: strong. Fewer findings: weak | 10 machine hours, $250 |
+| X5 | What do we say that a free tool does not? | **before** a package is written: the tools of the last table on 20 changes per language with planted and real faults | faults of the row that the tool already names; its time | the tool names at least 80 % in time: read it through `tool_reports`, and write only the comparison with the merge base. Else own code | 6 machine hours, $60 |
+| X6 | Does a row find its fault in code its author never saw? | another agent writes the fault forms and look-alike forms from the row text, a program places them in public projects. 3 and 3 for weak rows, 10 and 20 for medium, 30 and 60 for strong ones | forms found; false | all found and 0 false for the level. One miss or false finding goes back to the author once, with new forms. A second one: one level lower; a weak row is off | $400 |
+| X7 | Own mutation or an existing tool? | 24 merged changes, 6 per language: own switch build against cargo-mutants, mutmut, StrykerJS, Gremlins; same functions, 10 min each | real test gaps per processor minute | own only if it names at least 90 % of the tool's real gaps in at most half the time. Else an adapter for the tool | 12 machine hours, $80 |
+| X8a, X8b | Do the rigs find planted faults? | synthetic system with 6 services, PostgreSQL and a queue (a), and with web pages (b). For each row at least 3 faults of different kinds, 5 for medium, 10 for strong; one agent writes them, another runs the rigs, 5 times each; 12 good variants | per row: faults found in 5 of 5 runs; false | each fault of the row in 5 of 5, and 0 false. Below that the row is off. No total over the rig. A rule changed after a miss needs new faults | 24 machine hours, $300 |
+| X9 | Does the speed guard flake? | 1,000 runs, half under full load; 6 planted slow spots, one of them nested templates | false stops; found | 0, and 6 of 6. Else the guard only reports | 1 machine hour |
+| X10 | Does the store hold elsewhere? | macOS, Linux, Windows, a network folder, a full disk; 2,000 kills each; a virtual machine switched off 50 times; two runner versions in turn; emptying during a merge | wrong answers; tables of another version lost | 0 and 0, else the store is off on that system | 6 machine hours |
+| X11 | Does stored history pay? | `git log` against the store, kinds 1 and 2 apart; 6 projects with 1,000 to 100,000 commits, 20 pairs | median time | a kind stays if it saves at least 100 ms at 1,000 commits. Else it is deleted | 2 machine hours |
+| X12 | Are proofs and fuzzing not empty? | 12 small functions with a known fault and their repaired form, per tool | fault found; repaired form closed; empty passes noticed | 10 of 12, 12 of 12, all. Else that tool stays weak | 5 machine hours |
+| X13 | Do the weak values say more than size? | size alone against size and all weak file values together; 15 projects, whole projects held out. **One** main comparison | gain in AUC for later repairs | at least 0.01 with a 95 % interval above 0. Else the static values leave the default profile and stay in `profile.json`. Single values are looked at only after a yes, with Holm's correction. A no is expected | 4 machine hours |
+| X14 | Do unknown and stored answers stay honest? | 150 probes by an agent that knows only the promises: base unread, hidden edits, two merge bases, false rows, lying adapters | false passes; "new" that was old | 0 and 0. Each one is repaired before a release | $60 each time |
+| X15 | Does the profile help an agent? | real tasks in pairs, with and without view and profile, order alternates. A pilot of 8 pairs sets the number, between 24 and 80 | faults that a blind reviewer finds in the final change; tokens | at least 25 % fewer faults, the 95 % interval of the difference excludes 0, at most 10 % more tokens. **Else, also when the pilot asks for more than 80 pairs: agents are not told of the profile, and the owner is asked before wave 5 starts** | $300 to $700 |
+| X16 | Which trend limit is quiet? | 200 past commits of each of 8 projects, all trend rows that Git can compute; four rules: median and spread with a smallest step, size of the last step against past steps, a slope over 20 values, no mark; plus made steps of 1, 2 and 3 times the usual spread | ordinary commits marked; made steps found | at most 5 % marked in each project, and a step of 3 times found in 90 %. The simplest rule that holds wins, per row. None: the row shows its value for ever | 3 machine hours |
+| X17 | Does each remaining adapter see its own fault? | `outside_lists`, `builds`, `bench`, `runtime_checkers`, `coverage`, `overlay`, `counted_copy`, `data_rows`, `operations`: the faults of X8 per row, and an adapter that lies in 10 ways | per row as X8; lies accepted | as X8, and 0 lies accepted | 12 machine hours, $150 |
+| X18 | Is an answer of the reviewer to a question useful? | 60 real changes where a question has evidence | useful answers per question, two judges | a question stays if at least 1 in 3 answers is useful and at most 1 in 10 wrong. Else it is dropped | $60 |
+
+## Order
+
+| After | Runs |
+| --- | --- |
+| Before each package with a free tool | X5 for its rows |
+| Wave 1 | X9, X1, X10, X11 |
+| Wave 2 | X3, X16 |
+| Wave 3 | X15, X13, then X2 |
+| Wave 4 | X7 |
+| Wave 5 | X18 |
+| Wave 6 | X8a, X12 |
+| Wave 7 | X8b |
+| Each wave from 2 on | X4, X6 and X17 for its rows, X14 |
+
+## What stops the work
+
+- X1 fails in two languages: wave 3 does not start.
+- X10 fails on a system: the store stays off there. It is off on Windows until X10 passed.
+- X15 fails: the owner decides about waves 5 to 7.
+- A row without its proof stays weak, or is off. The checks of today keep what they may do.
+
+## Why these numbers
+
+- **X15.** An earlier rule asked for 25 % fewer faults in 24 pairs, without an interval. In made runs without any effect it passed in 4 to 17 % of cases. Now the interval must exclude zero. With one fault per task about 80 pairs show 40 % fewer faults, with three about 26 (computed for counts of rare events, power 80 %).
+- **X16.** An earlier limit was the median of 10 past values and three times their median deviation. On 200 ordinary commits of this repository it fired upwards on 15 to 41 % for four simple values. With 20 values and a smallest step of 5 % it still fired upwards on 0 to 10.5 %, and downwards on 0 to 10 %. So no trend row has a mark before X16.
+- **X6.** Three faults per row cannot tell a good row from a poor one: a row that finds half of all faults finds at least 2 of 3 in 50 % of cases. So 3 forms are only a smoke test.
+- **X8.** A total over a rig hides a blind row. So each row is judged alone.
+- **X4.** On 320 random changes most rows speak too rarely to be judged. So the engine searches up to 5,000 changes for places where a row speaks.
+
+## Free tools to try before our own code
+
+From general knowledge and not run yet. X5 checks each entry.
+
+| Our unit | Free tools to try first |
+| --- | --- |
+| `size`, `shape`, `marks`, `handlers` | Clippy, Ruff, golangci-lint, typescript-eslint with sonarjs, lizard |
+| `names`, `dependencies` | knip, vulture, deadcode (Go), cargo-machete, deptry |
+| `graph` | dependency-cruiser, import-linter, cargo-modules, go-arch-lint |
+| `copies` | jscpd, PMD CPD, today's `duplicates` |
+| `words` | typos, Vale |
+| `security` | Semgrep, Bandit, gosec, CodeQL where its licence allows it, recheck for slow patterns |
+| `existing` (secrets) | gitleaks, today's `secrets` |
+| `schema` | squawk, sqlfluff |
+| `contracts` | oasdiff, buf, cargo-semver-checks, apidiff |
+| `setup_files` | checkov, trivy, zizmor, actionlint, hadolint |
+| `outside_lists` | OSV-Scanner, cargo-deny, OpenSSF Scorecard, syft |
+| `coverage`, `mutation` | the coverage tool of each language; the four tools of X7 |
+| `fuzz`, `formal`, `runtime_checkers`, `browser` | always an existing tool; only the reading is ours |
+
+## Where the results go
+
+Each experiment adds one row to the [findings](findings.md): counts, interval, strength and limits. The raw record goes into the text of the pull request.

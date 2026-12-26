@@ -1,0 +1,282 @@
+# Measure engine: design
+
+Status: **Proposed** (agent)
+Owner: the owner
+Date: 2026-12-26
+
+How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Nothing here is built. The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+
+Marks: **[M]** measured on one Apple M2 Max with files in memory, **[E]** estimate. Linux, Windows and a cold file cache were never tried.
+
+## 1. The design in short
+
+- The engine reads all source files on each run, once and in parallel. It stores nothing about source code. A prototype read 1.7 million lines in 0.2 s [M] (finding 81).
+- One reader makes one record per file: names, functions, types, imports, calls, literals. Each measure is a question to these records.
+- The state before the change is the same set of records with the changed files exchanged.
+- One function, `judge`, turns an answer and its coverage into found, clear, unknown or not here.
+- The store holds only commits and dated outside lists. It never holds a verdict.
+- An adapter is a program step that prints one JSON form. The runner judges its facts.
+- Each row starts weak and earns its level by a proof. Every row has its own number and limit. There is no total.
+
+Of the 444 measures in the list, 425 will be built and 19 cannot be measured honestly. One measure is split into an exact and a guessed row, so 426 rows are built: 258 weak, 110 at most medium, 58 at most strong.
+
+The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
+
+```mermaid
+flowchart LR
+  G["Git: list, change, old versions"] --> R["readers: lexer and tree, one per language"]
+  R --> F["one record per file"]
+  F --> P["project now, and at each merge base"]
+  P --> L["links, graph, copies, flow"]
+  H["history"] --> U["units: one group of rows each"]
+  L --> U
+  D["declared.toml"] --> U
+  A["adapter steps: facts as JSON"] --> U
+  U --> J["judge"]
+  J --> V["last lines, profile.md, profile.json"]
+  S[("store")] --- H
+  S --- O["dated lists"] --> U
+```
+
+A layer uses only what stands before it. The engine knows no measure, and the store knows no fact type.
+
+## 2. What an answer is
+
+Each row makes one kind of claim:
+
+- **Presence**, "here is one", stays true when another file was not read.
+- **Absence**, "nobody uses this", needs its whole scope.
+- **Value** is a number: exact, at least, at most or estimated.
+
+| Claim | Everything read | Something unread or doubtful |
+| --- | --- | --- |
+| Presence with a finding | found | found, "at least", with the gaps |
+| Absence with a finding | found | unknown; a finding with a doubtful user is dropped |
+| Presence or absence without a finding | clear | **unknown** |
+| Value | exact | "at least" for a sum, else unknown |
+| Nothing of this kind in the project | not here | unknown |
+
+A link between two pieces of code is certain, doubtful, outside or missing. A presence row uses only certain links. An absence row counts a doubtful link as a use. So a doubt ends in silence, not in a false alarm.
+
+**New is two claims**: it is here now, and it was not there before. At the merge base the doubt counts the other way round: a doubtful partner means that it was there. If a file that could hold the partner was not read, the row says "here, not known if new". Such a finding never counts as new.
+
+**Worse** needs a base value that is exact, or bounded on the side that matters. Else both values are printed without a judgment.
+
+## 3. The two sides
+
+- One start of Git gives the file list, the blob IDs, the untracked files and the flags `skip-worktree` and `assume-unchanged`. Git hides edits of flagged files from its own diff, so the engine always compares those files itself.
+- The base is every best merge base (`git merge-base --all`). With several, *new* means absent at each of them. Above four, the base is unknown.
+- After the last byte is read, the engine asks Git again. A file that changed meanwhile makes the rows with that file in scope unknown.
+- Functions are paired by path, owner and name, then by equal body, then by rename. For a guessed pair no row says "worse".
+- With one merge base, a run starts Git at most 8 times. The runner's own start for the commit IDs is one of them.
+- A shallow or partial clone, a Git LFS pointer or a missing Git is recognized first and named.
+
+**Generated and vendored files** get no findings, but their names, imports and calls are read, because one of them can hold the only caller. The rules at the merge base decide the class of a file. A change that marks its own file as generated is shown and gains nothing.
+
+**Text that is not UTF-8** makes a file unread and is named. Python files with another coding line are unread too, because the same bytes would mean other names.
+
+## 4. Reading fast and safely
+
+- Up to 8 threads take the largest files first. All share a budget of 256 MiB: a worker reserves room before it opens a file, so a few large files wait and small ones go on.
+- Text, tokens and tree are dropped after each file. Functions in changed files and a fixed sample of 2,000 functions are kept for data flow, so no file is read twice.
+- The result has the same bytes for 1 and for 8 threads.
+
+| Danger | Limit |
+| --- | --- |
+| Large file | 8 MiB or 2 million tokens, then unread |
+| Deep nesting | 256 levels |
+| Input that makes a reader, a join or a unit slow | **fuel**: each step draws from a budget that grows with the input. When it is used up, the answer is "at least" or unknown |
+| Equal text repeated many times | only the start of a run is compared, and each compared token draws fuel |
+| Many definitions with many uses | one bit set per block, never a list of pairs |
+| Long history | 12 months and 5,000 commits, the same in every run |
+| Dense import graph | cycles are joined first, then reach in blocks; unknown above 50,000 modules |
+| Everything together, in the report step | 20 s |
+
+Fuel does not depend on a clock, so a test can check it. A step that may stop a change has fuel and no time limit, so a slow machine gives the same answer.
+
+## 5. The store
+
+**What it holds.** Reading and computing are faster than a safe cache for source files, names, graphs and copies. A cache that trusts file times hid real failures (finding 62), and the prototype's cache broke in 8 of 150 rounds. So the store holds two things:
+
+| Kind | Key | Without the store |
+| --- | --- | --- |
+| Commits: files, line counts and changed lines | commit ID | 1 to 4.5 s for 5,000 commits [M] |
+| Outside lists: packages, known holes (from wave 5) | name, inside one dated snapshot | needs the network |
+
+Coverage and mutant results are not stored: no local command reads them. Run results and marks stay in the ledger, because nobody can compute them again.
+
+**Place**: `.harness/store/v1/<kind>-<version>/<generation>/<context>/<seal>.tab`, shared by all worktrees and ignored by Git.
+
+**Format.** A table never changes after it has its name. Little endian:
+
+| Part | Content |
+| --- | --- |
+| Head, 64 bytes | magic, kind, version, length, number of rows, SHA-256 of the context |
+| Keys | 32 bytes each, strictly rising |
+| Starts | one `u64` per row and one for the end |
+| Rows | fixed fields and lists with their length first |
+| Seal | SHA-256 of all bytes before it; also the file name |
+
+A table has at most 64 MiB, and a writer aims at 8 MiB. The context holds everything else that a value depends on, such as the Git version and options.
+
+**Reading.** Check the size, the seal, the head and every bound. A table that fails does not exist, and the run computes the facts itself. The reader deletes a file only when its seal is wrong. It leaves a sound table of another version alone.
+
+**Writing.** Write a new file under a temporary name and rename it. There is no lock and no index. More than 8 small tables are joined: write the union in pieces, read each piece back, then delete the sources. Two runs at once can lose rows, but no row can become wrong. In a test with 4 processes, 1,340 killed writers and 18 million rows read, no wrong row appeared [M].
+
+**Emptying** starts a new generation, a folder with the next number. A run that still merges writes into the old one, which nobody reads.
+
+**Same commit, same bytes.** Git reads diff attributes from the working tree and options from user settings. The engine therefore reads history with fixed options and attributes from the empty tree. If `$GIT_DIR/info/attributes` has content, or Git is too old for that option, commits are not stored.
+
+**A list is one snapshot.** Its tables are written first and its manifest last. Only the newest complete snapshot is read.
+
+**Why a wrong entry never becomes a pass**
+
+1. The store holds facts, and `judge` runs each time.
+2. A row that may stop a change never reads the store. Its commits are computed fresh.
+3. CI and `--rerun` never read the store.
+4. Each answer says whether it rests on stored facts.
+5. Each local run that used stored commits computes four of them again. A difference starts a new generation. This finds wide damage, not a single false row. Point 2 carries the promise.
+
+## 6. The contract of a measure
+
+The rows are in catalog files that are built into the runner:
+
+```toml
+[new-dependency-cycle]
+claim = "presence"
+scope = "project"
+level = "strong"                      # the highest level it may reach
+limit = { kind = "new", over = 0 }
+run = "verify"                        # verify, ci or schedule
+languages = ["rust", "python", "typescript", "go"]
+trust = "Exact on the import graph. Unknown with an unresolved project import."
+```
+
+A project can lower `level` and change `limit` and `run` in `harness/measures.toml`. The copy at the merge base counts.
+
+**A unit** computes a group of rows from one kind of fact. It says which facts it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown.
+
+**Limits**
+
+| Kind | Meaning | Rows |
+| --- | --- | --- |
+| new | here now, not there before | 165 |
+| worse | beyond the merge base | 43 |
+| fixed | a fixed value | 47 |
+| percentile | beyond the project's own percentile, and grown | 41 |
+| trend | value and change over 20 values; no mark until experiment X16 | 49 |
+| declared | a value from `harness/declared.toml` | 33 |
+| each | each finding is shown | 48 |
+
+Each row with a number as limit has two tests: one for the value and one for the limit, with a case just beyond and a case just inside.
+
+**Levels.** A row gets the lower one of two levels: what the catalog allows and what was proven. The [experiments](research/measure-engine-experiments.md) fix the proof for each path.
+
+- **Weak**: only in the profile.
+- **Medium**: on the screen, asks for a repair or a reason.
+- **Strong**: may stop a change after the owner says so for this row.
+
+These stay weak for a known reason: all static values of size, shape, paths and types (findings 67, 69 and 71), rules of thumb on data that public projects lack, tests that only carry a declared tag, and answers of a reviewer.
+
+**Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules. Without an entry the row says that nothing is declared.
+
+## 7. Adapters
+
+An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
+
+1. The runner writes a request: a random ID, the tree, the merge bases, the changed lines, the rows, and the items that it knows, such as queries or changed functions.
+2. The request holds a **probe** for each row: one folder with a planted fault and one with a look-alike, under random names.
+3. The adapter answers with the same ID, a hash of the request, the items done, the items left out with a reason, and the facts.
+4. The runner judges. It never takes a verdict from an adapter.
+
+| Situation | Result |
+| --- | --- |
+| No answer, a cut answer, another tree or an old request | all rows unknown |
+| An item that is neither done nor left out | its row is unknown |
+| An item left out | a gap: a row without a finding is unknown |
+| The planted fault is not found, or the look-alike is reported | that row is unknown; other rows are judged by their own probe |
+| Tool missing | "not measured", never a pass |
+| Times | alternating pairs with the merge base, with an interval; counts of work come first |
+
+An adapter works in its own folder with synthetic data and listens only on the local machine. It stops everything it started, also after a timeout. It touches another address only when the merge base declares a test system. **No adapter starts a system in the local answer**; those run in CI or on schedule. Outside lists come only through the step `fetch-lists`, which runs when somebody names it.
+
+## 8. What the user sees
+
+- **Screen**: at most 8 lines after a run in which no step failed. They say what the change made worse, medium and strong rows only. Weak rows share one line with their number.
+- **`profile.md`**: at most 200 lines. First what got worse, then one line per area, then rows with a value, then what is not set up.
+- **`profile.json`**: everything, with the trust sentence, the proof and the reasons for unknown.
+
+The step `measures` only reports. An unread file never fails it, but the row says "1,204 of 1,207 files read". If files were expected and none was read, it fails as unknown, because then the engine is broken.
+
+A row that the owner lets stop a change moves to a second step, `measure-gates`. For that step only gaps count that can change the answer for this change. An old large file that the change cannot reach is named and fails nothing.
+
+**Marks.** The review skill records for each shown line whether it was useful, useless or wrong, and who said so. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count.
+
+## 9. Speed budget
+
+8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].
+
+| Stage | 10,000 lines | 100,000 | 1 million | 5 million |
+| --- | --- | --- | --- | --- |
+| Git: base, list, change, old versions | 50 | 55 | 100 | 260 |
+| Read, tokens, tree, record | 5 | 15 | 140 | 650 |
+| Names, imports, calls, copies | 3 | 13 | 95 | 470 |
+| Flow of changed and sampled functions | 3 | 10 | 40 | 40 |
+| Commits from the store | 10 | 20 | 60 | 65 |
+| Units, `judge`, files | 5 | 10 | 40 | 150 |
+| Second question to Git | 25 | 30 | 50 | 120 |
+| **Sum** | **101** | **153** | **525** | **1,755** |
+| **Limit** | **200** | **300** | **1,200** | **4,000** |
+
+- The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
+- Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
+- **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. Time is compared only in the scheduled run, old and new program in turn, and only reported.
+
+## 10. How it is proven right
+
+- **A second opinion without shared code**: the real parsers of the four languages, the compilers' own indexes, `git log`, and slow versions of each measure that another author writes from the definition.
+- **Brute force** on small random graphs, texts and functions.
+- **Damaged input**: removing, cutting or changing any input never turns found or unknown into clear. Making the base harder to read never makes a finding new.
+- **Damaged store**: each byte of a table flipped, writers killed at each step, two versions of the runner in turn, a kind emptied during a merge.
+- **Lying adapters**: ten ways to give a wrong answer, all of them unknown.
+- **Planted fault and look-alike** for each row and each language that it names. A test runner refuses a row whose fault or limit was never reached.
+
+## 11. Waves
+
+Each package owns its files alone and waits for no other package of its wave. A last package joins the wave, runs its experiments and gets one review. The owner can stop after each wave without loss.
+
+| Wave | Content | Packages | Rows |
+| --- | --- | --- | --- |
+| 0 | the types that all others use; the real parsers as second readers | 2 | 0 |
+| 1 | **the engine and the store alone**: source and Git, one reader per language, records, store, history, imports | 9 | 0 |
+| 2 | links, flow, copies, file formats, unknown in a run, profile, declarations, marks, fixture runner, adapter core | 11 | 20 |
+| 3 | size and shape, marks in code, graph, dependencies, copies, history, words, tests, coverage, old against new tests | 7 | 114 |
+| 4 | names, cases, calls, paths, data flow, types, declared tables, settings, mutation, records of people | 8 | 99 |
+| 5 | schema, contracts, services, security, setup files, outside lists, builds, tagged tests, reviewer questions | 10 | 79 |
+| 6 | counted copy, fuzzing, proofs, runtime checkers, benchmarks, service rig, database rig | 5 | 78 |
+| 7 | browser, data, operations | 3 | 36 |
+
+- Wave 1 changes nothing in `harness verify`.
+- Before each package, one page compares its rows with free tools. Own code is written only for a row without a tool, for the comparison with the merge base, or where the tool is too slow.
+- After wave 3 a trial asks whether the profile helps an agent. If it does not, the owner is asked before wave 5 starts.
+- The runner is released before packs and projects use the new names, because an older runner refuses them.
+
+About 57,000 lines without tests [E]; waves 0 to 3 are about 30,000 of them.
+
+## 12. What cannot be measured honestly
+
+| Reason | Measures |
+| --- | --- |
+| No tool gives the input for our languages | state coverage of assertions, checked coverage, object-code branch coverage, boundary distance, explored share of the input space, worst-case time |
+| Needs people or data that no project has | functional size, learned readability, fit of team and code, system usability scale, toil, carbon intensity, task time horizon |
+| Not a property of a project, or a total made of guesses | CWE Top 25 score, Ansible metrics, COCOMO, CMMI, the ISO/IEC 25023 set, technical debt ratio |
+
+The profile lists them with the reason.
+
+## 13. Risks
+
+- **The rows can be right and still useless.** Findings 67, 71 and 77 point that way. The value lies in the few exact comparisons with the merge base.
+- The runner grows by more than half. Each wave can be the last one.
+- Our readers must follow new syntax. The scheduled run compares them with the real parsers, and an unknown form is a gap, not a wrong number.
+- Names without compiler types stay doubtful in Python and TypeScript.
+- Authors, judges and second versions are models with related errors. Real parsers and compilers decide wherever they exist.

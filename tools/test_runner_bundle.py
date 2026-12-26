@@ -15,13 +15,10 @@ import tomllib
 SCRIPT = Path(__file__).with_name("runner_bundle.py").resolve()
 REV = "a" * 64
 TARGET = {
-    "darwin": "aarch64-apple-darwin"
-    if platform.machine() == "arm64"
-    else "x86_64-apple-darwin",
+    "darwin": "aarch64-apple-darwin",
     "linux": "aarch64-unknown-linux-musl"
     if platform.machine() == "aarch64"
     else "x86_64-unknown-linux-musl",
-    "win32": "x86_64-pc-windows-msvc",
 }[sys.platform]
 
 
@@ -65,11 +62,9 @@ class Bundle(unittest.TestCase):
         from tools.runner_bundle import native_header
 
         header = self.root / "candidate"
-        pe = b"MZ".ljust(60, b"\0") + (64).to_bytes(4, "little") + b"PE\0\0"
         cases = {
             "aarch64-apple-darwin": b"\xcf\xfa\xed\xfe\x07\0\0\1",
-            "x86_64-apple-darwin": b"\xcf\xfa\xed\xfe\x0c\0\0\1",
-            "x86_64-pc-windows-msvc": pe + b"\x64\xaa",
+            "x86_64-unknown-linux-musl": b"\x7fELF\x02\x01".ljust(18, b"\0") + b"\xb7\0",
         }
         for target, data in cases.items():
             with self.subTest(target=target):
@@ -152,20 +147,15 @@ class Bundle(unittest.TestCase):
         self.assertEqual(
             info["binary_sha256"], hashlib.sha256(Path(binary).read_bytes()).hexdigest()
         )
-        if sys.platform != "win32":
-            pins = tomllib.loads((self.bundle / "pins.toml").read_text())
-            self.assertEqual(pins["harness"]["runner_rev"], revision)
-            (archive,) = self.bundle.glob("*.gz")
-            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-            self.assertEqual(archive.name, digest + ".gz")
-            self.assertEqual(pins["ci"]["runner_archive"], "file:" + digest)
-            self.assertEqual(
-                pins["ci"]["runner_fingerprint"], info["runner_fingerprint"]
-            )
-        else:
-            self.assertEqual(
-                (self.bundle / "harness.exe").read_bytes(), Path(binary).read_bytes()
-            )
+        pins = tomllib.loads((self.bundle / "pins.toml").read_text())
+        self.assertEqual(pins["harness"]["runner_rev"], revision)
+        (archive,) = self.bundle.glob("*.gz")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        self.assertEqual(archive.name, digest + ".gz")
+        self.assertEqual(pins["ci"]["runner_archive"], "file:" + digest)
+        self.assertEqual(
+            pins["ci"]["runner_fingerprint"], info["runner_fingerprint"]
+        )
         rows = (self.bundle / "SHA256SUMS").read_text().splitlines()
         self.assertEqual(
             [row.split("  ")[1] for row in rows],

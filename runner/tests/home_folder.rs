@@ -29,14 +29,9 @@ mod tests {
         );
         let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
         command.env_clear().current_dir(dir).args(args);
-        for name in ["PATH", "SYSTEMROOT"] {
-            command.envs(std::env::var_os(name).map(|value| (name, value)));
-        }
+        command.envs(std::env::var_os("PATH").map(|value| ("PATH", value)));
         for (name, value) in vars {
             command.env(name, value);
-            if *name == "HOME" {
-                command.env("USERPROFILE", value);
-            }
         }
         if args.first() != Some(&"sync") {
             command.arg("--from");

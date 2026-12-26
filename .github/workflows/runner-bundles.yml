@@ -46,10 +46,6 @@ jobs:
             target: aarch64-unknown-linux-musl
           - os: macos-15
             target: aarch64-apple-darwin
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     defaults:
@@ -108,9 +104,6 @@ jobs:
             export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
             target_args=(--target "$TARGET")
             binary="target/$TARGET/release/harness"
-          elif [[ "$RUNNER_OS" == Windows ]]; then
-            export RUSTFLAGS="-C link-arg=/Brepro"
-            binary+=.exe
           fi
           cargo build --locked --release --bin harness "${target_args[@]}"
           if [[ -n "$RELEASE_TAG" ]]; then
@@ -125,13 +118,11 @@ jobs:
       - name: Verify the native bundle and run doctor
         run: |
           python=python3
-          if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
           if [[ "$RUNNER_OS" == macOS ]] && command -v python3.13 >/dev/null; then python=python3.13; fi
           if [[ "$RUNNER_OS" == Linux ]]; then "$python" -B -m unittest tools.test_release_assets; fi
           if [[ "$TARGET" == x86_64-unknown-linux-musl ]]; then "$python" -B -m unittest tools.test_build_revision; fi
           binary=runner/target/release/harness
           if [[ "$RUNNER_OS" == Linux ]]; then binary="runner/target/$TARGET/release/harness"; fi
-          if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           TEST_HARNESS_BINARY="$binary" TEST_HARNESS_TARGET="$TARGET" \
             "$python" -B -m unittest tools.test_runner_bundle
           "$python" -I -B tools/runner_bundle.py "$BUILD_REV" "$TARGET" "$binary" "$RUNNER_TEMP/bundle"

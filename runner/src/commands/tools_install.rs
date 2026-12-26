@@ -322,7 +322,6 @@ fn tool_on_path(program: &str) -> bool {
 }
 
 /// Links `.harness/tools/bin/<key>` to `target`, the program an npm install wrote.
-#[cfg(unix)]
 fn link_program(root: &Path, key: &str, target: &Path) -> Result<(), HarnessError> {
     let link = binary_path(root, key);
     std::fs::create_dir_all(bin_folder(root))
@@ -333,14 +332,6 @@ fn link_program(root: &Path, key: &str, target: &Path) -> Result<(), HarnessErro
                 "check folder rights",
             )
         })
-}
-
-#[cfg(not(unix))]
-fn link_program(_root: &Path, key: &str, _target: &Path) -> Result<(), HarnessError> {
-    Err(environment(
-        format!("npm installs of {key} are linked on unix only"),
-        "install the tool by hand and set HARNESS_ALLOW_UNPINNED_TOOLS=1",
-    ))
 }
 
 fn install_npm(

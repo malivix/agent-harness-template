@@ -1,0 +1,1 @@
+- linux-and-arm-mac (owner): The harness supports Linux (x64 and ARM64) and Macs with an Apple chip. Releases have no build for Intel Macs or Windows, and the runner does not compile on Windows. 0.4.0 is the last release with both.

@@ -439,16 +439,13 @@ fn digests(root: &Path, changed: &[PathBuf]) -> Option<BTreeMap<PathBuf, Content
         .collect()
 }
 
-/// The time of the last write, and on Unix of the last change of any kind.
+/// The time of the last write, and of the last change of any kind.
 fn written(path: &Path) -> Option<(SystemTime, i64, i64)> {
     let meta = std::fs::symlink_metadata(path).ok()?;
-    #[cfg(unix)]
     let (seconds, nanos) = {
         use std::os::unix::fs::MetadataExt;
         (meta.ctime(), meta.ctime_nsec())
     };
-    #[cfg(not(unix))]
-    let (seconds, nanos) = (0, 0);
     Some((meta.modified().ok()?, seconds, nanos))
 }
 
@@ -466,10 +463,7 @@ fn digest_of(path: &Path) -> Option<String> {
     if !meta.is_file() {
         return None;
     }
-    #[cfg(unix)]
     let executable = std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o100 != 0;
-    #[cfg(not(unix))]
-    let executable = false;
     Some(format!(
         "{} {executable}",
         sha256::hex(&std::fs::read(path).ok()?)

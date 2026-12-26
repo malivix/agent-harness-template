@@ -20,11 +20,7 @@ mod tests {
     fn run(root: &Path, program: &str, args: &[&str]) -> String {
         let mut command = Command::new(program);
         command.env_clear();
-        for key in ["PATH", "SYSTEMROOT"] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
+        command.envs(std::env::var_os("PATH").map(|value| ("PATH", value)));
         let output = command
             .current_dir(root)
             .env("HOME", root)

@@ -9,11 +9,9 @@ Compare the source commit with `manifest.json`. The CycloneDX dependency list is
 | --- | --- |
 | Linux x64 | `x86_64-unknown-linux-musl` |
 | Linux ARM64 | `aarch64-unknown-linux-musl` |
-| macOS Intel | `x86_64-apple-darwin` |
 | macOS Apple Silicon | `aarch64-apple-darwin` |
-| Windows x64 | `x86_64-pc-windows-msvc` |
 
-All five targets have Tier 2 support. CI builds each target, runs Clippy, checks the restored version and runs `harness doctor`.
+All three targets have Tier 2 support. CI builds each target, runs Clippy, checks the restored version and runs `harness doctor`.
 The full test suite runs separately on Linux.
 
 ## Linux and macOS
@@ -114,14 +112,6 @@ Keep these files in a trusted directory. Use the same environment in the project
 Run `harness init` in a new project or inspect `harness upgrade --check` in an existing one.
 The resources include the template, core, Go, Python, Rust and TypeScript packs, migrations and CI helpers.
 Project compilers and third-party tools remain separate.
-
-## Windows
-
-Download the matching `.exe`, resources and provenance. Verify each file with the same GitHub CLI flags as above. Use `Get-FileHash -Algorithm SHA256` on each file.
-Compare both results with `SHA256SUMS`. Rename the program to `harness.exe`.
-Extract the resources. Set `HARNESS_TEMPLATE_DIR` to the extracted folder.
-Use the executable for local commands. The generated CI installer requires Unix.
-The resources use symbolic links. Use a Unix environment for initialization and upgrades that create these links.
 
 ## CI without a runner build
 

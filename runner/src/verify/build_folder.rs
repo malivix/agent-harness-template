@@ -23,7 +23,7 @@ const TARGET_KEY: &str = "CARGO_BUILD_TARGET_DIR";
 const BUILD: &str = "CARGO_BUILD_BUILD_DIR";
 
 /// What Cargo's choice of a folder depends on, beside its settings files.
-const DEPENDS_ON: [&str; 10] = [
+const DEPENDS_ON: [&str; 9] = [
     TARGET,
     TARGET_KEY,
     BUILD,
@@ -33,7 +33,6 @@ const DEPENDS_ON: [&str; 10] = [
     "PATH",
     "RUSTUP_HOME",
     "RUSTUP_TOOLCHAIN",
-    "USERPROFILE",
 ];
 
 /// `cargo metadata` of an empty crate takes about 20 ms.
@@ -43,7 +42,7 @@ const LIMIT: Duration = Duration::from_secs(10);
 type Shared = [Option<PathBuf>; 2];
 
 /// The folder of a step and the values of [`DEPENDS_ON`].
-type Known = BTreeMap<(PathBuf, [Option<OsString>; 10]), Shared>;
+type Known = BTreeMap<(PathBuf, [Option<OsString>; DEPENDS_ON.len()]), Shared>;
 
 /// Where a step runs.
 #[derive(Clone, Copy)]
@@ -128,7 +127,7 @@ fn shared(env: &Env, at: Checkout<'_>) -> Shared {
 fn configured(env: &Env, folder: &Path) -> bool {
     let value = |name: &str| env.get(OsStr::new(name));
     let home = value("CARGO_HOME").map(PathBuf::from).or_else(|| {
-        let home = value("HOME").or_else(|| value("USERPROFILE"))?;
+        let home = value("HOME")?;
         Some(Path::new(home).join(".cargo"))
     });
     let names_a_folder = |settings: PathBuf| {

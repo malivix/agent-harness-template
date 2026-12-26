@@ -240,7 +240,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-289: Release bundles build with locked dependencies and an embedded revision. The owner publishes.
 - R-291: Branch installs build in a fresh folder at a stable path.
 - R-292: Linux releases use the musl target, with no dynamic loader.
-- R-293: A release has five native builds and one resource archive. `release:` resolves by pinned version and target.
+- R-293: A release has one native build for each supported system and one resource archive. `release:` resolves by pinned version and target.
 - R-295: Repeated test inventories reserve one stable path, or a unique one on contention.
 - R-296: Setup commands and tool selection can be set per job.
 - R-302: The packaged install verifies all four release proofs before installation.

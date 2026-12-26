@@ -61,7 +61,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             waits[at].push(ms);
         }
     });
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    let home = std::env::var_os("HOME");
     let mut merged = Merged::default();
     let sessions = std::thread::scope(|scope| {
         let sessions = scope.spawn(|| {

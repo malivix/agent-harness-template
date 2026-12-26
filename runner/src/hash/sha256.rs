@@ -1,7 +1,7 @@
 //! SHA-256 of a file, through the operating system's own hash program.
 //!
-//! The guard has no hash crate, so it runs `shasum -a 256` on unix and `certutil -hashfile`
-//! on Windows. `xtask` calls the same functions, so both read a digest the same way.
+//! The guard has no hash crate, so it runs `shasum -a 256`. `xtask` calls the same functions,
+//! so both read a digest the same way.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -11,20 +11,11 @@ use std::process::{Command, Stdio};
 #[must_use]
 pub(crate) fn hash_command(path: &Path) -> (&'static str, [&OsStr; 3]) {
     let path = path.as_os_str();
-    if cfg!(windows) {
-        (
-            "certutil",
-            [OsStr::new("-hashfile"), path, OsStr::new("SHA256")],
-        )
-    } else {
-        ("shasum", [OsStr::new("-a"), OsStr::new("256"), path])
-    }
+    ("shasum", [OsStr::new("-a"), OsStr::new("256"), path])
 }
 
-/// Finds the 64-digit hex digest in the output of `shasum` or `certutil`, in lower case.
-///
-/// `shasum` prints the digest first on a line. `certutil` prints it alone on a line, and some
-/// versions put spaces between byte pairs.
+/// Finds the 64-digit hex digest in the output of `shasum`, in lower case. It stands first
+/// on a line.
 #[must_use]
 pub(crate) fn digest_in(text: &str) -> Option<String> {
     let is_digest =
@@ -35,20 +26,13 @@ pub(crate) fn digest_in(text: &str) -> Option<String> {
             return Some(first.to_ascii_lowercase());
         }
         // A backslash before the digest marks an escaped filename in shasum.
-        #[cfg(unix)]
         if let Some((digest, name)) = line.strip_prefix('\\').and_then(|row| row.split_once("  "))
             && is_digest(digest)
             && (name.contains("\\\\") || name.contains("\\n"))
         {
             return Some(digest.to_ascii_lowercase());
         }
-        // A spaced digest contains exactly 64 non-space characters.
-        let spaceless: String = line
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .take(65)
-            .collect();
-        is_digest(&spaceless).then(|| spaceless.to_ascii_lowercase())
+        None
     })
 }
 

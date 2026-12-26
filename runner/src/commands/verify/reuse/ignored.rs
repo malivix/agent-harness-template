@@ -85,7 +85,7 @@ impl Walk<'_> {
         };
         let short = path.strip_prefix(self.root).unwrap_or(path).to_path_buf();
         if !meta.is_dir() {
-            let stamp = hash_of(&(meta.len(), meta.is_symlink(), last_change(&meta)?));
+            let stamp = hash_of(&(meta.len(), meta.is_symlink(), last_change(&meta)));
             self.files.push((short, stamp));
             return Some(());
         }
@@ -135,15 +135,8 @@ impl Walk<'_> {
     }
 }
 
-/// On Unix the time of the last change of any kind, which no program can set.
-#[cfg(unix)]
-#[expect(clippy::unnecessary_wraps, reason = "other systems can have no time")]
-fn last_change(meta: &Metadata) -> Option<(i64, i64)> {
+/// The time of the last change of any kind, which no program can set.
+fn last_change(meta: &Metadata) -> (i64, i64) {
     use std::os::unix::fs::MetadataExt as _;
-    Some((meta.ctime(), meta.ctime_nsec()))
-}
-
-#[cfg(not(unix))]
-fn last_change(meta: &Metadata) -> Option<std::time::SystemTime> {
-    meta.modified().ok()
+    (meta.ctime(), meta.ctime_nsec())
 }

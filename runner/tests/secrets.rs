@@ -19,7 +19,7 @@ mod tests {
                          [[fast]]\nid = \"secrets\"\ncheck = \"secrets\"\n";
 
     /// Stands for no global Git settings: a global ignore file can hide a planted file.
-    const NO_CONFIG: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    const NO_CONFIG: &str = "/dev/null";
 
     fn quality() -> String {
         let row = |qm: &str, stage: &str| {

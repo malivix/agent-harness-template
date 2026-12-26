@@ -43,6 +43,21 @@ fn a_function_has_a_name_and_an_owner() {
         ("const a = function () {}.bind(b)", vec![]),
         ("const a = (() => 1)", vec![]),
         (
+            "a.b = function () {}; c.d.e = async () => 1",
+            vec!["b", "e"],
+        ),
+        ("A.prototype.b = function c() {}", vec!["c"]),
+        ("a['b'] = () => 1; a[b] = () => 1; a = () => 1", vec!["'b'"]),
+        ("a.b = c = () => 1; a.b += () => 1", vec![]),
+        ("a.b = f(() => 1); a.b = c || (() => 1)", vec![]),
+        ("a.b = function () {}.bind(c)", vec![]),
+        (
+            "module.exports = function () { function a() {} }",
+            vec!["exports", "exports.a"],
+        ),
+        ("a.b ??= () => 1; a.B = class { c() {} }", vec!["b", "B.c"]),
+        ("function A() { this.b = () => 1 }", vec!["A", "A.b"]),
+        (
             "x = { a() {}, b: () => 1, get c() { return 1 }, async *d() {} }",
             vec!["a", "b", "c", "d"],
         ),
@@ -131,16 +146,17 @@ fn a_function_knows_its_parameters_and_its_result() {
     assert_eq!(read.tree.nodes[0].count, 5);
 }
 
+fn public(text: &str) -> Vec<String> {
+    let read = read(text);
+    let functions = read.tree.functions.iter();
+    functions
+        .filter(|function| function.flags.has(FunctionFlags::PUBLIC))
+        .map(|function| read.token(function.name))
+        .collect()
+}
+
 #[test]
 fn only_what_other_files_see_is_public() {
-    let public = |text: &str| -> Vec<String> {
-        let read = read(text);
-        let functions = read.tree.functions.iter();
-        functions
-            .filter(|function| function.flags.has(FunctionFlags::PUBLIC))
-            .map(|function| read.token(function.name))
-            .collect()
-    };
     assert_eq!(public("export function a() {} function b() {}"), ["a"]);
     assert_eq!(public("export { a as b }; function a() {}"), ["a"]);
     assert_eq!(public("export default a; const a = () => 1"), ["a"]);
@@ -151,11 +167,14 @@ fn only_what_other_files_see_is_public() {
     assert_eq!(public("class A { a() {} }"), Vec::<String>::new());
     assert_eq!(public("export const a = { b() {} }"), Vec::<String>::new());
     assert_eq!(public("export function a() { function b() {} }"), ["a"]);
-    // CommonJS.
+}
+
+#[test]
+fn what_the_object_of_exports_gets_is_public() {
     let four = "function a() {} function b() {} const c = () => 1; class D { d() {} }";
     for (text, wanted) in [
         ("module.exports = { a, D }", vec!["a", "d"]),
-        ("module.exports = { x: a, b: 1, c() {} }", vec!["a"]),
+        ("module.exports = { x: a, b: 1, y() {} }", vec!["a", "y"]),
         ("module.exports = a", vec!["a"]),
         ("module.exports.x = b; exports.y = c", vec!["b", "c"]),
         ("exports = module.exports = a", vec!["a"]),
@@ -169,13 +188,38 @@ fn only_what_other_files_see_is_public() {
         ("module.exports = x ? a : b", vec!["a", "b"]),
         (
             "module.exports = { x: () => a(b), y: function () { c() } }",
-            vec![],
+            vec!["x", "y"],
         ),
         (
             "module.exports = class extends D { x() { a() } }",
             vec!["x"],
         ),
-        ("module.exports = { x: y.a, z: (b) => c }", vec![]),
+        ("module.exports = { x: y.a, z: (b) => c }", vec!["z"]),
+        (
+            "module.exports = { x: { y() {} }, z: f({ w() {} }) }",
+            vec!["y"],
+        ),
+        (
+            "exports.x = () => 1; module.exports.y = function z() {}",
+            vec!["x", "z"],
+        ),
+        ("function f() { exports.x = () => 1 }", vec!["x"]),
+        ("exports.x ??= a", vec!["a"]),
+        (
+            "module['exports'].x = a; module[\"exports\"] = { b }",
+            vec!["a", "b"],
+        ),
+        ("exports[x] = a; exports['y'] = () => 1", vec!["a", "'y'"]),
+        ("this.x = a; function f() { this.y = b }", vec!["a"]),
+        (
+            "const e = module.exports; e.x = a; e.y = () => 1",
+            vec!["a", "y"],
+        ),
+        ("var e = exports = module.exports = {}; e.x = a", vec!["a"]),
+        (
+            "const e = exports.x; e.y = a; const g = { h: exports }; h.x = b",
+            vec![],
+        ),
         (
             "exports = { a }; module.a = b; a.exports = c; x = a",
             vec![],
@@ -186,6 +230,73 @@ fn only_what_other_files_see_is_public() {
     }
     let read = read("const a = exports.b = () => { }; const c = 1");
     let items: Vec<_> = read.tree.items.iter().map(|item| item.visibility).collect();
-    assert_eq!(items, [Visibility::Public, Visibility::Private]);
+    assert_eq!(
+        items,
+        [Visibility::Public, Visibility::Public, Visibility::Private]
+    );
     assert_eq!(public("module.exports = function a() {}"), ["a"]);
+}
+
+/// Each item as its name and who can use it, with `~` when its name holds only in its place.
+fn reach(text: &str) -> Vec<String> {
+    let read = read(text);
+    assert_eq!(read.gaps(), 0, "{text}: {:?}", read.tree.gaps);
+    let items = read.tree.items.iter();
+    items
+        .map(|item| {
+            let mark = if item.is_local { "~" } else { "" };
+            format!("{mark}{} {:?}", read.token(item.name), item.visibility)
+        })
+        .collect()
+}
+
+/// Nobody knows who holds the object, so its functions are neither private nor exported.
+#[test]
+fn a_function_in_a_member_is_open_to_the_package() {
+    for (text, wanted) in [
+        ("A.prototype.b = () => 1", vec!["b Package"]),
+        (
+            "A.prototype = { b() {}, c: () => 1 }",
+            vec!["b Package", "c Package"],
+        ),
+        ("(function () { a.b = () => 1 })()", vec!["b Package"]),
+        ("(function () { exports.b = () => 1 })()", vec!["b Public"]),
+        ("x = { b() {} }", vec!["~b Private"]),
+    ] {
+        assert_eq!(reach(text), wanted, "{text}");
+    }
+}
+
+#[test]
+fn exports_that_go_elsewhere_leave_nothing_private() {
+    for text in [
+        "Object.assign(exports, { a })",
+        "Object.defineProperty(module.exports, 'a', { get: () => a })",
+        "(0, exports).b = a",
+        "f(module)",
+        "f({ exports })",
+        "f({ ...module.exports })",
+        "const { exports: e } = module; e.b = a",
+        "module[b].c = a",
+        "let e; e = module.exports; e.b = a",
+        "let e; e = module.exports = {}; e.b = a",
+        "const e = exports; f(e)",
+        "(function (e) { e.b = a })(this)",
+    ] {
+        let items = reach(&format!("function a() {{}} {text}"));
+        assert_eq!(items[0], "a Package", "{text}");
+    }
+    for text in [
+        "if (typeof module !== 'undefined' && require.main === module) { a() }",
+        "if (typeof exports === 'object') { exports.b = 1 }",
+        "module && module.hot; exports.b(module.id)",
+        "const e = module.exports; e.b = 1",
+        "class B { c = f(this) }",
+        // Such a file has other exports, and the word is a name as any other.
+        "f(module); export { b }",
+        "import b from 'b'; f(exports)",
+    ] {
+        let items = reach(&format!("function a() {{}} {text}"));
+        assert_eq!(items[0], "a Private", "{text}");
+    }
 }

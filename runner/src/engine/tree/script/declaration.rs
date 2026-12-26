@@ -67,13 +67,15 @@ impl Script<'_> {
             self.end_signature(item);
         }
         if self.eat_equal()? {
-            self.expression(Context {
-                naming: Some(Naming {
-                    token,
-                    item,
-                    visibility,
-                }),
-                ..Context::PLAIN
+            let naming = Naming {
+                item,
+                ..Naming::new(token, visibility)
+            };
+            self.follow_exports(token, |script| {
+                script.expression(Context {
+                    naming: Some(naming),
+                    ..Context::PLAIN
+                })
             })?;
         }
         if let Some(item) = item {

@@ -812,25 +812,46 @@ fn a_filter_of_the_repository_neither_runs_nor_hides_an_edit() {
     assert!(!mark.exists(), "the filter ran");
 }
 
-/// Git LFS holds a pointer, and the checkout has the content.
+/// Git LFS holds a pointer with the size and the hash, and the checkout has the content.
 #[test]
-fn a_large_file_with_the_size_of_its_pointer_is_no_change() {
-    let pointer = |size: u32| {
-        let id = "0".repeat(64);
+fn a_file_is_what_its_pointer_says_only_with_the_same_content() {
+    let pointer = |text: &[u8]| {
+        let (id, size) = (crate::sha256::hex(text), text.len());
         format!("version https://git-lfs.github.com/spec/v1\noid sha256:{id}\nsize {size}\n")
     };
-    let (small, code) = (pointer(4), pointer(3));
-    let files = [("a.bin", small.as_str()), ("b.rs", code.as_str())];
+    let large = vec![b'x'; Limits::FILE_BYTES + 1];
+    let (data, code, large_pointer) = (pointer(b"a,1\n"), pointer(b"ab\n"), pointer(&large));
+    let files = [
+        ("a.csv", data.as_str()),
+        ("b.rs", code.as_str()),
+        ("c.bin", large_pointer.as_str()),
+    ];
     let fixture = repository("source_lfs", &files);
     fixture.write(".gitattributes", "* filter=lfs\n");
     fixture.commit("attributes");
-    fixture.write("a.bin", "four");
+    fixture.write("a.csv", "a,1\n");
     fixture.write("b.rs", "ab\n");
+    fs::write(fixture.root().join("c.bin"), &large).unwrap();
     let set = list(&fixture, "main");
-    assert!(change(&set, "a.bin").is_none());
-    assert!(change(&set, "b.rs").is_some());
-    fixture.write("a.bin", "fours");
-    assert!(change(&list(&fixture, "main"), "a.bin").is_some());
+    for path in ["a.csv", "b.rs", "c.bin"] {
+        assert!(change(&set, path).is_none(), "{path}");
+    }
+    // Nobody hashed the large one, so it is no pass.
+    let gaps: Vec<_> = set
+        .gaps
+        .iter()
+        .map(|gap| (&*gap.path, gap.reason))
+        .collect();
+    assert_eq!(gaps, [(Path::new("c.bin"), Reason::TooLarge)]);
+
+    fixture.write("a.csv", "a,9\n");
+    fixture.write("b.rs", "ac\n");
+    fs::write(fixture.root().join("c.bin"), &large[1..]).unwrap();
+    let edited = list(&fixture, "main");
+    for path in ["a.csv", "b.rs", "c.bin"] {
+        assert!(change(&edited, path).is_some(), "{path}");
+    }
+    assert_eq!(edited.gaps, []);
 }
 
 #[test]

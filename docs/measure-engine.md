@@ -6,7 +6,7 @@ Date: 2026-12-26
 
 How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Wave 1 is built: the engine reads the files, joins the imports and keeps the history. No row uses it yet, and `harness verify` does not start it. The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
-Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Linux, Windows and a cold file cache were never tried.
+Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. On Linux only the store ran, in a container. Windows and a cold file cache were never tried.
 
 ## 1. The design in short
 
@@ -74,6 +74,7 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 - With one merge base, a run starts Git 8 times, once more in a shallow clone and once more for each question about changes when files have a filter. The runner's own start for the commit IDs is one of them.
 - A repository inside of the project that Git does not list is named as unread, unless it is another worktree of the same one.
 - A shallow or partial clone, a Git LFS pointer or a missing Git is recognized first and named.
+- A file that Git LFS holds is unchanged when its size and hash are those of the pointer. Above 8 MiB nobody hashes it: with the right size it is a gap.
 
 **Generated and vendored files** get no findings, but their names, imports and calls are read, because one of them can hold the only caller. The rules at the merge base decide the class of a file. A change that marks its own file as generated is shown and gains nothing.
 
@@ -103,7 +104,8 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 - Rust: items that a macro makes, and the bodies of `macro_rules!`. A call inside a macro has no row as a call, only its names count as used. A function whose macro holds a branch says that a part of it was not read.
 - Rust: how often a condition can run that mixes `&&` and `||` in brackets of its own. `(a || b) && c` is counted without the brackets.
-- JavaScript: exports through `Object.defineProperty`, `Object.assign` or a computed name.
+- JavaScript: what gets into the exports where the object goes elsewhere, as in `f(exports)`, `Object.assign(exports, a)` or `(0, exports).a = b`. No name of such a file counts as private then. A function in another member, such as `A.prototype.f`, counts as open to the package, without its owner `A`.
+- JavaScript: exports through a variable that is used above its declaration.
 
 Fuel does not depend on a clock, so a test can check it. A step that may stop a change has fuel and no time limit, so a slow machine gives the same answer.
 
@@ -246,8 +248,8 @@ A row that the owner lets stop a change moves to a second step, `measure-gates`.
 - The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
 - Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
 - **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
-- Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for six kinds of text, with limits from 460 to 703 MiB. Four of the six kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.
-- **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. Time is compared only in the scheduled run, old and new program in turn, and only reported.
+- Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for seven kinds of text, with limits from 460 to 703 MiB. Five of the seven kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.
+- **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. It only reports and stops nobody, because it missed planted slow spots twice (X9). Start it by hand in `runner/`: `cargo test --locked --offline --test engine_work -- --ignored`. Time is compared only in the scheduled run, old and new program in turn, and only reported.
 
 ## 10. How it is proven right
 

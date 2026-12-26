@@ -4,6 +4,7 @@ use super::super::super::answer::Reason;
 use super::super::super::facts::{Access, Keyword, Node, NodeKind, Operator};
 use super::super::Moment;
 use super::Script;
+use super::common::Chain;
 use super::item::{Colon, Context};
 use super::operand::{Operand, Written};
 
@@ -38,8 +39,9 @@ impl Script<'_> {
         let mut operand = self.operand(context)?;
         let mut is_single = true;
         let named = context.naming;
-        let mut handed_out = None;
+        let mut chain = Chain::default();
         while !operand.is_end {
+            self.watch_exports(operand.first);
             let Some(role) = self.role() else { break };
             is_single = false;
             context.naming = None;
@@ -51,8 +53,8 @@ impl Script<'_> {
                     self.reader.step()?;
                 }
                 Role::Assignment { access, logical } => {
-                    if access == Access::Write && self.is_common_export(&operand) {
-                        handed_out.get_or_insert(self.reader.place());
+                    if access == Access::Write || logical.is_some() {
+                        context.naming = self.assigned(&operand, &mut chain);
                     }
                     self.write(operand.written, access)?;
                     if let Some(kind) = logical {
@@ -70,7 +72,7 @@ impl Script<'_> {
             operand = self.operand(context)?;
         }
         self.close_all(base);
-        if let Some(first) = handed_out {
+        if let Some(first) = chain.handed_out {
             self.hand_out(first, named)?;
         }
         self.reader.leave();

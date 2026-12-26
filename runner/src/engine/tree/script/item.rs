@@ -5,9 +5,7 @@ use super::super::super::facts::{
     FunctionFlags, ItemKind, ItemMark, Keyword, LiteralUse, Operator, TokenKind, TokenSpan,
     Visibility,
 };
-use super::operand::Operand;
 use super::scope::Place;
-use super::word::Word;
 use super::{Script, keyword_of, operator_of, row};
 
 /// The name that a variable, a property or a field gives to the function or class that is its
@@ -19,6 +17,24 @@ pub(super) struct Naming {
     /// The item of a variable, which then becomes that of the function.
     pub(super) item: Option<u32>,
     pub(super) visibility: Visibility,
+    /// It belongs to an object that goes further than the function or literal around it.
+    pub(super) is_member: bool,
+}
+
+impl Naming {
+    pub(super) const fn new(token: u32, visibility: Visibility) -> Self {
+        Self {
+            token,
+            item: None,
+            visibility,
+            is_member: false,
+        }
+    }
+
+    /// The same place in the code gives the name at `token` instead.
+    pub(super) const fn called(self, token: u32) -> Self {
+        Self { token, ..self }
+    }
 }
 
 /// What an expression has to know of its place.
@@ -81,7 +97,7 @@ impl Script<'_> {
 
     /// The part of the item that a user relies on ends before the next token.
     pub(super) fn end_signature(&mut self, item: u32) {
-        let last = self.reader.last();
+        let last = self.type_last();
         if let Some(item) = self.reader.tree().items.get_mut(item as usize) {
             item.signature.last = last.max(item.signature.first);
         }
@@ -98,18 +114,6 @@ impl Script<'_> {
     pub(super) fn end_names(&mut self, start: usize) {
         let last = self.reader.last();
         self.reader.tree().end_names(start, last);
-    }
-
-    /// `module.exports`, `module.exports.a` and `exports.a`, which hand out what they get.
-    pub(super) fn is_common_export(&self, target: &Operand) -> bool {
-        let names = self.segments.get(target.base..).unwrap_or_default();
-        let word = |index: usize| Word::of(self.token(*names.get(index)?));
-        !target.is_partial
-            && match word(0) {
-                Some(Word::Module) => word(1) == Some(Word::Exports),
-                Some(Word::Exports) => names.len() > 1,
-                _ => false,
-            }
     }
 
     /// Marks what the value from `first` up to here hands out: every name in it that is no key, no
@@ -196,14 +200,19 @@ impl Script<'_> {
         let count = self.reader.tree().items.len() + self.reader.tree().functions.len();
         // Each item is one step, with a search in the list of exports.
         self.reader.fuel().draw(count as u64)?;
+        let are_unclear = self.exports.are_unclear();
         let values = &self.reader.tokens().value;
         let tree = self.reader.tree();
         let mut is_public = Vec::with_capacity(tree.items.len());
         for item in &mut tree.items {
             let name = values.get(item.name as usize);
             let is_listed = name.is_some_and(|name| self.exported.binary_search(name).is_ok());
-            if item.owner.is_none() && !item.is_local && is_listed {
-                item.visibility = Visibility::Public;
+            if item.owner.is_none() && !item.is_local {
+                if is_listed {
+                    item.visibility = Visibility::Public;
+                } else if are_unclear && item.visibility == Visibility::Private {
+                    item.visibility = Visibility::Package;
+                }
             }
             // The owner of an item comes before it.
             let owner = item.owner.and_then(|owner| is_public.get(owner as usize));

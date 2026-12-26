@@ -223,19 +223,21 @@ impl Script<'_> {
                 }
                 return self.group(operand);
             }
-            (_, Some(Operator::BracketOpen | Operator::BraceOpen)) => self.collection()?,
+            (_, Some(Operator::BracketOpen | Operator::BraceOpen)) => {
+                self.collection(context.naming)?;
+            }
             _ => self.no_value(&mut operand),
         }
         Ok(operand)
     }
 
     /// An array, an object, or a pattern that gets a value.
-    fn collection(&mut self) -> Result<(), Reason> {
+    fn collection(&mut self, naming: Option<Naming>) -> Result<(), Reason> {
         let mate = self.reader.mate();
         if mate.is_some_and(|mate| self.is_at(mate + 1, Operator::Equal)) {
             self.target(Target::WRITTEN)
         } else if self.reader.is_operator(Operator::BraceOpen) {
-            self.object()
+            self.object(naming)
         } else {
             self.array()
         }
@@ -359,7 +361,7 @@ impl Script<'_> {
         let first = self.reader.place();
         self.reader.step()?;
         self.reader.eat_operator(Operator::Star)?;
-        let naming = self.own_name()?.or(naming);
+        let naming = self.own_name(naming)?;
         let has_body = self.function(Start {
             first,
             naming,
@@ -372,8 +374,8 @@ impl Script<'_> {
         Ok(operand)
     }
 
-    /// The name that a function or class writes itself.
-    pub(super) fn own_name(&mut self) -> Result<Option<Naming>, Reason> {
+    /// The name that a function or class writes itself, else the `given` one.
+    pub(super) fn own_name(&mut self, given: Option<Naming>) -> Result<Option<Naming>, Reason> {
         // `class extends A` and `class implements A` have none.
         let is_name = self.reader.kind() == TokenKind::Name
             && !(self.is_word(Word::Implements) && self.reader.ahead(1).0 == TokenKind::Name);
@@ -381,15 +383,17 @@ impl Script<'_> {
             || self.reader.is_keyword(Keyword::Yield)
             || self.reader.is_keyword(Keyword::Let);
         if !is_name && !is_word {
-            return Ok(None);
+            return Ok(given);
         }
         let token = self.reader.place();
         self.reader.step()?;
-        Ok(Some(Naming {
-            token,
-            item: None,
-            visibility: Visibility::Private,
-        }))
+        // The name of `export default class` is the word `default`, which the own one replaces.
+        // A variable keeps its item, and the own name holds only inside.
+        let given = given.filter(|given| given.item.is_none());
+        Ok(Some(given.map_or(
+            Naming::new(token, Visibility::Private),
+            |given| given.called(token),
+        )))
     }
 
     pub(super) fn suffixes(
@@ -524,13 +528,9 @@ impl Script<'_> {
     }
 
     /// A property with a function as its value gives it a name.
-    pub(super) fn property_context(token: u32, visibility: Visibility) -> Context {
+    pub(super) fn property_context(naming: Naming) -> Context {
         Context {
-            naming: Some(Naming {
-                token,
-                item: None,
-                visibility,
-            }),
+            naming: Some(naming),
             ..Context::used(LiteralUse::Built)
         }
     }

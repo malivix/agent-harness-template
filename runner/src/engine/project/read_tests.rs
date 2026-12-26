@@ -314,6 +314,36 @@ fn before_and_after(path: &str, old: &str, new: &str) -> Reading {
         .read(1, BASE, &with_threads(1))
 }
 
+/// The lexer joins the end of a type with the `=` behind it. That is no part of the type.
+#[test]
+fn a_type_has_the_same_text_with_and_without_a_space_before_the_equal_sign() {
+    for (joined, wanted) in [
+        ("let b: Promise<void>= x;", "b: Promise<void>"),
+        ("let b: A<B<void>>= x;", "b: A<B<void>>"),
+        ("let b: A<B<C<void>>>= x;", "b: A<B<C<void>>>"),
+        ("function f(b: A<B>= x) {}", "A<B>"),
+        ("class C { b: A<B<D>>= x }", "A<B<D>>"),
+        ("class C { constructor(private b: A<B>= x) {} }", "A<B>"),
+        ("const f = (b): A<B>=> x;", "A<B>"),
+        ("const f = (b): A<B<C>>=> x;", "A<B<C>>"),
+    ] {
+        let spaced = joined.replacen(">=", "> =", 1);
+        let reading = before_and_after("a.ts", &spaced, joined);
+        let names = reading.head.names();
+        let has_it = |project: &Project| {
+            let record = &project.records()[0];
+            let signatures = record.items.iter().map(|item| Some(item.signature));
+            let parameters = record.parameters.iter().map(|one| one.written);
+            let members = record.members.iter().map(|one| one.written);
+            let results = record.functions.iter().map(|one| one.result);
+            let mut texts = signatures.chain(parameters).chain(members).chain(results);
+            texts.any(|text| text.is_some_and(|text| names.name(text) == wanted))
+        };
+        assert!(has_it(&reading.bases.as_ref().unwrap()[0]), "{spaced}");
+        assert!(has_it(&reading.head), "{joined}");
+    }
+}
+
 /// Everything after the first edit has the order and another body, so only the place can tell.
 #[test]
 fn a_function_is_paired_with_the_one_in_the_same_impl_or_with_the_same_computed_name() {

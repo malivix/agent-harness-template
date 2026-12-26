@@ -550,12 +550,12 @@ impl Source<'_> {
         self.raw(mark.name, self.name(row.name))
     }
 
-    /// `{ default() {} }` and `function: () => 1` do have such a name.
+    /// `{ default() {} }`, `function: () => 1` and `a.default = () => 1` do have such a name.
     fn is_member(&self, mark: &FunctionMark) -> bool {
         let next = self.operator(mark.name + 1);
         let is_method = self.keyword(mark.name) == Some(Keyword::Default)
             && matches!(next, Some(Operator::ParenOpen | Operator::Less));
-        is_method || next == Some(Operator::Colon)
+        is_method || matches!(next, Some(Operator::Colon | Operator::Equal))
     }
 
     fn start_and_role(&self, mark: &FunctionMark) -> (u32, Role) {

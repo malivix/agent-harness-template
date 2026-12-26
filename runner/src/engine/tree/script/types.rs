@@ -19,6 +19,8 @@ pub(super) struct TypeLooks {
     comparisons: Vec<u32>,
     /// Where the last type or list of types ended that the reader passed. A `>=` there closes it.
     passed: Option<u32>,
+    /// The end of the last type, when it is a `>=` whose `>` belongs to the type.
+    joined: Option<u32>,
 }
 
 impl Script<'_> {
@@ -73,8 +75,19 @@ impl Script<'_> {
             return Ok(None);
         };
         self.pass_type(end)?;
-        let last = self.reader.last().max(first);
+        let last = self.type_last().max(first);
         Ok(Some(TokenSpan { first, last }))
+    }
+
+    /// The last token of the type that ends here. A `>=` counts with its `>`, and
+    /// [`Texts::written`](crate::engine::names::Texts::written) leaves out the `=`.
+    pub(super) fn type_last(&self) -> u32 {
+        let here = self.reader.place();
+        if self.looks.joined == Some(here) {
+            here
+        } else {
+            self.reader.last()
+        }
     }
 
     /// Moves over `: T` when it is here.
@@ -199,6 +212,7 @@ impl Script<'_> {
             self.reader.step()?;
         }
         self.looks.passed = Some(end);
+        self.looks.joined = (!open.is_empty() && self.closes_types_with_equal(end)).then_some(end);
         Ok(())
     }
 

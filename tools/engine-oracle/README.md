@@ -67,7 +67,7 @@ No other block is a function: Rust `async`, `const` and `try` blocks, class bodi
 | Python | `async` or `def`; `lambda` |
 | TypeScript | `function`; the name of a method or accessor; `constructor`; the first token of an arrow function |
 
-**`name`** is the name alone, as written, with `r#` or `#` if it has one. Quoted and computed names keep their quotes and brackets. Python names are in the form NFKC, as the language compares them. A closure has the name "", except in TypeScript, where the language names it: its own name, else the name of the variable, property or class field whose whole value it is. Round brackets or a call around the closure end that rule. A function without a name (`export default function () {}`) has "".
+**`name`** is the name alone, as written, with `r#` or `#` if it has one. Quoted and computed names keep their quotes and brackets. Python names are in the form NFKC, as the language compares them. A closure has the name "", except in TypeScript, where the language names it: its own name, else the name of the variable, property, class field or assigned member (`b` in `a.b = () => 1`, `"b"` in `a["b"] = () => 1`) whose whole value it is. Round brackets or a call around the closure end that rule. A function without a name (`export default function () {}`) has "".
 
 **`owner`** is the nearest thing around it that has a name: a function, class, Rust `impl` or `trait`. For an `impl` it is the last name in the path of the type, through `&`, `*` and round brackets, else "". For a Go method it is the type of the receiver. Modules, namespaces, object literals, interfaces and closures without a name are passed over. The owner "" means the file.
 

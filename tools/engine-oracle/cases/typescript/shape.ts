@@ -55,3 +55,7 @@ type Test<A> = A extends string ? 1 : 2;
 declare function ambient(): void;
 interface Shape { area(): number }
 function outer() { const inner = () => { function deep() { } }; }
+api.extra = () => { };
+api['more'] = function () { };
+api.none = memo(() => 1);
+exports.default = () => { };

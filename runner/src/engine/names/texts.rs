@@ -120,7 +120,8 @@ impl<'a> Texts<'a> {
     }
 
     /// A part of the file with single spaces and without comments. A break beside a bracket is
-    /// left out, so a list that was put on several lines has the same text.
+    /// left out, so a list that was put on several lines has the same text. The `=` of a last
+    /// `>=` is left out too: only the `>` ends a type, as in `let a: B<C>= d`.
     ///
     /// # Errors
     ///
@@ -149,7 +150,10 @@ impl<'a> Texts<'a> {
         let mut end = None;
         for token in span.first..=span.last {
             self.fuel.draw(1)?;
-            let bytes = self.bytes(token);
+            let mut bytes = self.bytes(token);
+            if token == span.last && matches!(bytes, b">=" | b">>=" | b">>>=") {
+                bytes = &bytes[..bytes.len() - 1];
+            }
             if bytes.is_empty() {
                 continue;
             }

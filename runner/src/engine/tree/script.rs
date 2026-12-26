@@ -19,6 +19,7 @@
 mod arrow;
 mod call;
 mod class;
+mod common;
 mod declaration;
 mod expression;
 mod function;
@@ -44,6 +45,7 @@ use super::super::facts::{
 };
 use super::TreeReader;
 use arrow::ColonLook;
+use common::Exports;
 use scope::Scope;
 use types::TypeLooks;
 use word::Word;
@@ -58,6 +60,7 @@ pub(super) fn tree(reader: TreeReader<'_>, language: SourceLanguage) -> Result<(
         looks: TypeLooks::default(),
         colons: Vec::new(),
         exported: Vec::new(),
+        exports: Exports::default(),
         ifs: Vec::new(),
         segments: Vec::new(),
         arguments: Vec::new(),
@@ -89,6 +92,7 @@ struct Script<'a> {
     colons: Vec<ColonLook>,
     /// The numbers of the names in `export { a, b }`, which can stand before their declaration.
     exported: Vec<u32>,
+    exports: Exports,
     /// The nodes of open chains of `else if`.
     ifs: Vec<NodeIndex>,
     segments: Vec<u32>,

@@ -169,6 +169,33 @@ fn lines_are_those_of_the_patch() {
     }
 }
 
+/// Git counts no lines there, but the patch shows the one of the link.
+#[cfg(unix)]
+#[test]
+fn a_link_that_becomes_a_binary_file_or_the_reverse_has_no_lines() {
+    let fixture = Fixture::new("history_link_and_binary");
+    fixture.git_init();
+    let place = |name: &str| fixture.root().join(name);
+    std::os::unix::fs::symlink("c.txt", place("link")).unwrap();
+    fixture.write("binary", "\0\u{1}\0");
+    fixture.write("text", "a\n");
+    fixture.commit("one");
+    std::fs::remove_file(place("link")).unwrap();
+    fixture.write("link", "\0\u{1}\0");
+    make_link(&place("binary"));
+    fixture.write("text", "b\n");
+    let head = fixture.commit("two");
+    let sources = sources(fixture.root(), &head, Err(Reason::NoMergeBase));
+    let found = history(&sources, HistoryScope::Year, &off(), &work()).unwrap();
+    let lines = commit_lines(&sources, &found, &off(), &work()).unwrap();
+    let files = found.commits[0].files.iter().zip(&lines[0].files);
+    let files: Vec<_> = files
+        .map(|(file, own)| (file.status, own.added.len(), own.removed.len()))
+        .collect();
+    let changed = (ChangeStatus::TypeChanged, 0, 0);
+    assert_eq!(files, [changed, changed, (ChangeStatus::Modified, 1, 1)]);
+}
+
 #[test]
 fn a_change_has_the_commits_since_all_bases() {
     let fixture = Fixture::new("history_this_change");

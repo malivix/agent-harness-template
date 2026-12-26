@@ -17,3 +17,7 @@ function first=53 last=53 role=closure
 function first=57 last=57 role=function name=outer
 function first=57 last=57 role=closure name=inner owner=outer
 function first=57 last=57 role=function name=deep owner=inner
+function first=58 last=58 role=closure name=extra
+function first=59 last=59 role=closure name="'more'"
+function first=60 last=60 role=closure
+function first=61 last=61 role=closure name=default

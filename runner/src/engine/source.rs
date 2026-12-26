@@ -50,7 +50,8 @@ use crate::git::{self, Commit, partial};
 /// commit that the change goes to; without one it is found as `verify` finds it.
 ///
 /// A repository without a base, with too many or with no Git is no error: `Change::bases` says so.
-/// Another repository inside this one is a gap: its files are not listed.
+/// Another repository inside this one is a gap: its files are not listed. So is a file of Git LFS
+/// that has the right size and is too large to compare.
 ///
 /// # Errors
 ///
@@ -93,9 +94,11 @@ fn sources_with(
         }
     };
     disk::settle(joined.files.iter().map(|file| file.look));
+    let modules = modules.iter().map(|path| (path, Reason::PartUnread));
+    let unsure = joined.unsure.iter().map(|path| (path, Reason::TooLarge));
     let gaps = modules
-        .iter()
-        .map(|path| Gap::file(path, Reason::PartUnread));
+        .chain(unsure)
+        .map(|(path, reason)| Gap::file(path, reason));
     Ok(SourceSet {
         root: root.to_path_buf(),
         files: joined.files,

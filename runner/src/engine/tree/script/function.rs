@@ -4,7 +4,7 @@ use super::super::super::answer::Reason;
 use super::super::super::facts::{
     ClosureMark, FunctionFlags, FunctionMark, ItemKind, Keyword, LiteralUse, MemberKind,
     MemberMark, NameReach, NodeIndex, NodeKind, Operator, ParameterKind, ParameterMark, Rows,
-    TokenKind, TokenSpan,
+    TokenKind, TokenSpan, Visibility,
 };
 use super::item::{Colon, Context, Naming};
 use super::pattern::Target;
@@ -51,7 +51,12 @@ struct Early {
 
 impl Script<'_> {
     /// Reads a function from its type parameters or parameters on. False when it has no body.
-    pub(super) fn function(&mut self, start: Start) -> Result<bool, Reason> {
+    pub(super) fn function(&mut self, mut start: Start) -> Result<bool, Reason> {
+        let naming = start.naming.filter(|naming| naming.is_member);
+        if naming.is_some_and(|naming| naming.visibility == Visibility::Public) {
+            // A function around it does not hide an export.
+            start.flags = start.flags.with(FunctionFlags::PUBLIC);
+        }
         let open = self.open_function(start)?;
         let early = self.open_early()?;
         let base = self.parameters.len();
@@ -173,7 +178,11 @@ impl Script<'_> {
     /// The item of a function or class with this name. That of a variable changes its kind.
     pub(super) fn named_item(&mut self, naming: Naming, kind: ItemKind) -> u32 {
         let Some(number) = naming.item else {
-            return self.item(naming.token, kind, naming.visibility);
+            let number = self.item(naming.token, kind, naming.visibility);
+            if let Some(item) = self.reader.tree().items.get_mut(number as usize) {
+                item.is_local &= !naming.is_member;
+            }
+            return number;
         };
         if let Some(item) = self.reader.tree().items.get_mut(number as usize) {
             item.kind = kind;

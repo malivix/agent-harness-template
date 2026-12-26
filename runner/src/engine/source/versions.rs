@@ -10,6 +10,7 @@ use super::lines::{self, Lines};
 use super::lists::{Difference, Listed, Word};
 use super::objects::Objects;
 use super::{Bases, class};
+use crate::engine::Limits;
 use crate::engine::facts::{
     ByteOrigin, ChangeStatus, ChangedFile, FileLook, ObjectId, PathClass, SideSet, SourceFile,
     SourceLanguage,
@@ -30,6 +31,8 @@ pub(super) struct Head {
 pub(super) struct Joined {
     pub(super) files: Vec<SourceFile>,
     pub(super) changed: Vec<ChangedFile>,
+    /// Files that Git LFS holds and that are too large to compare. They have the right size.
+    pub(super) unsure: Vec<Arc<Path>>,
 }
 
 /// A file at one base that can differ from today's.
@@ -107,6 +110,7 @@ struct Join<'a> {
     /// The old versions, with an equal one once for each file of today that it belongs to.
     versions: Vec<(SourceFile, ObjectId)>,
     changed: Vec<ChangedFile>,
+    unsure: Vec<Arc<Path>>,
     today: Today,
     old_text: Vec<u8>,
 }
@@ -120,6 +124,7 @@ impl<'a> Join<'a> {
             bases,
             versions: Vec::new(),
             changed: Vec::new(),
+            unsure: Vec::new(),
             today: Today::default(),
             old_text: Vec::new(),
         }
@@ -196,7 +201,7 @@ impl<'a> Join<'a> {
         let lines = match (old_text, new_text) {
             (Some(a), Some(b)) if lines::is_text(a) && lines::is_text(b) => lines::compare(a, b),
             (Some(a), Some(b)) if a == b => None,
-            (Some(a), _) if self.is_pointed_at(old, a) => None,
+            (Some(a), b) if self.can_be_pointed_at(old, a, b) => None,
             _ => Some(Lines {
                 added: old.head.map_or_else(Vec::new, |_| lines::all(new_text)),
                 removed: lines::all(old_text),
@@ -206,6 +211,9 @@ impl<'a> Join<'a> {
             .head
             .map(|place| (place, Arc::clone(&self.heads[place].listed.path)));
         let is_moved = head.as_ref().is_some_and(|(_, path)| *path != old.path);
+        if let (Some((_, path)), None, None) = (&head, &lines, new_text) {
+            self.unsure.push(Arc::clone(path));
+        }
         if let (Some((place, _)), None, false) = (&head, &lines, is_moved) {
             // Only its mode or its line ends differ, or it is hidden and nobody edited it.
             for same in group {
@@ -262,16 +270,20 @@ impl<'a> Join<'a> {
         Ok(())
     }
 
-    /// Whether `text` is what Git LFS holds in the place of today's file. Its size must do: the
-    /// content is large, and no reader looks at it. A file with code has no such excuse.
-    fn is_pointed_at(&self, old: &Old, text: &[u8]) -> bool {
+    /// Whether `pointer` is what Git LFS holds in the place of today's file: its size and hash are
+    /// right. For a file above the limit the size alone counts, and then it is unsure.
+    fn can_be_pointed_at(&self, old: &Old, pointer: &[u8], today: Option<&[u8]>) -> bool {
         let Some(head) = old.head.and_then(|place| self.heads.get(place)) else {
             return false;
         };
+        let size = disk::size(head.look);
         head.listed.word == Word::Converted
-            && SourceLanguage::of(&head.listed.path).is_none()
-            && lines::is_pointer(text)
-            && lines::pointed_size(text) == Some(disk::size(head.look))
+            && lines::is_pointer(pointer)
+            && lines::pointed(pointer, b"size ") == Some(size.to_string().as_bytes())
+            && today.map_or(size > Limits::FILE_BYTES as u64, |today| {
+                let hash = crate::sha256::hex(today);
+                lines::pointed(pointer, b"oid sha256:") == Some(hash.as_bytes())
+            })
     }
 
     /// The files that the first base does not have.
@@ -321,9 +333,13 @@ impl<'a> Join<'a> {
         files.extend(self.versions.into_iter().map(|(version, _)| version));
         files.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| rank(a).cmp(&rank(b))));
         self.changed.sort_by(|a, b| a.path.cmp(&b.path));
+        // A file can differ from each base in another way.
+        self.unsure.sort_unstable();
+        self.unsure.dedup();
         Joined {
             files,
             changed: self.changed,
+            unsure: self.unsure,
         }
     }
 }

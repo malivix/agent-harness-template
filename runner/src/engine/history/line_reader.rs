@@ -37,6 +37,7 @@ fn patch(
 ) -> Result<(), Reason> {
     // Parts of the last file that are still to come.
     let mut parts = 0;
+    let mut is_binary = false;
     // A zero byte stands before the next commit. Lines with one are read as part of a hunk.
     while !matches!(log.peek()?, None | Some(0)) {
         let line = log.line()?;
@@ -44,6 +45,7 @@ fn patch(
             if parts == 0 {
                 let file = raw.get(files.len()).ok_or(Reason::Unreadable)?;
                 files.push(FileLines::default());
+                is_binary = false;
                 // A file that becomes a link is shown as deleted and then as new.
                 parts = if file.status == ChangeStatus::TypeChanged {
                     2
@@ -56,6 +58,13 @@ fn patch(
             let (removed, added) = hunk_sizes(sizes)?;
             let file = files.last_mut().ok_or(Reason::Unreadable)?;
             hunk(removed, added, log, file)?;
+            if is_binary {
+                *file = FileLines::default();
+            }
+        } else if line.starts_with(b"Binary files ") {
+            // Git counts no line of a link that became such a file, or the reverse, and shows it.
+            *files.last_mut().ok_or(Reason::Unreadable)? = FileLines::default();
+            is_binary = true;
         }
     }
     if files.len() == raw.len() && parts == 0 {

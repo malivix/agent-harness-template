@@ -11,8 +11,11 @@ use super::scope::Place;
 use super::word::Word;
 
 impl Script<'_> {
-    /// `{ a, b: 1, ["c"]: 2, d() {}, get e() {}, ...f }`.
-    pub(super) fn object(&mut self) -> Result<(), Reason> {
+    /// `{ a, b: 1, ["c"]: 2, d() {}, get e() {}, ...f }`. What holds for the member that `naming`
+    /// names holds for its own members too.
+    pub(super) fn object(&mut self, naming: Option<Naming>) -> Result<(), Reason> {
+        let naming = naming.filter(|naming| naming.is_member);
+        let naming = naming.unwrap_or(Naming::new(0, Visibility::Private));
         let Some(mate) = self.enter_group()? else {
             return Ok(());
         };
@@ -22,7 +25,7 @@ impl Script<'_> {
         }
         while self.reader.place() < mate {
             let since = self.reader.place();
-            self.property()?;
+            self.property(naming)?;
             if self.reader.place() < mate {
                 self.expect(Operator::Comma)?;
             }
@@ -32,7 +35,7 @@ impl Script<'_> {
         self.leave_group(mate)
     }
 
-    fn property(&mut self) -> Result<(), Reason> {
+    fn property(&mut self, naming: Naming) -> Result<(), Reason> {
         if self.reader.eat_operator(Operator::Ellipsis)? {
             return self.expression(Context::used(LiteralUse::Built));
         }
@@ -53,13 +56,17 @@ impl Script<'_> {
             return Ok(());
         };
         if self.starts_parameters() {
-            return self.method(name, flags, Visibility::Private);
+            if !self.member_function(naming.called(name), flags)? {
+                self.unknown_here();
+            }
+            return Ok(());
         }
         if self.reader.eat_operator(Operator::Colon)? {
-            return self.expression(Self::property_context(name, Visibility::Private));
+            return self.expression(Self::property_context(naming.called(name)));
         }
         if is_name {
             self.mark_field(name);
+            self.watch_exports(name);
         } else {
             self.unknown_here();
         }
@@ -72,33 +79,15 @@ impl Script<'_> {
         self.reader.tree().names.push(NameMark { token, reach });
     }
 
-    /// A function in an object that must have a body.
-    fn method(
-        &mut self,
-        token: u32,
-        flags: FunctionFlags,
-        visibility: Visibility,
-    ) -> Result<(), Reason> {
-        if !self.member_function(token, flags, visibility)? {
-            self.unknown_here();
-        }
-        Ok(())
-    }
-
     /// A method, from its parameters on. False when it has no body.
     pub(super) fn member_function(
         &mut self,
-        token: u32,
+        naming: Naming,
         flags: FunctionFlags,
-        visibility: Visibility,
     ) -> Result<bool, Reason> {
         self.function(Start {
-            first: token,
-            naming: Some(Naming {
-                token,
-                item: None,
-                visibility,
-            }),
+            first: naming.token,
+            naming: Some(naming),
             flags,
             colon: Colon::Free,
         })

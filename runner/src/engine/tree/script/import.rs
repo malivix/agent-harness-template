@@ -27,6 +27,7 @@ impl Script<'_> {
         let token = self.reader.place();
         // `export import a = b.c`.
         self.is_exported = false;
+        self.exports.is_module = true;
         self.reader.step()?;
         let is_type_only = self.starts_type_import();
         if is_type_only {
@@ -219,7 +220,7 @@ impl Script<'_> {
             && (self.reader.is_keyword(Keyword::With) || self.reader.kind() == TokenKind::Name);
         if has_attributes {
             self.reader.step()?;
-            self.object()?;
+            self.object(None)?;
         }
         self.end_statement()
     }
@@ -227,6 +228,7 @@ impl Script<'_> {
     /// An `export` statement.
     pub(super) fn export(&mut self) -> Result<(), Reason> {
         let token = self.reader.place();
+        self.exports.is_module = true;
         // `export default` and declarations write their own node.
         if self.is_operator_ahead(1, Operator::BraceOpen)
             || self.is_operator_ahead(1, Operator::Star)
@@ -311,11 +313,7 @@ impl Script<'_> {
     /// `export default`. A function or class without a name has the word `default` as its name,
     /// as in the language.
     fn export_default(&mut self) -> Result<(), Reason> {
-        let naming = Naming {
-            token: self.reader.place(),
-            item: None,
-            visibility: Visibility::Public,
-        };
+        let naming = Naming::new(self.reader.place(), Visibility::Public);
         self.reader.step()?;
         let is_async = self.is_word(Word::Async)
             && self.is_near(1)
@@ -352,16 +350,10 @@ impl Script<'_> {
         let first = self.reader.place();
         self.reader.step()?;
         self.reader.eat_operator(Operator::Star)?;
-        let naming = match self.own_name()? {
-            Some(own) => Naming {
-                visibility: naming.visibility,
-                ..own
-            },
-            None => naming,
-        };
+        let naming = self.own_name(Some(naming))?;
         let has_body = self.function(super::function::Start {
             first,
-            naming: Some(naming),
+            naming,
             flags,
             colon: Colon::Free,
         })?;

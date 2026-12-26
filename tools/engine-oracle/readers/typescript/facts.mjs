@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { nameOf } from "./names.mjs";
+import { memberOf, nameOf } from "./names.mjs";
 
 const LITERALS = new Map([
   [ts.SyntaxKind.StringLiteral, "text"],
@@ -95,7 +95,7 @@ export function facts(tree, path, line) {
   function addType(node) {
     const form = typeForm(node);
     const name = form && nameOf(node, tree);
-    if (name) found.push({ kind: "type", path, line: start(node.name ?? node.parent.name), form, name });
+    if (name) found.push({ kind: "type", path, line: start(node.name ?? memberOf(node) ?? node.parent.name), form, name });
   }
 
   function visit(node) {

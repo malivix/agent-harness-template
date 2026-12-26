@@ -5,7 +5,7 @@ use super::super::super::facts::{
     FunctionFlags, ItemKind, Keyword, LiteralUse, MemberKind, MemberMark, NameReach, NodeKind,
     Operator, Rows, TokenKind, TypeForm, Visibility,
 };
-use super::item::Context;
+use super::item::{Context, Naming};
 use super::word::Word;
 use super::{Script, row};
 
@@ -215,7 +215,10 @@ impl Script<'_> {
         };
         self.reader.eat_operator(Operator::Question)?;
         if self.starts_parameters() {
-            self.member_function(name, FunctionFlags::default(), Visibility::Public)?;
+            self.member_function(
+                Naming::new(name, Visibility::Public),
+                FunctionFlags::default(),
+            )?;
             return Ok(());
         }
         let written = self.annotation()?;

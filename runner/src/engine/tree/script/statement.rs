@@ -168,11 +168,7 @@ impl Script<'_> {
     fn declared_function(&mut self) -> Result<(), Reason> {
         let visibility = self.take_export();
         let token = self.reader.place();
-        self.function_declaration(Naming {
-            token,
-            item: None,
-            visibility,
-        })
+        self.function_declaration(Naming::new(token, visibility))
     }
 
     fn declared_class(&mut self) -> Result<(), Reason> {
@@ -180,11 +176,7 @@ impl Script<'_> {
         let node = self.reader.open(NodeKind::Statement)?;
         let token = self.reader.place();
         // `export default @a class {}` comes here without a name.
-        self.class(Some(Naming {
-            token,
-            item: None,
-            visibility,
-        }))?;
+        self.class(Some(Naming::new(token, visibility)))?;
         self.reader.close(node);
         Ok(())
     }

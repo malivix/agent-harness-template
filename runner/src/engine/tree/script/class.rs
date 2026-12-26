@@ -23,7 +23,7 @@ impl Script<'_> {
     pub(super) fn class(&mut self, naming: Option<Naming>) -> Result<(), Reason> {
         let first = self.reader.place();
         self.reader.step()?;
-        let naming = self.own_class_name(naming)?;
+        let naming = self.own_name(naming)?;
         let outer = self.scope;
         let item = naming.map(|naming| self.named_item(naming, ItemKind::Type));
         let base = self.members.len();
@@ -48,22 +48,6 @@ impl Script<'_> {
         }
         self.end_type(mark, base, bases);
         Ok(())
-    }
-
-    fn own_class_name(&mut self, naming: Option<Naming>) -> Result<Option<Naming>, Reason> {
-        let own = self.own_name()?;
-        Ok(match (own, naming) {
-            // The name of `export default class` is the word `default`, which `own` replaces.
-            (Some(own), Some(given)) => Some(Naming {
-                visibility: if given.item.is_none() {
-                    given.visibility
-                } else {
-                    own.visibility
-                },
-                ..own
-            }),
-            (own, given) => own.or(given),
-        })
     }
 
     /// Starts the row of a type. The result is its position.
@@ -168,7 +152,7 @@ impl Script<'_> {
             modifiers.visibility
         };
         if self.starts_parameters() {
-            if !self.member_function(name, modifiers.flags, visibility)? {
+            if !self.member_function(Naming::new(name, visibility), modifiers.flags)? {
                 self.end_statement()?;
             }
             return Ok(());
@@ -180,7 +164,7 @@ impl Script<'_> {
             kind: MemberKind::Field,
         });
         if self.eat_equal()? {
-            self.expression(Self::property_context(name, visibility))?;
+            self.expression(Self::property_context(Naming::new(name, visibility)))?;
         }
         self.end_statement()
     }

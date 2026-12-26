@@ -649,3 +649,96 @@ fn twice_the_files_cost_at_most_2_2_times_the_steps() {
         assert!(two * 10 <= one * 22, "{one} {two}");
     }
 }
+
+/// Files of all languages that call each other, more than one thread takes at once.
+fn linked_project() -> Memory {
+    let mut memory = Memory {
+        is_real: true,
+        ..Memory::default()
+    };
+    for (path, text) in [
+        (
+            "go/m{}.go",
+            "package go\nfunc go{}() { go{next}(); a.total() }\n",
+        ),
+        (
+            "py/m{}.py",
+            "from .m{next} import total\nclass A{}:\n  def get(self): return self.total() + total()\ndef total(): pass\n",
+        ),
+        (
+            "rs/m{}.rs",
+            "use super::m{next}::total; pub struct A{}; impl A{} { pub fn get() { total(); } } pub fn total() { if a { A{}::get(); } }\n",
+        ),
+        (
+            "ts/m{}.ts",
+            "import { all } from './m{next}'\nfunction total() { all(); a.catch() }\nexport { total as all }\n",
+        ),
+    ] {
+        for number in 0..70 {
+            let next = format!("{:02}", (number + 1) % 70);
+            let own = format!("{number:02}");
+            let fill = |form: &str| form.replace("{next}", &next).replace("{}", &own);
+            memory = memory.add(&fill(path), SideSet::HEAD, &fill(text));
+        }
+    }
+    memory
+}
+
+#[test]
+fn the_number_of_threads_changes_no_join() {
+    let memory = linked_project();
+    let needs = FactSet::of(&[
+        FactGroup::Imports,
+        FactGroup::Links,
+        FactGroup::Flow,
+        FactGroup::DefUse,
+    ]);
+    let joined = |threads| {
+        let limits = Limits {
+            sample: 100,
+            ..with_threads(threads)
+        };
+        let project = memory.read(0, needs, &limits).head;
+        let work = Work::new(1 << 30, None, needs);
+        let mut text = format!(
+            "{:?}\n{:?}\n{:?}\n",
+            project.imports(&work).unwrap(),
+            project.uses(&work).unwrap(),
+            project.links(&work).unwrap()
+        );
+        for own in kept(&project) {
+            let flow = project.flow(own.row, &work).unwrap();
+            let used = project.def_use(own.row, &work).unwrap();
+            writeln!(text, "{flow:?}\n{used:?}").unwrap();
+        }
+        text
+    };
+    let one = joined(1);
+    assert!(one.contains("Certain") && one.contains("Doubtful"));
+    for threads in [2, 5, 8] {
+        assert!(joined(threads) == one, "{threads} threads");
+    }
+}
+
+/// A graph without a part of its function would be shorter than the truth, and say nothing of it.
+#[test]
+fn a_function_with_an_unread_part_has_no_graph() {
+    let memory = Memory {
+        is_real: true,
+        ..Memory::default()
+    };
+    let text = "fn a() { b(); }\nfn c() { m!(d && g()); if e { f(); } }\n";
+    let memory = memory.add("a.rs", SideSet::HEAD, text);
+    let project = memory.read(0, FLOW, &with_threads(1)).head;
+    let work = Work::new(1 << 20, None, FLOW);
+    let rows: Vec<RowRef> = kept(&project).iter().map(|own| own.row).collect();
+    assert_eq!(rows.len(), 2);
+    project.flow(rows[0], &work).unwrap();
+    assert_eq!(project.flow(rows[1], &work).err(), Some(Reason::PartUnread));
+    let absent = RowRef { row: 9, ..rows[0] };
+    assert_eq!(project.flow(absent, &work).err(), Some(Reason::PartUnread));
+    assert_eq!(
+        project.def_use(rows[0], &work).err(),
+        Some(Reason::UndeclaredFact)
+    );
+}

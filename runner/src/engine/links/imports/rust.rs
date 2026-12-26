@@ -1,8 +1,8 @@
 //! Imports of Rust.
 
-use super::super::super::ProjectSettings;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{FileId, FileRecord, Import, ImportForm, NameId, RowId};
+use super::super::super::{ProjectSettings, Work};
 use super::bound_names::{Kinds, plain};
 use super::packages::{Family, Named};
 use super::rust_crates::RustCrates;
@@ -39,6 +39,7 @@ struct Use<'r> {
     /// The module inside of the file, or `TOP`.
     scope: u32,
     hops: u8,
+    work: &'r Work,
 }
 
 /// A path without its `super`s.
@@ -75,9 +76,11 @@ impl<'a> Rust<'a> {
         record: &FileRecord,
         (row, import): (u32, &Import),
         files: &mut Vec<FileId>,
+        work: &Work,
     ) -> Result<Found, Reason> {
         let own = Use {
             record,
+            work,
             row,
             scope: of_import(record, import),
             hops: HOPS,
@@ -130,7 +133,7 @@ impl<'a> Rust<'a> {
         let name = name.map(|name| project.name(name));
         let parts: Vec<&str> = text.split("::").chain(name).filter(is_name).collect();
         let parts: Vec<&str> = parts.iter().chain(rest).map(|part| plain(part)).collect();
-        self.tables.work.draw(1 + parts.len() as u64)?;
+        own.work.draw(1 + parts.len() as u64)?;
         let outside = || match (text.is_empty(), import.names.of(&own.record.import_names)) {
             (true, [first, ..]) => Found::Outside(first.name),
             _ => Found::Outside(import.path),
@@ -157,13 +160,16 @@ impl<'a> Rust<'a> {
             };
             return self.inside(own, from, path, files);
         }
-        let folder = self.tables.places.folder_of(own.record.file);
-        let packages = &self.tables.packages;
+        let (places, packages) = (&self.tables.places, &self.tables.packages);
+        let folder = places.folder_of(own.record.file);
         // "std" and "core" are always there, and so is each package of the manifest.
         let is_std = matches!(first, "std" | "core");
         let is_build = self.is_build(own.record.file);
-        let needed = packages.needs(&self.tables.places, Family::Rust, (folder, is_build), first);
-        let package = packages.named(Family::Rust, needed.unwrap_or(first), folder);
+        let needed = packages.needs(places, Family::Rust, (folder, is_build), first);
+        let package = match needed {
+            Some(need) => packages.meant(Family::Rust, need, folder),
+            None => packages.named(Family::Rust, first, folder),
+        };
         if is_std || needed.is_some() {
             // A `use` that can also mean a module here does not compile (error E0659), so
             // something about the module or about the package is not understood.
@@ -371,7 +377,7 @@ impl<'a> Rust<'a> {
             if row == own.row {
                 continue;
             }
-            self.tables.work.draw(1)?;
+            own.work.draw(1)?;
             let Some(module) = self.behind_star(own, row) else {
                 return Ok(None);
             };
@@ -502,8 +508,7 @@ impl<'a> Rust<'a> {
             }
         };
         let found = module.files();
-        self.tables
-            .work
+        own.work
             .draw(EDGE_STEPS.saturating_mul(found.len() as u64))?;
         if found.is_empty() || !is_known {
             return Ok(Found::Nothing);

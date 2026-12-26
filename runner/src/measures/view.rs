@@ -15,7 +15,6 @@ use crate::ledger::verdicts::Mark;
 const FORMATS: &[FactGroup] = &[
     FactGroup::Documents,
     FactGroup::Settings,
-    FactGroup::WordLists,
     FactGroup::Formats,
 ];
 
@@ -94,7 +93,8 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::History], self.parts.history)
     }
 
-    /// Manifests, settings, documents, word lists and other formats of the head.
+    /// Manifests, settings, documents and other formats of the head: those that the declared
+    /// groups name. The lists for all others are empty.
     ///
     /// # Errors
     ///
@@ -141,13 +141,13 @@ impl<'a> View<'a> {
     ///
     /// # Errors
     ///
-    /// As [`View::bases`], and [`Reason::NotReported`] when it did not run.
+    /// As [`View::bases`], and [`Reason::ToolAbsent`] when no step asks it.
     pub fn evidence(&self, adapter: &str) -> Result<&'a Evidence, Reason> {
         self.work.need(FactGroup::Evidence)?;
         let mut all = self.parts.evidence.iter();
         let found = all.find(|evidence| evidence.adapter == adapter);
         self.work
-            .given(&[FactGroup::Evidence], found.ok_or(Reason::NotReported))
+            .given(&[FactGroup::Evidence], found.ok_or(Reason::ToolAbsent))
     }
 
     /// This run and past runs. A record names the session that wrote it.

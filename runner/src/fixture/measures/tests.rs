@@ -1,0 +1,277 @@
+//! The fixture runner refuses every way to prove nothing.
+
+use std::path::Path;
+
+use super::{Trial, prove, run_fixtures};
+use crate::adapters::Room;
+use crate::engine::answer::{Finding, LineRange, Outcome, Place, Reason, Rests, Sides, Value};
+use crate::engine::facts::{FactSet, SideSet};
+use crate::fixture::{Fixture, FixtureState};
+use crate::measures::{
+    Answers, Catalog, MeasureId, NotBuiltUnit, Row, RowText, UNITS, Unit, UnitEntry, UnitName, View,
+};
+use crate::parsers::facts::RowCases;
+
+const ID: MeasureId = MeasureId("made-row");
+
+/// How a made unit behaves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Behaviour {
+    /// It reports each file with `fault` in its path.
+    Right,
+    Silent,
+    Always,
+    /// It finds everything and says nothing about having looked.
+    Mute,
+    WrongPlace,
+    /// It gives the size of each file as a value.
+    Size,
+}
+
+#[derive(Debug)]
+struct Made(Behaviour);
+
+impl Unit for Made {
+    fn name(&self) -> UnitName {
+        UnitName("made")
+    }
+
+    fn run(&self, view: &View<'_>, answers: &mut Answers<'_>) -> Result<(), Reason> {
+        let files = view.sources().files.iter();
+        for file in files.filter(|file| file.side.has(SideSet::HEAD)) {
+            if self.0 != Behaviour::Mute {
+                answers.looked(ID, 1);
+            }
+            let place = Place::lines(&file.path, LineRange::one(1));
+            let has_fault = file.path.to_string_lossy().contains("fault");
+            match self.0 {
+                Behaviour::Right | Behaviour::Mute if has_fault => {
+                    answers.finding(ID, Finding::new(place, "made"));
+                }
+                Behaviour::Always => answers.finding(ID, Finding::new(place, "made")),
+                Behaviour::WrongPlace if has_fault => {
+                    let other = Place::lines(&file.path, LineRange::one(2));
+                    answers.finding(ID, Finding::new(other, "made"));
+                }
+                Behaviour::Size => {
+                    let sides = Sides::head(Value::count(file.size));
+                    answers.value(ID, place, sides, Rests::OnPlace);
+                }
+                Behaviour::Right | Behaviour::Mute | Behaviour::WrongPlace | Behaviour::Silent => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+fn row(claim: &str, limit: &str) -> Row {
+    let text = format!(
+        "name = 'n'\narea = 'a'\nclaim = '{claim}'\nscope = 'project'\nlevel = 'medium'\n\
+         limit = {limit}\nrun = 'ci'\nlanguages = ['rust', 'go']\nfacts = ['files']\ntrust = 't'\n\
+         computes = 'c'\nthreshold = 't'\nunknown_when = 'u'\nfault = 'f'\nlookalike = 'l'\n\
+         proof = 'planted'\nlimit_test = 'both'\n"
+    );
+    let text: RowText = toml::from_str(&text).unwrap();
+    Row {
+        id: ID,
+        unit: UnitName("made"),
+        facts: FactSet::of(&text.facts),
+        text,
+        proof: None,
+    }
+}
+
+fn run(row: &Row, unit: &dyn Unit, cases: &str) -> [FixtureState; 2] {
+    // Tests run at the same time, and each has a folder of its own.
+    let thread = std::thread::current();
+    let fixture = Fixture::new(&format!(
+        "trial_{}",
+        thread.name().unwrap().replace("::", "_")
+    ));
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let trial = Trial {
+        row,
+        unit,
+        room: &room,
+        catalog: &catalog,
+    };
+    let cases = RowCases::read(cases, Path::new("cases.toml")).unwrap();
+    let (value, limit) = prove(&trial, &cases);
+    [value, limit]
+}
+
+/// Both languages with the same cases: `{}` is replaced by the ending of the files.
+fn both(cases: &str) -> String {
+    let rust = cases.replace("LANG", "rust").replace("{}", "rs");
+    rust + &cases.replace("LANG", "go").replace("{}", "go")
+}
+
+const GOOD: &str = "
+[LANG.fault]
+files = { 'fault.{}' = '' }
+found = ['fault.{}:1 = 1']
+[LANG.lookalike]
+files = { 'good.{}' = '' }
+";
+
+fn failure(state: &FixtureState) -> &str {
+    match state {
+        FixtureState::Failed(text) => text,
+        FixtureState::Passed => "PASSED",
+        FixtureState::Missing => "MISSING",
+        FixtureState::NotNeeded => "NOT NEEDED",
+    }
+}
+
+#[test]
+fn only_a_unit_that_finds_the_fault_and_nothing_else_passes() {
+    let row = row("presence", "{ kind = 'fixed' }");
+    let value = |behaviour| {
+        let [value, _] = run(&row, &Made(behaviour), &both(GOOD));
+        failure(&value).to_owned()
+    };
+    assert_eq!(value(Behaviour::Right), "PASSED");
+    assert!(value(Behaviour::Silent).contains("expected"));
+    assert!(value(Behaviour::Always).starts_with("rust: the look-alike"));
+    assert!(value(Behaviour::Mute).contains("nothing was looked at"));
+    assert!(value(Behaviour::WrongPlace).contains("fault.rs:2"));
+}
+
+#[test]
+fn a_unit_that_is_not_built_does_not_pass() {
+    let row = row("presence", "{ kind = 'fixed' }");
+    let [value, limit] = run(&row, &NotBuiltUnit(UnitName("made")), &both(GOOD));
+    assert!(failure(&value).contains("not built"), "{value:?}");
+    assert_eq!(limit, FixtureState::Missing);
+}
+
+#[test]
+fn a_case_that_proves_nothing_is_refused() {
+    let row = row("presence", "{ kind = 'fixed' }");
+    let value = |cases: &str| {
+        let [value, _] = run(&row, &Made(Behaviour::Right), cases);
+        failure(&value).to_owned()
+    };
+    let without = |line: &str| both(&GOOD.replace(line, ""));
+    assert_eq!(value(""), "MISSING");
+    let lookalike = "[LANG.lookalike]\nfiles = { 'good.{}' = '' }\n";
+    assert_eq!(value(&without(lookalike)), "MISSING");
+    assert!(value(&without("found = ['fault.{}:1 = 1']\n")).contains("proves nothing"));
+    // A look-alike without a file: silence about nothing.
+    assert!(value(&both(&GOOD.replace("'good.{}' = ''", ""))).contains("nothing was looked at"));
+    // One of the two languages is missing, or one that the row does not know is there.
+    let rust = GOOD.replace("LANG", "rust").replace("{}", "rs");
+    assert_eq!(value(&rust), "MISSING");
+    let other = both(GOOD) + &GOOD.replace("LANG", "rusty");
+    assert!(value(&other).contains("`rusty`"));
+}
+
+#[test]
+fn a_limit_must_be_crossed_and_just_missed() {
+    let row = row("value", "{ kind = 'fixed', over = 5 }");
+    let limit = |beyond: usize, within: usize| {
+        let case = |name: &str, size: usize| {
+            // A comment, so that the file is code.
+            let text = format!("{:x<size$}", if size > 1 { "//" } else { " " });
+            format!(
+                "[LANG.{name}]\nfiles = {{ 'a.{{}}' = '{text}' }}\nfound = ['a.{{}}:1 = {size}']\n"
+            )
+        };
+        let cases = both(&(case("beyond", beyond) + &case("within", within)));
+        let [value, limit] = run(&row, &Made(Behaviour::Size), &cases);
+        assert_eq!(value, FixtureState::Missing);
+        failure(&limit).to_owned()
+    };
+    assert_eq!(limit(6, 5), "PASSED");
+    assert!(limit(5, 4).contains("not beyond the limit"));
+    assert!(limit(7, 6).contains("inside of the limit: it was reported"));
+    assert!(limit(60, 5).contains("too far"));
+    assert!(limit(6, 1).contains("too far"));
+}
+
+#[test]
+fn a_limit_without_a_number_needs_cases_that_are_nearly_the_same() {
+    let row = row("presence", "{ kind = 'declared' }");
+    let limit = |more: usize| {
+        let text = "// a\n".repeat(more);
+        let cases = format!(
+            "[LANG.beyond]\nfiles = {{ 'fault.{{}}' = '// a' }}\nfound = ['fault.{{}}:1 = 1']\n\
+             [LANG.within]\nfiles = {{ 'good.{{}}' = \'\'\'\n{text}\'\'\' }}\n"
+        );
+        let [_, limit] = run(&row, &Made(Behaviour::Right), &both(&cases));
+        failure(&limit).to_owned()
+    };
+    assert_eq!(limit(1), "PASSED");
+    assert!(limit(4).contains("too far"));
+}
+
+#[test]
+fn every_built_row_proves_itself() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/measures");
+    let report = run_fixtures(UNITS, &folder).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let built = catalog.rows().iter().filter(|row| row.is_built()).count();
+    assert_eq!(report.rows.len(), built);
+    for result in report.rows {
+        for state in [&result.value, &result.limit] {
+            let is_good = matches!(state, FixtureState::Passed | FixtureState::NotNeeded);
+            assert!(is_good, "{}: {state:?}", result.row);
+        }
+    }
+}
+
+#[test]
+fn a_missing_folder_is_an_error_and_a_missing_file_is_no_pass() {
+    let fixture = Fixture::new("a_missing_folder_is_an_error_and_a_missing_file_is_no_pass");
+    let own = ["existing", "fixtures"];
+    let is_own = |entry: &&UnitEntry| own.contains(&entry.unit.name().0);
+    let units: Vec<_> = UNITS.iter().filter(is_own).copied().collect();
+    run_fixtures(&units, &fixture.root().join("none")).unwrap_err();
+    let report = run_fixtures(&units, fixture.root()).unwrap();
+    assert_ne!(report.rows, []);
+    for result in report.rows {
+        assert_eq!(result.value, FixtureState::Missing);
+        assert_ne!(result.limit, FixtureState::Passed);
+    }
+}
+
+/// A report that ends too early, or that has a byte that is no text, never passes.
+#[test]
+fn a_damaged_report_is_never_clear() {
+    let fixture = Fixture::new("a_damaged_report_is_never_clear");
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/measures");
+    let mut judged = 0;
+    for name in ["tool_reports", "test_reports"] {
+        let entry = UNITS.iter().find(|entry| entry.unit.name().0 == name);
+        let unit = entry.unwrap().unit;
+        for row in catalog.of_unit(unit.name()) {
+            let trial = Trial {
+                row,
+                unit,
+                room: &room,
+                catalog: &catalog,
+            };
+            let path = folder.join(name).join(row.id.0).join("cases.toml");
+            let text = std::fs::read_to_string(&path).unwrap();
+            let cases = RowCases::read(&text, &path).unwrap();
+            let fault = cases["any"].fault.as_ref().unwrap();
+            let mut files = fault.files.iter();
+            let report = files.find(|(file, _)| !file.contains(".base.") && !file.contains('/'));
+            let (file, whole) = report.unwrap();
+            // Every byte took 13 seconds and found nothing more.
+            let is_cut = |end: &usize| end.is_multiple_of(13) || whole.as_bytes()[*end] == b'\n';
+            for end in (0..whole.trim_end().len()).filter(is_cut) {
+                let mut case = fault.clone();
+                case.files.insert(file.clone(), whole[..end].to_owned());
+                let outcome = trial.judge(&case).unwrap().outcome;
+                let is_pass = matches!(outcome, Outcome::Clear { .. } | Outcome::Unchanged { .. });
+                assert!(!is_pass, "{} cut at {end}: {outcome:?}", row.id);
+                judged += 1;
+            }
+        }
+    }
+    assert!(judged > 300, "{judged}");
+}

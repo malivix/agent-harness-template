@@ -1,0 +1,48 @@
+# A file that the formatter would change. The look-alike holds one that is told to be left alone.
+
+[any.fault]
+found = ["shop/cart.py:3 unformatted = 1"]
+[any.fault.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "unformatted"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "unformatted", "message": {"text": "File would be reformatted"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "shop/cart.py"}, "region": {"startLine": 3}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "unformatted"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "unformatted"}]}},
+  "artifacts": [{"location": {"uri": "shop/table.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "unformatted", "message": {"text": "File would be reformatted"}, "suppressions": [{"kind": "inSource"}],
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "shop/table.py"}, "region": {"startLine": 3}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "unformatted"}]}},
+  "artifacts": [{"location": {"uri": "shop/table.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''

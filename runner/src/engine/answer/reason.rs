@@ -73,6 +73,12 @@ pub enum Reason {
     UnclearLink,
     /// A share of nothing, or a number that is not finite.
     Undefined,
+    /// The report was there before the run. Nobody knows which files it is about.
+    OldReport,
+    /// There is no report of the merge base.
+    NoBaseReport,
+    /// The report does not show that the tool read a file.
+    NothingShown,
 }
 
 impl Reason {
@@ -102,7 +108,7 @@ impl Reason {
             Self::ListTooOld => "the list is too old",
             Self::Deadline => "out of time",
             Self::UndeclaredFact => "the row does not declare a fact that it uses",
-            Self::NotReported => "the unit did not answer",
+            Self::NotReported => "it did not say what it read",
             Self::NotBuilt => "not built yet",
             Self::HiddenByGit => "Git hides edits of this file",
             Self::TooManyBases => "too many merge bases",
@@ -113,6 +119,9 @@ impl Reason {
             Self::LimitNotProven => "the limit is not tested",
             Self::UnclearLink => "it is not clear what a name refers to",
             Self::Undefined => "has no value",
+            Self::OldReport => "no step of this run wrote the report",
+            Self::NoBaseReport => "no report of the merge base",
+            Self::NothingShown => "the report does not show that the tool read a file",
         }
     }
 }

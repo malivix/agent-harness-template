@@ -1,5 +1,6 @@
 //! The `CallLinks` type.
 
+use super::super::answer::LinkCount;
 use super::super::facts::{Link, RowRef};
 use super::super::{Grouped, RowIndex};
 
@@ -41,8 +42,26 @@ impl CallLinks {
         link.copied().unwrap_or(Link::Missing)
     }
 
+    /// How sure the targets of all calls are. A call of a local value or of a package counts as
+    /// certain: it leads to no item here.
+    #[must_use]
+    pub fn count(&self) -> LinkCount {
+        let mut count = LinkCount::default();
+        for target in &self.targets {
+            match target {
+                Link::Certain(_) | Link::Local | Link::Outside(_) => count.certain += 1,
+                Link::Doubtful { .. } => count.doubtful += 1,
+                Link::Missing => count.missing += 1,
+            }
+        }
+        count
+    }
+
     /// The functions with a certain call of this row of `FileRecord::items`. A call at the top of
     /// a file is [`RowRef::top`].
+    ///
+    /// An empty list does not say that nobody calls it: ask [`NameUses::users`](super::NameUses::users)
+    /// too. It has the doubtful calls and those inside a macro of Rust, which have no row.
     #[must_use]
     pub fn callers(&self, item: RowRef) -> &[RowRef] {
         let number = self.items.number(item);

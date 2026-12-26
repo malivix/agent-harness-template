@@ -16,7 +16,6 @@ pub mod duplicates;
 pub mod generated_drift;
 mod inventory_checkout;
 pub mod links;
-pub mod measure_gates;
 pub mod measures;
 pub mod members;
 pub mod protected_diff;
@@ -42,6 +41,9 @@ pub use check_entry::CheckEntry;
 mod program_output;
 pub use program_output::ProgramOutput;
 
+mod project_facts;
+pub use project_facts::ProjectFacts;
+
 mod reading_cell;
 pub use reading_cell::ReadingCell;
 
@@ -49,7 +51,7 @@ mod shared_reading;
 pub use shared_reading::SharedReading;
 
 mod parse_context;
-pub use parse_context::ParseContext;
+pub use parse_context::{ParseContext, Question};
 
 /// What a check reads.
 #[derive(Clone, Copy, Debug)]
@@ -152,12 +154,6 @@ pub const CHECKS: &[CheckEntry] = &[
         run: |ctx, _| measures::run(ctx),
         harness: false,
         needs_merge_base: false,
-    },
-    CheckEntry {
-        id: "measure-gates",
-        run: |ctx, _| measure_gates::run(ctx),
-        harness: false,
-        needs_merge_base: true,
     },
 ];
 

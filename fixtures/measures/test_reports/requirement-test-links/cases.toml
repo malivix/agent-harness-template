@@ -1,0 +1,79 @@
+# A new requirement without a test. The one of the look-alike is checked by hand.
+
+[any.fault]
+found = ["docs/requirements.md:7 REQ-12 = 1"]
+[any.fault.base]
+"docs/requirements.md" = "# Requirements\n"
+[any.fault.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="req_1_opens" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"docs/requirements.md" = '''
+# Requirements
+
+- Start it so:
+  ```sh
+  shop
+
+## REQ-12 A cart has a limit
+
+At most 100 items.
+'''
+
+[any.lookalike]
+[any.lookalike.base]
+"docs/requirements.md" = "# Requirements\n"
+[any.lookalike.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="req_1_opens" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"docs/requirements.md" = '''
+# Requirements
+
+## REQ-12 A cart has a limit
+
+Checked by hand.
+'''
+
+[any.beyond]
+found = ["docs/requirements.md:3 REQ-12 = 1"]
+[any.beyond.base]
+"docs/requirements.md" = "# Requirements\n"
+[any.beyond.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="1" errors="0" skipped="0">
+  <testcase classname="shop" name="req_12_limit" time="0.01"><failure message="assertion failed">left: 4, right: 5</failure></testcase>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"docs/requirements.md" = '''
+# Requirements
+
+## REQ-12 A cart has a limit
+
+At most 100 items.
+'''
+
+[any.within]
+[any.within.base]
+"docs/requirements.md" = "# Requirements\n"
+[any.within.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="req_12_limit" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"docs/requirements.md" = '''
+# Requirements
+
+## REQ-12 A cart has a limit
+
+At most 100 items.
+'''

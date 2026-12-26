@@ -6,12 +6,14 @@ use std::path::Path;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use super::{MeasureId, NotBuiltRow, Proof, Row, RowText, UNITS, UnitName};
+use super::{Level, MeasureId, NotBuiltRow, Proof, Row, RowText, UNITS, UnitName};
+use crate::config::measures::MeasureSettings;
 use crate::engine::facts::FactSet;
 use crate::exit::HarnessError;
+use crate::ledger::verdicts::{self, Mark};
 
 /// All rows, built into the runner. A project changes level, limit and run of a row in
-/// `harness/measures.toml`; see [`MeasureSettings`](crate::config::measures::MeasureSettings).
+/// `harness/measures.toml`; see [`Catalog::of_project`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Catalog {
     rows: Vec<Row>,
@@ -63,6 +65,31 @@ impl Catalog {
             rows,
             not_built: not_built()?,
         })
+    }
+
+    /// The catalog as it counts for a project: with its own levels, limits and runs, and with the
+    /// lower level of a row whose findings were mostly not useful. No row gets above what it has
+    /// shown. A row that is off runs only for a project that names a level.
+    #[must_use]
+    pub fn of_project(mut self, settings: &MeasureSettings, marks: &[Mark]) -> Self {
+        for row in &mut self.rows {
+            if let Some(own) = settings.rows.get(row.id.0) {
+                if let Some(level) = own.level {
+                    row.text.off = level == Level::Off;
+                    row.text.level = level.min(row.text.level);
+                }
+                if let Some(limit) = &own.limit {
+                    row.text.limit = limit.clone();
+                    row.text.threshold = format!("{limit} (harness/measures.toml)");
+                }
+                row.text.run = own.run.unwrap_or(row.text.run);
+            }
+            let level = row.level();
+            if verdicts::level(row.id, level, marks) < level {
+                row.text.level = Level::Weak;
+            }
+        }
+        self
     }
 
     /// The rows with a unit, unit by unit.

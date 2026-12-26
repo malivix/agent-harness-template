@@ -49,6 +49,10 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 
 - A part that is not built returns `Reason::NotBuilt` or `HarnessError::not_built`. Never return an empty result for it: that reads as "nothing found".
 - To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name.
+- A join that goes through all files uses `in_runs` (`src/engine/project/workers.rs`). Each thread has its own `Work`, and the steps are added up afterwards, so neither the result nor the limit depends on the number of threads.
+- Rows are judged in one place, `measures::run`. The step, the fixtures and the answer of an adapter all go through it.
+- The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them.
+- Findings reach the screen only through `profile::finish`. Do not print a second list.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
 - After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.
 - Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it.
@@ -68,6 +72,9 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 
 ## Traps
 
+- `git::show` remembers files below `harness/` at a full commit ID, for one process. Never do this for a branch name or the index: both can change during a run.
+- The tests are built with `opt-level = 1`, because without it they take 1.6 times the user time. CI uses 0, since it builds everything anew and that takes four times the work with 1.
+- A test limit in seconds breaks on a busy machine. Count starts of Git or steps, and keep a large time limit only against a hang.
 - A Rust merge-base build runs in its own worktree with its own target folder. Never point it at the checkout's `target/` (R-226).
 - A test with a new `HOME` in which the runner starts `rustc` or `cargo` calls `share` from `tests/support/toolchain.rs`. Without it rustup installs a whole toolchain into the fixture, over the network, in 5 s or more.
 - In a folder without Git, `verify --ci` can exit 0 with `advisory: no VCS`. It proves nothing about history.

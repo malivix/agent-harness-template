@@ -11,13 +11,18 @@ use std::time::Duration;
 
 use super::{
     CrateScope, ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Row, RowKind,
-    Rows, RunInput, Selection, StepRecord, StepTime, Tier, Verdict, render, usage,
+    Rows, RunInput, Selection, StepRecord, StepTime, Tier, Verdict, asking, render, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::change_view::{View, one_line};
+use crate::checks::measures::{self as measures_step, AfterRun, judge_after};
 use crate::checks::{self, CHECKS};
 use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
+use crate::measures;
+use crate::profile::{self, Line};
+use crate::record::Finding;
 use crate::verify::plan::{Baseline, History};
+use crate::walk::path_text;
 
 /// A local run should take less time than this.
 const TARGET: Duration = Duration::from_secs(60);
@@ -336,42 +341,127 @@ pub(super) fn left_out(
     Ok(Some(format!("{NO_CI}`cargo xtask verify{words}`.")))
 }
 
-/// What the change made worse, for a plain run in which no step failed. The rows of the checks
-/// whose findings it shows keep their summary only. It never changes how a row counts.
-pub(super) fn change_view(
+/// The last lines of a run and its profile. A plain run says what the change made worse. After a
+/// failed step only the place of the profile is shown: the failure comes first. The rows of the
+/// checks whose findings are shown here keep their summary only. It never changes how a row counts.
+pub(super) fn last_lines(
     run: &RunInput<'_>,
     inputs: &Inputs,
     options: &Options,
     (records, rows): (&[StepRecord], &mut [Row]),
 ) -> Vec<String> {
-    let is_plain = options.selection == Selection::Tier && !options.names_steps();
-    if options.form != Form::One || !is_plain || rows.iter().any(|row| row.kind.fails()) {
-        return Vec::new();
+    let after = judge_after(run.context, records);
+    let results = after.as_ref().map(AfterRun::results);
+    if let Some(results) = results {
+        let steps = rows.iter_mut().filter(|row| row.id == measures_step::ID);
+        let steps = steps.filter(|row| row.kind == RowKind::Report);
+        steps.for_each(|row| row.report_findings = Some(profile::made_worse(results)));
+        // The rows of the engine show what an adapter found. The step keeps its summary.
+        let asks = |row: &&mut Row| {
+            let own = run.planned.iter().find(|own| own.step.id == row.id);
+            row.kind == RowKind::Report && own.is_some_and(|own| asking::is_question(&own.step))
+        };
+        rows.iter_mut()
+            .filter(asks)
+            .for_each(|row| row.lines.truncate(1));
     }
-    let not_measured =
-        |why: &str| vec![format!("What this change made worse: not measured, {why}")];
+    let finish = |view: Option<&[Line]>| profile::finish(results, run.run_dir, view);
+    let is_failed = rows.iter().any(|row| row.kind.fails());
+    if options.form != Form::One || is_failed || options.selection != Selection::Tier {
+        return finish(None);
+    }
+    if options.names_steps() {
+        return finish(Some(&[]));
+    }
+    match change_view(run, inputs, records) {
+        Ok(Some(view)) => {
+            let mut found = view.findings();
+            for record in records.iter().filter(|record| !record.findings.is_empty()) {
+                let own = rows.iter_mut().filter(|row| row.id == record.step);
+                let is_shown = |row: &&mut Row| row.lines.len() > 1;
+                for row in own.filter(is_shown) {
+                    row.lines.truncate(1);
+                    if !view.holds(record) {
+                        found.extend(
+                            record
+                                .findings
+                                .iter()
+                                .map(|finding| line_of(&record.step, finding)),
+                        );
+                    }
+                }
+            }
+            finish(Some(&found))
+        }
+        Ok(None) => finish(Some(&[])),
+        Err(why) => {
+            let what = match results {
+                // The rows go on without them.
+                Some(_) => "The older checks of the change",
+                None => "What this change made worse",
+            };
+            let mut lines = vec![format!("{what}: not measured, {why}")];
+            lines.extend(finish(Some(&[])));
+            lines
+        }
+    }
+}
+
+/// A finding of a step that only reports, for the one list at the end of the run. A weakened test
+/// needs a repair or a reason. One that has its reason, and all others, are for the reader.
+fn line_of(step: &str, finding: &Finding) -> Line {
+    let place = finding.path.as_deref().map_or_default(path_text);
+    let line = finding.line.map_or_default(|line| format!(":{line}"));
+    let is_weakened = finding.qm.starts_with("QM-40") && !finding.qm.ends_with(".disclosed");
+    let level = if is_weakened {
+        measures::Level::Medium
+    } else {
+        measures::Level::Weak
+    };
+    Line {
+        level,
+        row: step.to_owned(),
+        text: format!("{place}{line} {}", finding.message)
+            .trim()
+            .to_owned(),
+        hint: if finding.fix.is_empty() || finding.qm.ends_with(".disclosed") {
+            String::new()
+        } else {
+            format!(" ({})", finding.fix)
+        },
+    }
+}
+
+/// Puts the last lines before the line that counts the rows. A failed run can be full: its rows
+/// count more, and the profile is written anyway.
+pub(super) fn add_view(report: &mut Report, view: Vec<String>) {
+    let last = report.lines.len().saturating_sub(1);
+    if report.lines.len() + view.len() < render::RUN_MAX {
+        report.lines.splice(last..last, view);
+    }
+}
+
+/// What the checks before the engine found, or why nobody can say it. `None` at the tip of the
+/// default branch, where no change is.
+fn change_view(
+    run: &RunInput<'_>,
+    inputs: &Inputs,
+    records: &[StepRecord],
+) -> Result<Option<View>, String> {
     if let Some(why) = &inputs.first_run {
-        return not_measured(why);
+        return Err(why.clone());
     }
     let base = match (&inputs.merge_base, inputs.history) {
         (Some(base), _) => base,
         (None, History::LocalTip) => "HEAD",
-        (None, History::DefaultTip) => return Vec::new(),
-        (None, History::AsFound) => return not_measured("no merge base"),
+        (None, History::DefaultTip) => return Ok(None),
+        (None, History::AsFound) => return Err("no merge base".to_owned()),
         (None, History::Snapshot | History::RecoverSnapshot) => {
-            return not_measured("no version control");
+            return Err("no version control".to_owned());
         }
     };
-    match View::read(run.context, base, records) {
-        Ok(view) => {
-            for record in records.iter().filter(|record| view.holds(record)) {
-                let mut own = rows.iter_mut().filter(|row| row.id == record.step);
-                own.by_ref().for_each(|row| row.lines.truncate(1));
-            }
-            view.lines(&run.run_dir.join("change-view.log"))
-        }
-        Err(error) => not_measured(&one_line(&error.to_string())),
-    }
+    let view = View::read(run.context, base, records);
+    view.map(Some).map_err(|error| one_line(&error.to_string()))
 }
 
 /// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes

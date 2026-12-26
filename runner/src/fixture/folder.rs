@@ -5,8 +5,10 @@
 //! the user's hooks and signing stay out. Every value goes through `-c` and `GIT_*` variables on
 //! the one command, and commits pass `--no-verify`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
 
 use crate::git::NULL_DEVICE;
 
@@ -54,8 +56,56 @@ pub(crate) struct Fixture {
     root: PathBuf,
 }
 
+type Files = Vec<(PathBuf, Vec<u8>)>;
+
+/// The most files for which a commit is kept.
+const KEPT_FILES: usize = 200;
+
+/// A name for everything that decides what a first commit is: each file, link and mode below
+/// `top`, the settings in `.git` among them, and the message. `None` for a large folder and for
+/// what cannot be read.
+fn state_of(top: &Path, message: &str) -> Option<String> {
+    let mut all = BTreeMap::new();
+    let mut folders = vec![top.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).ok()? {
+            let path = entry.ok()?.path();
+            let meta = path.symlink_metadata().ok()?;
+            let body = if meta.is_dir() {
+                folders.push(path.clone());
+                Vec::new()
+            } else if meta.is_symlink() {
+                std::fs::read_link(&path)
+                    .ok()?
+                    .into_os_string()
+                    .into_encoded_bytes()
+            } else if meta.is_file() {
+                std::fs::read(&path).ok()?
+            } else {
+                return None;
+            };
+            let name = path.strip_prefix(top).ok()?.to_owned();
+            all.insert(name, (mode_of(&meta), crate::sha256::hex(&body)));
+        }
+        if all.len() > KEPT_FILES {
+            return None;
+        }
+    }
+    Some(crate::sha256::hex(format!("{message}\0{all:?}").as_bytes()))
+}
+
+#[cfg(unix)]
+fn mode_of(meta: &std::fs::Metadata) -> u32 {
+    std::os::unix::fs::MetadataExt::mode(meta)
+}
+
+#[cfg(not(unix))]
+fn mode_of(meta: &std::fs::Metadata) -> u32 {
+    u32::from(meta.is_dir()) + 2 * u32::from(meta.is_symlink())
+}
+
 /// Each file below `top` with its content, by its path from `top`.
-fn files_below(top: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+fn files_below(top: &Path) -> Files {
     let mut files = Vec::new();
     let mut folders = vec![top.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -163,8 +213,28 @@ impl Fixture {
     }
 
     /// Stages everything and commits it without hooks. Returns the new commit SHA.
+    ///
+    /// Git makes the first commit of a repository once in the process. A repository with the same
+    /// files and the same message gets a copy: hundreds of tests start with one of a few.
     pub(crate) fn commit(&self, message: &str) -> String {
-        self.commit_with(git_command, message)
+        static FIRST: Mutex<BTreeMap<String, Files>> = Mutex::new(BTreeMap::new());
+        let git_dir = self.root.join(".git");
+        let is_first = git_dir.is_dir() && !git_dir.join("index").exists();
+        let key = is_first.then(|| state_of(&self.root, message)).flatten();
+        let first = || FIRST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(files) = key.as_ref().and_then(|key| first().get(key).cloned()) {
+            for (name, body) in files {
+                let path = git_dir.join(name);
+                std::fs::create_dir_all(path.parent().expect("a folder")).expect("make a folder");
+                std::fs::write(path, body).expect("write a git file");
+            }
+            return git::head(&self.root).expect("the head of the copy");
+        }
+        let head = self.commit_with(git_command, message);
+        if let Some(key) = key {
+            first().insert(key, files_below(&git_dir));
+        }
+        head
     }
 
     /// As [`Fixture::commit`], with each git command started from `make`. A test uses it to
@@ -288,6 +358,27 @@ mod tests {
             !marker.exists(),
             "the fixture ran a hook from the outer env"
         );
+    }
+
+    #[test]
+    fn a_copy_of_a_first_commit_is_that_commit() {
+        let make = |name: &str, text: &str, message: &str| {
+            let fixture = Fixture::new(name);
+            fixture.git_init();
+            fixture.write("src/a.md", text);
+            let head = fixture.commit(message);
+            (fixture, head)
+        };
+        let (_, first) = make("first_commit_1", "a\n", "a");
+        let (copy, second) = make("first_commit_2", "a\n", "a");
+        assert_eq!(second, first);
+        assert_eq!(copy.git(&["status", "--porcelain"]), "");
+        assert_eq!(copy.git(&["log", "--format=%H %s"]), format!("{first} a"));
+        copy.git(&["fsck", "--strict"]);
+        copy.write("src/a.md", "b\n");
+        assert_eq!(copy.git(&["diff", "--name-only"]), "src/a.md");
+        assert_ne!(make("first_commit_3", "b\n", "a").1, first);
+        assert_ne!(make("first_commit_4", "a\n", "b").1, first);
     }
 
     #[test]

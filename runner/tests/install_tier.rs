@@ -4,7 +4,12 @@
 mod support;
 
 #[cfg(all(test, unix))]
+#[path = "support/program.rs"]
+mod program;
+
+#[cfg(all(test, unix))]
 mod tests {
+    use super::program;
     use super::support::Scratch;
     use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt;
@@ -67,7 +72,10 @@ mod tests {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn install_worker(root: &Path) -> (PathBuf, String) {
         let program = binary_path(root, "fake");
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &root.join("worker"),
+        );
         std::fs::write(
             &program,
             "#!/bin/sh\necho fake 1.2.3\nif test -f release.lock; then ./worker lock & fi\n",
@@ -252,7 +260,10 @@ mod tests {
                  exec /usr/bin/head -c 134217729 /dev/zero >&2"
             ),
         );
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &root.join("worker"),
+        );
         let build = std::fs::File::create(root.join("build.lock")).unwrap();
         while_worker_is_blocked(&root, || {
             let text = fresh_install(&root, &["--timeout-s", "5"]);
@@ -280,7 +291,10 @@ mod tests {
             "cargo",
             "echo partial > .harness/tools/bin/fake\n./worker lock &",
         );
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &root.join("worker"),
+        );
         let build = std::fs::File::create(root.join("build.lock")).unwrap();
         while_worker_is_blocked(&root, || {
             let text = fresh_install(&root, &["--skip-scheduled", "--timeout-s", "1"]);
@@ -308,7 +322,10 @@ mod tests {
             "curl",
             "echo partial > .harness/tools/bin/fake.part\nexec ./worker lock >&- 2>&-",
         );
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &root.join("worker"),
+        );
         let build = std::fs::File::create(root.join("build.lock")).unwrap();
         while_worker_is_blocked(&root, || {
             let text = fresh_install(&root, &["--timeout-s", "1"]);

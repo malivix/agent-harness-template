@@ -38,6 +38,7 @@ use crate::verify::run_step::{self, ProgramSpec};
 use crate::verify::{GateRecord, base, build_folder, crates, logs, packages};
 use crate::{git, repo, snapshot};
 
+mod asking;
 mod base_run;
 
 mod builtin;
@@ -818,7 +819,7 @@ fn run_with_main(
     )?;
     let approval = approval_of(root, vars, merge_base, &planned, options)?;
     let context = CheckContext {
-        reading: Some(&ReadingCell::without_rows(root)),
+        reading: Some(&ReadingCell::of_run(root, asking::adapters(&planned))),
         root,
         merge_base,
         staged: options.staged,
@@ -934,7 +935,7 @@ fn execute_plan(
             ],
         });
     }
-    let view = one::change_view(run, inputs, options, (&result.records, &mut rows));
+    let view = one::last_lines(run, inputs, options, (&result.records, &mut rows));
     let statuses = step_results::collect(options, &rows);
     let not_run = one::not_run(options, run.planned, &rows);
     let forgotten = run
@@ -964,10 +965,8 @@ fn execute_plan(
     }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_slowest(report, options, &result.walls);
+    one::add_view(&mut report, view);
     if options.form == Form::One {
-        // It always fits: at most `PASS_MAX` lines and ten more are not over `RUN_MAX`.
-        let last = report.lines.len().saturating_sub(1);
-        report.lines.splice(last..last, view);
         let left_out = one::left_out(
             run.root,
             inputs,
@@ -1592,16 +1591,13 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
 }
 
 fn skipped_record(planned: &PlannedStep) -> StepRecord {
-    StepRecord {
-        step: planned.step.id.clone(),
-        examined: 0,
-        state: if matches!(planned.verdict, Verdict::Lost(_) | Verdict::CiUnavailable) {
-            crate::record::StepState::Unknown
-        } else {
-            crate::record::StepState::Skipped
-        },
-        findings: Vec::new(),
-    }
+    let is_lost = matches!(planned.verdict, Verdict::Lost(_) | Verdict::CiUnavailable);
+    let state = if is_lost {
+        crate::record::StepState::Unknown
+    } else {
+        crate::record::StepState::Skipped
+    };
+    StepRecord::new(&planned.step.id, state)
 }
 
 /// Runs one step with `left` time before the deadline and returns its record.
@@ -1744,10 +1740,8 @@ fn reused(
             deadline_before_start: false,
         },
         record: StepRecord {
-            step: step.id.clone(),
             examined: pass.examined,
-            state: crate::record::StepState::Ok,
-            findings: Vec::new(),
+            ..StepRecord::new(&step.id, crate::record::StepState::Ok)
         },
         timed_out: false,
     })
@@ -1901,27 +1895,22 @@ fn run_program_step<'a>(
         .locks
         .arguments(step.dir.as_deref(), program, args.clone(), deadline);
     if deadline.start.elapsed() >= deadline.limit {
-        let detail = configured
-            .err()
-            .map_or_else(String::new, |error| error.to_string());
-        write_log(
-            log,
-            &format!("xtask: timeout preparing program arguments\n{detail}\n"),
-        )?;
-        return Ok(Ran::timed_out(deadline.limit));
+        return late_arguments(log, configured.err(), deadline.limit);
     }
     let configured = configured?;
     let env = step_env(input, step)?;
     let program = run_step::resolve_program(program, &env);
     let pinned = !input.unpinned.contains_key(&step.id);
     let key = input.reuse.filter(|_| pinned).and_then(|reuse| {
-        let argv = invocation.expanded(input, folders, &configured);
-        reuse.key(step, &argv, &program, &env)
+        reuse.key(
+            step,
+            &invocation.expanded(input, folders, &configured),
+            &program,
+            &env,
+        )
     });
-    let found = input
-        .reuse
-        .and_then(|reuse| reuse.find_or_start(step, key.as_deref()));
-    if let Some(pass) = found {
+    let find = |reuse: &'a reuse::Reuse<'a>| reuse.find_or_start(step, key.as_deref());
+    if let Some(pass) = input.reuse.and_then(find) {
         return Ok(Ran::Reused(pass));
     }
     drop(turn);
@@ -1929,13 +1918,21 @@ fn run_program_step<'a>(
     if output.locations.is_some() {
         argv.splice(0..0, ["--format=json".to_owned()]);
     }
-    let mut parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
+    let parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
         .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
     let remaining = deadline.limit.saturating_sub(deadline.start.elapsed());
     if remaining.is_zero() {
         write_log(log, "xtask: timeout preparing the program environment\n")?;
         return Ok(Ran::timed_out(deadline.limit));
     }
+    let question = match asking::ask(input, step, remaining) {
+        Ok(question) => question,
+        Err(error) => return asking::failed(log, &error),
+    };
+    let env = env
+        .into_iter()
+        .chain(asking::variables(question.as_ref()))
+        .collect();
     let spec = ProgramSpec {
         program,
         args: argv,
@@ -1950,7 +1947,27 @@ fn run_program_step<'a>(
     if let Some(locations) = &mut output.locations {
         locations.redact(&mut run);
     }
-    let mut parse = std::borrow::Cow::Borrowed(&step.parse);
+    let ending = program_ending(
+        (input, step),
+        (parser, report),
+        (&run, deadline.limit),
+        (started, question.as_ref()),
+    );
+    Ok(Ran::Ended {
+        ending,
+        program: run.fault.is_none().then_some(spec.program),
+        key,
+    })
+}
+
+/// Reads the output of a program that ran.
+fn program_ending(
+    (input, step): (&RunInput<'_>, &Step),
+    (parser, report): (ParserFn, Option<String>),
+    (run, limit): (&run_step::ProgramRun, Duration),
+    (started, asked): (SystemTime, Option<&asking::Pending<'_>>),
+) -> Ending {
+    let (mut parser, mut parse) = (parser, std::borrow::Cow::Borrowed(&step.parse));
     if let Some(path) = report {
         parser = junit::parser(step, Path::new(&path), parser);
         parse.to_mut().report = Some(path);
@@ -1960,12 +1977,21 @@ fn run_program_step<'a>(
         root: input.root,
         started,
         merge_base: input.context.merge_base,
+        question: asking::question(input, asked),
     };
-    Ok(Ran::Ended {
-        ending: render::program_ending(&run, deadline.limit, parser, &context),
-        program: run.fault.is_none().then_some(spec.program),
-        key,
-    })
+    render::program_ending(run, limit, parser, &context)
+}
+
+/// The time of the step ended before its arguments were known.
+fn late_arguments<'a>(
+    log: &Path,
+    error: Option<HarnessError>,
+    limit: Duration,
+) -> Result<Ran<'a>, HarnessError> {
+    let detail = error.map_or_else(String::new, |error| error.to_string());
+    let text = format!("xtask: timeout preparing program arguments\n{detail}\n");
+    write_log(log, &text)?;
+    Ok(Ran::timed_out(limit))
 }
 
 fn write_log(log: &Path, text: &str) -> Result<(), HarnessError> {

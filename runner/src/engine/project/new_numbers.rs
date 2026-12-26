@@ -3,7 +3,7 @@
 use super::super::facts::{FileRecord, KeptFunction, NameId, NameUse, TokenKind};
 
 /// Calls `new` for every name of `record`, in an order that depends only on the record, and puts
-/// the result in its place. `name_uses` must be sorted again afterwards.
+/// the result in its place. `name_uses` and `text_uses` must be sorted again afterwards.
 pub(in crate::engine) fn change_names(
     record: &mut FileRecord,
     mut new: impl FnMut(NameId) -> NameId,
@@ -35,7 +35,7 @@ pub(in crate::engine) fn change_names(
         import.here.as_mut().map(&mut change);
         import.file.as_mut().map(&mut change);
     }
-    for name in &mut record.import_names {
+    for name in record.import_names.iter_mut().chain(&mut record.exports) {
         change(&mut name.name);
         change(&mut name.here);
     }
@@ -50,7 +50,7 @@ pub(in crate::engine) fn change_names(
     for note in &mut record.notes {
         note.name.as_mut().map(&mut change);
     }
-    for own in &mut record.name_uses {
+    for own in record.name_uses.iter_mut().chain(&mut record.text_uses) {
         *own = NameUse::new(own.function(), new(own.name()), own.flags());
     }
 }

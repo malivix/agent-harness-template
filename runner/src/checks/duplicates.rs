@@ -12,16 +12,20 @@
 //! - Two blocks of the same form that share few names do different work (`SAME_NAMES`).
 //! - A block that repeats one short form, such as match arms, is a table (`VARIETY`).
 //!
-//! `examined` is the count of changed files that the check compares. R-385 holds the numbers
+//! `examined` is the count of changed files that the check compares. A changed file that is too long
+//! or cannot be read is unread. One that the change does not touch is only named: the default
+//! branch has it too, and nobody can repair it in this change. R-385 holds the numbers
 //! behind each rule.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io::ErrorKind;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::checks::{CheckContext, CheckOutput};
 use crate::config::project::Duplicates;
+use crate::engine::answer::{Gap, Reason};
 use crate::exit::HarnessError;
 use crate::record::Finding;
 use crate::{git, trailers, walk};
@@ -94,17 +98,20 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     }
     // Without a merge base the planner runs this check only when `HEAD` is that commit.
     let base = ctx.merge_base.unwrap_or("HEAD");
+    let tracked = git::tracked_files(ctx.root)?;
+    let (files, unread) = changed_files(ctx.root, base, (&changed, &tracked), limits)?;
     let mut output = CheckOutput {
-        examined: u64::try_from(changed.len()).unwrap_or(u64::MAX),
+        examined: changed.len().saturating_sub(unread.len()) as u64,
+        expected: Some(changed.len() as u64),
+        unread,
         ..CheckOutput::default()
     };
-    let tracked = git::tracked_files(ctx.root)?;
-    let files = changed_files(ctx.root, base, (&changed, &tracked), limits)?;
     let seeds = seeds(&files, limits.min_tokens);
     if seeds.is_empty() {
         return Ok(output);
     }
-    let all = with_other_files(ctx.root, files, (&seeds, &tracked), limits);
+    let (all, others) = with_other_files(ctx.root, files, (&seeds, &tracked), limits);
+    output.note = not_compared(&others);
     let copies = copies(&all, &seeds, limits);
     if copies.is_empty() {
         return Ok(output);
@@ -120,9 +127,25 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         accepted.iter().any(names)
     });
     output.findings = kept.iter().map(|copy| copy.finding(&all, limits)).collect();
-    output.note = (!dropped.is_empty())
+    let excused = (!dropped.is_empty())
         .then(|| format!("{} accepted by a {TRAILER}: trailer", dropped.len()));
+    let notes: Vec<String> = excused.into_iter().chain(output.note.take()).collect();
+    output.note = (!notes.is_empty()).then(|| notes.join(", "));
     Ok(output)
+}
+
+/// How many files the note names.
+const NAMED: usize = 3;
+
+/// Names the files that can hold the first copy of a block and were not read.
+fn not_compared(others: &[Gap]) -> Option<String> {
+    let name = |gap: &Gap| format!("{} ({})", walk::path_text(&gap.path), gap.reason);
+    let names: Vec<String> = others.iter().take(NAMED).map(name).collect();
+    let more = match others.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    (!names.is_empty()).then(|| format!("not compared with {}{more}", names.join(", ")))
 }
 
 /// True for a source file that is no test, by its name and the names of its folders.
@@ -204,13 +227,16 @@ fn runs(tokens: &[Token], is_added: &[bool]) -> Vec<usize> {
 
 /// The files of the change with both versions of their tokens. A changed file that Git tracks
 /// and that has no readable hunk, such as one with a new mode only, holds old code.
+///
+/// The second list has the changed files that were not read on one of the two sides. Without the
+/// old text, old code looks new.
 fn changed_files(
     root: &Path,
     base: &str,
     (changed, tracked): (&BTreeSet<&PathBuf>, &BTreeSet<PathBuf>),
     limits: &Duplicates,
-) -> Result<Vec<File>, HarnessError> {
-    let mut files = Vec::new();
+) -> Result<(Vec<File>, Vec<Gap>), HarnessError> {
+    let (mut files, mut unread) = (Vec::new(), Vec::new());
     for both in sides(&git::whole_file_diff(root, base, code::PATTERNS)?) {
         if !is_compared(&both.path, limits) {
             continue;
@@ -220,18 +246,32 @@ fn changed_files(
         // A `--staged` run lists the staged files only; the rest of the branch is old code.
         if changed.contains(&both.path) {
             file.set_added(both.added);
+            if [&both.old, &both.new]
+                .map(String::as_bytes)
+                .into_iter()
+                .any(code::is_too_long)
+            {
+                unread.push(gap(&both.path, Reason::TooLarge));
+            }
         }
         files.push(file);
     }
     for path in changed.iter().filter(|path| !tracked.contains(**path)) {
-        if let Some(text) = read(&root.join(path)) {
+        let text = compared_text(&root.join(path));
+        unread.extend(text.as_ref().err().map(|&reason| gap(path, reason)));
+        if let Ok(Some(text)) = text {
             let mut file = File::new(path, &text);
             file.set_added(vec![true; text.split(|byte| *byte == b'\n').count()]);
             files.push(file);
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+    unread.sort();
+    Ok((files, unread))
+}
+
+fn gap(path: &Path, reason: Reason) -> Gap {
+    Gap::file(&path.into(), reason)
 }
 
 /// The two versions of a file, and for each line of the new one whether the change adds it.
@@ -296,8 +336,28 @@ impl Sides {
 /// The bytes of a plain file. `None` for a link, which would show its target twice, and for a
 /// file that is gone.
 pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
-    let kind = std::fs::symlink_metadata(path).ok()?;
-    kind.is_file().then(|| std::fs::read(path).ok()).flatten()
+    plain_text(path).ok().flatten()
+}
+
+/// As [`read`], and why a file that is there gives no text.
+fn plain_text(path: &Path) -> Result<Option<Vec<u8>>, Reason> {
+    let known = |error: std::io::Error| {
+        let is_gone = matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
+        is_gone.then_some(None).ok_or(Reason::Unreadable)
+    };
+    match std::fs::symlink_metadata(path) {
+        Ok(kind) if kind.is_file() => std::fs::read(path).map(Some).or_else(known),
+        Ok(_) => Ok(None),
+        Err(error) => known(error),
+    }
+}
+
+/// As [`plain_text`], for a file whose tokens are needed.
+fn compared_text(path: &Path) -> Result<Option<Vec<u8>>, Reason> {
+    match plain_text(path)? {
+        Some(text) if code::is_too_long(&text) => Err(Reason::TooLarge),
+        text => Ok(text),
+    }
 }
 
 /// Calls `found` for each run of `size` tokens inside one body, with its start, the hash of its
@@ -361,13 +421,13 @@ fn seeds(files: &[File], size: usize) -> Seeds {
 }
 
 /// Adds each other source file of the project that holds one of the seeds. The files of the
-/// change stay in front.
+/// change stay in front. The second list has those that were not read.
 fn with_other_files(
     root: &Path,
     mut files: Vec<File>,
     (seeds, tracked): (&Seeds, &BTreeSet<PathBuf>),
     limits: &Duplicates,
-) -> Vec<File> {
+) -> (Vec<File>, Vec<Gap>) {
     let changed: BTreeSet<&PathBuf> = files.iter().map(|file| &file.path).collect();
     let others: Vec<&PathBuf> = tracked
         .iter()
@@ -375,9 +435,11 @@ fn with_other_files(
         .collect();
     let next = AtomicUsize::new(0);
     let search = || {
-        let mut found = Vec::new();
+        let (mut found, mut unread) = (Vec::new(), Vec::new());
         while let Some(path) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
-            let Some(text) = read(&root.join(path)) else {
+            let text = compared_text(&root.join(path));
+            unread.extend(text.as_ref().err().map(|&reason| gap(path, reason)));
+            let Ok(Some(text)) = text else {
                 continue;
             };
             let file = File::new(path, &text);
@@ -389,19 +451,23 @@ fn with_other_files(
                 found.push(file);
             }
         }
-        found
+        (found, unread)
     };
     let workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let mut found: Vec<File> = std::thread::scope(|scope| {
+    let results: Vec<(Vec<File>, Vec<Gap>)> = std::thread::scope(|scope| {
         let running: Vec<_> = (0..workers.min(8)).map(|_| scope.spawn(search)).collect();
         running
             .into_iter()
-            .flat_map(|worker| worker.join().unwrap_or_else(|panic| resume_unwind(panic)))
+            .map(|worker| worker.join().unwrap_or_else(|panic| resume_unwind(panic)))
             .collect()
     });
+    let (found, unread): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+    let mut found: Vec<File> = found.into_iter().flatten().collect();
+    let mut unread: Vec<Gap> = unread.into_iter().flatten().collect();
     found.sort_by(|a, b| a.path.cmp(&b.path));
+    unread.sort();
     files.extend(found);
-    files
+    (files, unread)
 }
 
 /// A block of new code and the place that holds it already.

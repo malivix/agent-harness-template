@@ -14,17 +14,17 @@ mod settings;
 mod side;
 mod sql;
 mod style;
-mod words;
 mod yaml;
 
 pub use format_file::FormatFile;
 pub use format_kind::FormatKind;
 pub use import_settings::project_settings;
+pub use manifest::{ManifestEntry, PathName, TargetKind};
 pub use rows::{
     CodeBlock, Contract, ContractField, ContractKind, ContractOperation, ContractType, Dependency,
     DependencyKind, Document, DocumentLink, HclBlock, Heading, LockFile, LockedPackage, Manifest,
     ManifestKind, Paragraph, SettingEntry, SettingFile, SettingText, SqlKind, SqlStatement,
-    StyleRule, WordList, YamlNode, YamlTree,
+    StyleRule, YamlNode, YamlTree,
 };
 
 pub use side::read_side;
@@ -45,8 +45,6 @@ pub struct Formats {
     pub aliases: Vec<ImportAlias>,
     /// Documents.
     pub documents: Vec<Document>,
-    /// Lists of words.
-    pub words: Vec<WordList>,
     /// YAML files.
     pub yaml: Vec<YamlTree>,
     /// Statements of SQL.
@@ -74,13 +72,27 @@ impl Formats {
             .extend(read.err().map(|reason| Gap::file(file.path, reason)));
     }
 
+    /// Adds the rows of the files behind these.
+    fn append(&mut self, more: Self) {
+        self.manifests.extend(more.manifests);
+        self.locks.extend(more.locks);
+        self.settings.extend(more.settings);
+        self.aliases.extend(more.aliases);
+        self.documents.extend(more.documents);
+        self.yaml.extend(more.yaml);
+        self.statements.extend(more.statements);
+        self.contracts.extend(more.contracts);
+        self.blocks.extend(more.blocks);
+        self.styles.extend(more.styles);
+        self.gaps.extend(more.gaps);
+    }
+
     fn add(&mut self, kind: FormatKind, file: &FormatFile<'_>, work: &Work) -> Result<(), Reason> {
         match kind {
             FormatKind::Manifest => manifest::read(file, work, self),
             FormatKind::Lock => lock::read(file, work, self),
             FormatKind::Setting => settings::read(file, work, self),
             FormatKind::Document => document::read(file, work, self),
-            FormatKind::Words => words::read(file, work, self),
             FormatKind::Yaml => yaml::read(file, work, self),
             FormatKind::Sql => sql::read(file, work, self),
             FormatKind::Contract => contract::read(file, work, self),

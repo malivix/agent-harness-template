@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use super::*;
 use crate::config::gates::Step;
 use crate::config::gates::{Action, PackageFilter, Scope};
+use crate::engine::answer::{Gap, Reason};
 use crate::record::Finding;
 use crate::verify::logs;
 
@@ -610,6 +611,7 @@ fn timed_out_reports_the_limit() {
         root: Path::new("."),
         started: std::time::SystemTime::now(),
         merge_base: None,
+        question: None,
     };
     let ending = program_ending(&run, Duration::from_secs(1), never, &context);
     assert_eq!(
@@ -691,4 +693,159 @@ fn optional_details_use_only_the_space_before_the_totals() {
     assert_eq!(printed.len(), PASS_MAX);
     assert!(printed[..PASS_MAX - 2].iter().all(|line| line == "finding"));
     assert_eq!(printed[PASS_MAX - 2..], ["first", "totals"]);
+}
+
+/// 3 of 40 files were read. The others are named `src/f03.rs` to `src/f39.rs`.
+fn three_of_40() -> CheckOutput {
+    let unread = (3..40).map(|number| {
+        let path = Path::new(&format!("src/f{number:02}.rs")).into();
+        Gap::file(&path, Reason::TooLarge)
+    });
+    CheckOutput {
+        examined: 3,
+        expected: Some(40),
+        unread: unread.collect(),
+        ..CheckOutput::default()
+    }
+}
+
+#[test]
+fn a_check_that_reads_3_of_40_files_is_unknown_and_names_37() {
+    let row = row_for(
+        &step("demo"),
+        &Ending::Checked(three_of_40()),
+        &quality("gate"),
+        &[],
+    );
+    assert_eq!(row.kind, RowKind::Unknown);
+    let (printed, code) = render(&[row], Path::new(LOGS));
+    assert_eq!(code, ExitCode::Failed);
+    let printed = printed.join("\n");
+    assert!(
+        printed.starts_with("UNKNOWN   demo: 3 of 40 examined, 37 not read"),
+        "{printed}"
+    );
+    for number in 3..40 {
+        assert!(
+            printed.contains(&format!("src/f{number:02}.rs")),
+            "{number}"
+        );
+    }
+    assert!(printed.contains("too large: src/f03.rs, "), "{printed}");
+}
+
+#[test]
+fn a_report_only_step_never_fails_for_what_it_did_not_read() {
+    let ending = Ending::Checked(three_of_40());
+    let row = row_for(&report_step(), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Report);
+    assert!(row.lines[0].contains("3 of 40 examined"), "{:?}", row.lines);
+    assert_eq!(code_of(&[row]), ExitCode::Success);
+}
+
+/// Its findings cannot fail the run. The files are named all the same, also when none was read.
+#[test]
+fn a_step_whose_rows_only_report_names_what_it_did_not_read_and_does_not_fail() {
+    for examined in [0, 3] {
+        let ending = Ending::Checked(CheckOutput {
+            examined,
+            expected: Some(examined + 37),
+            ..three_of_40()
+        });
+        let row = row_for(&step("demo"), &ending, &quality("report"), &[]);
+        assert_eq!(row.kind, RowKind::Report);
+        let (printed, code) = render(&[row], Path::new(LOGS));
+        assert_eq!(code, ExitCode::Success);
+        let printed = printed.join("\n");
+        assert!(printed.contains("37 not read"), "{printed}");
+        assert!(printed.contains("too large: src/f03.rs, "), "{printed}");
+    }
+}
+
+#[test]
+fn a_missing_count_is_unknown_also_without_a_name_and_with_a_skip_reason() {
+    let output = CheckOutput {
+        examined: 0,
+        expected: Some(2),
+        skipped: Some("nothing to do".to_owned()),
+        ..CheckOutput::default()
+    };
+    let row = row_for(
+        &step("demo"),
+        &Ending::Checked(output),
+        &quality("gate"),
+        &[],
+    );
+    assert_eq!(row.kind, RowKind::Unknown);
+    assert_eq!(row.lines[0], "0 of 2 examined, 2 not read");
+    assert!(row.lines.iter().any(|line| line == "2 without a name"));
+}
+
+#[test]
+fn a_failing_finding_stays_the_answer_when_a_file_was_not_read() {
+    let mut output = three_of_40();
+    output.findings = vec![finding("QM-50")];
+    let of = |stage| {
+        let ending = Ending::Checked(output.clone());
+        row_for(&step("demo"), &ending, &quality(stage), &[])
+    };
+    assert_eq!(of("gate").kind, RowKind::Fail);
+    let report = of("report");
+    assert_eq!(report.kind, RowKind::Report);
+    let shown = "src/lib.rs:4: demo: bad thing; do the fix";
+    assert!(report.lines.iter().any(|line| line == shown));
+}
+
+#[test]
+fn a_long_list_of_unread_files_says_how_many_are_left_out() {
+    let path = Path::new("src/a.rs").into();
+    let output = CheckOutput {
+        unread: vec![Gap::file(&path, Reason::Unreadable); 5_000],
+        ..CheckOutput::default()
+    };
+    let lines = unread_lines(&output);
+    assert!(lines.len() < 30, "{}", lines.len());
+    assert_eq!(lines.last().unwrap(), "4,800 more");
+}
+
+/// The step `measures`, as a project writes it.
+fn measures_row(output: CheckOutput) -> Row {
+    let mut measures = report_step();
+    measures.id = "engine".to_owned();
+    measures.action = Action::Check("measures".to_owned());
+    let ending = Ending::Checked(output);
+    row_for(&measures, &ending, &quality("report"), &[])
+}
+
+#[test]
+fn the_step_measures_says_how_many_files_it_read_and_never_passes() {
+    let read = |examined, expected| {
+        measures_row(CheckOutput {
+            examined,
+            expected,
+            ..CheckOutput::default()
+        })
+    };
+    let most = read(1_204, Some(1_207));
+    assert_eq!(most.kind, RowKind::Report);
+    assert_eq!(most.lines, ["1,204 of 1,207 files read in 1.5 s"]);
+    assert_eq!(read(7, Some(7)).kind, RowKind::Report);
+    let nothing = read(0, Some(0));
+    assert_eq!(
+        (nothing.kind, nothing.lines),
+        (RowKind::Report, vec!["nothing to read".to_owned()])
+    );
+    // The engine is broken.
+    assert_eq!(read(0, Some(3)).kind, RowKind::Unknown);
+    assert_eq!(read(0, None).kind, RowKind::Unknown);
+}
+
+/// A project can forget `report_only`. The step still only reports.
+#[test]
+fn the_step_measures_cannot_stop_a_change() {
+    let mut measures = step("measures");
+    measures.action = Action::Check("measures".to_owned());
+    let ending = Ending::Checked(three_of_40());
+    let row = row_for(&measures, &ending, &quality("gate"), &[]);
+    assert_eq!(row.kind, RowKind::Report);
 }

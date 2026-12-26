@@ -10,6 +10,7 @@ mod evidence;
 mod evidence_fact;
 mod left_out;
 mod not_built_adapter;
+mod old_reports;
 mod placed_probe;
 mod probe;
 mod request;
@@ -37,15 +38,17 @@ mod tool_reports;
 
 pub use adapter::Adapter;
 pub use changed_lines::ChangedLines;
-pub use evidence::{Evidence, read_evidence};
+pub use evidence::Evidence;
 pub use evidence_fact::EvidenceFact;
 pub use left_out::LeftOut;
 pub use not_built_adapter::NotBuiltAdapter;
+pub use old_reports::OldReports;
 pub use placed_probe::PlacedProbe;
 pub use probe::{failed_rows, place_probes};
 pub use request::Request;
 pub use request_probe::RequestProbe;
 pub use room::Room;
+pub(crate) use tool_reports::{base_of, can_read};
 
 /// Every built-in adapter. `harness adapter <name>` runs one.
 pub const ADAPTERS: &[&dyn Adapter] = &[

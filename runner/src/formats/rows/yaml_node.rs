@@ -11,6 +11,8 @@ pub struct YamlNode {
     pub key: Option<String>,
     /// Its value. `None` for a map or a list.
     pub value: Option<SettingText>,
+    /// Its tag, such as `!Ref`, when it gives the value another meaning than its text.
+    pub tag: Option<Box<str>>,
     /// Its line.
     pub line: u32,
 }

@@ -123,6 +123,11 @@ impl Work {
         self.missed.borrow().clone()
     }
 
+    /// The steps that are left.
+    pub(super) fn left(&self) -> u64 {
+        self.left.get()
+    }
+
     /// The steps so far.
     #[must_use]
     pub fn spent(&self) -> u64 {

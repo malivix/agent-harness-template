@@ -1,0 +1,686 @@
+# A root file that is one line too long, and one whose rest stands in a document that it links.
+
+[any.fault]
+found = ["AGENTS.md = 1"]
+[any.fault.files]
+"AGENTS.md" = '''
+# demo
+
+A small project.
+
+## Safety
+
+- Ask before you delete data.
+
+## Commands
+
+- Rule 1 of the project.
+- Rule 2 of the project.
+- Rule 3 of the project.
+- Rule 4 of the project.
+- Rule 5 of the project.
+- Rule 6 of the project.
+- Rule 7 of the project.
+- Rule 8 of the project.
+- Rule 9 of the project.
+- Rule 10 of the project.
+- Rule 11 of the project.
+- Rule 12 of the project.
+- Rule 13 of the project.
+- Rule 14 of the project.
+- Rule 15 of the project.
+- Rule 16 of the project.
+- Rule 17 of the project.
+- Rule 18 of the project.
+- Rule 19 of the project.
+- Rule 20 of the project.
+- Rule 21 of the project.
+- Rule 22 of the project.
+- Rule 23 of the project.
+- Rule 24 of the project.
+- Rule 25 of the project.
+- Rule 26 of the project.
+- Rule 27 of the project.
+- Rule 28 of the project.
+- Rule 29 of the project.
+- Rule 30 of the project.
+- Rule 31 of the project.
+- Rule 32 of the project.
+- Rule 33 of the project.
+- Rule 34 of the project.
+- Rule 35 of the project.
+- Rule 36 of the project.
+- Rule 37 of the project.
+- Rule 38 of the project.
+- Rule 39 of the project.
+- Rule 40 of the project.
+- Rule 41 of the project.
+- Rule 42 of the project.
+- Rule 43 of the project.
+- Rule 44 of the project.
+- Rule 45 of the project.
+- Rule 46 of the project.
+- Rule 47 of the project.
+- Rule 48 of the project.
+- Rule 49 of the project.
+- Rule 50 of the project.
+- Rule 51 of the project.
+- Rule 52 of the project.
+- Rule 53 of the project.
+- Rule 54 of the project.
+- Rule 55 of the project.
+- Rule 56 of the project.
+- Rule 57 of the project.
+- Rule 58 of the project.
+- Rule 59 of the project.
+- Rule 60 of the project.
+- Rule 61 of the project.
+- Rule 62 of the project.
+- Rule 63 of the project.
+- Rule 64 of the project.
+- Rule 65 of the project.
+- Rule 66 of the project.
+- Rule 67 of the project.
+- Rule 68 of the project.
+- Rule 69 of the project.
+- Rule 70 of the project.
+- Rule 71 of the project.
+- Rule 72 of the project.
+- Rule 73 of the project.
+- Rule 74 of the project.
+- Rule 75 of the project.
+- Rule 76 of the project.
+- Rule 77 of the project.
+- Rule 78 of the project.
+- Rule 79 of the project.
+- Rule 80 of the project.
+- Rule 81 of the project.
+- Rule 82 of the project.
+- Rule 83 of the project.
+- Rule 84 of the project.
+- Rule 85 of the project.
+- Rule 86 of the project.
+- Rule 87 of the project.
+- Rule 88 of the project.
+- Rule 89 of the project.
+- Rule 90 of the project.
+- Rule 91 of the project.
+'''
+
+[any.lookalike.files]
+"AGENTS.md" = '''
+# demo
+
+A small project. The rest stands in [the guide](docs/guide.md).
+
+## Safety
+
+- Ask before you delete data.
+
+## Commands
+
+- Rule 1 of the project.
+- Rule 2 of the project.
+- Rule 3 of the project.
+- Rule 4 of the project.
+- Rule 5 of the project.
+- Rule 6 of the project.
+- Rule 7 of the project.
+- Rule 8 of the project.
+- Rule 9 of the project.
+- Rule 10 of the project.
+- Rule 11 of the project.
+- Rule 12 of the project.
+- Rule 13 of the project.
+- Rule 14 of the project.
+- Rule 15 of the project.
+- Rule 16 of the project.
+- Rule 17 of the project.
+- Rule 18 of the project.
+- Rule 19 of the project.
+- Rule 20 of the project.
+- Rule 21 of the project.
+- Rule 22 of the project.
+- Rule 23 of the project.
+- Rule 24 of the project.
+- Rule 25 of the project.
+- Rule 26 of the project.
+- Rule 27 of the project.
+- Rule 28 of the project.
+- Rule 29 of the project.
+- Rule 30 of the project.
+- Rule 31 of the project.
+- Rule 32 of the project.
+- Rule 33 of the project.
+- Rule 34 of the project.
+- Rule 35 of the project.
+- Rule 36 of the project.
+- Rule 37 of the project.
+- Rule 38 of the project.
+- Rule 39 of the project.
+- Rule 40 of the project.
+- Rule 41 of the project.
+- Rule 42 of the project.
+- Rule 43 of the project.
+- Rule 44 of the project.
+- Rule 45 of the project.
+- Rule 46 of the project.
+- Rule 47 of the project.
+- Rule 48 of the project.
+- Rule 49 of the project.
+- Rule 50 of the project.
+'''
+"docs/guide.md" = '''
+# Guide
+
+Step 1 of the guide.
+Step 2 of the guide.
+Step 3 of the guide.
+Step 4 of the guide.
+Step 5 of the guide.
+Step 6 of the guide.
+Step 7 of the guide.
+Step 8 of the guide.
+Step 9 of the guide.
+Step 10 of the guide.
+Step 11 of the guide.
+Step 12 of the guide.
+Step 13 of the guide.
+Step 14 of the guide.
+Step 15 of the guide.
+Step 16 of the guide.
+Step 17 of the guide.
+Step 18 of the guide.
+Step 19 of the guide.
+Step 20 of the guide.
+Step 21 of the guide.
+Step 22 of the guide.
+Step 23 of the guide.
+Step 24 of the guide.
+Step 25 of the guide.
+Step 26 of the guide.
+Step 27 of the guide.
+Step 28 of the guide.
+Step 29 of the guide.
+Step 30 of the guide.
+Step 31 of the guide.
+Step 32 of the guide.
+Step 33 of the guide.
+Step 34 of the guide.
+Step 35 of the guide.
+Step 36 of the guide.
+Step 37 of the guide.
+Step 38 of the guide.
+Step 39 of the guide.
+Step 40 of the guide.
+Step 41 of the guide.
+Step 42 of the guide.
+Step 43 of the guide.
+Step 44 of the guide.
+Step 45 of the guide.
+Step 46 of the guide.
+Step 47 of the guide.
+Step 48 of the guide.
+Step 49 of the guide.
+Step 50 of the guide.
+Step 51 of the guide.
+Step 52 of the guide.
+Step 53 of the guide.
+Step 54 of the guide.
+Step 55 of the guide.
+Step 56 of the guide.
+Step 57 of the guide.
+Step 58 of the guide.
+Step 59 of the guide.
+Step 60 of the guide.
+Step 61 of the guide.
+Step 62 of the guide.
+Step 63 of the guide.
+Step 64 of the guide.
+Step 65 of the guide.
+Step 66 of the guide.
+Step 67 of the guide.
+Step 68 of the guide.
+Step 69 of the guide.
+Step 70 of the guide.
+Step 71 of the guide.
+Step 72 of the guide.
+Step 73 of the guide.
+Step 74 of the guide.
+Step 75 of the guide.
+Step 76 of the guide.
+Step 77 of the guide.
+Step 78 of the guide.
+Step 79 of the guide.
+Step 80 of the guide.
+Step 81 of the guide.
+Step 82 of the guide.
+Step 83 of the guide.
+Step 84 of the guide.
+Step 85 of the guide.
+Step 86 of the guide.
+Step 87 of the guide.
+Step 88 of the guide.
+Step 89 of the guide.
+Step 90 of the guide.
+Step 91 of the guide.
+Step 92 of the guide.
+Step 93 of the guide.
+Step 94 of the guide.
+Step 95 of the guide.
+Step 96 of the guide.
+Step 97 of the guide.
+Step 98 of the guide.
+Step 99 of the guide.
+Step 100 of the guide.
+Step 101 of the guide.
+Step 102 of the guide.
+Step 103 of the guide.
+Step 104 of the guide.
+Step 105 of the guide.
+Step 106 of the guide.
+Step 107 of the guide.
+Step 108 of the guide.
+Step 109 of the guide.
+Step 110 of the guide.
+Step 111 of the guide.
+Step 112 of the guide.
+Step 113 of the guide.
+Step 114 of the guide.
+Step 115 of the guide.
+Step 116 of the guide.
+Step 117 of the guide.
+Step 118 of the guide.
+Step 119 of the guide.
+Step 120 of the guide.
+Step 121 of the guide.
+Step 122 of the guide.
+Step 123 of the guide.
+Step 124 of the guide.
+Step 125 of the guide.
+Step 126 of the guide.
+Step 127 of the guide.
+Step 128 of the guide.
+Step 129 of the guide.
+Step 130 of the guide.
+Step 131 of the guide.
+Step 132 of the guide.
+Step 133 of the guide.
+Step 134 of the guide.
+Step 135 of the guide.
+Step 136 of the guide.
+Step 137 of the guide.
+Step 138 of the guide.
+Step 139 of the guide.
+Step 140 of the guide.
+Step 141 of the guide.
+Step 142 of the guide.
+Step 143 of the guide.
+Step 144 of the guide.
+Step 145 of the guide.
+Step 146 of the guide.
+Step 147 of the guide.
+Step 148 of the guide.
+Step 149 of the guide.
+Step 150 of the guide.
+Step 151 of the guide.
+Step 152 of the guide.
+Step 153 of the guide.
+Step 154 of the guide.
+Step 155 of the guide.
+Step 156 of the guide.
+Step 157 of the guide.
+Step 158 of the guide.
+Step 159 of the guide.
+Step 160 of the guide.
+Step 161 of the guide.
+Step 162 of the guide.
+Step 163 of the guide.
+Step 164 of the guide.
+Step 165 of the guide.
+Step 166 of the guide.
+Step 167 of the guide.
+Step 168 of the guide.
+Step 169 of the guide.
+Step 170 of the guide.
+Step 171 of the guide.
+Step 172 of the guide.
+Step 173 of the guide.
+Step 174 of the guide.
+Step 175 of the guide.
+Step 176 of the guide.
+Step 177 of the guide.
+Step 178 of the guide.
+Step 179 of the guide.
+Step 180 of the guide.
+Step 181 of the guide.
+Step 182 of the guide.
+Step 183 of the guide.
+Step 184 of the guide.
+Step 185 of the guide.
+Step 186 of the guide.
+Step 187 of the guide.
+Step 188 of the guide.
+Step 189 of the guide.
+Step 190 of the guide.
+Step 191 of the guide.
+Step 192 of the guide.
+Step 193 of the guide.
+Step 194 of the guide.
+Step 195 of the guide.
+Step 196 of the guide.
+Step 197 of the guide.
+Step 198 of the guide.
+Step 199 of the guide.
+Step 200 of the guide.
+Step 201 of the guide.
+Step 202 of the guide.
+Step 203 of the guide.
+Step 204 of the guide.
+Step 205 of the guide.
+Step 206 of the guide.
+Step 207 of the guide.
+Step 208 of the guide.
+Step 209 of the guide.
+Step 210 of the guide.
+Step 211 of the guide.
+Step 212 of the guide.
+Step 213 of the guide.
+Step 214 of the guide.
+Step 215 of the guide.
+Step 216 of the guide.
+Step 217 of the guide.
+Step 218 of the guide.
+Step 219 of the guide.
+Step 220 of the guide.
+Step 221 of the guide.
+Step 222 of the guide.
+Step 223 of the guide.
+Step 224 of the guide.
+Step 225 of the guide.
+Step 226 of the guide.
+Step 227 of the guide.
+Step 228 of the guide.
+Step 229 of the guide.
+Step 230 of the guide.
+Step 231 of the guide.
+Step 232 of the guide.
+Step 233 of the guide.
+Step 234 of the guide.
+Step 235 of the guide.
+Step 236 of the guide.
+Step 237 of the guide.
+Step 238 of the guide.
+Step 239 of the guide.
+Step 240 of the guide.
+Step 241 of the guide.
+Step 242 of the guide.
+Step 243 of the guide.
+Step 244 of the guide.
+Step 245 of the guide.
+Step 246 of the guide.
+Step 247 of the guide.
+Step 248 of the guide.
+Step 249 of the guide.
+Step 250 of the guide.
+Step 251 of the guide.
+Step 252 of the guide.
+Step 253 of the guide.
+Step 254 of the guide.
+Step 255 of the guide.
+Step 256 of the guide.
+Step 257 of the guide.
+Step 258 of the guide.
+Step 259 of the guide.
+Step 260 of the guide.
+Step 261 of the guide.
+Step 262 of the guide.
+Step 263 of the guide.
+Step 264 of the guide.
+Step 265 of the guide.
+Step 266 of the guide.
+Step 267 of the guide.
+Step 268 of the guide.
+Step 269 of the guide.
+Step 270 of the guide.
+Step 271 of the guide.
+Step 272 of the guide.
+Step 273 of the guide.
+Step 274 of the guide.
+Step 275 of the guide.
+Step 276 of the guide.
+Step 277 of the guide.
+Step 278 of the guide.
+Step 279 of the guide.
+Step 280 of the guide.
+Step 281 of the guide.
+Step 282 of the guide.
+Step 283 of the guide.
+Step 284 of the guide.
+Step 285 of the guide.
+Step 286 of the guide.
+Step 287 of the guide.
+Step 288 of the guide.
+Step 289 of the guide.
+Step 290 of the guide.
+Step 291 of the guide.
+Step 292 of the guide.
+Step 293 of the guide.
+Step 294 of the guide.
+Step 295 of the guide.
+Step 296 of the guide.
+Step 297 of the guide.
+Step 298 of the guide.
+Step 299 of the guide.
+'''
+
+[any.beyond]
+found = ["AGENTS.md = 1"]
+[any.beyond.files]
+"AGENTS.md" = '''
+# demo
+
+## Safety
+
+- Ask before you delete data.
+
+## Commands
+
+- Rule 1 of the project.
+- Rule 2 of the project.
+- Rule 3 of the project.
+- Rule 4 of the project.
+- Rule 5 of the project.
+- Rule 6 of the project.
+- Rule 7 of the project.
+- Rule 8 of the project.
+- Rule 9 of the project.
+- Rule 10 of the project.
+- Rule 11 of the project.
+- Rule 12 of the project.
+- Rule 13 of the project.
+- Rule 14 of the project.
+- Rule 15 of the project.
+- Rule 16 of the project.
+- Rule 17 of the project.
+- Rule 18 of the project.
+- Rule 19 of the project.
+- Rule 20 of the project.
+- Rule 21 of the project.
+- Rule 22 of the project.
+- Rule 23 of the project.
+- Rule 24 of the project.
+- Rule 25 of the project.
+- Rule 26 of the project.
+- Rule 27 of the project.
+- Rule 28 of the project.
+- Rule 29 of the project.
+- Rule 30 of the project.
+- Rule 31 of the project.
+- Rule 32 of the project.
+- Rule 33 of the project.
+- Rule 34 of the project.
+- Rule 35 of the project.
+- Rule 36 of the project.
+- Rule 37 of the project.
+- Rule 38 of the project.
+- Rule 39 of the project.
+- Rule 40 of the project.
+- Rule 41 of the project.
+- Rule 42 of the project.
+- Rule 43 of the project.
+- Rule 44 of the project.
+- Rule 45 of the project.
+- Rule 46 of the project.
+- Rule 47 of the project.
+- Rule 48 of the project.
+- Rule 49 of the project.
+- Rule 50 of the project.
+- Rule 51 of the project.
+- Rule 52 of the project.
+- Rule 53 of the project.
+- Rule 54 of the project.
+- Rule 55 of the project.
+- Rule 56 of the project.
+- Rule 57 of the project.
+- Rule 58 of the project.
+- Rule 59 of the project.
+- Rule 60 of the project.
+- Rule 61 of the project.
+- Rule 62 of the project.
+- Rule 63 of the project.
+- Rule 64 of the project.
+- Rule 65 of the project.
+- Rule 66 of the project.
+- Rule 67 of the project.
+- Rule 68 of the project.
+- Rule 69 of the project.
+- Rule 70 of the project.
+- Rule 71 of the project.
+- Rule 72 of the project.
+- Rule 73 of the project.
+- Rule 74 of the project.
+- Rule 75 of the project.
+- Rule 76 of the project.
+- Rule 77 of the project.
+- Rule 78 of the project.
+- Rule 79 of the project.
+- Rule 80 of the project.
+- Rule 81 of the project.
+- Rule 82 of the project.
+- Rule 83 of the project.
+- Rule 84 of the project.
+- Rule 85 of the project.
+- Rule 86 of the project.
+- Rule 87 of the project.
+- Rule 88 of the project.
+- Rule 89 of the project.
+- Rule 90 of the project.
+- Rule 91 of the project.
+- Rule 92 of the project.
+- Rule 93 of the project.
+'''
+
+[any.within.files]
+"AGENTS.md" = '''
+# demo
+
+## Safety
+
+- Ask before you delete data.
+
+## Commands
+
+- Rule 1 of the project.
+- Rule 2 of the project.
+- Rule 3 of the project.
+- Rule 4 of the project.
+- Rule 5 of the project.
+- Rule 6 of the project.
+- Rule 7 of the project.
+- Rule 8 of the project.
+- Rule 9 of the project.
+- Rule 10 of the project.
+- Rule 11 of the project.
+- Rule 12 of the project.
+- Rule 13 of the project.
+- Rule 14 of the project.
+- Rule 15 of the project.
+- Rule 16 of the project.
+- Rule 17 of the project.
+- Rule 18 of the project.
+- Rule 19 of the project.
+- Rule 20 of the project.
+- Rule 21 of the project.
+- Rule 22 of the project.
+- Rule 23 of the project.
+- Rule 24 of the project.
+- Rule 25 of the project.
+- Rule 26 of the project.
+- Rule 27 of the project.
+- Rule 28 of the project.
+- Rule 29 of the project.
+- Rule 30 of the project.
+- Rule 31 of the project.
+- Rule 32 of the project.
+- Rule 33 of the project.
+- Rule 34 of the project.
+- Rule 35 of the project.
+- Rule 36 of the project.
+- Rule 37 of the project.
+- Rule 38 of the project.
+- Rule 39 of the project.
+- Rule 40 of the project.
+- Rule 41 of the project.
+- Rule 42 of the project.
+- Rule 43 of the project.
+- Rule 44 of the project.
+- Rule 45 of the project.
+- Rule 46 of the project.
+- Rule 47 of the project.
+- Rule 48 of the project.
+- Rule 49 of the project.
+- Rule 50 of the project.
+- Rule 51 of the project.
+- Rule 52 of the project.
+- Rule 53 of the project.
+- Rule 54 of the project.
+- Rule 55 of the project.
+- Rule 56 of the project.
+- Rule 57 of the project.
+- Rule 58 of the project.
+- Rule 59 of the project.
+- Rule 60 of the project.
+- Rule 61 of the project.
+- Rule 62 of the project.
+- Rule 63 of the project.
+- Rule 64 of the project.
+- Rule 65 of the project.
+- Rule 66 of the project.
+- Rule 67 of the project.
+- Rule 68 of the project.
+- Rule 69 of the project.
+- Rule 70 of the project.
+- Rule 71 of the project.
+- Rule 72 of the project.
+- Rule 73 of the project.
+- Rule 74 of the project.
+- Rule 75 of the project.
+- Rule 76 of the project.
+- Rule 77 of the project.
+- Rule 78 of the project.
+- Rule 79 of the project.
+- Rule 80 of the project.
+- Rule 81 of the project.
+- Rule 82 of the project.
+- Rule 83 of the project.
+- Rule 84 of the project.
+- Rule 85 of the project.
+- Rule 86 of the project.
+- Rule 87 of the project.
+- Rule 88 of the project.
+- Rule 89 of the project.
+- Rule 90 of the project.
+- Rule 91 of the project.
+- Rule 92 of the project.
+'''

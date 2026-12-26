@@ -27,6 +27,10 @@ pub struct EvidenceFact {
     /// How often it was tried. What depends on chance counts only when it happened twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tries: Option<u32>,
+    /// What it is, such as a rule or a test. It says whether it is the same thing at the merge
+    /// base, so it holds no line and no number that moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// One line for people. It never holds a secret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,

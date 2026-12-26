@@ -7,6 +7,7 @@ use super::super::super::facts::{
     FileId, FileRecord, Import, ImportForm, ImportKind, ItemKind, NameId, RowId, SourceLanguage,
     Visibility,
 };
+use super::super::super::project::workers::in_runs;
 use super::super::super::{Project, Work};
 use super::packages::Named;
 use super::rust_scopes;
@@ -84,32 +85,68 @@ impl Bound {
 /// The keys are texts and not `NameId`s: a path is one text in the table of names, so its parts
 /// have no number of their own.
 pub(super) struct BoundNames<'a> {
-    names: HashMap<(FileId, u32, &'a str), Bound>,
-    /// The rows of `use a::*`, by file and module.
-    stars: HashMap<(FileId, u32), Vec<u32>>,
+    /// By the number of the file.
+    files: Vec<FileBounds<'a>>,
 }
 
 impl<'a> BoundNames<'a> {
     pub(super) fn new(project: &'a Project, work: &Work) -> Result<Self, Reason> {
-        let mut own = Self {
-            names: HashMap::new(),
-            stars: HashMap::new(),
-        };
-        for record in project.records() {
-            let rows = record.items.len() + record.imports.len() + record.import_names.len();
-            match record.language {
-                SourceLanguage::Rust | SourceLanguage::Python => work.draw(rows as u64)?,
-                SourceLanguage::TypeScript
-                | SourceLanguage::Script
-                | SourceLanguage::JavaScript
-                | SourceLanguage::Go => {
-                    continue;
+        let records = project.records();
+        let runs = in_runs(
+            (project.threads(), records.len()),
+            work,
+            || (),
+            |run, (), part| {
+                let mut found = Vec::new();
+                for record in &records[run] {
+                    if let SourceLanguage::Rust | SourceLanguage::Python = record.language {
+                        let names = record.imports.len() + record.import_names.len();
+                        part.draw((record.items.len() + names) as u64)?;
+                        found.push((record.file, FileBounds::new(record, project)));
+                    }
                 }
+                Ok(found)
+            },
+        )?;
+        let mut files = Vec::new();
+        files.resize_with(project.sources().files.len(), FileBounds::default);
+        for (file, own) in runs.into_iter().flatten() {
+            if let Some(place) = files.get_mut(file.index()) {
+                *place = own;
             }
-            own.add_items(record, project);
-            own.add_imports(record, project);
         }
-        Ok(own)
+        Ok(Self { files })
+    }
+
+    /// The rows of the `use a::*` in the module `scope` of `file`.
+    pub(super) fn stars(&self, file: FileId, scope: u32) -> &[u32] {
+        let own = self.files.get(file.index());
+        let stars = own.and_then(|own| own.stars.get(&scope));
+        stars.map_or(&[], Vec::as_slice)
+    }
+
+    /// What `name` stands for in the module `scope` of `file`.
+    pub(super) fn get(&self, file: FileId, scope: u32, name: &str) -> Option<Bound> {
+        let own = self.files.get(file.index())?;
+        own.names.get(&(scope, name)).copied()
+    }
+}
+
+/// The names of one file.
+#[derive(Default)]
+struct FileBounds<'a> {
+    /// By module and name.
+    names: HashMap<(u32, &'a str), Bound>,
+    /// The rows of `use a::*`, by module.
+    stars: HashMap<u32, Vec<u32>>,
+}
+
+impl<'a> FileBounds<'a> {
+    fn new(record: &FileRecord, project: &'a Project) -> Self {
+        let mut own = Self::default();
+        own.add_items(record, project);
+        own.add_imports(record, project);
+        own
     }
 
     fn add_items(&mut self, record: &FileRecord, project: &'a Project) {
@@ -123,7 +160,7 @@ impl<'a> BoundNames<'a> {
                 continue;
             }
             let scope = rust_scopes::around(record, owner);
-            let bound = self.at(record.file, scope, project.name(item.name));
+            let bound = self.at(scope, project.name(item.name));
             let kind = match item.kind {
                 ItemKind::Module => Kinds::INSIDE,
                 ItemKind::Type => Kinds::TYPE,
@@ -149,7 +186,7 @@ impl<'a> BoundNames<'a> {
             };
             if import.form == ImportForm::Module {
                 let name = project.name(import.path);
-                let bound = self.at(record.file, scope, name);
+                let bound = self.at(scope, name);
                 bound.declare(import.file);
                 bound.add(Kinds::DECLARED, reach);
                 continue;
@@ -160,12 +197,9 @@ impl<'a> BoundNames<'a> {
                     here => Some(here),
                 };
                 if here == Some("*") {
-                    self.stars
-                        .entry((record.file, scope))
-                        .or_default()
-                        .push(row);
+                    self.stars.entry(scope).or_default().push(row);
                 } else if let Some(here) = here {
-                    self.at(record.file, scope, here).bring(row, reach);
+                    self.at(scope, here).bring(row, reach);
                 }
             }
             if import.names.is_empty()
@@ -174,23 +208,13 @@ impl<'a> BoundNames<'a> {
                     |here| Some(project.name(here)),
                 )
             {
-                self.at(record.file, scope, here).bring(row, reach);
+                self.at(scope, here).bring(row, reach);
             }
         }
     }
 
-    fn at(&mut self, file: FileId, scope: u32, name: &'a str) -> &mut Bound {
-        self.names.entry((file, scope, plain(name))).or_default()
-    }
-
-    /// The rows of the `use a::*` in the module `scope` of `file`.
-    pub(super) fn stars(&self, file: FileId, scope: u32) -> &[u32] {
-        self.stars.get(&(file, scope)).map_or(&[], Vec::as_slice)
-    }
-
-    /// What `name` stands for in the module `scope` of `file`.
-    pub(super) fn get(&self, file: FileId, scope: u32, name: &str) -> Option<Bound> {
-        self.names.get(&(file, scope, name)).copied()
+    fn at(&mut self, scope: u32, name: &'a str) -> &mut Bound {
+        self.names.entry((scope, plain(name))).or_default()
     }
 }
 

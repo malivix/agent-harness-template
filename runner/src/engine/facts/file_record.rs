@@ -39,6 +39,9 @@ pub struct FileRecord {
     pub imports: Box<[Import]>,
     /// The names that imports bring.
     pub import_names: Box<[ImportName]>,
+    /// Names that a script hands out under another name: `export { a as b }`. One with a path
+    /// behind it is an import.
+    pub exports: Box<[ImportName]>,
     /// Calls.
     pub calls: Box<[Call]>,
     /// The names of what is called.
@@ -49,6 +52,10 @@ pub struct FileRecord {
     pub literals: Box<[Literal]>,
     /// The names in each function, sorted, each pair once. [`NameUse::find`] searches them.
     pub name_uses: Box<[NameUse]>,
+    /// The names in texts that can stand for code, sorted, each pair once: `"a.B"` in Python, and a
+    /// text in an attribute of Rust. Only who reads the text knows whether it means an item, so
+    /// such a use is never certain.
+    pub text_uses: Box<[NameUse]>,
     /// The windows for the search of copies.
     pub copy_marks: Box<[CopyMark]>,
     /// What units wrote down.
@@ -70,11 +77,13 @@ impl FileRecord {
             + size_of_val(&*self.field_uses)
             + size_of_val(&*self.imports)
             + size_of_val(&*self.import_names)
+            + size_of_val(&*self.exports)
             + size_of_val(&*self.calls)
             + size_of_val(&*self.callee_names)
             + size_of_val(&*self.arguments)
             + size_of_val(&*self.literals)
             + size_of_val(&*self.name_uses)
+            + size_of_val(&*self.text_uses)
             + size_of_val(&*self.copy_marks)
             + size_of_val(&*self.notes)
             + size_of_val(&*self.gaps)
@@ -97,11 +106,13 @@ impl FileRecord {
             field_uses: Box::default(),
             imports: Box::default(),
             import_names: Box::default(),
+            exports: Box::default(),
             calls: Box::default(),
             callee_names: Box::default(),
             arguments: Box::default(),
             literals: Box::default(),
             name_uses: Box::default(),
+            text_uses: Box::default(),
             copy_marks: Box::default(),
             notes: Box::default(),
             gaps: Box::default(),

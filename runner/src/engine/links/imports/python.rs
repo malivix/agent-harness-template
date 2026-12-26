@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::super::super::ProjectSettings;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{FileId, FileRecord, Import, SourceLanguage};
+use super::super::super::{ProjectSettings, Work};
 use super::bound_names::Kinds;
 use super::packages::{Family, Named};
 use super::places::{ROOT, Spot};
@@ -34,8 +34,14 @@ pub(super) struct Python<'a> {
     tables: &'a Tables<'a>,
     /// Which search folders hold a module or package with this name.
     tops: HashMap<&'a str, Vec<u32>>,
-    /// All modules and packages of the project, wherever they stand.
+    /// All modules and packages of the project, wherever they stand, and how the project calls
+    /// itself. None of them is taken for a package from outside.
     names: HashSet<&'a str>,
+    /// The folders with code in them or below. Each can be a package, also without an
+    /// `__init__.py`.
+    with_code: HashSet<u32>,
+    /// Their names.
+    folders: HashSet<&'a str>,
 }
 
 impl<'a> Python<'a> {
@@ -43,13 +49,17 @@ impl<'a> Python<'a> {
         let places = &tables.places;
         let own = settings.source_folders.iter();
         let mut search: HashSet<u32> = own.filter_map(|path| places.folder_at(path)).collect();
-        let packages = tables.packages.of(Family::Python);
-        search.extend(packages.filter_map(|(number, _)| tables.packages.folder(number)));
+        let packages = || tables.packages.of(Family::Python);
+        search.extend(packages().filter_map(|(number, _)| tables.packages.folder(number)));
         search.insert(ROOT);
         let mut found = Self {
             tables,
             tops: HashMap::new(),
-            names: HashSet::new(),
+            names: packages()
+                .map(|(_, package)| package.name.as_str())
+                .collect(),
+            with_code: HashSet::new(),
+            folders: HashSet::new(),
         };
         for (file, source) in tables.project.sources().numbered() {
             let stem = source.path.file_stem().and_then(|stem| stem.to_str());
@@ -57,6 +67,7 @@ impl<'a> Python<'a> {
                 continue;
             };
             let folder = places.folder_of(file);
+            found.add_folders(folder);
             if stem != "__init__" {
                 found.add(&search, folder, stem);
             } else if let (Some(above), Ok(name)) = (
@@ -67,6 +78,16 @@ impl<'a> Python<'a> {
             }
         }
         found
+    }
+
+    /// Adds a folder with code and all around it.
+    fn add_folders(&mut self, folder: u32) {
+        let places = &self.tables.places;
+        let mut next = Some(folder);
+        while let Some(at) = next.filter(|&at| self.with_code.insert(at)) {
+            self.folders.extend(std::str::from_utf8(places.name(at)));
+            next = places.above(at);
+        }
     }
 
     fn add(&mut self, search: &HashSet<u32>, folder: u32, name: &'a str) {
@@ -86,9 +107,10 @@ impl<'a> Python<'a> {
         record: &FileRecord,
         import: &Import,
         files: &mut Vec<FileId>,
+        work: &Work,
     ) -> Result<Found, Reason> {
         let path = self.tables.project.name(import.path);
-        self.tables.work.draw(1 + path.len() as u64 / 8)?;
+        work.draw(1 + path.len() as u64 / 8)?;
         let folder = self.tables.places.folder_of(record.file);
         let module = if import.level > 0 {
             // One dot is the package of the file, and each other one is a step up
@@ -104,10 +126,27 @@ impl<'a> Python<'a> {
                 Target::Nothing => None,
             }
         };
-        match module {
-            Some(module) => self.names(record, import, module, files),
-            None => Ok(Found::Nothing),
+        let mut found = Found::Nothing;
+        if let Some(module) = module {
+            work.draw(EDGE_STEPS.saturating_mul(u64::from(import.names.len()) + 1))?;
+            found = self.names(record, import, module, files);
         }
+        let is_open = found == Found::Nothing && import.level == 0;
+        Ok(if is_open && self.is_part_needed(folder, path) {
+            Found::Outside(import.path)
+        } else {
+            found
+        })
+    }
+
+    /// True when only folders have the first name of `path`, and a package such as
+    /// `opentelemetry-api` brings a part of it. Python puts both together, and the folders do not
+    /// have what the import asks for.
+    fn is_part_needed(&self, folder: u32, path: &str) -> bool {
+        let first = path.split('.').next().unwrap_or(path);
+        let is_folder = self.folders.contains(first) && !self.names.contains(first);
+        let (packages, places) = (&self.tables.packages, &self.tables.places);
+        is_folder && packages.needs_part(places, Family::Python, folder, first)
     }
 
     /// The module of an import without dots at its start.
@@ -154,12 +193,41 @@ impl<'a> Python<'a> {
         if let Some(module) = whole {
             return Target::Ours(module);
         }
+        if let Named::One(top) = self.above(first_root, first) {
+            return self.rest(top, path).map_or(Target::Nothing, Target::Ours);
+        }
         // With all manifests read, a name that no file of the project has can only be a package,
         // declared or not. Else it may be ours, on a path that only the program knows.
-        if has_folder || self.tables.has_gaps || self.names.contains(first) {
+        if has_folder
+            || self.tables.packages.has_gaps(Family::Python)
+            || self.names.contains(first)
+            || self.folders.contains(first)
+        {
             return Target::Nothing;
         }
         Target::Outside
+    }
+
+    /// The module or folder with code `name` in `first_root` or one of the folders around it. A
+    /// program that starts there finds it.
+    fn above(&self, first_root: u32, name: &str) -> Named<Module> {
+        let places = &self.tables.places;
+        let mut found = Named::No;
+        let mut next = Some(first_root);
+        while let Some(at) = next {
+            let package = || {
+                let below = places.below(at, name.as_bytes())?;
+                self.with_code.contains(&below).then(|| self.package(below))
+            };
+            if let Some(module) = self.regular(at, name).or_else(package) {
+                if found != Named::No {
+                    return Named::Several;
+                }
+                found = Named::One(module);
+            }
+            next = places.above(at);
+        }
+        found
     }
 
     /// True when a manifest names the module or one around it, such as `google.cloud`.
@@ -264,14 +332,11 @@ impl<'a> Python<'a> {
         import: &Import,
         module: Module,
         files: &mut Vec<FileId>,
-    ) -> Result<Found, Reason> {
+    ) -> Found {
         let project = self.tables.project;
         let names = import.names.of(&record.import_names);
-        self.tables
-            .work
-            .draw(EDGE_STEPS.saturating_mul(names.len() as u64 + 1))?;
         if names.is_empty() {
-            return Ok(push(module.file, files));
+            return push(module.file, files);
         }
         for name in names {
             let text = project.name(name.name);
@@ -281,10 +346,10 @@ impl<'a> Python<'a> {
                 _ => module.file,
             };
             if push(spot, files) == Found::Nothing {
-                return Ok(Found::Nothing);
+                return Found::Nothing;
             }
         }
-        Ok(Found::Files)
+        Found::Files
     }
 
     /// True when the file of a package binds `name` to something else than its own module `name`.

@@ -531,3 +531,54 @@ fn odd_files_do_not_stop_the_check() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].starts_with("src/a b.rs:3: "), "{found:?}");
 }
+
+/// Rust code of more than 1 MiB without a mark that a tool wrote it.
+fn long_code() -> String {
+    format!("// long\n{}{LOAD}", "const A: u8 = 1;\n".repeat(70_000))
+}
+
+fn unread(output: &CheckOutput) -> Vec<(String, crate::engine::answer::Reason)> {
+    let gaps = output.unread.iter();
+    gaps.map(|gap| (crate::walk::path_text(&gap.path), gap.reason))
+        .collect()
+}
+
+#[test]
+fn a_long_file_of_the_change_counts_as_unread() {
+    use crate::engine::answer::Reason::TooLarge;
+    let (fixture, base) = branch("duplicates_long_change", &[("src/old.rs", "fn a() {}\n")]);
+    fixture.write("src/old.rs", &long_code());
+    fixture.write("src/new.rs", &long_code());
+    fixture.write("src/made.rs", &format!("// @generated\n{}", long_code()));
+    fixture.write("src/short.rs", "fn keep() {}\n");
+    let output = check_with(&fixture, &base, "");
+    assert_eq!(
+        unread(&output),
+        [
+            ("src/new.rs".to_owned(), TooLarge),
+            ("src/old.rs".to_owned(), TooLarge)
+        ]
+    );
+    assert_eq!((output.examined, output.expected), (2, Some(4)));
+    // A file that was long at the merge base hides what it held.
+    fixture.commit("feat: long");
+    let later = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.write("src/old.rs", "fn a() {}\n");
+    assert_eq!(
+        unread(&check_with(&fixture, &later, "")),
+        [("src/old.rs".to_owned(), TooLarge)]
+    );
+}
+
+#[test]
+fn an_old_long_file_is_named_and_is_no_gap_of_the_change() {
+    let long = long_code();
+    let (fixture, base) = branch("duplicates_long_other", &[("src/old.rs", &long)]);
+    fixture.write("src/new.rs", LOAD);
+    let output = check_with(&fixture, &base, "");
+    assert_eq!((output.missed(), unread(&output)), (0, Vec::new()));
+    assert_eq!(
+        output.note.as_deref(),
+        Some("not compared with src/old.rs (too large)")
+    );
+}

@@ -53,7 +53,14 @@ pub fn judge(claim: Claim, looks_at: LooksAt, answers: RowAnswers, coverage: &Co
     open.extend(answers.gaps);
     open.extend(case.sides().iter().flat_map(SideCoverage::gaps).cloned());
     let Some(examined) = answers.examined else {
-        return case.unknown(open, &[Reason::NotReported]);
+        // What is missing for the whole row, such as its tool, says why the unit was silent.
+        let is_explained = open.iter().any(|gap| gap.path.as_os_str().is_empty());
+        let silent: &[Reason] = if is_explained {
+            &[]
+        } else {
+            &[Reason::NotReported]
+        };
+        return case.unknown(open, silent);
     };
     // Only the engine can mix them up. The row then has no answer.
     let is_mixed = match claim {
@@ -133,7 +140,7 @@ impl Case<'_> {
     }
 
     /// The reason is in the gaps, or it is one of these.
-    fn unknown(&self, open: Vec<Gap>, more: &[Reason]) -> Outcome {
+    fn unknown(&self, mut open: Vec<Gap>, more: &[Reason]) -> Outcome {
         let mut why: Vec<Reason> = open.iter().map(|gap| gap.reason).collect();
         why.extend(more);
         why.extend(self.base_fault());
@@ -146,6 +153,8 @@ impl Case<'_> {
         }
         why.sort_unstable();
         why.dedup();
+        // The unit and its coverage name one missing tool each.
+        open.dedup();
         Outcome::Unknown {
             why,
             open,

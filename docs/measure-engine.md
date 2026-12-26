@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Wave 1 is built: the engine reads the files, joins the imports and keeps the history. No row uses it yet, and `harness verify` does not start it. The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Waves 1 and 2 are built: the engine reads the files, joins imports, names and calls, and keeps the history. The step `measures` of `harness verify` runs it and only reports. 20 rows have code; every other row says "not built yet". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. On Linux only the store ran, in a container. Windows and a cold file cache were never tried.
 
@@ -100,12 +100,33 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 **Imports of Rust** need the manifest as `cargo metadata` reads it: all targets, and which dependencies are only for the build script. A name that a package and a module beside the import both have is doubtful, and so is one that two `use a::*` can bring.
 
+**Links are "certain", "doubtful" or "outside".** A row that says "nobody uses this" counts a doubtful link as a use. A row that says "this uses that" counts only certain ones. Links passed experiment X3 in all four languages, except the uses of a name in Rust: a row on those stays weak there. Three things make a use that a reader of one file does not see:
+
+- A file hands a name on, under the same name or a new one. All ways are followed: a module and a function can share a name, and each system can have a type of its own behind `#[cfg]`.
+- An import whose file nobody found can mean each default of the project.
+- An `impl` block is no use of its type, else no unused type could be found. The engine says apart which type a block is for.
+- A text can hold a name, as in `getattr(a, "run")`, and a test in Python gets a fixture by the name of its parameter. Both are doubtful uses.
+
+**Copies** are the same in every run. Text that repeats so often that not all of its places were compared gives a doubtful line, never silence.
+
+**Other files** are read only when a due row needs them: manifests and settings for imports, documents for rows on documents, and so on. Each gives rows or a gap:
+
+- Python packages come from `pyproject.toml`, `setup.cfg`, `setup.py` and lists such as `requirements.txt`. `setup.py` is a program and is not run, so its needs are a gap.
+- An import that a folder of the project and a package beside it could both mean is unresolved, unless only one of them fits.
+- SCSS, AsyncAPI, Avro and word lists have no reader yet. A row that needs one is unknown.
+- A YAML value keeps its own tag, such as `!Ref`. An own tag on a key is a gap.
+- A SQL body whose end was not found is a gap.
+
 **What a reader cannot see.** These leave no gap, so a row on them has to know it:
 
 - Rust: items that a macro makes, and the bodies of `macro_rules!`. A call inside a macro has no row as a call, only its names count as used. A function whose macro holds a branch says that a part of it was not read.
 - Rust: how often a condition can run that mixes `&&` and `||` in brackets of its own. `(a || b) && c` is counted without the brackets.
+- Rust: that `.await` calls `poll`, and that the compiler calls a function with `#[proc_macro]`.
+- Python: fixtures with another name (`@pytest.fixture(name="a")`), and fixtures that a file outside of the tests uses.
+- Python: whether a `with` ends an error. Each one counts as able to, so the flow has a way behind it.
 - JavaScript: what gets into the exports where the object goes elsewhere, as in `f(exports)`, `Object.assign(exports, a)` or `(0, exports).a = b`. No name of such a file counts as private then. A function in another member, such as `A.prototype.f`, counts as open to the package, without its owner `A`.
 - JavaScript: exports through a variable that is used above its declaration.
+- JavaScript: the file that `new Worker(new URL("./a.js", import.meta.url))` starts.
 
 Fuel does not depend on a clock, so a test can check it. A step that may stop a change has fuel and no time limit, so a slow machine gives the same answer.
 
@@ -169,7 +190,7 @@ facts = ["imports", "base"]
 trust = "Exact on the import graph. Unknown with an unresolved project import."
 ```
 
-A project can lower `level` and change `limit` and `run` in `harness/measures.toml`. The copy at the merge base counts.
+A project can lower `level` and change `run` in `harness/measures.toml`, and `limit` for a row with a value. A row that reports findings takes no limit there, because it would change nothing. The copy at the merge base counts.
 
 **A unit** computes a group of rows from one kind of fact. Each row names the facts that it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown, and so is one whose unit met an error and said nothing.
 
@@ -177,11 +198,11 @@ A project can lower `level` and change `limit` and `run` in `harness/measures.to
 
 | Kind | Meaning | Rows |
 | --- | --- | --- |
-| new | here now, not there before | 161 |
+| new | here now, not there before | 162 |
 | worse | beyond the merge base | 43 |
-| fixed | a fixed value | 51 |
+| fixed | a fixed value | 50 |
 | percentile | beyond the project's own percentile, and grown | 41 |
-| trend | value and change over 20 values; no mark until experiment X16 | 49 |
+| trend | value and change over 20 values; no mark, because no rule passed experiment X16 | 49 |
 | declared | a value from `harness/declared.toml` | 33 |
 | each | each finding is shown | 48 |
 
@@ -195,11 +216,17 @@ Each row with a number as limit has two tests: one for the value and one for the
 
 These stay weak for a known reason: all static values of size, shape, paths and types (findings 67, 69 and 71), rules of thumb on data that public projects lack, tests that only carry a declared tag, and answers of a reviewer.
 
-**Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules. Without an entry the row says that nothing is declared.
+**Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules, also not with a new entry for one place beside a limit for all places. Without an entry the row says that nothing is declared.
 
 ## 7. Adapters
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
+
+The step names the reports in `reports` and the adapter as its last argument. The runner has two adapters of its own, `test_reports` and `tool_reports`. Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
+
+**A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a finding. The word of the tool that it ran is no proof.
+
+**One finding is old or new by its rule, its unit and its file**, not by its message: a message holds numbers that change. A renamed file keeps its findings. Without a report of the merge base each finding is shown with "not known if new".
 
 1. The runner writes a request: a random ID, the tree, the merge bases, the changed lines, the rows, and the items that it knows, such as queries or changed functions.
 2. The request holds a **probe** for each row: one folder with a planted fault and one with a look-alike, under random names.
@@ -215,19 +242,25 @@ An adapter brings facts from another program: a coverage report, a database, a b
 | Tool missing | "not measured", never a pass |
 | Times | alternating pairs with the merge base, with an interval; counts of work come first |
 
-An adapter works in its own folder with synthetic data and listens only on the local machine. It stops everything it started, also after a timeout. It touches another address only when the merge base declares a test system. **No adapter starts a system in the local answer**; those run in CI or on schedule. Outside lists come only through the step `fetch-lists`, which runs when somebody names it.
+An adapter works in its own folder with synthetic data and listens only on the local machine. The step stops its whole program group, also after a timeout, as for every step. It touches another address only when the merge base declares a test system. **No adapter starts a system in the local answer**; those run in CI or on schedule. Outside lists come only through the step `fetch-lists`, which runs when somebody names it.
 
 ## 8. What the user sees
 
-- **Screen**: at most 8 lines after a run in which no step failed. They say what the change made worse, medium and strong rows only. Weak rows share one line with their number.
+- **Screen**: at most 8 lines of findings after a run in which no step failed: strong rows first, at most 3 lines per row, and one line with the number of the others and the file that has them all. A finding of an older check and of its row is shown once. A step that only reports has no lines of its own; its findings stand in the same list. After a failed step each failure has its own lines, and the list is left out.
 - **`profile.md`**: at most 200 lines. First what got worse, then one line per area, then rows with a value, then what is not set up.
 - **`profile.json`**: everything, with the trust sentence, the proof and the reasons for unknown.
 
+**Two moments.** The step judges what the files and the history can answer. Rows on evidence of other steps, on the run itself and on sessions are judged after the last step, so the order in `gates.toml` does not matter.
+
 The step `measures` only reports. An unread file never fails it, but the row says "1,204 of 1,207 files read". If files were expected and none was read, it fails as unknown, because then the engine is broken.
 
-A row that the owner lets stop a change moves to a second step, `measure-gates`. For that step only gaps count that can change the answer for this change. An old large file that the change cannot reach is named and fails nothing.
+A row that the owner lets stop a change will move to a second step, `measure-gates`. It is not built, because the owner has named no row. For that step only gaps will count that can change the answer for this change.
 
-**Marks.** The review skill records for each shown line whether it was useful, useless or wrong, and who said so. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count.
+**What nobody knows is named.** A finding of a medium or strong row that can be old stands after those that are new, with the words "not known if new". One more line names the first measure without an answer and the first file that was not read. A finding in a file that the change does not touch is never called worse, unless the row compares it with the merge base. A `harness/measures.toml` with a fault gets a line in each run, because its levels do not count then.
+
+**CI** prints the place of the profile too. Its status line gives for `measures` the number of findings that got worse.
+
+**Marks.** The review skill records for each shown line whether it was useful, useless or wrong, and who said so. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. `harness adapter mark` takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
 
 ## 9. Speed budget
 
@@ -246,6 +279,16 @@ A row that the owner lets stop a change moves to a second step, `measure-gates`.
 | **Limit** | **200** | **300** | **1,200** | **4,000** |
 
 - The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
+- **Joins and flow of the built engine** [M], 8 threads, median of 3 runs on a machine with other work, in milliseconds. A step costs the same work with any number of threads.
+
+  | Project | Manifests and settings | Imports | Uses | Calls | Copies | 2,000 functions |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 62 MB of Rust | 12 | 11 | 72 | 27 | 17 | 7 |
+  | 200 MB of Go | 12 | 20 | 68 | 44 | 61 | 8 |
+  | 159 MB of Python | 10 | 48 | 99 | 38 | 43 | 6 |
+  | 260 MB of TypeScript | 41 | 25 | 102 | 79 | 78 | 5 |
+
+  Manifests and settings had no row in the budget. They stay cheap because only the kinds that imports need are read; documents of the Go project take 87 ms more when a row needs them. The names of Rust take twice the time of a search that does not follow `use a::*` to its end.
 - Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
 - **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
 - Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for seven kinds of text, with limits from 460 to 703 MiB. Five of the seven kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.

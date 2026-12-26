@@ -5,8 +5,6 @@
 pub enum ContractKind {
     /// `OpenAPI`.
     OpenApi,
-    /// `AsyncAPI`.
-    AsyncApi,
     /// Protocol Buffers.
     Protobuf,
     /// `GraphQL`.

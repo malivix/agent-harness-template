@@ -12,6 +12,10 @@ impl Unit for NotBuiltUnit {
         self.0
     }
 
+    fn is_built(&self) -> bool {
+        false
+    }
+
     fn run(&self, _view: &View<'_>, _out: &mut Answers<'_>) -> Result<(), Reason> {
         Err(Reason::NotBuilt)
     }

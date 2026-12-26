@@ -54,7 +54,8 @@ impl World {
         self
     }
 
-    /// `needs` and `entries` are lists with spaces between. `a=b` needs `b` and calls it `a`. What
+    /// `needs` and `entries` are lists with spaces between. `a=b` needs `b` and calls it `a`, and
+    /// `a=-` needs `a` from elsewhere. What
     /// starts with `build:` is for a build script, and a `.rs` that is no `lib.rs` is a program.
     pub(super) fn package(mut self, name: &str, folder: &str, entries: &str, needs: &str) -> Self {
         let names = |list: &str| {
@@ -82,7 +83,7 @@ impl World {
                     let (own, package) = need.split_once('=').unwrap_or((need, need));
                     Dependency {
                         name: own.to_owned(),
-                        package: package.to_owned(),
+                        package: (package != "-").then(|| package.to_owned()),
                         kind,
                     }
                 })
@@ -102,6 +103,15 @@ impl World {
 
     pub(super) fn gap(mut self) -> Self {
         self.settings.gaps.push(Gap::whole(Reason::Unreadable));
+        self
+    }
+
+    /// A manifest that was not read.
+    pub(super) fn gap_in(mut self, manifest: &str) -> Self {
+        let path = Arc::from(Path::new(manifest));
+        self.settings
+            .gaps
+            .push(Gap::file(&path, Reason::Unreadable));
         self
     }
 

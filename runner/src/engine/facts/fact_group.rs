@@ -40,13 +40,13 @@ pub enum FactGroup {
     Documents,
     /// Past commits.
     History,
-    /// Manifests, locks, SQL, contracts and other formats.
+    /// Manifests, locks, SQL, contracts and all other formats but documents.
     Formats,
-    /// Settings and environment names.
+    /// Files with settings and environment names.
     Settings,
     /// `harness/declared.toml`.
     Declared,
-    /// Lists of words.
+    /// The lists of words that the harness brings.
     WordLists,
     /// Planted faults and look-alikes.
     Fixtures,

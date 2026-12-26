@@ -335,6 +335,7 @@ fn change_records(
             // Every name of a record is in its list, so each has a number.
             change_names(&mut read.record, |name| new[name.index()].unwrap_or(name));
             read.record.name_uses.sort_unstable();
+            read.record.text_uses.sort_unstable();
         }
     };
     if on_threads(threads, &work).is_broken {
@@ -382,6 +383,8 @@ impl Sides<'_> {
             settings: self.settings.next().unwrap_or_default(),
         };
         let unkept = unkept.flat_map(|(_, gaps)| gaps.iter().cloned());
-        Project::new(parts, self.limits.steps_per_token).without(unkept.collect())
+        Project::new(parts, self.limits.steps_per_token)
+            .without(unkept.collect())
+            .on(self.limits.threads)
     }
 }

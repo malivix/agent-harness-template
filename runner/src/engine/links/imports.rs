@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 use super::super::answer::{Gap, LineRange, Reason};
 use super::super::facts::{FileId, FileRecord, Import, NameId, SourceLanguage};
+use super::super::project::workers::in_runs;
 use super::super::{Project, ProjectSettings, Work};
 use super::{ImportEdge, ImportGraph, OutsideImport};
 use bound_names::BoundNames;
@@ -60,13 +61,9 @@ enum Target<T> {
 /// What all languages search.
 struct Tables<'a> {
     project: &'a Project,
-    work: &'a Work,
     places: Places<'a>,
     packages: Packages<'a>,
     names: BoundNames<'a>,
-
-    /// Manifests that were not read. Then a name that no manifest has may still be one of ours.
-    has_gaps: bool,
 }
 
 /// Resolves all imports of `project`.
@@ -83,40 +80,44 @@ pub fn imports(
     let packages = Packages::new(settings, &places);
     let tables = Tables {
         project,
-        work,
         places,
         packages,
         names: BoundNames::new(project, work)?,
-
-        has_gaps: !settings.gaps.is_empty(),
     };
     let rust = rust::Rust::new(&tables, settings);
     let python = python::Python::new(&tables, settings);
     let script = script::Script::new(&tables, settings);
+    let records = project.records();
+    let runs = in_runs(
+        (project.threads(), records.len()),
+        work,
+        Vec::new,
+        |run, files, part| {
+            let mut found = ImportGraph::default();
+            for record in &records[run] {
+                for (row, import) in (0_u32..).zip(&record.imports) {
+                    part.draw(1 + u64::from(import.names.len()))?;
+                    files.clear();
+                    let target = match record.language {
+                        SourceLanguage::Rust => rust.find(record, (row, import), files, part)?,
+                        SourceLanguage::Python => python.find(record, import, files, part)?,
+                        SourceLanguage::TypeScript
+                        | SourceLanguage::Script
+                        | SourceLanguage::JavaScript => script.find(record, import, files, part)?,
+                        SourceLanguage::Go => go::find(&tables, record, import, files, part)?,
+                    };
+                    let place = (project, &**record);
+                    add(&mut found, place, (row, import), (target, files));
+                }
+            }
+            Ok(found)
+        },
+    )?;
     let mut graph = ImportGraph::default();
-    let mut files: Vec<FileId> = Vec::new();
-    for record in project.records() {
-        if record.imports.is_empty() {
-            continue;
-        }
-        for (row, import) in (0_u32..).zip(&record.imports) {
-            work.draw(1 + u64::from(import.names.len()))?;
-            files.clear();
-            let found = match record.language {
-                SourceLanguage::Rust => rust.find(record, (row, import), &mut files)?,
-                SourceLanguage::Python => python.find(record, import, &mut files)?,
-                SourceLanguage::TypeScript
-                | SourceLanguage::Script
-                | SourceLanguage::JavaScript => script.find(record, import, &mut files)?,
-                SourceLanguage::Go => go::find(&tables, record, import, &mut files)?,
-            };
-            add(
-                &mut graph,
-                (project, record),
-                (row, import),
-                (found, &mut files),
-            );
-        }
+    for mut run in runs {
+        graph.edges.append(&mut run.edges);
+        graph.outside.append(&mut run.outside);
+        graph.unresolved.append(&mut run.unresolved);
     }
     // Records come in the order of their files and imports in the order of their rows, so this
     // finds sorted lists. It holds the promise also for a record that was built another way.

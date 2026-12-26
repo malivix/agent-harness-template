@@ -327,6 +327,38 @@ fn show_missing_path_is_none() {
     );
 }
 
+/// Several checks read the same harness files of the merge base.
+#[test]
+fn show_asks_once_for_a_harness_file_at_a_full_commit_id() {
+    let fixture = Fixture::new("show_asks_once");
+    fixture.git_init();
+    fixture.write("harness/a.toml", "one\n");
+    fixture.write("b.txt", "b\n");
+    let first = fixture.commit("base");
+    fixture.write("harness/a.toml", "two\n");
+    let second = fixture.commit("next");
+    let root = fixture.root();
+    let calls = |rev: &str, path: &str, text: Option<&str>| {
+        CALLS.set(0);
+        assert_eq!(show(root, rev, path).unwrap().as_deref(), text);
+        CALLS.replace(0)
+    };
+    assert_eq!(calls(&first, "harness/a.toml", Some("one\n")), 1);
+    assert_eq!(calls(&first, "harness/a.toml", Some("one\n")), 0);
+    assert_eq!(calls(&second, "harness/a.toml", Some("two\n")), 1);
+    assert_eq!(calls(&first, "harness/none.toml", None), 2);
+    assert_eq!(calls(&first, "harness/none.toml", None), 0, "absent stays");
+    // A branch can move, and other files can be many and large.
+    for _ in 0..2 {
+        assert_eq!(calls("main", "harness/a.toml", Some("two\n")), 1);
+        assert_eq!(calls(&first, "b.txt", Some("b\n")), 1);
+    }
+    let unknown = "0".repeat(40);
+    for _ in 0..2 {
+        show(root, &unknown, "harness/a.toml").unwrap_err();
+    }
+}
+
 /// A present file needs one read. The other answers do not change.
 #[test]
 fn show_reads_a_present_file_once_and_keeps_its_other_answers() {
@@ -342,7 +374,7 @@ fn show_reads_a_present_file_once_and_keeps_its_other_answers() {
     );
     assert_eq!(CALLS.replace(0), 1, "one read");
     assert_eq!(show(root, "main", "docs/nope").unwrap(), None);
-    assert_eq!(CALLS.replace(0), 3);
+    assert_eq!(CALLS.replace(0), 2, "one more says why");
     // A folder is present but is no file: the read error stays an error.
     assert!(matches!(
         show(root, "main", "docs"),

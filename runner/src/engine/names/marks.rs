@@ -50,6 +50,9 @@ impl TokenMarks {
             marks.set(name.name, DECLARED);
             marks.set(name.here.unwrap_or(name.name), DECLARED);
         }
+        for here in tree.exports.iter().filter_map(|own| own.here) {
+            marks.set(here, DECLARED);
+        }
         for name in tree
             .parameters
             .iter()
@@ -118,7 +121,7 @@ impl TokenMarks {
         self.has(first, CLOSURE_FIRST) && self.has(last, CLOSURE_LAST)
     }
 
-    /// How the name at `token` is used there. `None` for a declaration.
+    /// How the name at `token` is used there. `None` for a declaration and for a macro.
     pub(in crate::engine) fn usage(&self, file: &FileText<'_>, token: u32) -> Option<NameFlags> {
         let usage = self.own_usage(file, token);
         if self.has(token, FIELD) {
@@ -129,7 +132,7 @@ impl TokenMarks {
 
     /// As [`TokenMarks::usage`], without the field of the same name.
     fn own_usage(&self, file: &FileText<'_>, token: u32) -> Option<NameFlags> {
-        if self.has(token, DECLARED) {
+        if self.has(token, DECLARED) || is_macro_name(file, token) {
             return None;
         }
         if self.has(token, MADE) {
@@ -168,6 +171,11 @@ impl TokenMarks {
             *own |= mark;
         }
     }
+}
+
+/// True for `name` in `name!()`. A macro and a function can share a name.
+fn is_macro_name(file: &FileText<'_>, token: u32) -> bool {
+    file.language == SourceLanguage::Rust && operator(file.tokens, token + 1) == Some(Operator::Not)
 }
 
 /// From the tokens beside the name. Where they allow both, the answer is both: then no link
@@ -287,7 +295,7 @@ fn starts_line(tokens: &Tokens, token: u32) -> bool {
     tokens.is_after_break(token)
 }
 
-fn operator(tokens: &Tokens, token: u32) -> Option<Operator> {
+pub(super) fn operator(tokens: &Tokens, token: u32) -> Option<Operator> {
     let index = token as usize;
     if tokens.kind.get(index) != Some(&TokenKind::Operator) {
         return None;

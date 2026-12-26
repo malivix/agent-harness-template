@@ -201,14 +201,22 @@ impl Script<'_> {
         // Each item is one step, with a search in the list of exports.
         self.reader.fuel().draw(count as u64)?;
         let are_unclear = self.exports.are_unclear();
-        let values = &self.reader.tokens().value;
+        let is_module = self.exports.is_module;
+        let (kinds, values) = {
+            let tokens = self.reader.tokens();
+            (&tokens.kind, &tokens.value)
+        };
         let tree = self.reader.tree();
         let mut is_public = Vec::with_capacity(tree.items.len());
         for item in &mut tree.items {
             let name = values.get(item.name as usize);
             let is_listed = name.is_some_and(|name| self.exported.binary_search(name).is_ok());
             if item.owner.is_none() && !item.is_local {
-                if is_listed {
+                // `declare module "a"` tells everybody what a package is. In a file that is itself
+                // a module it only adds to one from elsewhere.
+                let is_package =
+                    !is_module && kinds.get(item.name as usize) == Some(&TokenKind::Text);
+                if is_listed || is_package {
                     item.visibility = Visibility::Public;
                 } else if are_unclear && item.visibility == Visibility::Private {
                     item.visibility = Visibility::Package;

@@ -1,8 +1,10 @@
 //! The `NameTable` type, and what gives the texts of a file their numbers.
 
+mod code_texts;
 mod marks;
 mod texts;
 
+pub(super) use code_texts::CodeTexts;
 pub(super) use marks::TokenMarks;
 pub(super) use texts::Texts;
 

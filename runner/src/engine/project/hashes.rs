@@ -1,7 +1,7 @@
 //! Hashes with a start value that is random for each process.
 //!
 //! A prepared file so cannot force collisions, and no hash leaves the run. All workers share the
-//! start value, because the bodies and windows of different files are compared.
+//! start value, because the bodies of different files are compared.
 
 use std::hash::{BuildHasher, RandomState};
 use std::sync::LazyLock;
@@ -41,16 +41,6 @@ impl Seeds {
         fold(u64::from(number) ^ self.factors[1], self.factors[2])
     }
 
-    /// The factor of the rolling hash.
-    pub(in crate::engine) fn factor(&self) -> u64 {
-        self.factors[0]
-    }
-
-    /// Spreads all bits of a rolling hash, whose low bits depend on few tokens.
-    pub(in crate::engine) fn spread(&self, hash: u64) -> u64 {
-        fold(hash ^ self.factors[2], self.factors[1])
-    }
-
     /// `key` with one more code. The order of the codes counts.
     #[inline]
     pub(in crate::engine) fn add(&self, key: BodyKey, code: u64) -> BodyKey {
@@ -64,7 +54,7 @@ impl Seeds {
 
 /// Both halves of the product, so each bit of `a` reaches all bits.
 #[inline]
-fn fold(a: u64, b: u64) -> u64 {
+pub(in crate::engine) fn fold(a: u64, b: u64) -> u64 {
     let (low, high) = a.carrying_mul(b, 0);
     low ^ high
 }

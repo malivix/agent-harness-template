@@ -71,7 +71,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             }
         }
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 /// Follows the attributes `#[...]` and `#![...]` of a file.

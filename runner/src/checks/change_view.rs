@@ -14,12 +14,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::duplicates::code::{Language, PATTERNS};
 use super::duplicates::{self, Sides, is_compared, read, sides};
 use super::test_integrity::proofs::words;
 use super::{CheckContext, HarnessError};
+use crate::config::measures::OLD_NAMES;
 use crate::git;
+use crate::measures::{self, Catalog};
+use crate::profile::{self, Line};
 use crate::record::{Finding, StepRecord};
 use crate::walk::path_text;
 
@@ -28,13 +32,6 @@ const RULES: &str = include_str!("change_view/measures.toml");
 
 /// A project's own rows.
 const OWN: &str = "harness/measures.toml";
-
-/// How many findings the view prints, and how many of one measure.
-const SHOWN: usize = 8;
-const SHOWN_EACH: usize = 3;
-
-/// The most characters of one finding.
-const WIDTH: usize = 200;
 
 /// Words of a path that holds tests or what tests read.
 #[rustfmt::skip]
@@ -151,44 +148,29 @@ impl View {
         !record.findings.is_empty() && record.findings.iter().all(is_held)
     }
 
-    /// At most ten lines, none without a finding. `log` gets every finding when some are left out.
-    pub(crate) fn lines(&self, log: &Path) -> Vec<String> {
-        let line = |(level, measure, text): &(Level, &str, String), width: usize| {
-            let (name, end) = if *level == Level::Medium {
-                let place = reason_place(measure);
-                ("medium", place.replace("Test-change", &self.trailer))
-            } else {
-                ("weak", String::new())
+    /// The findings for the end of the run, medium first. A medium one says where its reason goes.
+    pub(crate) fn findings(&self) -> Vec<Line> {
+        let line = |(level, measure, text): &(Level, &'static str, String)| {
+            let (level, hint) = match level {
+                Level::Medium => (measures::Level::Medium, reason_place(measure)),
+                Level::Weak | Level::Off => (measures::Level::Weak, ""),
             };
-            let text = format!("  {name:<6} {}", clean(text));
-            let width = width.saturating_sub(end.len());
-            text.chars().take(width).chain(end.chars()).collect()
-        };
-        let mut seen: HashMap<&str, usize> = HashMap::new();
-        let mut shown: Vec<String> = Vec::new();
-        for row in &self.rows {
-            let count = seen.entry(row.1).or_default();
-            *count += 1;
-            if *count <= SHOWN_EACH && shown.len() < SHOWN {
-                shown.push(line(row, WIDTH));
+            Line {
+                level,
+                row: row_of(measure).to_owned(),
+                text: text.clone(),
+                hint: hint.replace("Test-change", &self.trailer),
             }
-        }
-        if shown.is_empty() {
-            return shown;
-        }
-        let more = self.rows.len() - shown.len();
-        if more > 0 {
-            let all: Vec<String> = self.rows.iter().map(|row| line(row, usize::MAX)).collect();
-            shown.push(match std::fs::write(log, all.join("\n") + "\n") {
-                Ok(()) => format!("  and {more} more: {}", log.display()),
-                Err(error) => format!("  and {more} more, not written: {error}"),
-            });
-        }
-        let title = "What this change made worse. Repair a medium one or give the reason:";
-        let mut lines = vec![title.to_owned()];
-        lines.append(&mut shown);
-        lines
+        };
+        self.rows.iter().map(line).collect()
     }
+}
+
+/// The row of the catalog that will take over `measure`, or its own name. When that row has an
+/// answer, the finding of the view is not shown.
+fn row_of(measure: &'static str) -> &'static str {
+    let mut known = OLD_NAMES.iter().filter(|(name, _)| *name == measure);
+    known.next().and_then(|(_, row)| *row).unwrap_or(measure)
 }
 
 /// Where a reason clears a finding of `measure`. The size of a change takes none.
@@ -202,33 +184,35 @@ fn reason_place(measure: &str) -> &'static str {
     }
 }
 
-/// A line break in a file name could start a line that a CI worker runs as a command.
-fn clean(text: &str) -> String {
-    text.replace(char::is_control, "?")
-}
-
 /// The first line of an error, without control characters.
 pub(crate) fn one_line(text: &str) -> String {
-    clean(text.lines().next().unwrap_or_default())
+    profile::clean(text.lines().next().unwrap_or_default())
+}
+
+fn parse<T: DeserializeOwned>(text: &str) -> Result<T, HarnessError> {
+    toml::from_str(text).map_err(|error| wrong(error.message()))
+}
+
+fn wrong(message: &str) -> HarnessError {
+    HarnessError::Config {
+        path: OWN.into(),
+        line: None,
+        message: format!("{message} (at the merge base)"),
+    }
 }
 
 /// The built-in rows, with those of the project in `own`.
 fn rules(own: Option<&str>) -> Result<BTreeMap<String, Rule>, HarnessError> {
-    let wrong = |message: String| HarnessError::Config {
-        path: OWN.into(),
-        line: None,
-        message: format!("{message} (at the merge base)"),
-    };
-    let parse = |text: &str| {
-        toml::from_str::<BTreeMap<String, Rule>>(text)
-            .map_err(|error| wrong(error.message().to_owned()))
-    };
-    let mut rules = parse(RULES)?;
-    for (name, rule) in parse(own.unwrap_or_default())? {
-        let Some(row) = rules.get_mut(&name) else {
-            return Err(wrong(format!("no measure has the name `{name}`")));
-        };
-        *row = rule;
+    let mut rules: BTreeMap<String, Rule> = parse(RULES)?;
+    let own: BTreeMap<String, toml::Value> = parse(own.unwrap_or_default())?;
+    for (name, value) in own {
+        if let Some(rule) = rules.get_mut(&name) {
+            let read = value.try_into::<Rule>();
+            *rule = read.map_err(|error| wrong(error.message()))?;
+        } else if Catalog::load()?.find(&name).is_none() {
+            // The other rows are for the engine, which reads the same file.
+            return Err(wrong(&format!("no measure has the name `{name}`")));
+        }
     }
     Ok(rules)
 }

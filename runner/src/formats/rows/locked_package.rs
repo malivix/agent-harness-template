@@ -9,10 +9,9 @@ pub struct LockedPackage {
     pub version: String,
     /// Where it comes from. `None` for a package of the project.
     pub source: Option<String>,
-    /// The hash of its content, as written.
-    pub checksum: Option<String>,
-    /// The packages that it needs, as positions in `LockFile::packages`.
-    pub needs: Vec<u32>,
+    /// The packages that it needs, as positions in `LockFile::packages`. `None` when the lock file
+    /// does not say: `go.sum` holds hashes and no links.
+    pub needs: Option<Vec<u32>>,
     /// Its line.
     pub line: u32,
 }

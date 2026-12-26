@@ -1,14 +1,16 @@
 //! Picks the windows of tokens that the search for copies starts from.
 
 use super::super::facts::CopyMark;
-use super::hashes::Seeds;
+use super::hashes::fold;
 use super::token_facts::TokenFacts;
 
 /// Tokens in a window.
-const WINDOW: usize = 30;
+pub(in crate::engine) const WINDOW: usize = 30;
 /// Windows of which at least one is taken. So two equal runs of `WINDOW + CHOICE - 1` = 60
 /// tokens always share a mark, and about one token of 16 has one.
 const CHOICE: usize = 31;
+/// The factor of the rolling hash, and the one that spreads its bits. Any odd numbers do.
+const FACTORS: [u64; 2] = [0x9e37_79b9_7f4a_7c15, 0xd6e8_feb8_6659_fd93];
 
 /// The marks of a file.
 ///
@@ -18,10 +20,14 @@ const CHOICE: usize = 31;
 ///
 /// This is winnowing: of each `CHOICE` windows in a row the one with the smallest hash is taken,
 /// and it stays taken as long as it is one of them. So a table of equal rows gets few marks.
+///
+/// The hash is the same in each run, because the choice decides which copies a crowded text shows.
+/// A prepared file gains nothing from that: two equal runs share a mark with any hash, what is
+/// reported was compared, and a window that many places share is a doubt.
 pub(in crate::engine) fn copy_marks(facts: &TokenFacts) -> Vec<CopyMark> {
-    let seeds = Seeds::get();
-    let (name, value) = (seeds.number(u32::MAX), seeds.number(u32::MAX - 1));
-    let factor = seeds.factor();
+    let [factor, spread] = FACTORS;
+    let code_of = |number: u32| fold(u64::from(number) ^ spread, factor);
+    let (name, value) = (code_of(u32::MAX), code_of(u32::MAX - 1));
     let oldest = (0..WINDOW).fold(1_u64, |power, _| power.wrapping_mul(factor));
     let mut marks = Vec::new();
     // The last tokens with their codes, and the last windows.
@@ -34,7 +40,7 @@ pub(in crate::engine) fn copy_marks(facts: &TokenFacts) -> Vec<CopyMark> {
             continue;
         }
         let code = match number {
-            0..TokenFacts::OPERANDS => facts.codes[number as usize],
+            0..TokenFacts::OPERANDS => code_of(number),
             _ if facts.name(number).is_some() => name,
             _ => value,
         };
@@ -48,7 +54,7 @@ pub(in crate::engine) fn copy_marks(facts: &TokenFacts) -> Vec<CopyMark> {
         };
         // The next place holds the oldest token, the first one of this window.
         let first = tokens[seen % WINDOW].0;
-        windows[window % CHOICE] = (seeds.spread(hash), first);
+        windows[window % CHOICE] = (fold(hash ^ factor, spread), first);
         let Some(oldest_window) = (window + 1).checked_sub(CHOICE) else {
             continue;
         };

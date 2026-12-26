@@ -3,6 +3,21 @@
 use std::path::Path;
 use std::time::SystemTime;
 
+use super::ReadingCell;
+use crate::measures::RunWhen;
+use crate::parsers::facts::Asked;
+
+/// A question to an adapter, with the place where its answer is kept for the measures.
+#[derive(Clone, Copy, Debug)]
+pub struct Question<'a> {
+    /// The question.
+    pub asked: &'a Asked,
+    /// What this run knows about the project.
+    pub cell: &'a ReadingCell,
+    /// The run.
+    pub when: RunWhen,
+}
+
 /// What a parser reads beside the program's output.
 ///
 /// The `fmt` parser counts the `Formatting` lines of `rustfmt -v`, so it reads no file. The
@@ -21,4 +36,6 @@ pub struct ParseContext<'a> {
     /// The step's parse keys of `harness/gates.toml`: the generic parsers read their measure,
     /// report path and pattern here.
     pub spec: &'a crate::config::gates::ParseSpec,
+    /// What the step asked its adapter. Only the parser `facts` reads an answer.
+    pub question: Option<Question<'a>>,
 }

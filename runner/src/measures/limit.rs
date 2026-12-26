@@ -1,6 +1,7 @@
 //! The `Limit` type.
 
 use std::cmp::Ordering;
+use std::fmt;
 
 use serde::Deserialize;
 
@@ -109,6 +110,18 @@ impl Limit {
                 Crossing::Beyond
             }
         }
+    }
+
+    fn edges(&self) -> String {
+        let edges = [
+            (self.over, "over"),
+            (self.from, "from"),
+            (self.under, "under"),
+            (self.up_to, "up to"),
+        ];
+        let words = edges.into_iter();
+        let words = words.filter_map(|(edge, word)| Some(format!("{word} {}", edge?)));
+        words.collect::<Vec<_>>().join(" or ")
     }
 
     fn has_edge(&self) -> bool {
@@ -256,6 +269,32 @@ impl Limit {
             found = None;
         }
         found
+    }
+}
+
+/// The limit in words, for a project that has set its own.
+impl fmt::Display for Limit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match self.kind {
+            LimitKind::New => "new".to_owned(),
+            LimitKind::Worse => match self.step {
+                Some(step) => format!("worse by more than {step}"),
+                None => "worse than before".to_owned(),
+            },
+            LimitKind::Fixed => String::new(),
+            LimitKind::Percentile => {
+                let part = 100.0 - self.at.unwrap_or_default();
+                let least = self.least.unwrap_or_default();
+                let grown = if self.grown { ", and grown" } else { "" };
+                format!("among the worst {part} % of at least {least} values{grown}")
+            }
+            LimitKind::Trend => "none, it is a trend".to_owned(),
+            LimitKind::Declared => "the one in harness/declared.toml".to_owned(),
+            LimitKind::Each => "each is shown".to_owned(),
+        };
+        let mut words = vec![kind, self.edges()];
+        words.retain(|word| !word.is_empty());
+        f.write_str(&words.join(", "))
     }
 }
 

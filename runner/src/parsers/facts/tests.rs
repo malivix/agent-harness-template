@@ -1,0 +1,278 @@
+//! An adapter that lies gets no row past the runner.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::{Asked, Beside, Case, result};
+use crate::adapters::{ADAPTERS, Evidence, OldReports, Request};
+use crate::checks::ProgramOutput;
+use crate::engine::answer::{Outcome, Reason};
+use crate::fixture::Fixture;
+use crate::measures::{Catalog, UNITS};
+
+const GATE: &str = "test-pass-gate";
+const EXAMPLES: &str = "examples-that-run";
+const ROWS: [&str; 2] = [GATE, EXAMPLES];
+
+const PASSED: &str = r#"<testsuites><testsuite name="shop" tests="1" failures="0">
+<testcase classname="shop" name="adds" time="0.01"/></testsuite></testsuites>"#;
+
+/// A question about two reports for two rows, and the honest answer of the built-in adapter.
+struct Asking {
+    /// The reports lie in it.
+    _fixture: Fixture,
+    asked: Asked,
+    honest: Value,
+}
+
+impl Asking {
+    fn new(test: &str) -> Self {
+        let fixture = Fixture::new(test);
+        fixture.write("one.xml", PASSED);
+        fixture.write("two.xml", PASSED);
+        let item = |name: &str| format!("report:{}", fixture.root().join(name).display());
+        let items = ROWS.map(|row| (row.to_owned(), vec![item("one.xml"), item("two.xml")]));
+        let question = Request {
+            format: 1,
+            id: String::new(),
+            adapter: "test_reports".to_owned(),
+            tree: "a".repeat(64),
+            bases: vec!["b".repeat(40)],
+            changed: Vec::new(),
+            rows: ROWS.map(str::to_owned).to_vec(),
+            items: BTreeMap::from(items),
+            probes: Vec::new(),
+            seed: 1,
+            deadline_s: 1,
+            folder: String::new(),
+            label: String::new(),
+        };
+        let asked = Asked::open(
+            &fixture.root().join("rooms"),
+            question,
+            OldReports::default(),
+        )
+        .unwrap();
+        let adapter = ADAPTERS.iter().find(|own| own.name() == "test_reports");
+        let path = &asked.variables()[0].1;
+        let text = Request::serve(*adapter.unwrap(), path.as_ref()).unwrap();
+        Self {
+            _fixture: fixture,
+            asked,
+            honest: serde_json::from_str(&text).unwrap(),
+        }
+    }
+
+    /// Why each row is unknown after the lie, and nothing for a row that is clear.
+    fn after(&self, lie: impl FnOnce(&mut Value)) -> [Vec<Reason>; 2] {
+        let mut answer = self.honest.clone();
+        lie(&mut answer);
+        assert_ne!(answer, self.honest, "the lie changed nothing");
+        reasons(&self.asked.believed(answer.to_string().as_bytes()))
+    }
+}
+
+fn reasons(evidence: &Evidence) -> [Vec<Reason>; 2] {
+    let catalog = Catalog::load().unwrap();
+    ROWS.map(|name| {
+        let row = catalog.find(name).unwrap();
+        let entry = UNITS.iter().find(|entry| entry.unit.name() == row.unit);
+        let beside = Beside {
+            evidence: Some(evidence),
+            ..Beside::NOTHING
+        };
+        let judged = Case::default().judge(row, entry.unwrap().unit, beside);
+        match judged.unwrap().outcome {
+            Outcome::Clear { .. } => Vec::new(),
+            Outcome::Unknown { why, .. } => why,
+            other @ (Outcome::Found { .. } | Outcome::Unchanged { .. } | Outcome::NotHere) => {
+                panic!("{other:?}")
+            }
+        }
+    })
+}
+
+fn judged(evidence: &Evidence) -> crate::checks::CheckOutput {
+    let catalog = Catalog::load().unwrap();
+    result(evidence, (&catalog, Err(Reason::NothingDeclared)), "QM-01")
+}
+
+fn both(reason: Reason) -> [Vec<Reason>; 2] {
+    [vec![reason], vec![reason]]
+}
+
+fn remove_first(list: &mut Value) {
+    let kept = list.as_array().unwrap()[1..].to_vec();
+    *list = json!(kept);
+}
+
+#[test]
+fn an_honest_answer_is_clear() {
+    let asking = Asking::new("an_honest_answer_is_clear");
+    let evidence = asking.asked.believed(asking.honest.to_string().as_bytes());
+    assert_eq!(reasons(&evidence), [vec![], vec![]]);
+    let output = judged(&evidence);
+    assert_eq!((output.examined, output.expected), (4, Some(4)));
+    assert_eq!((output.unread, output.findings), (vec![], vec![]));
+}
+
+#[test]
+fn a_finding_reaches_the_step_and_a_gap_makes_it_unknown() {
+    let asking = Asking::new("a_finding_reaches_the_step_and_a_gap_makes_it_unknown");
+    let mut answer = asking.honest.clone();
+    let item = answer["done"][GATE][0].clone();
+    let fact = |name: &str, base: u32| {
+        json!({ "row": GATE, "item": item, "path": "src/a.rs", "line": 3, "value": 1.0,
+                "base": base, "unit": null, "tries": null, "name": name })
+    };
+    answer["facts"] = json!([fact("new", 0), fact("old", 1)]);
+    let evidence = asking.asked.believed(answer.to_string().as_bytes());
+    let output = judged(&evidence);
+    assert_eq!(output.unread, []);
+    let [finding] = &output.findings[..] else {
+        panic!("{:?}", output.findings);
+    };
+    assert_eq!(finding.message, "test-pass-gate: new: seen in the report");
+    assert_eq!((finding.line, finding.qm.as_str()), (Some(3), "QM-01"));
+
+    remove_first(&mut answer["done"][EXAMPLES]);
+    let doubtful = asking.asked.believed(answer.to_string().as_bytes());
+    let result = judged(&doubtful);
+    assert_eq!((result.examined, result.expected), (3, Some(4)));
+    assert_eq!((result.findings.len(), result.unread.len()), (1, 1));
+}
+
+#[test]
+fn an_answer_that_is_cut_or_empty_is_unknown() {
+    let asking = Asking::new("an_answer_that_is_cut_or_empty_is_unknown");
+    let text = asking.honest.to_string();
+    for end in 1..text.len() {
+        let evidence = asking.asked.believed(&text.as_bytes()[..end]);
+        assert_eq!(evidence.done, BTreeMap::new());
+        assert_eq!(evidence.left_out[0].reason(), Reason::ReportCut, "{end}");
+    }
+    assert_eq!(
+        asking.after(|own| own["complete"] = json!(false)),
+        both(Reason::ReportCut)
+    );
+    for empty in ["", " \n"] {
+        let evidence = asking.asked.believed(empty.as_bytes());
+        assert_eq!(reasons(&evidence), both(Reason::NotReported));
+    }
+    let evidence = asking.asked.believed(b"\xff all good");
+    assert_eq!(reasons(&evidence), both(Reason::UnknownForm));
+}
+
+#[test]
+fn an_answer_to_something_else_is_unknown() {
+    let asking = Asking::new("an_answer_to_something_else_is_unknown");
+    let other = json!("c".repeat(64));
+    let after = |key: &str| asking.after(|own| own[key] = other.clone());
+    assert_eq!(after("tree"), both(Reason::OtherTree));
+    for key in ["request", "request_hash", "adapter"] {
+        assert_eq!(after(key), both(Reason::NotReported), "{key}");
+    }
+    let row = asking.after(|own| own["done"]["test-time"] = json!(["x"]));
+    assert_eq!(row, both(Reason::NotReported));
+    let probe = asking.after(|own| own["probe_facts"]["mine"] = json!([]));
+    assert_eq!(probe, both(Reason::NotReported));
+}
+
+#[test]
+fn an_item_that_is_forgotten_or_left_out_opens_its_row_only() {
+    let asking = Asking::new("an_item_that_is_forgotten_or_left_out_opens_its_row_only");
+    // Both rows have the same items, and the other row has done them all.
+    let forgotten = asking.after(|own| remove_first(&mut own["done"][EXAMPLES]));
+    assert_eq!(forgotten, [vec![], vec![Reason::NotReported]]);
+    let silent = asking.after(|own| {
+        own["done"].as_object_mut().unwrap().remove(GATE);
+    });
+    assert_eq!(silent, [vec![Reason::NotReported], vec![]]);
+    let item = asking.honest["done"][GATE][0].clone();
+    let left = json!([{ "row": GATE, "item": item, "why": "no time" }]);
+    // It is still among the done ones: the doubt counts.
+    let left_out = asking.after(|own| own["left_out"] = left.clone());
+    assert_eq!(left_out, [vec![Reason::ItemLeftOut], vec![]]);
+}
+
+#[test]
+fn an_item_that_nobody_asked_for_opens_its_row() {
+    let asking = Asking::new("an_item_that_nobody_asked_for_opens_its_row");
+    let invented = asking.after(|own| own["done"][GATE][0] = json!("report:other.xml"));
+    assert_eq!(invented, [vec![Reason::NotReported], vec![]]);
+    let more = asking.after(|own| own["more_items"] = json!({ GATE: ["new"] }));
+    assert_eq!(more, [vec![Reason::NotReported], vec![]]);
+}
+
+#[test]
+fn a_probe_that_is_always_or_never_true_fails() {
+    let asking = Asking::new("a_probe_that_is_always_or_never_true_fails");
+    let ids: Vec<String> = asking
+        .asked
+        .request()
+        .probes
+        .iter()
+        .map(|own| own.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 4);
+    let probes = &asking.honest["probe_facts"];
+    let of = |row: &str| {
+        let facts = ids.iter().flat_map(|id| probes[id].as_array().unwrap());
+        facts
+            .filter(|fact| fact["row"] == row)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let always = asking.after(|own| {
+        for probe in &asking.asked.request().probes {
+            own["probe_facts"][&probe.id] = json!(of(&probe.row));
+        }
+    });
+    assert_eq!(always, both(Reason::ProbeFailed));
+    let never = asking.after(|own| {
+        for id in &ids {
+            own["probe_facts"][id] = json!([]);
+        }
+    });
+    assert_eq!(never, both(Reason::ProbeFailed));
+    let silent = asking.after(|own| own["probe_facts"] = json!({}));
+    assert_eq!(silent, both(Reason::ProbeFailed));
+}
+
+#[test]
+fn one_probe_speaks_for_one_row() {
+    let asking = Asking::new("one_probe_speaks_for_one_row");
+    let probes = &asking.asked.request().probes;
+    // The facts of the first row stand in every probe, under the name of the first row.
+    let only_first = asking.after(|own| {
+        let facts = own["probe_facts"].clone();
+        for probe in probes.iter().filter(|probe| probe.row == EXAMPLES) {
+            let first = probes.iter().find(|other| {
+                let is_fault = facts[&other.id] != json!([]);
+                other.row == GATE && is_fault == (facts[&probe.id] != json!([]))
+            });
+            own["probe_facts"][&probe.id] = facts[&first.unwrap().id].clone();
+        }
+    });
+    assert_eq!(only_first, [vec![], vec![Reason::ProbeFailed]]);
+}
+
+#[test]
+fn a_program_that_fails_or_is_late_is_not_heard() {
+    let asking = Asking::new("a_program_that_fails_or_is_late_is_not_heard");
+    let output = |status| ProgramOutput {
+        status,
+        stdout: asking.honest.to_string().into_bytes(),
+        stderr: Vec::new(),
+    };
+    let after = |status, seconds| {
+        let spent = Duration::from_secs(seconds);
+        reasons(&asking.asked.answer(&output(status), spent))
+    };
+    assert_eq!(after(Some(0), 0), [vec![], vec![]]);
+    assert_eq!(after(Some(0), 2), both(Reason::Deadline));
+    assert_eq!(after(Some(1), 0), both(Reason::ToolFailed));
+    assert_eq!(after(None, 0), both(Reason::ToolFailed));
+}

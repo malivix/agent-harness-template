@@ -53,7 +53,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             .findings
             .extend(commit_findings(commit, &ctx.policy.commits));
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 /// The pull request head of a CI run, when `verify --ci` checked it against the event file.
@@ -65,7 +65,7 @@ fn verified_head<'a>(ctx: &CheckContext<'a>) -> Option<&'a str> {
 }
 
 /// The findings of one commit, each with the short SHA in its message.
-fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding> {
+pub(crate) fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding> {
     let short: String = commit.sha.chars().take(7).collect();
     let mut found = if commit.parents > 1 {
         vec![merge(commit)]

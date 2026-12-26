@@ -1,6 +1,6 @@
 //! The `Row` type.
 
-use super::{Level, MeasureId, Proof, RowText, UnitName};
+use super::{Level, MeasureId, Proof, RowText, UNITS, UnitName};
 use crate::engine::answer::LooksAt;
 use crate::engine::facts::{FactGroup, FactSet};
 
@@ -33,6 +33,13 @@ impl Row {
         self.text.level.min(shown)
     }
 
+    /// False when its unit is only planned.
+    #[must_use]
+    pub fn is_built(&self) -> bool {
+        let mut units = UNITS.iter().map(|entry| entry.unit);
+        units.any(|unit| unit.name() == self.unit && unit.is_built())
+    }
+
     /// Where a finding can be seen, for `judge`. A row without the base looks at the head.
     #[must_use]
     pub fn looks_at(&self) -> LooksAt {
@@ -47,11 +54,5 @@ impl Row {
     #[must_use]
     pub fn starts_as_today(&self) -> bool {
         self.text.starts.is_some()
-    }
-
-    /// True when the owner may let the row stop a change.
-    #[must_use]
-    pub fn may_stop(&self) -> bool {
-        self.text.level == Level::Strong
     }
 }

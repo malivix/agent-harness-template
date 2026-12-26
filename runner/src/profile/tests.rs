@@ -1,0 +1,495 @@
+//! What reaches the screen and the page, on outcomes made by hand.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use super::line::MOST;
+use super::{Line, Results, finish, made_worse, write_profile};
+use crate::engine::answer::{
+    Amount, BaseValue, Bound, Finding, Gap, LineRange, Newness, Origin, Outcome, Place, Reason,
+    Sides, Value,
+};
+use crate::fixture::Fixture;
+use crate::measures::{Catalog, Crossing, Judged, Level};
+
+fn results<'a>(judged: &'a [Judged], catalog: &'a Catalog) -> Results<'a> {
+    Results {
+        judged,
+        catalog,
+        unread: &[],
+        fault: None,
+    }
+}
+
+/// The last lines without the one of the profile.
+fn last_lines(rows: &[Judged], catalog: &Catalog) -> Vec<String> {
+    let test = std::thread::current();
+    let test = test.name().unwrap().replace("::", "_");
+    let fixture = Fixture::new(&format!("{test}_lines"));
+    let mut lines = finish(Some(results(rows, catalog)), fixture.root(), Some(&[]));
+    assert!(lines.pop().unwrap().starts_with("Profile: "));
+    lines
+}
+
+const OPEN: &str = "Found, and nobody knows whether this change made it worse:";
+
+fn path(text: &str) -> Arc<Path> {
+    Arc::from(Path::new(text))
+}
+
+fn place(file: &str, line: u32) -> Place {
+    Place::lines(&path(file), LineRange::one(line))
+}
+
+fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judged {
+    let row = catalog.find(row).unwrap();
+    let count = match &outcome {
+        Outcome::Found { rows, .. } => rows.len(),
+        Outcome::Clear { .. }
+        | Outcome::Unchanged { .. }
+        | Outcome::Unknown { .. }
+        | Outcome::NotHere => 0,
+    };
+    Judged {
+        row: row.id,
+        level,
+        outcome,
+        crossings: vec![Crossing::Beyond; count],
+    }
+}
+
+fn found(rows: Vec<(Finding, Newness)>) -> Outcome {
+    Outcome::Found {
+        rows,
+        bound: Bound::Exact,
+        open: Vec::new(),
+        origin: Origin::Fresh,
+    }
+}
+
+fn unknown(why: &[Reason], open: Vec<Gap>) -> Outcome {
+    Outcome::Unknown {
+        why: why.to_vec(),
+        open,
+        origin: Origin::Fresh,
+    }
+}
+
+fn cycle(at: u32) -> Finding {
+    Finding::new(place("src/price.rs", at), "price -> rates -> price")
+}
+
+fn grown(file: &str, now: u64, before: u64) -> (Finding, Newness) {
+    let finding = Finding {
+        sides: Sides {
+            head: Value::count(now),
+            bases: vec![BaseValue::same(Value::count(before))],
+        },
+        ..Finding::new(place(file, 7).named("total"), "")
+    };
+    (finding, Newness::NotAsked)
+}
+
+#[test]
+fn a_new_finding_says_what_why_where_and_what_to_do() {
+    let catalog = Catalog::load().unwrap();
+    let new = found(vec![(cycle(4), Newness::New)]);
+    let one = judged(&catalog, "new-dependency-cycle", Level::Medium, new);
+    let lines = last_lines(&[one], &catalog);
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    assert!(lines[0].contains("Repair each"), "{}", lines[0]);
+    assert_eq!(
+        lines[1],
+        "  medium New dependency cycle: price -> rates -> price at src/price.rs:4 (limit: 0 new \
+         edges; old cycles may only shrink)"
+    );
+}
+
+#[test]
+fn what_was_there_before_is_silent_and_a_doubt_is_not() {
+    let catalog = Catalog::load().unwrap();
+    let lines = |newness| {
+        let outcome = found(vec![(cycle(4), newness)]);
+        let one = judged(&catalog, "new-dependency-cycle", Level::Strong, outcome);
+        last_lines(&[one], &catalog)
+    };
+    assert_eq!(lines(Newness::Old), [""; 0]);
+    let gap = Gap::file(&path("src/old.rs"), Reason::TooLarge);
+    let open = lines(Newness::NotKnown(gap));
+    assert_eq!(
+        open,
+        [
+            OPEN,
+            "  strong New dependency cycle: price -> rates -> price at src/price.rs:4 (not known if \
+             new)"
+        ]
+    );
+
+    let gaps = vec![Gap::file(&path("src/big.rs"), Reason::TooLarge)];
+    let rows = [
+        judged(
+            &catalog,
+            "new-dependency-cycle",
+            Level::Strong,
+            unknown(&[Reason::TooLarge], gaps),
+        ),
+        // Nobody declared anything. That is no doubt about the change.
+        judged(
+            &catalog,
+            "decision-table-complete",
+            Level::Strong,
+            unknown(&[Reason::NothingDeclared], Vec::new()),
+        ),
+    ];
+    let both = last_lines(&rows, &catalog);
+    assert_eq!(
+        both,
+        [
+            "  unknown 1 measure without an answer: New dependency cycle; 1 file not read in full: \
+          src/big.rs (too large)"
+        ]
+    );
+}
+
+/// A value of the whole project without a base can be old.
+#[test]
+fn a_fault_of_the_whole_project_without_a_base_is_a_doubt() {
+    let catalog = Catalog::load().unwrap();
+    let finding = Finding::new(Place::project(), "no case for paid = false");
+    let one = found(vec![(finding, Newness::NotAsked)]);
+    let one = judged(&catalog, "decision-table-complete", Level::Strong, one);
+    let lines = last_lines(&[one], &catalog);
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    assert_eq!(lines[0], OPEN);
+    assert!(lines[1].ends_with("no case for paid = false (not known if new)"));
+}
+
+#[test]
+fn weak_rows_share_one_line_and_rows_at_one_place_share_theirs() {
+    let catalog = Catalog::load().unwrap();
+    let rows = [
+        judged(
+            &catalog,
+            "function-length",
+            Level::Weak,
+            found(vec![grown("a.rs", 90, 80), grown("b.rs", 90, 95)]),
+        ),
+        judged(
+            &catalog,
+            "new-dependency-cycle",
+            Level::Medium,
+            found(vec![
+                (cycle(4), Newness::New),
+                (Finding::new(place("src/price.rs", 4), "b"), Newness::New),
+            ]),
+        ),
+        judged(
+            &catalog,
+            "suppressed-warnings",
+            Level::Strong,
+            found(vec![(
+                Finding::new(place("src/price.rs", 4), "x"),
+                Newness::New,
+            )]),
+        ),
+    ];
+    let lines = last_lines(&rows, &catalog);
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    assert!(lines[1].starts_with("  strong New dependency cycle: "));
+    assert!(
+        lines[1].contains("; also Suppressed warnings"),
+        "{lines:#?}"
+    );
+    assert!(lines[2].starts_with("  medium New dependency cycle: b"));
+    assert_eq!(lines[3], "  weak   1 more in the profile");
+}
+
+fn many(catalog: &Catalog) -> Vec<Judged> {
+    let gaps = || {
+        let path = |at| path(&format!("src/unread{at}.rs"));
+        (0..40)
+            .map(|at| Gap::file(&path(at), Reason::TooDeep))
+            .collect::<Vec<_>>()
+    };
+    let one = |(at, row): (usize, &crate::measures::Row)| {
+        let finding = |line| {
+            let finding = Finding::new(place(&format!("src/a{at}.rs"), line), "a | b\n<c>");
+            (finding, Newness::New)
+        };
+        let outcome = match at % 7 {
+            0 => unknown(&[Reason::TooDeep, Reason::NoMergeBase], gaps()),
+            1 => unknown(&[Reason::NothingDeclared], Vec::new()),
+            2 => Outcome::NotHere,
+            _ => found((0..9).map(finding).collect()),
+        };
+        let level = [Level::Weak, Level::Medium, Level::Strong][at % 3];
+        judged(catalog, row.id.0, level, outcome)
+    };
+    catalog.rows().iter().enumerate().map(one).collect()
+}
+
+#[test]
+fn the_screen_has_at_most_eight_lines_and_the_page_two_hundred() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_most");
+    let older = |at| Line {
+        level: Level::Medium,
+        row: format!("old {at}"),
+        text: format!("old {at}: a.rs"),
+        hint: String::new(),
+    };
+    let view: Vec<Line> = (0..6).map(older).collect();
+    let rows = many(&catalog);
+    assert!(last_lines(&rows, &catalog).len() < MOST);
+    let lines = finish(Some(results(&rows, &catalog)), fixture.root(), Some(&view));
+    assert_eq!(lines.len(), MOST, "{lines:#?}");
+    assert!(lines[7].starts_with("Profile: "), "{lines:#?}");
+    assert!(lines.iter().all(|line| line.chars().count() <= 260));
+    let page = std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
+    let count = page.lines().count();
+    assert!((130..=200).contains(&count), "{count}");
+    assert!(!page.contains("<c>") && !page.contains("a | b"));
+    let log = std::fs::read_to_string(fixture.root().join("change-view.log")).unwrap();
+    assert!(log.contains("old 5: a.rs") && log.lines().count() > 100);
+}
+
+/// The older check and the row can see one thing. Only one of them says it.
+#[test]
+fn a_row_with_an_answer_speaks_for_the_older_check() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_older");
+    let view = ["new-copies", "escape in a test"].map(|row| Line {
+        level: Level::Medium,
+        row: row.to_owned(),
+        text: format!("old {row}"),
+        hint: String::new(),
+    });
+    let shown = |level, outcome| {
+        let rows = [judged(&catalog, "new-copies", level, outcome)];
+        let lines = finish(Some(results(&rows, &catalog)), fixture.root(), Some(&view));
+        lines
+            .into_iter()
+            .filter(|line| line.contains(" old "))
+            .collect::<Vec<_>>()
+    };
+    let clear = Outcome::Clear {
+        examined: 3,
+        origin: Origin::Fresh,
+    };
+    let new = found(vec![(cycle(4), Newness::New)]);
+    let other = "  medium old escape in a test";
+    assert_eq!(shown(Level::Medium, clear), [other]);
+    assert_eq!(shown(Level::Medium, new), [other]);
+    // Without an answer the older check goes on, at the level that the project gave the row.
+    let waits = || unknown(&[Reason::NotBuilt], Vec::new());
+    assert_eq!(
+        shown(Level::Medium, waits()),
+        ["  medium old new-copies", other]
+    );
+    assert_eq!(
+        shown(Level::Weak, waits()),
+        [other, "  weak   old new-copies"]
+    );
+    // No row was judged at all.
+    let lines = finish(None, fixture.root(), Some(&view));
+    assert_eq!(lines.len(), 3, "{lines:?}");
+}
+
+/// A step that only reports and the row can name one fault. What only the step says stays.
+#[test]
+fn a_row_and_a_step_with_the_same_words_are_one_line() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_one_line");
+    let line = |text: &str| Line {
+        level: Level::Weak,
+        row: "agents-md".to_owned(),
+        text: text.to_owned(),
+        hint: String::new(),
+    };
+    let view = [
+        line("AGENTS.md 174 lines, over the limit of 100"),
+        line("AGENTS.md no `## Safety` section"),
+    ];
+    let whole = Place {
+        path: Some(path("AGENTS.md")),
+        ..Place::project()
+    };
+    for newness in [Newness::New, Newness::Old] {
+        let finding = Finding::new(whole.clone(), "174 lines, over the limit of 100");
+        let outcome = found(vec![(finding, newness.clone())]);
+        let row = judged(&catalog, "agent-instruction-length", Level::Medium, outcome);
+        let lines = finish(Some(results(&[row], &catalog)), fixture.root(), Some(&view));
+        let count = |part: &str| lines.iter().filter(|one| one.contains(part)).count();
+        assert_eq!(count("174 lines"), usize::from(newness == Newness::New));
+        assert_eq!(count("no `## Safety`"), 1, "{lines:#?}");
+    }
+}
+
+/// What limits all rows is named in each run, on the screen and on the page.
+#[test]
+fn a_fault_of_the_settings_and_an_unread_file_are_named() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_limits");
+    let unread = [Gap::file(&path("src/latin.py"), Reason::NotText)];
+    let limited = Results {
+        unread: &unread,
+        fault: Some("harness/measures.toml: no measure has the name `x`\nmore"),
+        ..results(&[], &catalog)
+    };
+    let page = || std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
+    for view in [None, Some(&[][..])] {
+        let lines = finish(Some(limited), fixture.root(), view);
+        assert_eq!(lines.len(), 3, "{lines:#?}");
+        assert_eq!(
+            lines[0],
+            "  unknown 1 file not read in full: src/latin.py (not readable as text)"
+        );
+        let fault = "The settings of the measures do not count: harness/measures.toml: no measure \
+                     has the name `x`";
+        assert_eq!(lines[1], fault);
+        assert!(page().contains(fault));
+        assert!(page().contains("- src/latin.py: not readable as text"));
+    }
+}
+
+/// Without a base the reader gets the findings and not only their number.
+#[test]
+fn findings_that_can_be_old_come_after_those_that_are_new() {
+    let catalog = Catalog::load().unwrap();
+    let gap = || Gap::whole(Reason::NoBaseReport);
+    let old = |line| (cycle(line), Newness::NotKnown(gap()));
+    let rows = [
+        judged(
+            &catalog,
+            "new-dependency-cycle",
+            Level::Strong,
+            found(vec![old(4), old(5)]),
+        ),
+        judged(
+            &catalog,
+            "suppressed-warnings",
+            Level::Medium,
+            found(vec![(cycle(9), Newness::New)]),
+        ),
+    ];
+    let lines = last_lines(&rows, &catalog);
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    assert!(lines[0].starts_with("What this change made worse"));
+    assert!(lines[1].starts_with("  medium Suppressed warnings"));
+    assert!(lines[2].contains(":4 (not known if new)"), "{lines:#?}");
+    assert_eq!(made_worse(results(&rows, &catalog)), 1);
+    let fixture = Fixture::new("profile_open");
+    write_profile(results(&rows, &catalog), fixture.root()).unwrap();
+    let page = std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
+    let (_, open) = page.split_once("## Found, and nobody knows").unwrap();
+    assert!(open.contains("src/price.rs:4") && open.contains("src/price.rs:5"));
+}
+
+/// A failed step hides the findings, and both files are there all the same.
+#[test]
+fn both_files_are_written_after_a_failed_step() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_failed");
+    let new = found(vec![(cycle(4), Newness::New)]);
+    let rows = [judged(&catalog, "new-dependency-cycle", Level::Strong, new)];
+    let lines = finish(Some(results(&rows, &catalog)), fixture.root(), None);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].ends_with("profile.md"), "{lines:?}");
+    let json = std::fs::read_to_string(fixture.root().join("profile.json")).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let row = &json["rows"][0];
+    assert_eq!(row["found"][0]["worse"], "yes");
+    assert_eq!(row["found"][0]["path"], "src/price.rs");
+    assert_eq!(row["found"][0]["key"].as_str().unwrap().len(), 64);
+    assert!(row["trust"].as_str().unwrap().len() > 10);
+    assert_eq!(json["not_built"].as_array().unwrap().len(), 19);
+    // Without a folder nothing is lost in silence.
+    let gone = finish(
+        Some(results(&rows, &catalog)),
+        &fixture.root().join("gone"),
+        None,
+    );
+    assert!(gone[0].starts_with("Profile: not written"), "{gone:?}");
+}
+
+type Sample = (&'static str, Level, Outcome);
+
+fn sample_findings() -> Vec<Sample> {
+    let share = |part| Value::exact(Amount::Share { part, whole: 4_200 });
+    let copied = Finding {
+        sides: Sides {
+            head: share(168),
+            bases: vec![BaseValue::same(share(126))],
+        },
+        ..Finding::new(Place::project(), "")
+    };
+    let mark = Finding::new(place("src/stock.py", 31), "`noqa` without a rule");
+    let old = Finding::new(place("web/cart.ts", 8), "`any`");
+    let long = vec![grown("src/price.rs", 96, 71), grown("src/rates.rs", 12, 14)];
+    let new = |finding| found(vec![(finding, Newness::New)]);
+    let known = found(vec![(old, Newness::Old)]);
+    let copied = found(vec![(copied, Newness::NotAsked)]);
+    vec![
+        ("new-dependency-cycle", Level::Medium, new(cycle(4))),
+        ("suppressed-warnings", Level::Medium, new(mark)),
+        ("function-length", Level::Weak, found(long)),
+        ("copied-code-share", Level::Weak, copied),
+        ("type-escapes", Level::Weak, known),
+    ]
+}
+
+fn sample_others() -> Vec<Sample> {
+    let origin = Origin::Fresh;
+    let clear = Outcome::Clear {
+        examined: 312,
+        origin,
+    };
+    let equal = Outcome::Unchanged { others: 48, origin };
+    let big = vec![Gap::file(&path("web/bundle.ts"), Reason::TooLarge)];
+    let missing = |why| unknown(&[why], Vec::new());
+    let unread = unknown(&[Reason::TooLarge], big);
+    vec![
+        ("unsafe-code", Level::Strong, clear.clone()),
+        ("new-copies", Level::Weak, clear),
+        ("fan-in-fan-out", Level::Weak, equal),
+        ("largest-cyclic-group", Level::Medium, unread),
+        (
+            "decision-table-complete",
+            Level::Weak,
+            missing(Reason::NothingDeclared),
+        ),
+        (
+            "requirement-smells",
+            Level::Weak,
+            missing(Reason::NoTaskText),
+        ),
+        ("queries-off-schema", Level::Weak, Outcome::NotHere),
+    ]
+}
+
+/// The sample that the owner reads. It has one row of each kind.
+#[test]
+fn a_sample_has_each_part() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_sample");
+    let outcomes = sample_findings().into_iter().chain(sample_others());
+    let mut rows: Vec<Judged> = outcomes
+        .map(|(row, level, outcome)| judged(&catalog, row, level, outcome))
+        .collect();
+    // A trend has no mark yet.
+    rows[3].crossings = vec![Crossing::NoMark];
+    write_profile(results(&rows, &catalog), fixture.root()).unwrap();
+    let page = std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
+    for part in [
+        "## What the change made worse",
+        "## Not known",
+        "## Areas",
+        "## Values",
+        "## Not set up",
+        "| 168 of 4200 (4 %) | 126 of 4200 (3 %) |",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    let screen = finish(Some(results(&rows, &catalog)), fixture.root(), Some(&[]));
+    assert!(screen.len() <= MOST, "{screen:#?}");
+}

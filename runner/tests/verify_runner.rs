@@ -85,11 +85,14 @@ mod tests {
     }
 
     fn parse_context(root: &Path) -> ParseContext<'_> {
+        static NONE: harness_runner::config::gates::ParseSpec =
+            harness_runner::config::gates::ParseSpec::NONE;
         ParseContext {
-            spec: &harness_runner::config::gates::ParseSpec::NONE,
+            spec: &NONE,
             root,
             started: std::time::SystemTime::now(),
             merge_base: None,
+            question: None,
         }
     }
 

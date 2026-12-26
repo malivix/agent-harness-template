@@ -1,0 +1,95 @@
+# A generated file that somebody edited, and a line of the project beside the generated block.
+
+[any.fault]
+is_synced = true
+found = [".github/workflows/ci.yml = 1"]
+[any.fault.files]
+".github/workflows/ci.yml" = '''
+name: edited by hand
+'''
+"harness/policy.toml" = '''
+version = 1
+
+[defaults]
+unmatched = "ask"
+
+[sandbox]
+default = true
+mode = "workspace-write"
+network = true
+codex_approval_policy = "on-request"
+codex_approvals_reviewer = "auto_review"
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["harness/**"]
+reason = "it decides what may be merged"
+'''
+"harness/project.toml" = '''
+version = 1
+
+[project]
+name = "demo"
+
+[owner]
+login = "owner"
+
+[workspace]
+vcs = "git"
+default_branch = "main"
+
+[forge]
+kind = "github"
+
+[ci]
+setup = []
+'''
+
+[any.lookalike]
+is_synced = true
+[any.lookalike.files]
+".github/CODEOWNERS" = '''
+# A line of the project.
+src/ @owner
+'''
+"harness/policy.toml" = '''
+version = 1
+
+[defaults]
+unmatched = "ask"
+
+[sandbox]
+default = true
+mode = "workspace-write"
+network = true
+codex_approval_policy = "on-request"
+codex_approvals_reviewer = "auto_review"
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["harness/**"]
+reason = "it decides what may be merged"
+'''
+"harness/project.toml" = '''
+version = 1
+
+[project]
+name = "demo"
+
+[owner]
+login = "owner"
+
+[workspace]
+vcs = "git"
+default_branch = "main"
+
+[forge]
+kind = "github"
+
+[ci]
+setup = []
+'''

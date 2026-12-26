@@ -6,8 +6,8 @@ pub struct Dependency {
     /// Its name in an import: `foo` for `foo = { package = "bar-core" }` in `Cargo.toml`.
     pub name: String,
     /// Its own name, as [`SourcePackage::name`](super::SourcePackage) has it: `bar_core`. Most
-    /// often the same.
-    pub package: String,
+    /// often the same. `None` for a package from elsewhere, also when one here has the same name.
+    pub package: Option<String>,
     /// Who may import it.
     pub kind: DependencyKind,
 }

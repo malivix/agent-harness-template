@@ -17,11 +17,22 @@ impl<T: Copy> Grouped<T> {
     /// sort.
     #[must_use]
     pub fn new(count: u32, pairs: &[(u32, T)]) -> Self {
+        Self::of_runs(count, &[pairs])
+    }
+
+    /// As [`Grouped::new`], for pairs in several lists.
+    #[must_use]
+    pub fn of_runs(count: u32, runs: &[&[(u32, T)]]) -> Self {
         let lists = count as usize;
-        let fits = u32::try_from(pairs.len()).is_ok();
-        let pairs = if fits { pairs } else { &[] };
+        let length: usize = runs.iter().map(|run| run.len()).sum();
+        let runs = if u32::try_from(length).is_ok() {
+            runs
+        } else {
+            &[]
+        };
+        let pairs = || runs.iter().copied().flatten();
         let mut starts = vec![0_u32; lists + 1];
-        for &(number, _) in pairs {
+        for &(number, _) in pairs() {
             if let Some(size) = starts.get_mut(number as usize + 1) {
                 *size += 1;
             }
@@ -31,7 +42,7 @@ impl<T: Copy> Grouped<T> {
             total += *start;
             *start = total;
         }
-        let Some(&(_, any)) = pairs.first() else {
+        let Some(&(_, any)) = pairs().next() else {
             return Self {
                 starts,
                 values: Vec::new(),
@@ -39,7 +50,7 @@ impl<T: Copy> Grouped<T> {
         };
         let mut next = starts.clone();
         let mut values = vec![any; total as usize];
-        for &(number, value) in pairs.iter().filter(|(number, _)| *number < count) {
+        for &(number, value) in pairs().filter(|(number, _)| *number < count) {
             let place = &mut next[number as usize];
             values[*place as usize] = value;
             *place += 1;
@@ -97,6 +108,8 @@ mod tests {
                 .collect();
             let grouped = Grouped::new(count, &pairs);
             assert_eq!(grouped.len(), count);
+            let runs: Vec<_> = pairs.chunks(7).collect();
+            assert_eq!(Grouped::of_runs(count, &runs), grouped);
             for number in 0..16 {
                 let own = pairs
                     .iter()

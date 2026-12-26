@@ -62,7 +62,7 @@ fn a_change_with_a_cut_in_it_is_not_known() {
 }
 
 #[test]
-fn a_partial_clone_gives_names_in_a_second_and_fetches_nothing() {
+fn a_partial_clone_gives_names_in_few_git_starts_and_fetches_nothing() {
     let fixture = Fixture::new("history_partial");
     let head = full_repository(&fixture);
     let full = fresh_year(fixture.root(), &head);
@@ -73,15 +73,16 @@ fn a_partial_clone_gives_names_in_a_second_and_fetches_nothing() {
             .count()
     };
     let before = packs();
+    let base = fixture.git(&["rev-parse", "HEAD~2"]);
+    let sources = sources(&root, &head, Ok(vec![base]));
     let start = Instant::now();
-    let sources = sources(
-        &root,
-        &head,
-        Ok(vec![fixture.git(&["rev-parse", "HEAD~2"])]),
-    );
+    crate::git::tests::CALLS.set(0);
     let store = store(&root);
     let found = history(&sources, HistoryScope::Year, &store, &work()).unwrap();
-    assert!(start.elapsed() < Duration::from_secs(1));
+    // Work and not time: a start of Git for each commit would show here on any machine.
+    assert_eq!(crate::git::tests::CALLS.get(), 3);
+    assert!(found.commits.len() > 6, "{}", found.commits.len());
+    assert!(start.elapsed() < Duration::from_secs(30), "it hangs");
     assert_eq!((found.complete, found.origin), (true, Origin::Fresh));
     assert_eq!(found.commits.len(), full.commits.len());
     for (own, other) in found.commits.iter().zip(&full.commits) {

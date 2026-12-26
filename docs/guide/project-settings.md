@@ -176,3 +176,35 @@ After a pass, a plain `harness verify` lists what the change made worse. It neve
 ```
 
 These are the defaults. Only the copy at the merge base counts, so a change cannot loosen its own rows.
+
+A name of the [full list](../research/measures-full.md) works too, with `level`, `run` and, for a measure with a number, `limit`. A level can only go down. The lengths of the files for agents are set below `[agents]` in `harness/project.toml`. The step `measures` computes these rows and never fails a run. `profile.md` in the run folder has every row with its number, or says why there is none.
+
+## Bring a report into the measures
+
+A linter or a test run that writes a report can feed the rows about it. Write the report in one step and read it in the next:
+
+```toml
+[[fast]]
+id = "lint-report"
+program = "harness"
+args = ["adapter", "tool_reports"]   # or "test_reports"
+parser = "facts"
+measure = "QM-01"                    # a row of harness/quality.toml with the mode "report"
+reports = ["out/lint.sarif"]         # written by a step before this one
+report_only = true
+```
+
+A report that is missing, broken or of another kind never counts as a pass: the row stays unknown and the run says which step has no report. Three more rules:
+
+- A step of the same run must write the report. A file that lies there from before does not count. It counts again when the pass of its step was reused.
+- A SARIF report needs the list `artifacts` with the files that the tool read, or a finding. A linter that read no file would else look clean.
+- To tell new findings from old ones, a step of the same run also writes the report of the merge base beside it: `out/lint.base.sarif` for `out/lint.sarif`. Copying it from a cache in that step is fine. Its paths must be relative to the project. Without it each finding is shown as "not known if new".
+
+Use the runner version that knows `reports`, because an older one refuses the key.
+
+## Say what only the project knows
+
+- `harness/declared.toml` holds layers, critical functions, services, limits and test systems. A change cannot loosen its own entries.
+- `.harness/task.md` holds the task of the change. In a pull request its title and text count when the file is missing.
+
+A row without an entry says that nothing is declared. That is no fault.

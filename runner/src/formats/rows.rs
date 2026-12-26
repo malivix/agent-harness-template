@@ -23,7 +23,6 @@ mod setting_text;
 mod sql_kind;
 mod sql_statement;
 mod style_rule;
-mod word_list;
 mod yaml_node;
 mod yaml_tree;
 
@@ -50,6 +49,5 @@ pub use setting_text::SettingText;
 pub use sql_kind::SqlKind;
 pub use sql_statement::SqlStatement;
 pub use style_rule::StyleRule;
-pub use word_list::WordList;
 pub use yaml_node::YamlNode;
 pub use yaml_tree::YamlTree;

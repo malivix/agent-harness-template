@@ -91,6 +91,14 @@ impl Outputs {
             && (before.is_empty() || ran.len() == 1 && before.keys().all(|gone| wrote(self, gone)))
     }
 
+    /// The steps that can have written the file at `path`.
+    pub(super) fn writers(&self, path: &Path) -> impl Iterator<Item = &String> {
+        self.files
+            .get(path)
+            .into_iter()
+            .flat_map(|output| &output.by)
+    }
+
     fn wrote(&self, step: &str, path: &Path) -> bool {
         let output = self.files.get(path);
         output.is_some_and(|output| output.by.contains(step))

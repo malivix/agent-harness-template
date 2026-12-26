@@ -1,0 +1,48 @@
+# A value that nobody reads. The look-alike has a finding of another rule only.
+
+[any.fault]
+found = ["shop/cart.py:8 F841 = 1"]
+[any.fault.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "F841"}, {"id": "E501"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "F841", "message": {"text": "Local variable `total` is assigned to but never used"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "shop/cart.py"}, "region": {"startLine": 8}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "F841"}, {"id": "E501"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "F841"}, {"id": "E501"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "E501", "message": {"text": "Line too long"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "shop/cart.py"}, "region": {"startLine": 8}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "ruff", "rules": [{"id": "F841"}, {"id": "E501"}]}},
+  "artifacts": [{"location": {"uri": "shop/cart.py"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''

@@ -36,6 +36,8 @@ pub struct Tree {
     pub imports: Vec<ImportMark>,
     /// The names that imports bring.
     pub import_names: Vec<ImportNameMark>,
+    /// The names that a script hands out under another name, without a path.
+    pub exports: Vec<ImportNameMark>,
     /// The calls.
     pub calls: Vec<CallMark>,
     /// The arguments of the calls.
@@ -69,7 +71,7 @@ impl Tree {
             + self.members.len() * size_of::<Member>()
             + self.field_uses.len() * size_of::<FieldUse>()
             + self.imports.len() * size_of::<Import>()
-            + self.import_names.len() * size_of::<ImportName>()
+            + (self.import_names.len() + self.exports.len()) * size_of::<ImportName>()
             + self.calls.len() * size_of::<Call>()
             + self.arguments.len() * size_of::<Argument>()
             + self.literals.len() * size_of::<Literal>()
@@ -98,6 +100,7 @@ impl Tree {
         self.field_uses.clear();
         self.imports.clear();
         self.import_names.clear();
+        self.exports.clear();
         self.calls.clear();
         self.arguments.clear();
         self.segments.clear();

@@ -45,7 +45,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             line: None,
             value: None,
             limit: None,
-            message: format!("{path} differs from what `harness sync` writes"),
+            message: drift_words(&path),
             // Sync never writes a file it keeps as the project's own.
             fix: match (&hint, unsettled.remove(&path)) {
                 (Some(note), Some(fix)) => format!("{note}. {fix}"),
@@ -56,13 +56,19 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         })
         .collect();
     Ok(CheckOutput {
-        expected: None,
+        expected: Some(outputs.len() as u64),
         unread: Vec::new(),
         examined: outputs.len() as u64,
         findings,
         skipped: None,
         note: None,
     })
+}
+
+/// The words for a file that somebody edited. The row `generated-equal-source` has the same ones,
+/// so a run says it once.
+pub(crate) fn drift_words(path: &str) -> String {
+    format!("{path} differs from what `harness sync` writes")
 }
 
 #[cfg(test)]

@@ -111,6 +111,8 @@ struct RawStep {
     parser: Option<String>,
     measure: Option<String>,
     report: Option<String>,
+    #[serde(default)]
+    reports: Vec<String>,
     pattern: Option<String>,
     dir: Option<String>,
     #[serde(default)]
@@ -345,6 +347,34 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
     }
 }
 
+/// The adapter that a step with the parser `facts` asks: its last argument.
+pub(crate) fn adapter_of(action: &Action) -> Option<&'static str> {
+    let Action::Program { args, .. } = action else {
+        return None;
+    };
+    let mut names = crate::adapters::ADAPTERS
+        .iter()
+        .map(|adapter| adapter.name());
+    names.find(|name| args.last().is_some_and(|last| last == name))
+}
+
+/// `reports` and an adapter go with the parser `facts`, which needs both.
+fn check_facts(id: &str, name: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
+    if (name == "facts") == parse.reports.is_empty() {
+        return Err(format!(
+            "step `{id}`: `reports`, the paths of the reports, goes with the parser `facts`, and \
+             that parser needs it"
+        ));
+    }
+    if name == "facts" && adapter_of(action).is_none() {
+        return Err(format!(
+            "step `{id}`: the last argument of a step with the parser `facts` is the name of its \
+             adapter, such as `args = [\"adapter\", \"tool_reports\"]`"
+        ));
+    }
+    Ok(())
+}
+
 /// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
 /// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
 /// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
@@ -364,6 +394,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
     let any = parse.parser.is_some()
         || parse.measure.is_some()
         || parse.report.is_some()
+        || !parse.reports.is_empty()
         || parse.pattern.is_some();
     if !any {
         return Ok(());
@@ -399,6 +430,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
             "step `{id}`: `report` goes with the `junit` and `sarif` parsers only"
         ));
     }
+    check_facts(id, name, parse, action)?;
     if name == "junit" && parse.report.is_none() && junit_paths == 0 {
         return Err(format!(
             "step `{id}`: parser `junit` needs `report`, the path of the JUnit XML file"
@@ -457,6 +489,7 @@ fn check_step(
         parser: raw.parser.take(),
         measure: raw.measure.take(),
         report: raw.report.take(),
+        reports: std::mem::take(&mut raw.reports),
         pattern: raw.pattern.take(),
     };
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
@@ -505,7 +538,8 @@ fn check_step(
         } else {
             PreCommit::Skip
         },
-        reuse: if raw.reuse == Some(false) {
+        // A report is no input that a key could hold.
+        reuse: if raw.reuse == Some(false) || !parse.reports.is_empty() {
             PassReuse::Never
         } else {
             PassReuse::Allowed
@@ -547,6 +581,18 @@ fn check_tier(
                 format!(
                     "step id `{}` appears twice in its tier; rename one",
                     step.id
+                ),
+            ));
+        }
+        let asks = |own: &Step| (!own.parse.reports.is_empty()).then(|| adapter_of(&own.action));
+        if let Some(adapter) = asks(&step)
+            && let Some(other) = steps.iter().find(|other| asks(other) == Some(adapter))
+        {
+            return Err((
+                line,
+                format!(
+                    "the steps `{}` and `{}` ask the same adapter; give one of them all reports",
+                    other.id, step.id
                 ),
             ));
         }

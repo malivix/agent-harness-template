@@ -25,10 +25,10 @@ use std::sync::Arc;
 
 use harness_runner::engine::answer::Reason;
 use harness_runner::engine::facts::{
-    ByteOrigin, Call, CallMark, FileId, FileLook, FileRecord, FileText, Function, FunctionFlags,
-    FunctionMark, Import, ImportKind, ImportMark, ItemKind, Keyword, Literal, NameId, Node,
-    NodeIndex, NodeKind, Operator, PathClass, SideSet, SourceFile, SourceLanguage, TokenKind,
-    TokenSpan, Tokens, Tree, TypeForm, TypeMark,
+    ByteOrigin, Call, CallForm, CallMark, FileId, FileLook, FileRecord, FileText, Function,
+    FunctionFlags, FunctionMark, Import, ImportKind, ImportMark, ItemKind, Keyword, Literal,
+    NameId, Node, NodeIndex, NodeKind, Operator, PathClass, SideSet, SourceFile, SourceLanguage,
+    TokenKind, TokenSpan, Tokens, Tree, TypeForm, TypeMark,
 };
 use harness_runner::engine::{Fuel, NameTable, record, tokens, tree};
 use harness_runner::output;
@@ -1035,7 +1035,7 @@ impl Source<'_> {
     fn callee(&self, row: &Call, tokens: &[u32]) -> String {
         let mut text = String::new();
         let names = row.callee.of(&self.record.callee_names);
-        if row.is_partial || names.is_empty() {
+        if row.form == CallForm::Partial || names.is_empty() {
             text.push('?');
         }
         for (&token, &name) in tokens.iter().zip(names) {

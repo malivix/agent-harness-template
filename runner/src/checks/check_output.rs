@@ -22,3 +22,21 @@ pub struct CheckOutput {
     /// A passing program step prints it as a detail.
     pub note: Option<String>,
 }
+
+impl CheckOutput {
+    /// The same output of a check that ends with an error for the first item that it cannot read.
+    /// So one that came to its end has read all.
+    #[must_use]
+    pub(crate) fn whole(mut self) -> Self {
+        self.expected = Some(self.examined);
+        self
+    }
+
+    /// How many items it should have looked at and did not.
+    #[must_use]
+    pub fn missed(&self) -> u64 {
+        let named = u64::try_from(self.unread.len()).unwrap_or(u64::MAX);
+        let counted = self.expected.unwrap_or(0).saturating_sub(self.examined);
+        named.max(counted)
+    }
+}

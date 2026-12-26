@@ -1,0 +1,24 @@
+# `assume(x % 1000 == 0)` throws nearly all inputs away. The generator of the look-alike builds the
+# multiples itself.
+
+[any.fault]
+items = ["property:multiples"]
+found = ["multiples = 9990 of 10000 (99.9 %)"]
+[any.fault.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 10, "discarded": 9990, "labels": {}}
+'''
+"inputs.base.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000, "discarded": 0, "labels": {}}
+'''
+
+[any.lookalike]
+items = ["property:multiples"]
+found = ["multiples = 0 of 1000 (0 %)"]
+[any.lookalike.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000, "discarded": 0, "labels": {}}
+'''
+"inputs.base.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000, "discarded": 0, "labels": {}}
+'''

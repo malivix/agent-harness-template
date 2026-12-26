@@ -18,18 +18,20 @@ pub(super) mod token_facts;
 pub(super) mod tree_counts;
 mod value_form;
 pub(super) mod ways;
-pub(super) mod workers;
+pub(crate) mod workers;
 
 use std::sync::Arc;
 
 use super::answer::{Gap, Reason};
 use super::copies::{CopyIndex, copy_index};
 use super::facts::{
-    FactGroup, FileId, FileRecord, Function, Item, KeptFunction, NameId, Pair, RowRef, SourceSet,
+    FactGroup, FileId, FileRecord, Function, FunctionFlags, Item, KeptFunction, NameId, Pair,
+    RowRef, SourceSet,
 };
 use super::joined::Joined;
 use super::links::{CallLinks, ImportGraph, NameUses, call_links, imports, name_uses};
-use super::{NameTable, ProjectParts, Work};
+use super::{DefUse, FlowGraph, NameTable, ProjectParts, Work, def_use, flow};
+use workers::in_runs;
 
 /// All source files of one side: the head or one merge base.
 ///
@@ -42,10 +44,16 @@ pub struct Project {
     unkept: Vec<Gap>,
     /// Steps for one join.
     steps: u64,
+    steps_per_token: u64,
+    /// Threads for one join.
+    threads: usize,
     imports: Joined<ImportGraph>,
     uses: Joined<NameUses>,
     links: Joined<CallLinks>,
     copies: Joined<CopyIndex>,
+    /// By the position in `ProjectParts::kept`.
+    flows: Joined<Vec<Result<FlowGraph, Reason>>>,
+    def_uses: Joined<Vec<Result<DefUse, Reason>>>,
 }
 
 impl Project {
@@ -65,10 +73,14 @@ impl Project {
             steps: tokens
                 .saturating_mul(steps_per_token)
                 .saturating_add(100_000),
+            steps_per_token,
+            threads: 1,
             imports: Joined::default(),
             uses: Joined::default(),
             links: Joined::default(),
             copies: Joined::default(),
+            flows: Joined::default(),
+            def_uses: Joined::default(),
         }
     }
 
@@ -76,6 +88,17 @@ impl Project {
     pub(super) fn without(mut self, unkept: Vec<Gap>) -> Self {
         self.unkept = unkept;
         self
+    }
+
+    /// The same project, whose joins use this many threads.
+    pub(super) fn on(mut self, threads: usize) -> Self {
+        self.threads = threads;
+        self
+    }
+
+    /// Threads for one join.
+    pub(super) fn threads(&self) -> usize {
+        self.threads
     }
 
     /// The files of all sides.
@@ -152,6 +175,94 @@ impl Project {
         let flow = [FactGroup::Flow, FactGroup::DefUse];
         work.given(&flow, missed).or(Ok(()))?;
         Ok(&self.parts.kept)
+    }
+
+    /// The blocks and edges of a function that was kept. The graphs of all kept functions are made
+    /// together at the first question.
+    ///
+    /// # Errors
+    ///
+    /// [`Reason::UndeclaredFact`], [`Reason::Deadline`], the error of [`super::flow()`],
+    /// [`Reason::PartUnread`] when a part of the function was not read or when it was not kept.
+    pub fn flow(&self, function: RowRef, work: &Work) -> Result<&FlowGraph, Reason> {
+        work.need(FactGroup::Flow)?;
+        let found = self
+            .join_flows(work)
+            .and_then(|all| self.of_kept(all, function));
+        work.given(&[FactGroup::Flow], found)
+    }
+
+    /// Which write reaches which read in a function that was kept.
+    ///
+    /// # Errors
+    ///
+    /// As [`Project::flow`].
+    pub fn def_use(&self, function: RowRef, work: &Work) -> Result<&DefUse, Reason> {
+        work.need(FactGroup::DefUse)?;
+        let found = self.join_flows(work).and_then(|flows| {
+            let all = self.def_uses.get(|| {
+                self.each_kept(work, |index, own, part| {
+                    def_use(flows[index].as_ref().map_err(|&reason| reason)?, own, part)
+                })
+            })?;
+            self.of_kept(all, function)
+        });
+        work.given(&[FactGroup::DefUse], found)
+    }
+
+    fn join_flows(&self, work: &Work) -> Result<&Vec<Result<FlowGraph, Reason>>, Reason> {
+        self.flows.get(|| {
+            self.each_kept(work, |_, own, part| {
+                let known = self.function(own.row).ok_or(Reason::PartUnread)?;
+                if known.flags.has(FunctionFlags::UNREAD_PART) {
+                    return Err(Reason::PartUnread);
+                }
+                flow(own, part)
+            })
+        })
+    }
+
+    /// Makes something of each kept function. Each has steps of its own, so one that takes too many
+    /// is unknown alone.
+    fn each_kept<T: Send>(
+        &self,
+        work: &Work,
+        make: impl Fn(usize, &KeptFunction, &Work) -> Result<T, Reason> + Sync,
+    ) -> Result<Vec<Result<T, Reason>>, Reason> {
+        let kept = &self.parts.kept;
+        let runs = in_runs(
+            (self.threads, kept.len()),
+            &work.part(u64::MAX),
+            || (),
+            |run, (), part| {
+                let mut made = Vec::with_capacity(run.len());
+                for index in run {
+                    let own = &kept[index];
+                    let tokens = own.tokens.len() as u64;
+                    let steps = tokens.saturating_mul(self.steps_per_token);
+                    let result = make(index, own, &part.part(steps.saturating_add(100_000)));
+                    if matches!(result, Err(Reason::Deadline)) {
+                        return Err(Reason::Deadline);
+                    }
+                    made.push(result);
+                }
+                Ok(made)
+            },
+        )?;
+        Ok(runs.into_iter().flatten().collect())
+    }
+
+    fn of_kept<'a, T>(
+        &self,
+        all: &'a [Result<T, Reason>],
+        function: RowRef,
+    ) -> Result<&'a T, Reason> {
+        let kept = &self.parts.kept;
+        let index = kept.binary_search_by_key(&function, |own| own.row);
+        let found = index.ok().and_then(|index| all.get(index));
+        found.map_or(Err(Reason::PartUnread), |own| {
+            own.as_ref().map_err(|&reason| reason)
+        })
     }
 
     /// The functions of changed files that were not kept for flow.

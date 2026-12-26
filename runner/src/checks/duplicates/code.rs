@@ -82,6 +82,12 @@ impl Language {
     }
 }
 
+/// True for a text that is too long to be read here and does not say that a tool wrote it.
+/// [`tokens`] gives nothing for it, and that is no answer.
+pub(super) fn is_too_long(text: &[u8]) -> bool {
+    text.len() > MAX_BYTES && !is_generated(text)
+}
+
 /// The tokens of each function body of `text`. Rust test items are left out. A generated file
 /// and a file over [`MAX_BYTES`] have none.
 pub(super) fn tokens(language: Language, text: &[u8]) -> Vec<Token> {

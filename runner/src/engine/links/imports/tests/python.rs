@@ -165,3 +165,73 @@ fn a_stub_counts_only_without_code() {
         wanted
     );
 }
+
+/// A folder with code needs no `__init__.py` to be a package: <https://peps.python.org/pep-0420/>.
+#[test]
+fn own_code_without_a_manifest_is_never_outside() {
+    let world = World::new().files(&[
+        "services/api/app/models.py",
+        "services/api/src2/util.py",
+        "services/web/app/other.py",
+        "shared/helpers/db.py",
+        "docker/run/start.py",
+    ]);
+    let found = |path: &str, line: &str| found(world.clone(), path, &[line]).concat();
+    let main = "services/api/app/main.py";
+    let models = "services/api/app/models.py";
+    assert_eq!(found(main, "from app.models import M"), models);
+    let test = "services/api/tests/test_main.py";
+    assert_eq!(found(test, "from app.models import M"), models);
+    let util = "services/api/src2/util.py";
+    assert_eq!(found(models, "from src2.util import x"), util);
+    // No folder above the file holds it, so only the program knows the way.
+    assert_eq!(found("jobs/run.py", "from helpers.db import connect"), "?");
+    assert_eq!(found("jobs/run.py", "from app.models import M"), "?");
+    // The folder of that name holds no such module.
+    assert_eq!(found("run.py", "import docker.client"), "?");
+    assert_eq!(found("run.py", "import requests"), "out: requests");
+    // Two folders above hold the name.
+    let both = world.files(&["services/app/more.py"]);
+    let lines = ["from app.models import M"];
+    assert_eq!(both.file(test, &lines).found(test), ["?"]);
+}
+
+/// `cache/redis.py` asks for the package `redis`, and not for itself.
+#[test]
+fn a_module_beside_a_module_of_a_package_is_not_meant() {
+    let world = World::new().files(&["app/__init__.py", "app/cache/__init__.py"]);
+    let found = found(world, "app/cache/redis.py", &["import redis"]);
+    assert_eq!(found, ["?"]);
+}
+
+/// Folders and installed packages of one name are one package for Python.
+#[test]
+fn a_folder_does_not_hide_the_package_of_its_name() {
+    let world = World::new()
+        .files(&["pyproject.toml", "docs/telemetry/two.py", "other.py"])
+        .package("shop", "", "", "telemetry_api");
+    let lines = [
+        "from telemetry import trace",
+        "from telemetry.sdk import x",
+        "import telemetry",
+    ];
+    let wanted = ["out: telemetry", "out: telemetry.sdk", "out: telemetry"];
+    let one = "docs/telemetry/one.py";
+    assert_eq!(found(world.clone(), one, &lines), wanted);
+    assert_eq!(
+        found(world, "docs/a.py", &["from telemetry import two"]),
+        ["docs/telemetry/two.py"]
+    );
+    let without = World::new().files(&["docs/telemetry/two.py"]);
+    assert_eq!(found(without, one, &lines), ["?", "?", "?"]);
+}
+
+#[test]
+fn the_own_name_of_a_project_is_never_outside() {
+    let world = World::new()
+        .files(&["code/foo_impl/b.py"])
+        .package("foo", "", "", "");
+    let lines = ["import foo", "import foo.b", "import bar"];
+    let found = found(world, "code/foo_impl/a.py", &lines);
+    assert_eq!(found, ["?", "?", "out: bar"]);
+}

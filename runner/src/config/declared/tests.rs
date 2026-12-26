@@ -1,6 +1,7 @@
 //! The example of section C.7 of the design.
 
 use super::Declared;
+use crate::fixture::Fixture;
 
 const EXAMPLE: &str = r#"
 [layers]
@@ -67,4 +68,109 @@ fn an_unknown_key_is_an_error() {
     assert!(error("[layer]\norder = []").contains("layer"));
     let extra = EXAMPLE.replace("optional = true", "optional = true, retry = 1");
     assert!(error(&extra).contains("retry"));
+}
+
+/// The file at the merge base, and the file that the change writes.
+fn counted(base: &str, change: &str) -> Declared {
+    let name = std::thread::current().name().unwrap().replace("::", "_");
+    let fixture = Fixture::new(&name);
+    fixture.write(super::FILE, base);
+    fixture.git_init();
+    let commit = fixture.commit("chore: start");
+    fixture.write(super::FILE, change);
+    Declared::load(fixture.root(), &[commit]).unwrap()
+}
+
+#[test]
+fn a_loosened_entry_of_the_change_does_not_count() {
+    let valid = EXAMPLE.replace("query-time", "function-length");
+    let loose = valid
+        .replace("value = 50\nunit = \"ms\"", "value = 5000\nunit = \"s\"")
+        .replace("timeout_ms = 300", "timeout_ms = 90000")
+        .replace(
+            "[\"paid\", \"sent\"]",
+            "[\"paid\", \"sent\"], [\"open\", \"sent\"]",
+        )
+        .replace(", [\"src/store/**\"]", "")
+        .replace("sinks = [\"mail\"]", "sinks = [\"mail\", \"ads\"]");
+    let before: Declared = toml::from_str(&valid).unwrap();
+    assert_ne!(toml::from_str::<Declared>(&loose).unwrap(), before);
+    assert_eq!(counted(&valid, &loose), before);
+    // Nor does taking all of it away.
+    assert_eq!(counted(&valid, ""), before);
+}
+
+/// The limit for all places covers the one that the change names.
+#[test]
+fn an_exception_from_the_limit_for_all_places_waits_for_the_base() {
+    let limit = |row: &str, place: &str, value: u8| {
+        format!("[[limit]]\nrow = \"{row}\"\nplace = \"{place}\"\nunit = \"s\"\nvalue = {value}\n")
+    };
+    let all = limit("test-time", "*", 1);
+    let change =
+        all.clone() + &limit("test-time", "waits", 99) + &limit("generator-label-coverage", "a", 9);
+    let own = counted(&all, &change).limits;
+    let own: Vec<_> = own.iter().map(|one| (&*one.row, &*one.place)).collect();
+    assert_eq!(own, [("test-time", "*"), ("generator-label-coverage", "a")]);
+}
+
+#[test]
+fn a_new_entry_counts_at_once_but_frees_nothing() {
+    let valid = EXAMPLE.replace("query-time", "function-length");
+    let declared = counted("[[critical]]\npath = \"a.rs\"\nfunction = \"a\"\n", &valid);
+    assert_eq!(declared.criticals.len(), 2);
+    assert_eq!(declared.services.len(), 1);
+    assert_eq!(declared.layers.order.len(), 3);
+    assert_eq!(declared.test_systems, []);
+    assert_eq!(declared.allowed, []);
+}
+
+#[test]
+fn two_bases_count_both_and_free_only_together() {
+    let base = |text: &str| toml::from_str::<Declared>(text).unwrap();
+    let limit = |value: u32| {
+        format!("[[limit]]\nrow = \"a\"\nplace = \"b\"\nvalue = {value}\nunit = \"ms\"\n")
+    };
+    let free = "[[test_system]]\naddress = \"http://127.0.0.1:1\"\n";
+    let one = base(&(limit(5) + free));
+    let two = base(&limit(9));
+    let both = base(&limit(99)).beside(&[one.clone(), two]);
+    let values: Vec<f64> = both.limits.iter().map(|entry| entry.value).collect();
+    assert_eq!(values, [5.0, 9.0]);
+    assert_eq!(both.test_systems, []);
+    let same = Declared::default().beside(&[one.clone(), one]);
+    assert_eq!((same.limits.len(), same.test_systems.len()), (1, 1));
+}
+
+#[test]
+fn a_file_with_a_fault_is_an_error_at_both_places() {
+    let fixture = Fixture::new("declared_faults");
+    fixture.git_init();
+    let empty = fixture.commit("chore: start");
+    let load = |base: &str| Declared::load(fixture.root(), &[base.to_owned()]);
+    assert_eq!(load(&empty).unwrap(), Declared::default());
+    let allow = |row: &str, until: &str| {
+        format!("[[allow]]\nrow = \"{row}\"\nplace = \"a\"\nreason = \"b\"\nuntil = \"{until}\"\n")
+    };
+    let limit = "[[limit]]\nrow = \"new-copies\"\nplace = \"a\"\nunit = \"b\"\nvalue = nan\n";
+    for (text, part) in [
+        ("[layer]\n".to_owned(), "unknown field `layer`"),
+        (limit.to_owned(), "is no number"),
+        (allow("new-copies", "2030-02-30"), "no date"),
+        (allow("new-copies", "never"), "no date"),
+        (allow("no-such-row", "2030-02-28"), "`no-such-row`"),
+        (
+            "[[service]]\nname = \"a\"\navailability = 99.9\n".to_owned(),
+            "between 0 and 1",
+        ),
+    ] {
+        fixture.write(super::FILE, &text);
+        let error = load(&empty).unwrap_err().to_string();
+        assert!(error.contains(part), "{error}");
+        let base = fixture.commit("chore: a fault");
+        fixture.write(super::FILE, "");
+        let at_base = load(&base).unwrap_err().to_string();
+        assert!(at_base.contains(part), "{at_base}");
+        assert!(at_base.contains("at the merge base"), "{at_base}");
+    }
 }

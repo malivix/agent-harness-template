@@ -83,4 +83,8 @@ fn other_modules_and_the_standard_library_are_outside() {
     assert_eq!(found(shop(), "x/x.go", &lines), wanted);
     let open = found(shop().gap(), "x/x.go", &lines);
     assert_eq!((&*open[3], &*open[4]), (wanted[3], "?"));
+    // A manifest of another language says nothing about modules of Go.
+    let with_gap = |manifest| found(shop().gap_in(manifest), "x/x.go", &lines);
+    assert_eq!(with_gap("web/package.json"), wanted);
+    assert_eq!(with_gap("tool/go.mod")[4], "?");
 }

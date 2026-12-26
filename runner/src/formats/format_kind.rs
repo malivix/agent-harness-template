@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use super::manifest::is_requirements;
+
 /// Which reader a file gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FormatKind {
@@ -13,8 +15,6 @@ pub enum FormatKind {
     Setting,
     /// Text for people.
     Document,
-    /// A list of words.
-    Words,
     /// YAML without another meaning.
     Yaml,
     /// SQL.
@@ -32,6 +32,8 @@ const NAMES: &[(&str, FormatKind)] = &[
     ("go.mod", FormatKind::Manifest),
     ("package.json", FormatKind::Manifest),
     ("pyproject.toml", FormatKind::Manifest),
+    ("setup.cfg", FormatKind::Manifest),
+    ("setup.py", FormatKind::Manifest),
     ("Cargo.lock", FormatKind::Lock),
     ("go.sum", FormatKind::Lock),
     ("package-lock.json", FormatKind::Lock),
@@ -42,9 +44,9 @@ const NAMES: &[(&str, FormatKind)] = &[
 ];
 
 const ENDINGS: &[(&str, FormatKind)] = &[
+    ("avsc", FormatKind::Contract),
     ("cfg", FormatKind::Setting),
     ("css", FormatKind::Style),
-    ("dic", FormatKind::Words),
     ("env", FormatKind::Setting),
     ("gql", FormatKind::Contract),
     ("graphql", FormatKind::Contract),
@@ -73,13 +75,22 @@ impl FormatKind {
         if let Some((_, kind)) = NAMES.iter().find(|(known, _)| *known == name) {
             return Some(*kind);
         }
+        if is_requirements(path) {
+            return Some(Self::Manifest);
+        }
+        // It is code of CMake.
+        if name == "CMakeLists.txt" {
+            return None;
+        }
         // `.env`, `.env.example`: the ending says nothing.
         if name == ".env" || name.starts_with(".env.") {
             return Some(Self::Setting);
         }
         let ending = path.extension()?.to_str()?;
         let is_data = matches!(ending, "json" | "yaml" | "yml");
-        if is_data && (name.starts_with("openapi.") || name.starts_with("asyncapi.")) {
+        let is_named = ["asyncapi.", "openapi.", "swagger."];
+        let is_named = is_named.iter().any(|start| name.starts_with(start));
+        if is_data && (is_named || name.ends_with(".schema.json")) {
             return Some(Self::Contract);
         }
         let known = ENDINGS.iter().find(|(known, _)| *known == ending);

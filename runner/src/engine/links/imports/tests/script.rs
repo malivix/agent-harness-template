@@ -191,3 +191,29 @@ fn a_package_above_lends_what_it_needs() {
         ["out: lodash", "out: react"]
     );
 }
+
+/// A bundler can look for modules in any folder around the code, and its settings are a program.
+#[test]
+fn own_folders_are_never_outside() {
+    let world = shop().files(&["app/src/lib/a.ts", "app/src/pages/deep/p.ts"]);
+    let lines = ["lib/a", "pages/none", "deep/p", "react/x", "undeclared"];
+    let wanted = ["?", "?", "out: deep/p", "out: react/x", "out: undeclared"];
+    let near = found(world.clone(), "app/src/x.ts", &lines);
+    assert_eq!(near, wanted);
+    assert_eq!(
+        found(world.clone(), "app/src/pages/x.ts", &lines)[..2],
+        ["?", "?"]
+    );
+    assert_eq!(found(world, "app/test/x.ts", &lines), wanted);
+}
+
+/// `null` in `exports` takes a path away, also when a file stands there.
+#[test]
+fn an_alias_without_targets_ends_the_search() {
+    let world = shop().alias("", "@shop/core/util", &[]);
+    let lines = ["@shop/core/util", "@shop/core"];
+    assert_eq!(
+        found(world, "app/src/x.ts", &lines),
+        ["?", "core/lib/main.ts"]
+    );
+}

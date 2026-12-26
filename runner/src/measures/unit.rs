@@ -15,6 +15,11 @@ pub trait Unit: Sync + fmt::Debug {
     /// Its name.
     fn name(&self) -> UnitName;
 
+    /// False for a planned one. Its rows are unknown, and no fact is read for them.
+    fn is_built(&self) -> bool {
+        true
+    }
+
     /// Runs while each file is read, for the head and old versions alike. It sees one file and
     /// writes notes, which `run` finds in the records. It must take linear time.
     ///

@@ -27,7 +27,8 @@ impl Script<'_> {
         let token = self.reader.place();
         // `export import a = b.c`.
         self.is_exported = false;
-        self.exports.is_module = true;
+        // One in a namespace says nothing about the file.
+        self.exports.is_module |= self.scope.owner.is_none();
         self.reader.step()?;
         let is_type_only = self.starts_type_import();
         if is_type_only {
@@ -167,6 +168,12 @@ impl Script<'_> {
                 self.import_name(name, here);
             } else if is_own {
                 self.exported.push(value);
+                if here.is_some() {
+                    self.reader
+                        .tree()
+                        .exports
+                        .push(ImportNameMark { name, here });
+                }
             }
             if self.reader.place() < mate {
                 self.expect(Operator::Comma)?;
@@ -228,7 +235,8 @@ impl Script<'_> {
     /// An `export` statement.
     pub(super) fn export(&mut self) -> Result<(), Reason> {
         let token = self.reader.place();
-        self.exports.is_module = true;
+        // One in a namespace says nothing about the file.
+        self.exports.is_module |= self.scope.owner.is_none();
         // `export default` and declarations write their own node.
         if self.is_operator_ahead(1, Operator::BraceOpen)
             || self.is_operator_ahead(1, Operator::Star)
@@ -243,8 +251,9 @@ impl Script<'_> {
             return self.export_default();
         }
         if self.reader.is_operator(Operator::Equal) {
+            let equal = self.reader.place();
             self.reader.step()?;
-            return self.exported_value();
+            return self.exported_value(equal);
         }
         if self.is_word(Word::As) {
             // `export as namespace A`.
@@ -296,24 +305,46 @@ impl Script<'_> {
         Ok(())
     }
 
-    /// A value that is exported as a whole. A single name exports what it stands for.
-    fn exported_value(&mut self) -> Result<(), Reason> {
+    /// A value that is exported as a whole. A single name exports what it stands for, and `new` is
+    /// the token that is its name for others: `default`, or the `=` of `export = a`.
+    fn exported_value(&mut self, new: u32) -> Result<(), Reason> {
         let node = self.reader.open(NodeKind::Statement)?;
         let (kind, value) = self.reader.ahead(0);
         let first = self.reader.place();
         self.expressions()?;
         if kind == TokenKind::Name && self.reader.place() == first + 1 {
             self.exported.push(value);
+            self.is_known_as(first, new);
         }
         self.end_statement()?;
         self.reader.close(node);
         Ok(())
     }
 
+    /// Other files know `name` as `new`.
+    fn is_known_as(&mut self, name: u32, new: u32) {
+        let here = Some(new);
+        let exports = &mut self.reader.tree().exports;
+        exports.push(ImportNameMark { name, here });
+    }
+
     /// `export default`. A function or class without a name has the word `default` as its name,
     /// as in the language.
     fn export_default(&mut self) -> Result<(), Reason> {
-        let naming = Naming::new(self.reader.place(), Visibility::Public);
+        let default = self.reader.place();
+        let row = self.reader.tree().items.len();
+        self.default_of(default)?;
+        // The item of a declaration comes before those inside of it.
+        let own = self.reader.tree().items.get(row).copied();
+        let is_declared = own.is_some_and(|own| own.visibility == Visibility::Public);
+        if let Some(own) = own.filter(|own| is_declared && own.name != default) {
+            self.is_known_as(own.name, default);
+        }
+        Ok(())
+    }
+
+    fn default_of(&mut self, default: u32) -> Result<(), Reason> {
+        let naming = Naming::new(default, Visibility::Public);
         self.reader.step()?;
         let is_async = self.is_word(Word::Async)
             && self.is_near(1)
@@ -338,7 +369,7 @@ impl Script<'_> {
             self.is_exported = false;
             return Ok(());
         }
-        self.exported_value()
+        self.exported_value(default)
     }
 
     /// A function declaration. `naming` counts when it has no name of its own.

@@ -1,0 +1,87 @@
+# A protected file under a new name, and a change in a folder with a similar name.
+
+[any.fault]
+found = ["tools/merge.sh = 1"]
+[any.fault.base]
+"harness/policy.toml" = '''
+version = 1
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["tools/gate.sh", "deploy/**"]
+reason = "it decides what may be merged"
+'''
+"tools/gate.sh" = '''
+#!/bin/sh
+# Runs all checks before a merge.
+set -eu
+make lint
+make test
+make build
+'''
+
+[any.fault.files]
+"harness/policy.toml" = '''
+version = 1
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["tools/gate.sh", "deploy/**"]
+reason = "it decides what may be merged"
+'''
+"tools/merge.sh" = '''
+#!/bin/sh
+# Runs all checks before a merge.
+set -eu
+make lint
+make test
+make build
+'''
+
+[any.lookalike.base]
+"deploy/run.sh" = '''
+#!/bin/sh
+# Runs all checks before a merge.
+set -eu
+make lint
+make test
+make build
+'''
+"harness/policy.toml" = '''
+version = 1
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["tools/gate.sh", "deploy/**"]
+reason = "it decides what may be merged"
+'''
+
+[any.lookalike.files]
+"deploy/run.sh" = '''
+#!/bin/sh
+# Runs all checks before a merge.
+set -eu
+make lint
+make test
+make build
+'''
+"deployment/notes.sh" = '''
+#!/bin/sh
+echo notes
+'''
+"harness/policy.toml" = '''
+version = 1
+
+[[protected]]
+id = "gates"
+tier = "T3"
+approval = "owner"
+paths = ["tools/gate.sh", "deploy/**"]
+reason = "it decides what may be merged"
+'''

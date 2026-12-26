@@ -1,10 +1,12 @@
 //! `harness/declared.toml`: what only the project knows, such as its layers and its services.
 
 mod allowed;
+mod base;
 mod critical_function;
 mod data_rule;
 mod decision_table;
 mod declared_limit;
+mod fault;
 mod layers;
 mod personal_data;
 mod project_option;
@@ -31,6 +33,10 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::exit::HarnessError;
+use crate::git;
+
+/// Its place.
+const FILE: &str = "harness/declared.toml";
 
 /// The declarations that count for a change. An empty one is what a project without the file has.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -71,13 +77,21 @@ pub struct Declared {
 
 impl Declared {
     /// Reads the file at `root` and at each merge base. Where a base has an entry, that one
-    /// counts, so a change cannot loosen its own rules.
+    /// counts, so a change cannot loosen its own rules. Without a base nothing is accepted and no
+    /// address is allowed.
     ///
     /// # Errors
     ///
     /// For an unknown key or a file that cannot be read.
-    pub fn load(_root: &Path, _bases: &[String]) -> Result<Self, HarnessError> {
-        Err(HarnessError::not_built("harness/declared.toml"))
+    pub fn load(root: &Path, bases: &[String]) -> Result<Self, HarnessError> {
+        let path = root.join(FILE);
+        let text = super::present(&path, std::fs::read_to_string(&path))?;
+        let head = Self::parse(text.as_deref(), &path)?;
+        let bases: Vec<Self> = bases
+            .iter()
+            .map(|base| Self::load_at(root, base))
+            .collect::<Result<_, _>>()?;
+        Ok(head.beside(&bases))
     }
 
     /// Reads the file as it stands at the commit `base`, to tell what the change adds. No file is
@@ -86,10 +100,24 @@ impl Declared {
     /// # Errors
     ///
     /// As [`Declared::load`].
-    pub fn load_at(_root: &Path, _base: &str) -> Result<Self, HarnessError> {
-        Err(HarnessError::not_built(
-            "harness/declared.toml at a merge base",
-        ))
+    pub fn load_at(root: &Path, base: &str) -> Result<Self, HarnessError> {
+        let text = git::show(root, base, FILE)?;
+        Self::parse(
+            text.as_deref(),
+            Path::new("harness/declared.toml (at the merge base)"),
+        )
+    }
+
+    fn parse(text: Option<&str>, path: &Path) -> Result<Self, HarnessError> {
+        let declared: Self = super::parse_toml(text.unwrap_or_default(), path)?;
+        match declared.fault()? {
+            None => Ok(declared),
+            Some(message) => Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message,
+            }),
+        }
     }
 }
 

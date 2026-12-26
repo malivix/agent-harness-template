@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use super::super::super::answer::Reason;
-use super::super::super::facts::{FileId, FileRecord, Import};
-use super::super::super::{ImportAlias, ProjectSettings};
+use super::super::super::facts::{FileId, FileRecord, Import, ItemKind, Visibility};
+use super::super::super::{ImportAlias, Project, ProjectSettings, Work};
 use super::packages::{Family, Named};
 use super::places::{ROOT, Spot};
 use super::script_files::ScriptFiles;
@@ -19,6 +19,10 @@ pub(super) struct Script<'a> {
     tables: &'a Tables<'a>,
     /// The aliases of each folder with a `tsconfig.json`.
     aliases: HashMap<u32, Vec<&'a ImportAlias>>,
+    /// The files with `declare module "a"`, by the name of the module. TypeScript asks them first.
+    declared: HashMap<&'a str, Vec<FileId>>,
+    /// Those with a star, such as `*.svg`: what stands before it and behind it, and the file.
+    patterns: Vec<(&'a str, &'a str, FileId)>,
 }
 
 /// An alias that fits, and what stands for its `*`.
@@ -35,7 +39,22 @@ impl<'a> Script<'a> {
                 aliases.entry(folder).or_default().push(alias);
             }
         }
-        Self { tables, aliases }
+        let mut declared: HashMap<&str, Vec<FileId>> = HashMap::new();
+        let mut patterns = Vec::new();
+        for record in tables.project.records() {
+            for name in modules(tables.project, record) {
+                match name.split_once('*') {
+                    Some((before, behind)) => patterns.push((before, behind, record.file)),
+                    None => declared.entry(name).or_default().push(record.file),
+                }
+            }
+        }
+        Self {
+            tables,
+            aliases,
+            declared,
+            patterns,
+        }
     }
 
     /// Puts the files behind an import into `files`.
@@ -44,11 +63,12 @@ impl<'a> Script<'a> {
         record: &FileRecord,
         import: &Import,
         files: &mut Vec<FileId>,
+        work: &Work,
     ) -> Result<Found, Reason> {
         let tables = self.tables;
         let path = tables.project.name(import.path);
         // Up to 30 names are tried for a path.
-        tables.work.draw(EDGE_STEPS + path.len() as u64 / 8)?;
+        work.draw(EDGE_STEPS + path.len() as u64 / 8)?;
         let search = ScriptFiles {
             places: &tables.places,
             packages: &tables.packages,
@@ -57,19 +77,54 @@ impl<'a> Script<'a> {
         let folder = tables.places.folder_of(record.file);
         let spot = if is_relative(path) {
             search.find(folder, path)
+        } else if let Some(own) = self.declared.get(path) {
+            work.draw(EDGE_STEPS.saturating_mul(own.len() as u64))?;
+            files.extend(own);
+            return Ok(Found::Files);
         } else {
-            match self.by_name(search, folder, path)? {
+            match self.by_name(search, folder, path, work)? {
                 Target::Ours(spot) => Some(spot),
                 Target::Outside => return Ok(Found::Outside(import.path)),
                 Target::Nothing => None,
             }
         };
-        let is_found = spot.is_some_and(|spot| search.push(spot, self.name_of(spot.file), files));
+        let mut is_found =
+            spot.is_some_and(|spot| search.push(spot, self.name_of(spot.file), files));
+        // `./a?raw` is what a bundler makes of the file.
+        if !is_found || path.contains('?') {
+            is_found |= self.add_patterns(path, files, work)?;
+        }
         Ok(if is_found {
             Found::Files
         } else {
             Found::Nothing
         })
+    }
+
+    /// Adds the files with the pattern for `path` that says the most before its star. TypeScript
+    /// asks them last
+    /// (<https://www.typescriptlang.org/docs/handbook/modules/reference.html#ambient-modules>).
+    fn add_patterns(
+        &self,
+        path: &str,
+        files: &mut Vec<FileId>,
+        work: &Work,
+    ) -> Result<bool, Reason> {
+        work.draw(self.patterns.len() as u64)?;
+        let fits = |own: &&(&str, &str, FileId)| {
+            let rest = path.strip_prefix(own.0);
+            rest.is_some_and(|rest| rest.ends_with(own.1))
+        };
+        let own = self.patterns.iter().filter(fits);
+        let Some(most) = own.clone().map(|own| own.0.len()).max() else {
+            return Ok(false);
+        };
+        for (_, _, file) in own.filter(|own| own.0.len() == most) {
+            if !files.contains(file) {
+                files.push(*file);
+            }
+        }
+        Ok(true)
     }
 
     fn name_of(&self, file: FileId) -> &str {
@@ -84,6 +139,7 @@ impl<'a> Script<'a> {
         search: ScriptFiles<'_>,
         folder: u32,
         path: &str,
+        work: &Work,
     ) -> Result<Target<Spot>, Reason> {
         let tables = self.tables;
         let (packages, places) = (&tables.packages, &tables.places);
@@ -91,16 +147,18 @@ impl<'a> Script<'a> {
             return Ok(Target::Outside);
         }
         // TypeScript asks `paths` before it looks for packages, and goes on when no target is there.
-        let alias = self.alias(folder, path)?;
+        let alias = self.alias(folder, path, work)?;
         if let Some(own) = &alias {
-            tables
-                .work
-                .draw(EDGE_STEPS.saturating_mul(own.alias.targets.len() as u64))?;
+            work.draw(EDGE_STEPS.saturating_mul(own.alias.targets.len() as u64))?;
             let mut targets = own.alias.targets.iter();
             let found =
                 targets.find_map(|target| search.find(ROOT, &target.replacen('*', own.star, 1)));
             if let Some(spot) = found {
                 return Ok(Target::Ours(spot));
+            }
+            // `null` in `exports` takes the path away.
+            if own.alias.targets.is_empty() {
+                return Ok(Target::Nothing);
             }
         }
         let Some((name, rest)) = split_package(path) else {
@@ -125,26 +183,38 @@ impl<'a> Script<'a> {
             return Ok(Target::Outside);
         }
         // By the rules of Node the rest can only be a package, declared or not. It stays a doubt
-        // when an alias other than "everything" claims it, when a manifest was not read, or when a
-        // folder of that name stands where a bundler may look.
+        // when an alias other than "everything" claims it, when a manifest was not read, or when
+        // something of that name stands where a bundler may look: in a folder around the file, up
+        // to its package and the root, or in `src` of the package.
         let is_claimed = alias.is_some_and(|own| own.alias.pattern != "*");
         let first = name.split('/').next().unwrap_or(name);
         let own = packages.around(Family::Script, folder);
         let own = own.and_then(|own| packages.folder(own));
-        let is_ours = [Some(ROOT), own].into_iter().flatten().any(|root| {
+        let top = own.unwrap_or(ROOT);
+        let around =
+            std::iter::successors(Some(folder), |&at| places.above(at).filter(|_| at != top));
+        let source = places.below(top, b"src");
+        let is_ours = around.chain([ROOT]).chain(source).any(|root| {
             places.below(root, first.as_bytes()).is_some() || search.find(root, first).is_some()
         });
-        Ok(if is_claimed || is_ours || tables.has_gaps {
-            Target::Nothing
-        } else {
-            Target::Outside
-        })
+        Ok(
+            if is_claimed || is_ours || packages.has_gaps(Family::Script) {
+                Target::Nothing
+            } else {
+                Target::Outside
+            },
+        )
     }
 
     /// The alias for `path` from the nearest folder that has aliases. "The pattern with the longest
     /// matching prefix before any `*`" wins, and one without a star comes before all
     /// (<https://www.typescriptlang.org/docs/handbook/modules/reference.html#paths>).
-    fn alias<'p>(&'p self, folder: u32, path: &'p str) -> Result<Option<Match<'p>>, Reason> {
+    fn alias<'p>(
+        &'p self,
+        folder: u32,
+        path: &'p str,
+        work: &Work,
+    ) -> Result<Option<Match<'p>>, Reason> {
         if self.aliases.is_empty() {
             return Ok(None);
         }
@@ -154,7 +224,7 @@ impl<'a> Script<'a> {
                 next = self.tables.places.above(at);
                 continue;
             };
-            self.tables.work.draw(aliases.len() as u64)?;
+            work.draw(aliases.len() as u64)?;
             let mut best: Option<(usize, Match<'p>)> = None;
             for &alias in aliases {
                 let Some((length, star)) = fits(&alias.pattern, path) else {
@@ -179,6 +249,21 @@ fn fits<'p>(pattern: &str, path: &'p str) -> Option<(usize, &'p str)> {
         }
         None => (pattern == path).then_some((usize::MAX, "")),
     }
+}
+
+/// The names of the packages that a file declares, without their marks. The reader makes them
+/// public, and not those that only add to a package from elsewhere
+/// (<https://www.typescriptlang.org/docs/handbook/declaration-merging.html#module-augmentation>).
+fn modules<'a>(project: &'a Project, record: &'a FileRecord) -> impl Iterator<Item = &'a str> {
+    let modules = record.items.iter().filter(|item| {
+        let is_public = item.visibility == Visibility::Public;
+        item.kind == ItemKind::Module && item.owner.is_none() && is_public
+    });
+    modules.filter_map(|item| {
+        let name = project.name(item.name);
+        let bare = name.trim_matches(['"', '\'']);
+        (bare.len() < name.len()).then_some(bare)
+    })
 }
 
 fn is_relative(path: &str) -> bool {

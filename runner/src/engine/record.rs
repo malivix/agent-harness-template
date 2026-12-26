@@ -52,6 +52,7 @@ pub(super) fn unsorted_record(
     let marks = TokenMarks::new(file);
     let mut own = own_tokens(texts, file, &facts, &outline, &marks)?;
     made.name_uses = own.uses.into();
+    made.text_uses = own.text_uses.into();
     add_tree_counts(file, &outline, &mut own.counts);
     let paths = path_counts(file.language, file.tokens, file.tree);
     let (gaps, unread) = file_gaps(file, &facts, &outline);

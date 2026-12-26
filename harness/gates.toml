@@ -35,6 +35,13 @@ check = "duplicates"
 id = "test-integrity"
 check = "test-integrity"
 
+# The measures of the engine (docs/measure-engine.md). They only report: a row that is worse stands
+# in the last lines of the run and in its profile, and never fails it.
+[[fast]]
+id = "measures"
+check = "measures"
+report_only = true
+
 # Fast program timeouts total 450 s. The tier deadline stays at 480 s.
 # The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
@@ -70,7 +77,8 @@ id = "runner-test"
 # (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
 # only the script, so its deadline, counted from its start, stops the build or the binaries
 # 10 s before the step timeout.
-ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
+# A hosted worker builds everything anew, and there the optimizer costs more than it saves.
+ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
 # The tests start Git thousands of times. See runner/src/language.rs.
 env = { LANG = "C" }
 program = "python3"
@@ -99,6 +107,18 @@ parallel = true
 parser = "exit-code"
 measure = "QM-05"
 env = { RUSTDOCFLAGS = "-D warnings" }
+
+# The long form of the random tests, which `runner-test` runs with a tenth of the rounds.
+[[full]]
+id = "runner-test-long"
+program = "cargo"
+args = ["test", "--locked", "--offline", "--lib", "--", "--ignored"]
+dir = "runner"
+when_changed = ["runner/src/engine/**"]
+timeout_s = 600
+ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0" }
+parser = "exit-code"
+measure = "QM-38"
 
 [[full]]
 id = "test-targets-script"

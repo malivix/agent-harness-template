@@ -28,7 +28,7 @@ level = "weak"
 limit = { kind = "declared" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence"]
+facts = ["evidence", "declared"]
 trust = "approximate: machine noise; parallel tests share time"
 computes = "Read duration for each test from the report, median, P95 and slowest ten, compare with declared limit; O(T)."
 threshold = "declared time limit for each test"
@@ -47,7 +47,7 @@ level = "medium"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["documents", "tests", "evidence"]
+facts = ["documents", "tests", "evidence", "change"]
 trust = "exact: that a linked test passed; not that it checks the requirement"
 computes = "Join requirement IDs with IDs in test names or tags and with the report, two shares; O(n)."
 threshold = "1 for requirements of this change"

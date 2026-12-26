@@ -7,6 +7,8 @@ use super::super::facts::NameId;
 pub struct Definition {
     /// The name.
     pub name: NameId,
+    /// The number of the variable in this function. Two variables can have one name.
+    pub variable: u32,
     /// The block.
     pub block: u32,
     /// The token of the name in `KeptFunction::tokens`. For a parameter the token of its

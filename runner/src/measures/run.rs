@@ -1,19 +1,187 @@
 //! Runs the units over one reading and judges their rows.
+//!
+//! Units run side by side, each on one thread and with its own answers. A unit that fails or
+//! panics makes its own rows unknown and no other ones.
 
-use super::{Judged, Row, ViewParts};
-use crate::engine::Limits;
-use crate::engine::answer::Reason;
+mod coverage;
+
+use std::collections::BTreeMap;
+use std::num::NonZero;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+use super::{
+    Answers, Crossing, Judged, MeasureId, Row, RowReport, RunWhen, UNITS, Unit, View, ViewParts,
+};
+use crate::engine::answer::{Claim, Coverage, Finding, Newness, Outcome, Reason, judge};
+use crate::engine::facts::{Change, FactGroup, FactSet};
+use crate::engine::{Limits, Work};
+use coverage::Scopes;
+
+/// The stack of a thread, as for the readers of the engine.
+const STACK_BYTES: usize = 8 << 20;
+
+/// The groups that exist only after the last step.
+const LATE: &[FactGroup] = &[FactGroup::Evidence, FactGroup::Runs, FactGroup::Sessions];
+
+/// True for a row that is due in the run `when`.
+#[must_use]
+pub fn is_due(row: &Row, when: RunWhen) -> bool {
+    row.text.run <= when && !row.text.off
+}
+
+/// True for a row that is due in the run `when` and that the step `measures` can judge. The rows
+/// that need the answers of programs or the results of this run come after the last step.
+#[must_use]
+pub fn is_due_in_step(row: &Row, when: RunWhen) -> bool {
+    is_due(row, when) && !row.facts.has_any(LATE)
+}
 
 /// Answers `rows`, unit by unit, and judges them. The result is in the order of `rows` and does
 /// not depend on the number of threads.
 ///
 /// # Errors
 ///
-/// [`Reason::NotBuilt`]. A unit that fails only makes its own rows unknown.
-pub fn run(
-    _parts: &ViewParts<'_>,
-    _rows: &[&Row],
-    _limits: &Limits,
-) -> Result<Vec<Judged>, Reason> {
-    Err(Reason::NotBuilt)
+/// [`Reason::NotBuilt`] for a row whose unit is not in [`UNITS`]. A unit that fails only makes
+/// its own rows unknown.
+pub fn run(parts: &ViewParts<'_>, rows: &[&Row], limits: &Limits) -> Result<Vec<Judged>, Reason> {
+    let units: Vec<&dyn Unit> = UNITS.iter().map(|entry| entry.unit).collect();
+    run_units(&units, parts, rows, limits)
 }
+
+/// As [`run`], with the units that answer.
+///
+/// # Errors
+///
+/// As [`run`].
+pub(crate) fn run_units(
+    units: &[&dyn Unit],
+    parts: &ViewParts<'_>,
+    rows: &[&Row],
+    limits: &Limits,
+) -> Result<Vec<Judged>, Reason> {
+    let mut jobs = Vec::new();
+    for &unit in units {
+        let own = rows.iter().filter(|row| row.unit == unit.name());
+        let own: Vec<&Row> = own.copied().collect();
+        if !own.is_empty() {
+            jobs.push((unit, own));
+        }
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        while let Some((unit, own)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            done.extend(run_unit(*unit, parts, own, limits));
+        }
+        done
+    };
+    let mut reports: BTreeMap<MeasureId, RowReport> = on_threads(limits.threads, &work)
+        .into_iter()
+        .map(|report| (report.row, report))
+        .collect();
+    let scopes = Scopes::new(parts, limits);
+    let judged = rows.iter().map(|row| {
+        let report = reports.remove(&row.id).ok_or(Reason::NotBuilt)?;
+        // Nobody asked for the joins of a planned row, so its coverage would start them.
+        let is_planned = |unit: &&dyn Unit| unit.name() == row.unit && !unit.is_built();
+        let coverage = if units.iter().any(is_planned) {
+            coverage::nothing(Reason::NotBuilt)
+        } else {
+            scopes.of(row)
+        };
+        Ok(judged(
+            row,
+            report,
+            &coverage,
+            &parts.reading.sources.change,
+        ))
+    });
+    judged.collect()
+}
+
+/// Runs one unit for its due rows.
+fn run_unit(
+    unit: &dyn Unit,
+    parts: &ViewParts<'_>,
+    rows: &[&Row],
+    limits: &Limits,
+) -> Vec<RowReport> {
+    let facts = rows
+        .iter()
+        .fold(FactSet::default(), |all, row| all.with(row.facts));
+    let steps = parts.reading.counts.tokens;
+    let steps = steps.saturating_mul(limits.steps_per_token);
+    let work = Work::new(steps.saturating_add(100_000), limits.deadline, facts);
+    let view = View::new(*parts, work);
+    // The answers of a unit that panicked are lost with it.
+    let answered = catch_unwind(AssertUnwindSafe(|| {
+        let mut answers = Answers::new(rows);
+        let result = unit.run(&view, &mut answers);
+        answers.finish(result, view.work())
+    }));
+    answered.unwrap_or_else(|_| Answers::new(rows).finish(Err(Reason::NotReported), view.work()))
+}
+
+fn judged(row: &Row, report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
+    let outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+    let crossings = match &outcome {
+        Outcome::Found { rows: found, .. } => {
+            let limit = &row.text.limit;
+            let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
+                Claim::Value => limit.crossing(&finding.sides, &report.population),
+                Claim::Presence | Claim::Absence => match newness {
+                    Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
+                    Newness::NotAsked | Newness::New | Newness::Old | Newness::NotKnown(_) => {
+                        limit.crossing_of_finding(newness)
+                    }
+                },
+            };
+            found.iter().map(crossing).collect()
+        }
+        Outcome::Clear { .. }
+        | Outcome::Unchanged { .. }
+        | Outcome::Unknown { .. }
+        | Outcome::NotHere => Vec::new(),
+    };
+    Judged {
+        row: row.id,
+        level: row.level(),
+        outcome,
+        crossings,
+    }
+}
+
+/// False for a finding in a file that the change does not touch, and for each one when nobody knows
+/// the change. A row that does not look at the base cannot call it new then.
+fn can_be_of(change: &Change, finding: &Finding) -> bool {
+    let is_in = |path: &Arc<Path>| {
+        let mut files = change.files.iter();
+        files.any(|file| file.path == *path || file.old_path.as_ref() == Some(path))
+    };
+    change.bases.is_ok() && finding.place.path.as_ref().is_none_or(is_in)
+}
+
+/// Calls `work` on up to `threads` threads, and here when the system gives none. It takes its
+/// tasks from a queue that all share.
+fn on_threads(threads: usize, work: &(dyn Fn() -> Vec<RowReport> + Sync)) -> Vec<RowReport> {
+    let cores = thread::available_parallelism().map_or(1, NonZero::get);
+    thread::scope(|scope| {
+        let start = |_| {
+            let builder = thread::Builder::new().stack_size(STACK_BYTES);
+            builder.spawn_scoped(scope, work).ok()
+        };
+        let started: Vec<_> = (0..threads.min(cores)).map_while(start).collect();
+        if started.is_empty() {
+            return work();
+        }
+        let ended = started.into_iter().filter_map(|own| own.join().ok());
+        ended.flatten().collect()
+    })
+}
+
+#[cfg(test)]
+mod tests;

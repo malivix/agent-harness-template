@@ -51,6 +51,13 @@ check = "duplicates"
 id = "test-integrity"
 check = "test-integrity"
 
+# The measures of the engine. They only report: a row that is worse stands
+# in the last lines of the run and in its profile, and never fails it.
+[[gates.fast]]
+id = "measures"
+check = "measures"
+report_only = true
+
 # QM-108: protected paths changed against the merge base, and an ADR moved to Accepted.
 [[gates.full]]
 id = "protected-diff"

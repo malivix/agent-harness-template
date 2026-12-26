@@ -46,7 +46,7 @@ starts = "as today"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["any"]
-facts = ["files", "settings"]
+facts = ["files", "settings", "change"]
 trust = "exact for our own generator"
 computes = "Render each generated file in memory and compare bytes; O(bytes)."
 threshold = "0"
@@ -60,15 +60,16 @@ name = "Length of the instructions for agents"
 area = "Trust in the checks"
 claim = "presence"
 scope = "run"
+looks_at = "head"
 level = "medium"
 starts = "as today"
-limit = { kind = "fixed" }
+limit = { kind = "new" }
 run = "verify"
 languages = ["any"]
-facts = ["documents"]
+facts = ["files", "settings", "change", "base"]
 trust = "exact"
 computes = "Count lines of the root file, of the section under its Safety heading and of each nested file; O(bytes)."
-threshold = "100, 20 and 40 lines (convention)"
+threshold = "the ones below [agents] in harness/project.toml, without them 100, 20 and 40 lines (convention); an old one counts when it got longer"
 unknown_when = "input unread"
 fault = "A root file of 101 lines."
 lookalike = "A long document that is linked from the root file."
@@ -85,7 +86,7 @@ starts = "as today"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["any"]
-facts = ["history"]
+facts = ["history", "change", "settings"]
 trust = "exact against the written rule"
 computes = "One regular expression for the header and a trailer parser per commit from merge base to head; O(commits x message length)."
 threshold = "0; header at most 72 characters"
@@ -105,7 +106,7 @@ starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["any"]
-facts = ["change", "text", "base"]
+facts = ["change", "text", "base", "settings"]
 trust = "exact: for fixed forms; free passwords are missed"
 computes = "Prefilter of fixed prefixes, then one pattern for each provider form over changed files, minus base values; O(bytes)."
 threshold = "0"

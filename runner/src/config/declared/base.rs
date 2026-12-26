@@ -1,0 +1,92 @@
+//! Which declarations count: those of the merge bases before those of the change.
+
+use std::collections::BTreeSet;
+
+use super::Declared;
+
+impl Declared {
+    /// `self` as it counts beside the files at the merge bases. An entry of a base stays as it is
+    /// there, also when the change edits or removes it. When two bases have different entries for
+    /// one thing, both count, so the stricter one does. A limit of a base for all places, `*`, also
+    /// holds for a place that the change names itself.
+    pub(super) fn beside(self, bases: &[Self]) -> Self {
+        let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
+        let is_for_all = |row: &str| {
+            let mut limits = bases.iter().flat_map(|base| &base.limits);
+            limits.any(|limit| limit.row == row && limit.place == "*")
+        };
+        let mut own_limits = self.limits;
+        own_limits.retain(|limit| !is_for_all(&limit.row));
+        let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
+        Self {
+            layers: layers.unwrap_or(self.layers),
+            criticals: counted(
+                self.criticals,
+                bases,
+                |of| &of.criticals,
+                |one| [&one.path, &one.function],
+            ),
+            services: counted(
+                self.services,
+                bases,
+                |of| &of.services,
+                |one| [&one.name, ""],
+            ),
+            tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
+            states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
+            personal: counted(
+                self.personal,
+                bases,
+                |of| &of.personal,
+                |one| [&one.field, ""],
+            ),
+            options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            // Without the unit: another one must not make it a new limit.
+            limits: counted(
+                own_limits,
+                bases,
+                |of| &of.limits,
+                |one| [&one.row, &one.place],
+            ),
+            rules: counted(
+                self.rules,
+                bases,
+                |of| &of.rules,
+                |one| [&one.store, &one.name],
+            ),
+            test_systems: in_each(bases, |of| &of.test_systems),
+            allowed: in_each(bases, |of| &of.allowed),
+        }
+    }
+}
+
+/// The entries of all bases, each once, and those of the change that no base has under this key.
+fn counted<T: Clone + PartialEq>(
+    head: Vec<T>,
+    bases: &[Declared],
+    list: impl Fn(&Declared) -> &Vec<T>,
+    key: impl Fn(&T) -> [&str; 2],
+) -> Vec<T> {
+    let mut all: Vec<T> = Vec::new();
+    for (at, base) in bases.iter().enumerate() {
+        let before = &bases[..at];
+        let is_new = |one: &&T| !before.iter().any(|older| list(older).contains(one));
+        all.extend(list(base).iter().filter(is_new).cloned());
+    }
+    let known: BTreeSet<[&str; 2]> = bases.iter().flat_map(&list).map(&key).collect();
+    all.extend(head.into_iter().filter(|one| !known.contains(&key(one))));
+    all
+}
+
+/// The entries that every base has. They free something, so a change cannot bring one, and one
+/// that only a part of the bases has is in doubt.
+fn in_each<T: Clone + PartialEq>(
+    bases: &[Declared],
+    list: impl Fn(&Declared) -> &Vec<T>,
+) -> Vec<T> {
+    let Some((first, others)) = bases.split_first() else {
+        return Vec::new();
+    };
+    let is_in_all = |one: &&T| others.iter().all(|base| list(base).contains(one));
+    list(first).iter().filter(is_in_all).cloned().collect()
+}

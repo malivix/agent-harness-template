@@ -5,7 +5,7 @@
 //! and the last log lines, then the `log:` line.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::checks::{CheckOutput, ParseContext, ParserFn};
@@ -25,6 +25,10 @@ pub use ending::Ending;
 
 mod step_end;
 pub use step_end::StepEnd;
+
+mod unread;
+pub(crate) use unread::{grouped, unread_lines};
+use unread::{judge_measures, unread_row};
 
 /// The kind of a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +119,20 @@ pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
     run_row(end, None)
 }
 
+/// How much the step should have read, and what it left out.
+fn left_out(ending: &Ending) -> (Option<u64>, Vec<PathBuf>) {
+    if let Ending::Checked(output)
+    | Ending::Exited {
+        parsed: Ok(output), ..
+    } = ending
+    {
+        let unread = output.unread.iter().map(|gap| gap.path.to_path_buf());
+        (output.expected, unread.collect())
+    } else {
+        (None, Vec::new())
+    }
+}
+
 /// Keep successful units' counts even when a sibling failed to collect its inputs.
 pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, StepRecord) {
     let id = end.step.id.clone();
@@ -132,12 +150,8 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
             let summary = format!("timeout after {} s", limit.as_secs());
             let note = if end.step.report_only { REPORT_FIX } else { "" };
             let fix = format!("{TIMEOUT_FIX}{note}");
-            (
-                RowKind::Fail,
-                fail_lines(&summary, &fix, end),
-                0,
-                Vec::new(),
-            )
+            let lines = fail_lines(&summary, &fix, end);
+            (RowKind::Fail, lines, 0, Vec::new())
         }
         Ending::Checked(output) => {
             let (mut kind, mut lines) = judge(end, Some(0), output);
@@ -167,12 +181,8 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
             Err(text) => {
                 let summary = format!("output did not parse: {text}");
                 let fix = "fix: check the tool version against harness/tools.toml (HAR-11)";
-                (
-                    RowKind::Unknown,
-                    fail_lines(&summary, fix, end),
-                    0,
-                    Vec::new(),
-                )
+                let lines = fail_lines(&summary, fix, end);
+                (RowKind::Unknown, lines, 0, Vec::new())
             }
         },
     };
@@ -182,11 +192,13 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
         RowKind::Defer | RowKind::Skip => StepState::Skipped,
         RowKind::Pass | RowKind::Report | RowKind::GateDiff => StepState::Ok,
     };
+    let (expected, unread) = left_out(end.ending);
     let record = StepRecord {
-        step: id.clone(),
         examined,
-        state,
+        expected,
+        unread,
         findings,
+        ..StepRecord::new(&id, state)
     };
     (
         Row {
@@ -221,12 +233,13 @@ fn unknown_fix(end: &StepEnd<'_>) -> String {
 ///
 /// A finding whose `(qm, step)` has no QM row makes the step `UNKNOWN` (HAR-10). A
 /// `report_only` step then follows [`judge_report`]. Any other step fails on a finding on a
-/// gate row or a non-zero exit, and is `UNKNOWN` when it examined nothing (HAR-09). A
-/// `skipped` reason gives a `SKIP` row only with no finding and a zero exit, so a skip never
+/// gate row or a non-zero exit, and is `UNKNOWN` when it examined nothing (HAR-09) or left out
+/// something that it should have examined. A step without a gate row only reports what it left out. A `skipped` reason gives a `SKIP` row only with no finding and a zero exit, so a skip never
 /// hides a failure.
 fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKind, Vec<String>) {
     if let Some(reason) = &output.skipped
         && output.findings.is_empty()
+        && output.missed() == 0
         && status == Some(0)
     {
         return (RowKind::Skip, vec![reason.clone()]);
@@ -247,6 +260,9 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
         );
         return (RowKind::Unknown, fail_lines(&summary, &fix, end));
     }
+    if matches!(&end.step.action, Action::Check(check) if check == crate::checks::measures::ID) {
+        return judge_measures(end, output);
+    }
     if end.step.report_only {
         return judge_report(end, status, output);
     }
@@ -264,6 +280,13 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
     }
     if status != Some(0) {
         return exit_failure(end, status);
+    }
+    if output.missed() > 0 {
+        let (kind, lines) = unread_row(end, output);
+        // The findings of such a step cannot fail a run, so what it did not read cannot either.
+        let mut own = end.quality.rows.iter().filter(|row| row.step == rows_id);
+        let can_fail = own.clone().next().is_none() || own.any(|row| row.stage == Stage::Gate);
+        return (if can_fail { kind } else { RowKind::Report }, lines);
     }
     if output.examined == 0 {
         let fix = unknown_fix(end);
@@ -328,10 +351,10 @@ fn judge_report(
         return exit_failure(end, status);
     }
     if output.examined == 0 {
-        return (
-            RowKind::Unknown,
-            fail_lines("examined nothing", &unknown_fix(end), end),
-        );
+        let mut lines = fail_lines("examined nothing", &unknown_fix(end), end);
+        // The reason says which of several causes the fix has to look at.
+        lines.splice(1..1, unread_lines(output));
+        return (RowKind::Unknown, lines);
     }
     let summary = if broke(end, output) {
         format!(
@@ -339,8 +362,12 @@ fn judge_report(
             seconds(end.wall)
         )
     } else {
+        let all = match output.missed() {
+            0 => String::new(),
+            missed => format!(" of {}", grouped(output.examined.saturating_add(missed))),
+        };
         format!(
-            "{} findings, {} examined in {}",
+            "{} findings, {}{all} examined in {}",
             output.findings.len(),
             output.examined,
             seconds(end.wall)
@@ -350,6 +377,7 @@ fn judge_report(
     // A report that nobody sees finds nothing. An audit that could not run ends here too.
     let shown = output.findings.iter().take(REPORT_ROW_SHOWN);
     lines.extend(shown.map(|finding| problem_line(&end.step.id, finding)));
+    lines.extend(unread_lines(output));
     if !output.findings.is_empty() {
         lines.push(log_line(end.log));
     }
@@ -392,7 +420,10 @@ fn exit_failure(end: &StepEnd<'_>, status: Option<i32>) -> (RowKind, Vec<String>
 fn fail_lines(summary: &str, fix: &str, end: &StepEnd<'_>) -> Vec<String> {
     let mut lines = vec![summary.to_owned(), fix.to_owned()];
     // Keep tool output distinct from the runner's diagnostic markers.
-    lines.extend(end.tail.iter().map(|line| {
+    // The answer of an adapter is one long line for programs. The log has it.
+    let is_answer = !end.step.parse.reports.is_empty();
+    let tail = end.tail.iter().filter(|_| !is_answer);
+    lines.extend(tail.map(|line| {
         if line.starts_with("log: ") || line.starts_with("fix: ") {
             format!("  {line}")
         } else {

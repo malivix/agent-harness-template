@@ -1,0 +1,47 @@
+# A check that does not see its fault any more. The checks of the look-alike do.
+
+[any.fault]
+found = ["file-length = 1"]
+[any.fault.files]
+"fixtures.toml" = '''
+[file-length]
+value = "nothing was found"
+limit = "passed"
+[function-length]
+value = "passed"
+limit = "passed"
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"fixtures.toml" = '''
+[file-length]
+value = "passed"
+limit = "passed"
+[function-length]
+value = "passed"
+limit = "passed"
+'''
+
+[any.beyond]
+found = ["file-length = 1"]
+[any.beyond.files]
+"fixtures.toml" = '''
+[file-length]
+value = "passed"
+limit = "never crossed"
+[function-length]
+value = "passed"
+limit = "passed"
+'''
+
+[any.within]
+[any.within.files]
+"fixtures.toml" = '''
+[file-length]
+value = "passed"
+limit = "passed"
+[function-length]
+value = "passed"
+limit = "passed"
+'''

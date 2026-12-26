@@ -124,7 +124,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             output.findings.extend(reader.line_findings(&line)?);
         }
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 fn say(path: &Path, line: Option<u32>, message: String, fix: &str) -> Finding {

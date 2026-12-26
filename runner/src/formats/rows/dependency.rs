@@ -11,6 +11,9 @@ pub struct Dependency {
     pub wanted: String,
     /// When it is needed.
     pub kind: DependencyKind,
+    /// It comes from a folder and not from a registry: `path = "../bar"`, `workspace:*`, or a
+    /// `[patch]` of Cargo. Any other one only has the name of a package that the project may hold.
+    pub is_local: bool,
     /// Its line.
     pub line: u32,
 }

@@ -516,6 +516,17 @@ pub fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+/// True when the repository holds the object `id`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for an
+/// `id` that starts with `-`.
+pub fn has_object(root: &Path, id: &str) -> Result<bool, HarnessError> {
+    reject_option(id)?;
+    Ok(run(root, &["cat-file", "-e", id])?.status.success())
+}
+
 /// The branch `HEAD` is on, or `None` for a detached `HEAD`. jj always detaches it, so in a jj
 /// repository the bookmark of the task answers.
 ///
@@ -880,6 +891,13 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
         .collect())
 }
 
+/// The harness files that [`show`] read at a full commit ID: checkout, commit, path and answer.
+type KeptFiles = Vec<(PathBuf, String, String, Option<String>)>;
+
+/// Several checks ask for the same few files of the merge base. A full commit ID always names the
+/// same text, a branch does not. An error is never kept.
+static KEPT_FILES: std::sync::Mutex<KeptFiles> = std::sync::Mutex::new(Vec::new());
+
 /// The text of `path` at `rev`, or `None` when `rev` has no such path.
 ///
 /// Bytes that are not UTF-8 are replaced.
@@ -889,21 +907,53 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
 /// Returns [`HarnessError::Environment`] when git cannot run or `rev` names no commit, and
 /// [`HarnessError::Usage`] for a `rev` that starts with `-`.
 pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
+    if !is_object_id(rev) || !path.starts_with("harness/") {
+        return read_at(root, rev, path);
+    }
+    // The lock is not held during the read, so two checks at once can both ask Git.
+    let is_same = |(at, commit, file, _): &&(PathBuf, String, String, Option<String>)| {
+        at == root && commit == rev && file == path
+    };
+    if let Some((.., text)) = kept_files().iter().find(is_same) {
+        return Ok(text.clone());
+    }
+    let text = read_at(root, rev, path)?;
+    kept_files().push((
+        root.to_owned(),
+        rev.to_owned(),
+        path.to_owned(),
+        text.clone(),
+    ));
+    Ok(text)
+}
+
+/// The list is only added to, so it is whole even after a panic of another thread.
+fn kept_files() -> std::sync::MutexGuard<'static, KeptFiles> {
+    KEPT_FILES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// [`show`] by Git.
+fn read_at(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
     reject_option(rev)?;
     let object = format!("{rev}^{{commit}}:{path}");
     // Read first: a present file needs no other call.
     let read = ["cat-file", "blob", &object];
     let output = run(root, &read)?;
     if !output.status.success() {
-        if resolve(root, rev)?.is_none() {
+        // One call says both that the commit is there and that the path is not.
+        let commit = format!("{rev}^{{commit}}");
+        let list = ["ls-tree", "--full-tree", "--name-only", &commit, "--", path];
+        let listed = run(root, &list)?;
+        if listed.status.success() && listed.stdout.is_empty() {
+            return Ok(None);
+        }
+        if !listed.status.success() && resolve(root, rev)?.is_none() {
             return Err(environment(format!(
                 "`{rev}` names no commit in {}",
                 root.display()
             )));
-        }
-        // Not by `resolve_all`: a line break in a name would end its question.
-        if !run(root, &["cat-file", "-e", &object])?.status.success() {
-            return Ok(None);
         }
     }
     output_text(root, &read, &output).map(Some)

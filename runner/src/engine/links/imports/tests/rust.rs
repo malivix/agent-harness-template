@@ -372,6 +372,21 @@ fn a_file_in_tests_is_a_crate_only_when_the_manifest_says_so() {
     assert_eq!(each, ["?", "?"]);
 }
 
+/// The registry has a package with the name of one here, and the manifest wants that one.
+#[test]
+fn a_dependency_from_elsewhere_is_not_the_package_here() {
+    let world = |needs: &str| {
+        World::new()
+            .file("app/src/lib.rs", &["tools::run"])
+            .file("tools/src/lib.rs", &["fn run"])
+            .package("tools", "tools", "tools/src/lib.rs", "")
+            .package("app", "app", "app/src/lib.rs", needs)
+            .found("app/src/lib.rs")
+    };
+    assert_eq!(world("tools"), ["tools/src/lib.rs"]);
+    assert_eq!(world("tools=-"), ["out: tools::run"]);
+}
+
 #[test]
 fn only_a_build_script_sees_what_is_needed_to_build() {
     let world = World::new()

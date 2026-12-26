@@ -1,0 +1,406 @@
+//! The `Case` type.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::Deserialize;
+
+use crate::adapters::Evidence;
+use crate::config::declared::Declared;
+use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
+use crate::engine::facts::{
+    ByteOrigin, Change, ChangeStatus, ChangedFile, FileLook, ObjectId, PathClass, SideSet,
+    SourceFile, SourceLanguage, SourceSet,
+};
+use crate::engine::{ByteSource, CommitFacts, CommitKind, History, Limits, ReadPlan, Work, read};
+use crate::exit::HarnessError;
+use crate::formats::{project_settings, read_side};
+use crate::git::Commit;
+use crate::measures::run::run_units;
+use crate::measures::{Crossing, Judged, Row, Runs, Unit, ViewParts};
+use crate::record::StepRecord;
+
+use super::{Beside, Expected};
+
+/// A small made project: files in memory, now and at the merge base. The planted faults are
+/// written as such cases, and with no file at all it is what an answer of an adapter is judged
+/// beside.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    /// The files now, by path.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+    /// The files at the merge base. Without it there is no merge base.
+    pub base: Option<BTreeMap<String, String>>,
+    /// For a row that an adapter answers: what it is asked beside the reports, such as
+    /// `property:round-trip`.
+    #[serde(default)]
+    pub items: Vec<String>,
+    /// What the row must say, one line for each entry: `path:line name = value`, without the parts
+    /// that it does not have.
+    #[serde(default)]
+    pub found: Vec<String>,
+    /// What the row must say that it could not judge, each as `path = reason`. A row whose claim is
+    /// an absence proves itself with that: what it must catch is a doubt and no finding.
+    #[serde(default)]
+    pub open: Vec<String>,
+    /// The messages of the commits of the change, newest first.
+    #[serde(default)]
+    pub commits: Vec<String>,
+    /// The steps that the run had.
+    #[serde(default)]
+    pub steps: Vec<StepRecord>,
+    /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
+    /// of the case.
+    #[serde(default)]
+    pub is_synced: bool,
+    /// The row must have no answer here. For a look-alike whose point is that nobody can know.
+    #[serde(default)]
+    pub is_unknown: bool,
+}
+
+impl Case {
+    /// Runs `unit` on the case for `row` alone and judges what it says, as a run does it for a
+    /// project.
+    ///
+    /// # Errors
+    ///
+    /// When the files of the case cannot be read at all.
+    pub fn judge(&self, row: &Row, unit: &dyn Unit, beside: Beside<'_>) -> Result<Judged, Reason> {
+        let limits = Limits {
+            threads: 1,
+            ..Limits::gate()
+        };
+        let set = Arc::new(self.sources(beside.disk));
+        let bytes = Memory(self);
+        let work = || Work::new(CASE_STEPS, None, row.facts);
+        let formats = read_side(&set, SideSet::HEAD, &bytes, &work(), 1);
+        let base_formats = [read_side(&set, SideSet::base(0), &bytes, &work(), 1)];
+        let settings = vec![
+            project_settings(&formats, &set, SideSet::HEAD),
+            project_settings(&base_formats[0], &set, SideSet::base(0)),
+        ];
+        let plan = ReadPlan {
+            units: &[unit],
+            needs: row.facts,
+            settings,
+        };
+        let reading = read(&set, &bytes, plan, &limits)?;
+        let declared = self.declared();
+        let history = self.history();
+        let runs = Runs {
+            steps: self.steps.clone(),
+        };
+        let evidence: Vec<Evidence> = beside.evidence.into_iter().cloned().collect();
+        let parts = ViewParts {
+            reading: &reading,
+            bytes: &bytes,
+            history: Ok(&history),
+            formats: Ok(&formats),
+            base_formats: self.with_base(&base_formats[..]),
+            declared: match &declared {
+                Some(own) => own.as_ref().map_err(|reason| *reason),
+                None => beside.declared,
+            },
+            base_declared: Err(Reason::NotBuilt),
+            evidence: &evidence,
+            runs: Ok(&runs),
+            marks: Err(Reason::NotBuilt),
+            task: Err(Reason::NoTaskText),
+            fixtures: beside.fixtures,
+        };
+        let judged = run_units(&[unit], &parts, &[row], &limits)?;
+        judged.into_iter().next().ok_or(Reason::NotReported)
+    }
+
+    /// Writes the files below `folder`.
+    ///
+    /// # Errors
+    ///
+    /// When one cannot be written.
+    pub fn write(&self, folder: &Path) -> Result<(), HarnessError> {
+        let write = || {
+            std::fs::create_dir_all(folder)?;
+            for (name, text) in &self.files {
+                let path = folder.join(name);
+                path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+                std::fs::write(path, text)?;
+            }
+            Ok(())
+        };
+        write().map_err(|error: std::io::Error| HarnessError::Environment {
+            what: format!("cannot write a made case: {error}"),
+            install: "check the free space of the disk".to_owned(),
+        })
+    }
+
+    /// What differs from what the case expects, or `None`. The row must say exactly what is
+    /// written in the case, and it must speak about a fault and be silent on the rest.
+    #[must_use]
+    pub fn fault_of(&self, judged: &Judged, claim: Claim, wanted: Expected) -> Option<String> {
+        let is_fault = wanted == Expected::Alarm;
+        let said = said(judged);
+        let mut expected = self.found.clone();
+        expected.sort_unstable();
+        let is_open = matches!(judged.outcome, Outcome::Unknown { .. });
+        if is_fault && claim == Claim::Absence && !self.open.is_empty() {
+            let mut doubts = self.open.clone();
+            doubts.sort_unstable();
+            let got = open(&judged.outcome);
+            (got != doubts).then(|| format!("expected the doubts {doubts:?} and got {got:?}"))
+        } else if is_fault && expected.is_empty() {
+            Some("the case expects nothing, so it proves nothing".to_owned())
+        } else if is_fault && self.is_unknown {
+            Some("a fault must be found and not be unknown".to_owned())
+        } else if self.is_unknown {
+            (!is_open).then(|| format!("it must be unknown and is {}", words(&judged.outcome)))
+        } else if is_open || matches!(judged.outcome, Outcome::NotHere) {
+            Some(format!("nothing was looked at: {}", words(&judged.outcome)))
+        } else if said != expected {
+            Some(format!("expected {expected:?} and got {said:?}"))
+        } else if is_fault == (is_seen(judged, claim) || is_without_mark(judged)) {
+            None
+        } else if is_fault {
+            Some("the finding is not beyond the limit".to_owned())
+        } else if is_without_mark(judged) && !expected.is_empty() {
+            // Such a row shows a value and never an alarm. The right value is all it can prove.
+            None
+        } else {
+            Some(format!("it was reported: {said:?}"))
+        }
+    }
+
+    fn messages(&self) -> Vec<Commit> {
+        let commit = |(at, message): (usize, &String)| Commit {
+            sha: format!("{at:040x}"),
+            parents: 1,
+            message: message.clone(),
+            files: Vec::new(),
+        };
+        self.commits.iter().enumerate().map(commit).collect()
+    }
+
+    fn history(&self) -> History {
+        let facts = |commit: Commit| {
+            Some(CommitFacts {
+                id: ObjectId::parse(&commit.sha)?,
+                parents: 1,
+                time: 0,
+                author: [0; 8],
+                kind: CommitKind::Other,
+                reverts: None,
+                files: Vec::new(),
+            })
+        };
+        History {
+            commits: self.messages().into_iter().filter_map(facts).collect(),
+            reaches_back_to: 0,
+            complete: true,
+            origin: Origin::Fresh,
+        }
+    }
+
+    fn with_base<T>(&self, base: T) -> Result<T, Reason> {
+        match self.base {
+            Some(_) => Ok(base),
+            None => Err(Reason::NoMergeBase),
+        }
+    }
+
+    fn declared(&self) -> Option<Result<Declared, Reason>> {
+        let text = self.files.get("harness/declared.toml")?;
+        Some(toml::from_str(text).map_err(|_error| Reason::UnknownForm))
+    }
+
+    fn sources(&self, disk: Option<(&Path, Option<&str>)>) -> SourceSet {
+        let nothing = BTreeMap::new();
+        let base = self.base.as_ref().unwrap_or(&nothing);
+        let mut files = Vec::new();
+        let mut changed = Vec::new();
+        let paths: std::collections::BTreeSet<&String> =
+            self.files.keys().chain(base.keys()).collect();
+        // As Git does it: a new file with the text of one that is gone is that file.
+        let moved = |path: &String| {
+            let text = self.files.get(path).filter(|_| !base.contains_key(path))?;
+            let mut gone = base
+                .iter()
+                .filter(|(old, _)| !self.files.contains_key(*old));
+            Some(gone.find(|(_, old)| *old == text)?.0)
+        };
+        let moves: BTreeMap<&String, &String> = self
+            .files
+            .keys()
+            .filter_map(|path| Some((path, moved(path)?)))
+            .collect();
+        for path in paths {
+            let (now, before) = (self.files.get(path), base.get(path));
+            let shared: Arc<Path> = Arc::from(Path::new(path));
+            let both = SideSet::HEAD.with(SideSet::base(0));
+            let file = |side, text: &String| SourceFile {
+                path: Arc::clone(&shared),
+                language: SourceLanguage::of(&shared),
+                class: class_of(&shared),
+                new_class: None,
+                hidden: false,
+                side,
+                origin: ByteOrigin::Disk,
+                size: text.len() as u64,
+                look: FileLook::Unknown,
+            };
+            if now == before {
+                files.extend(now.map(|text| file(both, text)));
+                continue;
+            }
+            files.extend(now.map(|text| file(SideSet::HEAD, text)));
+            files.extend(before.map(|text| file(SideSet::base(0), text)));
+            if moves.values().any(|old| *old == path) {
+                continue;
+            }
+            let old = moves.get(path).copied();
+            let before = old.map_or(before, |old| base.get(old));
+            let status = match (now, before) {
+                _ if old.is_some() => ChangeStatus::Renamed,
+                (_, None) => ChangeStatus::Added,
+                (None, _) => ChangeStatus::Deleted,
+                _ => ChangeStatus::Modified,
+            };
+            changed.push(ChangedFile {
+                path: shared,
+                old_path: old.map(|old| Arc::from(Path::new(old))),
+                status,
+                added: other_lines(now, before),
+                removed: other_lines(before, now),
+            });
+        }
+        let base_id = disk.and_then(|(_, commit)| commit);
+        let base_id = base_id.map_or_else(|| "0".repeat(40), str::to_owned);
+        SourceSet {
+            root: disk.map_or_else(PathBuf::new, |(root, _)| root.to_path_buf()),
+            files,
+            gaps: Vec::new(),
+            change: Change {
+                head: None,
+                bases: self.with_base(vec![base_id]),
+                files: changed,
+                commits: self.messages(),
+            },
+        }
+    }
+}
+
+/// True when the row reports something. A finding counts too when nobody can tell whether it is
+/// new. A value that cannot be compared shows nothing.
+#[must_use]
+pub fn is_seen(judged: &Judged, claim: Claim) -> bool {
+    judged.crossings.iter().any(|crossing| match crossing {
+        Crossing::Beyond | Crossing::ByUnit => true,
+        Crossing::NotComparable | Crossing::NoMark | Crossing::TooFew => claim != Claim::Value,
+        Crossing::Within => false,
+    })
+}
+
+fn is_without_mark(judged: &Judged) -> bool {
+    judged.crossings.contains(&Crossing::NoMark)
+}
+
+/// Each entry as a case writes it, sorted.
+fn said(judged: &Judged) -> Vec<String> {
+    let Outcome::Found { rows, .. } = &judged.outcome else {
+        return Vec::new();
+    };
+    let mut said: Vec<String> = rows.iter().map(|(finding, _)| line_of(finding)).collect();
+    said.sort_unstable();
+    said
+}
+
+/// What the row could not judge, as a case writes it, sorted. Empty when it has an answer.
+fn open(outcome: &Outcome) -> Vec<String> {
+    let Outcome::Unknown { open, .. } = outcome else {
+        return Vec::new();
+    };
+    let line = |gap: &Gap| format!("{} = {}", gap.path.display(), gap.reason.text());
+    let mut lines: Vec<String> = open.iter().map(line).collect();
+    lines.sort_unstable();
+    lines
+}
+
+fn line_of(finding: &Finding) -> String {
+    let place = &finding.place;
+    let mut line = String::new();
+    if let Some(path) = &place.path {
+        line.push_str(&path.to_string_lossy());
+    }
+    if let Some(lines) = place.lines {
+        line.push(':');
+        line.push_str(&lines.first.to_string());
+    }
+    if let Some(name) = &place.name {
+        line.push(' ');
+        line.push_str(name);
+    }
+    line.push_str(" = ");
+    line.push_str(&finding.sides.head.to_string());
+    line.trim_start().to_owned()
+}
+
+fn words(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Found { .. } => "found".to_owned(),
+        Outcome::Clear { .. } => "clear".to_owned(),
+        Outcome::Unchanged { .. } => "unchanged".to_owned(),
+        Outcome::Unknown { why, .. } => {
+            let why: Vec<&str> = why.iter().map(|reason| reason.text()).collect();
+            format!("unknown ({})", why.join(", "))
+        }
+        Outcome::NotHere => "not here".to_owned(),
+    }
+}
+
+/// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
+const CASE_STEPS: u64 = 10_000_000;
+
+/// A case names its tests by their folder or their file name.
+fn class_of(path: &Path) -> PathClass {
+    let name = path.to_string_lossy();
+    if name.starts_with("tests/") || name.contains("test_") || name.contains("_test.") {
+        PathClass::Test
+    } else if path.extension().is_some_and(|ending| ending == "md") {
+        PathClass::Document
+    } else if SourceLanguage::of(path).is_some() {
+        PathClass::Product
+    } else {
+        PathClass::Setting
+    }
+}
+
+/// The lines of `text` that do not stand anywhere in `other`. That is enough for a made case.
+fn other_lines(text: Option<&String>, other: Option<&String>) -> Vec<LineRange> {
+    let known: std::collections::HashSet<&str> =
+        other.into_iter().flat_map(|own| own.lines()).collect();
+    let lines = (1..).zip(text.into_iter().flat_map(|own| own.lines()));
+    lines
+        .filter(|(_, line)| !known.contains(line))
+        .map(|(number, _)| LineRange::one(number))
+        .collect()
+}
+
+/// The files of a case as the engine asks for them.
+#[derive(Debug)]
+struct Memory<'a>(&'a Case);
+
+impl ByteSource for Memory<'_> {
+    fn read(&self, file: &SourceFile, into: &mut Vec<u8>) -> Result<(), Reason> {
+        let path = file.path.to_str().ok_or(Reason::Unreadable)?;
+        let side = if file.side.has(SideSet::HEAD) {
+            Some(&self.0.files)
+        } else {
+            self.0.base.as_ref()
+        };
+        let text = side.and_then(|files| files.get(path));
+        into.clear();
+        into.extend_from_slice(text.ok_or(Reason::Unreadable)?.as_bytes());
+        Ok(())
+    }
+}

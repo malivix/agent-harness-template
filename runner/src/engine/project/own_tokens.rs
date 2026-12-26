@@ -2,8 +2,10 @@
 //! the hash of the body is.
 
 use super::super::answer::Reason;
-use super::super::facts::{BodyKey, Counts, FileText, NameFlags, NameUse, RowId};
-use super::super::names::{Texts, TokenMarks};
+use super::super::facts::{
+    BodyKey, Counts, FileText, NameFlags, NameUse, RowId, SourceLanguage, TokenKind,
+};
+use super::super::names::{CodeTexts, Texts, TokenMarks};
 use super::hashes::Seeds;
 use super::outline::Outline;
 use super::token_facts::TokenFacts;
@@ -18,6 +20,8 @@ pub(in crate::engine) struct OwnTokens {
     /// The names in each function, by row, and then those at the top of the file. The names of
     /// one function are not sorted yet.
     pub(in crate::engine) uses: Vec<NameUse>,
+    /// See `FileRecord::text_uses`. Sorted, each once.
+    pub(in crate::engine) text_uses: Vec<NameUse>,
 }
 
 /// Works through the functions from the last to the first, so each inner one is done before the
@@ -33,6 +37,8 @@ struct Pass<'a> {
     /// For each operand of the file: in which function it was seen last, and its place in `uses`.
     seen: Vec<(u32, u32)>,
     uses: Vec<(u32, NameFlags)>,
+    /// The texts that can hold code, each with the row of its function.
+    texts: Vec<(u32, u32)>,
 }
 
 /// Reads the tokens of `file`.
@@ -58,6 +64,7 @@ pub(in crate::engine) fn own_tokens(
         bodies: vec![BodyKey::default(); functions],
         seen: vec![(0, 0); operands],
         uses: Vec::new(),
+        texts: Vec::new(),
     };
     let mut groups = vec![0..0; functions + 1];
     let count = u32::try_from(outline.places().len()).unwrap_or(u32::MAX);
@@ -71,16 +78,28 @@ pub(in crate::engine) fn own_tokens(
     pass.function(None, u32::MAX);
     groups[functions] = start..pass.uses.len();
     let mut uses = Vec::with_capacity(pass.uses.len());
+    let function_of = |row: u32| ((row as usize) < functions).then(|| RowId::new(row));
     for (row, group) in (0..).zip(groups) {
-        let function = ((row as usize) < functions).then(|| RowId::new(row));
+        let function = function_of(row);
         for &(name, flags) in &pass.uses[group] {
             uses.push(NameUse::new(function, texts.name(name)?, flags));
         }
     }
+    let code = CodeTexts::new(file);
+    let mut text_uses = Vec::new();
+    for &(row, token) in &pass.texts {
+        for name in code.names(token) {
+            let name = texts.table().add(name)?;
+            text_uses.push(NameUse::new(function_of(row), name, NameFlags::KEY));
+        }
+    }
+    text_uses.sort_unstable();
+    text_uses.dedup();
     Ok(OwnTokens {
         counts: pass.counts,
         bodies: pass.bodies,
         uses,
+        text_uses,
     })
 }
 
@@ -145,6 +164,18 @@ impl Pass<'_> {
             self.seen[operand] = (own, u32::MAX);
         }
         let Some(name) = self.facts.name(number) else {
+            // In Rust the same text can stand in an attribute and outside of one.
+            let can_be_code = match self.file.language {
+                SourceLanguage::Python => is_new,
+                SourceLanguage::Rust => true,
+                SourceLanguage::Go
+                | SourceLanguage::TypeScript
+                | SourceLanguage::Script
+                | SourceLanguage::JavaScript => false,
+            };
+            if can_be_code && self.file.tokens.kind[token as usize] == TokenKind::Text {
+                self.texts.push((row, token));
+            }
             return is_new;
         };
         let Some(flags) = self.marks.usage(self.file, token) else {

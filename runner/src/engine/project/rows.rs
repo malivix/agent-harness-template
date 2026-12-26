@@ -2,9 +2,9 @@
 
 use super::super::answer::{LineRange, Reason};
 use super::super::facts::{
-    Argument, BodyKey, Call, Counts, FieldUse, FileRecord, FileText, Function, FunctionFlags,
-    FunctionMark, Import, ImportName, Item, Literal, Member, NameId, Parameter, RowId, Rows,
-    SourceLanguage, TokenKind, TokenSpan, TypeDecl,
+    Argument, BodyKey, Call, CallForm, Counts, FieldUse, FileRecord, FileText, Function,
+    FunctionFlags, FunctionMark, Import, ImportName, ImportNameMark, Item, Literal, Member, NameId,
+    Node, Parameter, RowId, Rows, SourceLanguage, TokenKind, TokenSpan, TypeDecl,
 };
 use super::super::names::{Texts, TokenMarks};
 use super::token_facts::TokenFacts;
@@ -120,15 +120,8 @@ impl RowMaker<'_, '_, '_> {
 
     fn imports(&mut self, record: &mut FileRecord) -> Result<(), Reason> {
         let tree = self.file.tree;
-        let names = tree.import_names.iter().map(|mark| {
-            let name = self.texts.token(mark.name)?;
-            let here = mark.here.map(|here| self.texts.token(here)).transpose()?;
-            Ok(ImportName {
-                name,
-                here: here.unwrap_or(name),
-            })
-        });
-        record.import_names = names.collect::<Result<_, Reason>>()?;
+        record.import_names = self.brought(&tree.import_names)?;
+        record.exports = self.brought(&tree.exports)?;
         let imports = tree.imports.iter().map(|mark| {
             Ok(Import {
                 path: self.import_path(mark.path)?,
@@ -149,6 +142,18 @@ impl RowMaker<'_, '_, '_> {
         });
         record.imports = imports.collect::<Result<_, Reason>>()?;
         Ok(())
+    }
+
+    fn brought(&mut self, marks: &[ImportNameMark]) -> Result<Box<[ImportName]>, Reason> {
+        let names = marks.iter().map(|mark| {
+            let name = self.texts.token(mark.name)?;
+            let here = mark.here.map(|here| self.texts.token(here)).transpose()?;
+            Ok(ImportName {
+                name,
+                here: here.unwrap_or(name),
+            })
+        });
+        names.collect()
     }
 
     fn import_path(&mut self, path: Rows) -> Result<NameId, Reason> {
@@ -180,7 +185,11 @@ impl RowMaker<'_, '_, '_> {
                 arguments: mark.arguments,
                 line: node.map_or(1, |node| self.line(node.token)),
                 loop_depth: mark.loop_depth,
-                is_partial: mark.is_partial,
+                form: match node {
+                    Some(node) if node.has(Node::MACRO) => CallForm::Macro,
+                    _ if mark.is_partial => CallForm::Partial,
+                    _ => CallForm::Whole,
+                },
                 is_awaited: mark.is_awaited,
             });
         }

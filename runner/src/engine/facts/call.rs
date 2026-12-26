@@ -1,6 +1,6 @@
 //! The `Call` type.
 
-use super::{RowId, Rows};
+use super::{CallForm, RowId, Rows};
 
 /// A call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,8 +15,8 @@ pub struct Call {
     pub line: u32,
     /// How many loops of the same function stand around it.
     pub loop_depth: u8,
-    /// A part of the callee is no name.
-    pub is_partial: bool,
+    /// What its names say.
+    pub form: CallForm,
     /// Its result is awaited.
     pub is_awaited: bool,
 }

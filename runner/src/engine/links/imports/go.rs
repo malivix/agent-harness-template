@@ -1,5 +1,6 @@
 //! Imports of Go.
 
+use super::super::super::Work;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{FileId, FileRecord, Import};
 use super::packages::{Family, Named};
@@ -19,9 +20,10 @@ pub(super) fn find(
     record: &FileRecord,
     import: &Import,
     files: &mut Vec<FileId>,
+    work: &Work,
 ) -> Result<Found, Reason> {
     let path = tables.project.name(import.path);
-    tables.work.draw(1 + path.len() as u64 / 8)?;
+    work.draw(1 + path.len() as u64 / 8)?;
     let (packages, places) = (&tables.packages, &tables.places);
     let folder = places.folder_of(record.file);
     let first = path.split('/').next().unwrap_or(path);
@@ -38,9 +40,7 @@ pub(super) fn find(
             // A folder with an own `go.mod` is not in the module around it.
             let own = below.filter(|&below| packages.around(Family::Go, below) == module);
             let spots = own.map_or(&[][..], |own| places.go_files(own));
-            tables
-                .work
-                .draw(EDGE_STEPS.saturating_mul(spots.len() as u64))?;
+            work.draw(EDGE_STEPS.saturating_mul(spots.len() as u64))?;
             if spots.is_empty() || !spots.iter().all(|spot| spot.is_sure) {
                 return Ok(Found::Nothing);
             }
@@ -56,7 +56,8 @@ pub(super) fn find(
     }
     // "Module paths without a dot in the first part are reserved for the standard library" and for
     // modules that are never downloaded. With a dot it is a module that no manifest has.
-    let is_outside = STANDARD.go.contains(first) || (first.contains('.') && !tables.has_gaps);
+    let is_outside =
+        STANDARD.go.contains(first) || (first.contains('.') && !packages.has_gaps(Family::Go));
     Ok(if is_outside {
         Found::Outside(import.path)
     } else {

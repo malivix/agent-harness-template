@@ -1,9 +1,10 @@
 //! The `Packages` type.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use super::super::super::facts::SourceLanguage;
-use super::super::super::{DependencyKind, ProjectSettings, SourcePackage};
+use super::super::super::{Dependency, DependencyKind, ProjectSettings, SourcePackage};
 use super::places::Places;
 
 /// How many things have a name.
@@ -52,6 +53,22 @@ impl Family {
         }
     }
 
+    /// The family that a manifest belongs to, by its name. `None` for all.
+    fn of_manifest(path: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?;
+        match name {
+            "Cargo.toml" => Some(Self::Rust),
+            "go.mod" => Some(Self::Go),
+            "jsconfig.json" | "package.json" | "tsconfig.json" => Some(Self::Script),
+            "pyproject.toml" | "setup.cfg" | "setup.py" => Some(Self::Python),
+            // A list for pip.
+            _ => {
+                let ending = path.extension()?.to_str()?;
+                matches!(ending, "in" | "txt").then_some(Self::Python)
+            }
+        }
+    }
+
     fn index(self) -> usize {
         match self {
             Self::Rust => 0,
@@ -78,9 +95,12 @@ pub(super) struct Packages<'a> {
     around: [Vec<u32>; 4],
     /// The folder of each package, when a file stands below it.
     folders: Vec<Option<u32>>,
-    /// The own name of each package that one may import, by the name in the import and by whether a
-    /// build script asks.
-    needed: HashMap<(u32, &'a str, bool), &'a str>,
+    /// What each package may import, by the name in the import and by whether a build script asks.
+    needed: HashMap<(u32, &'a str, bool), &'a Dependency>,
+    /// The first word of each dependency with more words: `google` for `google_cloud_storage`.
+    parts: HashSet<(u32, &'a str)>,
+    /// For each family: a manifest was not read, so a name that none has may still be one of ours.
+    has_gaps: [bool; 4],
 }
 
 impl<'a> Packages<'a> {
@@ -92,7 +112,15 @@ impl<'a> Packages<'a> {
             around: std::array::from_fn(|_| vec![NONE; places.len()]),
             folders: Vec::with_capacity(all.len()),
             needed: HashMap::new(),
+            parts: HashSet::new(),
+            has_gaps: [false; 4],
         };
+        for gap in &settings.gaps {
+            match Family::of_manifest(&gap.path) {
+                Some(family) => own.has_gaps[family.index()] = true,
+                None => own.has_gaps = [true; 4],
+            }
+        }
         for (number, package) in (0_u32..).zip(all) {
             let family = Family::of(package.language);
             let entry = own.by_name.entry((family, &package.name));
@@ -102,13 +130,13 @@ impl<'a> Packages<'a> {
             if let Some(folder) = folder {
                 own.around[family.index()][folder as usize] = number;
             }
+            let names = package.dependencies.iter().map(|need| &need.name);
+            let parts = names.filter_map(|name| Some((number, name.split_once('_')?.0)));
+            own.parts.extend(parts);
             let needs = package.dependencies.iter();
             own.needed.extend(needs.map(|need| {
                 let is_build = need.kind == DependencyKind::Build;
-                (
-                    (number, need.name.as_str(), is_build),
-                    need.package.as_str(),
-                )
+                ((number, need.name.as_str(), is_build), need)
             }));
         }
         // A folder has a larger number than the one above, so that one is done already.
@@ -160,26 +188,47 @@ impl<'a> Packages<'a> {
         own.map_or(Named::Several, Named::One)
     }
 
-    /// The own name of the package that an import in `folder` calls `name`, when a manifest that
-    /// counts there depends on it. Only a build script sees what is needed to build.
+    /// The package of this project that a dependency means, seen from `folder`.
+    pub(super) fn meant(&self, family: Family, need: &Dependency, folder: u32) -> Named<u32> {
+        let name = need.package.as_deref();
+        name.map_or(Named::No, |name| self.named(family, name, folder))
+    }
+
+    /// True when a manifest of this family was not read.
+    pub(super) fn has_gaps(&self, family: Family) -> bool {
+        self.has_gaps[family.index()]
+    }
+
+    /// The dependency that an import in `folder` calls `name`, when a manifest that counts there
+    /// has it. Only a build script sees what is needed to build.
     pub(super) fn needs(
         &self,
         places: &Places<'_>,
         family: Family,
         (folder, is_build): (u32, bool),
         name: &str,
-    ) -> Option<&'a str> {
-        let mut next = self.around(family, folder);
-        while let Some(number) = next {
-            if let Some(package) = self.needed.get(&(number, name, is_build)) {
-                return Some(package);
-            }
-            if !family.sees_above() {
-                return None;
-            }
-            let above = self.folder(number).and_then(|own| places.above(own));
-            next = above.and_then(|above| self.around(family, above));
-        }
-        None
+    ) -> Option<&'a Dependency> {
+        let mut seen = self.seen(places, family, folder);
+        seen.find_map(|number| self.needed.get(&(number, name, is_build)).copied())
+    }
+
+    /// True when `first` is the first word of a dependency there.
+    pub(super) fn needs_part(
+        &self,
+        places: &Places<'_>,
+        family: Family,
+        folder: u32,
+        first: &str,
+    ) -> bool {
+        let mut seen = self.seen(places, family, folder);
+        seen.any(|number| self.parts.contains(&(number, first)))
+    }
+
+    /// The packages whose dependencies count in `folder`, the nearest first.
+    fn seen(&self, places: &Places<'_>, family: Family, folder: u32) -> impl Iterator<Item = u32> {
+        std::iter::successors(self.around(family, folder), move |&number| {
+            let own = self.folder(number).filter(|_| family.sees_above())?;
+            self.around(family, places.above(own)?)
+        })
     }
 }

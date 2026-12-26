@@ -2,28 +2,23 @@
 //! it found and how long each step took. Nothing is judged.
 //!
 //! Start it with `cargo run --release --example engine_path -- <folder> <folder for the store>`.
-//!
-//! It reads only `Cargo.toml` as a manifest. In other languages an import of a package of the
-//! project is so among the unresolved ones.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
 
-use harness_runner::engine::answer::{Gap, Reason};
-use harness_runner::engine::facts::{FactGroup, FactSet, SourceLanguage, SourceSet};
+use harness_runner::engine::answer::Reason;
+use harness_runner::engine::facts::{FactGroup, FactSet, FileId, Link, SideSet, SourceSet};
 use harness_runner::engine::{
-    Checkout, Dependency, DependencyKind, EntryKind, Graph, HistoryScope, Limits, PackageEntry,
-    Project, ProjectSettings, ReadPlan, SourcePackage, Work, changed_since, commit_lines, history,
-    read, sources,
+    Checkout, Graph, HistoryScope, Limits, Project, ReadPlan, Work, changed_since, commit_lines,
+    history, read, sources,
 };
+use harness_runner::formats::{project_settings, read_side};
 use harness_runner::output;
 use harness_runner::store::{Store, StoreMode};
-use serde_json::Value;
 
 type Done<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -37,13 +32,29 @@ fn main() -> Done {
     let set = Arc::new(sources(root, None, &limits).map_err(said)?);
     clock.say("list", &format!("{} files", set.files.len()))?;
 
-    let needs = FactSet::of(&[FactGroup::Imports]);
+    let needs = FactSet::of(&[
+        FactGroup::Imports,
+        FactGroup::Links,
+        FactGroup::Copies,
+        FactGroup::Flow,
+        FactGroup::DefUse,
+    ]);
+    let work = Work::new(u64::MAX, None, needs);
+    let bytes = Checkout::open(&set).map_err(said)?;
+    let formats = read_side(&set, SideSet::HEAD, &bytes, &work, limits.threads);
+    let settings = project_settings(&formats, &set, SideSet::HEAD);
+    let (packages, unread) = (settings.packages.len(), settings.gaps.len());
+    clock.say(
+        "settings",
+        &format!("{packages} packages, {unread} not read"),
+    )?;
+
     let plan = ReadPlan {
         units: &[],
         needs,
-        settings: vec![crates(root, &set)?],
+        settings: vec![settings],
     };
-    let reading = read(&set, &Checkout::open(&set).map_err(said)?, plan, &limits).map_err(said)?;
+    let reading = read(&set, &bytes, plan, &limits).map_err(said)?;
     let counts = reading.counts;
     let what = format!(
         "{} files, {} kB, {} tokens, {} not read",
@@ -57,17 +68,17 @@ fn main() -> Done {
     let changed = changed_since(&set).map_err(said)?;
     let changes = changed.files.len() + changed.list.len();
     clock.say("second look", &format!("{changes} changed"))?;
-    joined(&reading.head, needs, &mut clock)?;
-    let work = Work::new(u64::MAX, None, needs);
+    joined(&reading.head, &work, &mut clock)?;
+    links(&reading.head, &work, &mut clock)?;
+    flows(&reading.head, &work, &mut clock)?;
     for round in ["history", "history again"] {
         past(&set, store, (&work, &mut clock), round)?;
     }
     Ok(())
 }
 
-fn joined(project: &Project, needs: FactSet, clock: &mut Clock) -> Done {
-    let work = Work::new(u64::MAX, None, needs);
-    let found = project.imports(&work).map_err(said)?;
+fn joined(project: &Project, work: &Work, clock: &mut Clock) -> Done {
+    let found = project.imports(work).map_err(said)?;
     let (edges, outside) = (found.edges.len(), found.outside.len());
     let unresolved = found.unresolved.len();
     let counts = format!("{edges} edges, {outside} outside, {unresolved} unresolved");
@@ -79,7 +90,7 @@ fn joined(project: &Project, needs: FactSet, clock: &mut Clock) -> Done {
         .collect();
     let count = u32::try_from(project.sources().files.len())?;
     let graph = Graph::from_edges(count, &pairs).map_err(said)?;
-    let parts = graph.components(&work).map_err(said)?;
+    let parts = graph.components(work).map_err(said)?;
     let mut sizes = vec![0_u32; parts.count as usize];
     for &part in &parts.of {
         sizes[part as usize] += 1;
@@ -98,6 +109,54 @@ fn joined(project: &Project, needs: FactSet, clock: &mut Clock) -> Done {
     Ok(())
 }
 
+fn links(project: &Project, work: &Work, clock: &mut Clock) -> Done {
+    project.uses(work).map_err(said)?;
+    clock.say("names", "joined")?;
+    let links = project.links(work).map_err(said)?;
+    clock.say("calls", "joined")?;
+    let mut counts = [0_usize; 5];
+    for (file, row) in calls(project) {
+        counts[match links.target(harness_runner::engine::facts::RowRef { file, row }) {
+            Link::Certain(_) => 0,
+            Link::Doubtful { .. } => 1,
+            Link::Missing => 2,
+            Link::Local => 3,
+            Link::Outside(_) => 4,
+        }] += 1;
+    }
+    let [certain, doubtful, missing, local, outside] = counts;
+    let what = format!(
+        "{certain} certain, {doubtful} doubtful, {missing} missing, {local} local, {outside} outside"
+    );
+    clock.say("targets", &what)?;
+    project.copies(work).map_err(said)?;
+    clock.say("copies", "joined")
+}
+
+/// Every call of the project.
+fn calls(project: &Project) -> impl Iterator<Item = (FileId, u32)> + '_ {
+    let records = project.records().iter();
+    records.flat_map(|record| {
+        (0_u32..)
+            .zip(&record.calls)
+            .map(|(row, _)| (record.file, row))
+    })
+}
+
+fn flows(project: &Project, work: &Work, clock: &mut Clock) -> Done {
+    let kept = project.kept(work).map_err(said)?;
+    let mut failed: BTreeMap<Reason, usize> = BTreeMap::new();
+    for own in kept {
+        if let Err(reason) = project.def_use(own.row, work) {
+            *failed.entry(reason).or_default() += 1;
+        }
+    }
+    clock.say(
+        "flow",
+        &format!("{} functions, failed {failed:?}", kept.len()),
+    )
+}
+
 fn past(set: &SourceSet, store: &Path, (work, clock): (&Work, &mut Clock), name: &str) -> Done {
     let kept = Store::open(store, StoreMode::On { max_bytes: 1 << 28 });
     let year = history(set, HistoryScope::Year, &kept, work).map_err(said)?;
@@ -112,102 +171,6 @@ fn past(set: &SourceSet, store: &Path, (work, clock): (&Work, &mut Clock), name:
     );
     clock.say(name, &what)?;
     Ok(())
-}
-
-/// The crates of the folder, as `cargo metadata` lists them: a search by place would not see what a
-/// manifest turns off. A manifest that Cargo cannot read is a gap.
-fn crates(root: &Path, set: &SourceSet) -> Done<ProjectSettings> {
-    let mut found = ProjectSettings {
-        packages: Vec::new(),
-        aliases: Vec::new(),
-        source_folders: Vec::new(),
-        gaps: Vec::new(),
-    };
-    let root = root.canonicalize()?;
-    let mut known = HashSet::new();
-    for file in &set.files {
-        let manifest = root.join(&file.path);
-        if !file.path.ends_with("Cargo.toml") || known.contains(&manifest) {
-            continue;
-        }
-        let mut cargo = Command::new("cargo");
-        cargo.args([
-            "metadata",
-            "--no-deps",
-            "--offline",
-            "--format-version=1",
-            "--manifest-path",
-        ]);
-        let answer = cargo.arg(&manifest).output()?;
-        if !answer.status.success() {
-            found.gaps.push(Gap::file(&file.path, Reason::Unreadable));
-            continue;
-        }
-        let answer: Value = serde_json::from_slice(&answer.stdout)?;
-        for package in list(&answer["packages"]) {
-            let place = PathBuf::from(text(&package["manifest_path"]));
-            // The workspace of a manifest can reach out of the folder, and lists all its members.
-            if known.insert(place.clone())
-                && let Ok(place) = place.strip_prefix(&root)
-            {
-                found.packages.push(package_of(package, &root, place));
-            }
-        }
-    }
-    found
-        .packages
-        .sort_by(|one, two| one.folder.cmp(&two.folder));
-    Ok(found)
-}
-
-fn package_of(package: &Value, root: &Path, manifest: &Path) -> SourcePackage {
-    let mut name = text(&package["name"]);
-    let mut entries = Vec::new();
-    for target in list(&package["targets"]) {
-        let kinds: Vec<&str> = list(&target["kind"]).filter_map(Value::as_str).collect();
-        let programs = ["bin", "test", "example", "bench"];
-        let kind = if kinds.contains(&"custom-build") {
-            EntryKind::Build
-        } else if kinds.iter().any(|kind| programs.contains(kind)) {
-            EntryKind::Program
-        } else {
-            name = text(&target["name"]);
-            EntryKind::Library
-        };
-        if let Ok(path) = Path::new(text(&target["src_path"])).strip_prefix(root) {
-            entries.push(PackageEntry {
-                path: path.to_owned(),
-                kind,
-            });
-        }
-    }
-    let needs = list(&package["dependencies"]).map(|need| {
-        let own = text(&need["name"]);
-        Dependency {
-            name: need["rename"].as_str().unwrap_or(own).replace('-', "_"),
-            package: own.replace('-', "_"),
-            kind: if need["kind"] == "build" {
-                DependencyKind::Build
-            } else {
-                DependencyKind::Normal
-            },
-        }
-    });
-    SourcePackage {
-        language: SourceLanguage::Rust,
-        name: name.replace('-', "_"),
-        folder: manifest.parent().unwrap_or(Path::new("")).to_owned(),
-        entries,
-        dependencies: needs.collect(),
-    }
-}
-
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
-}
-
-fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
 }
 
 fn print_gaps(project: &Project) -> Done {

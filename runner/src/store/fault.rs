@@ -10,8 +10,14 @@ pub enum StoreFault {
     Io(io::Error),
     /// A table did not pass its checks.
     Damaged(String),
+    /// A table or another thing stands where it does not belong. It is left alone.
+    Astray(String),
+    /// This many rows do not fit into a table.
+    TooLarge(usize),
     /// This many keys had two values.
     Clash(u64),
+    /// A row that was computed again was another one.
+    False,
     /// This part is not built.
     NotBuilt,
 }
@@ -27,7 +33,10 @@ impl fmt::Display for StoreFault {
         match self {
             Self::Io(error) => write!(f, "store off: {error}"),
             Self::Damaged(table) => write!(f, "store: table {table} is damaged and was left out"),
+            Self::Astray(name) => write!(f, "store: {name} does not belong there and was left out"),
+            Self::TooLarge(rows) => write!(f, "store: {rows} rows are too large and were not kept"),
             Self::Clash(keys) => write!(f, "store: {keys} keys had two values; it starts anew"),
+            Self::False => f.write_str("store: a stored row was false; it starts anew"),
             Self::NotBuilt => f.write_str("store: not built yet"),
         }
     }

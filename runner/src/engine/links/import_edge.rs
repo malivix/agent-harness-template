@@ -9,7 +9,8 @@ pub struct ImportEdge {
     pub from: FileId,
     /// Its row in `FileRecord::imports`.
     pub import: u32,
-    /// The file that it leads to.
+    /// The file that it leads to. It is `from` when the import names something of its own file,
+    /// such as `use self::Kind::*`, and that is no cycle.
     pub to: FileId,
     /// When it counts.
     pub kind: ImportKind,

@@ -84,9 +84,18 @@ impl Store {
         if self.mode == StoreMode::Off || rows.is_empty() {
             return;
         }
-        match publish::add(&self.folder, read, rows) {
-            Ok(()) => self.update(|report| report.added += rows.len() as u64),
-            Err(fault) => self.note(&fault),
+        let (kept, done) = publish::add(&self.folder, read, rows);
+        self.update(|report| report.added += kept as u64);
+        if let Err(fault) = done {
+            self.note(&fault);
+        }
+    }
+
+    /// Says that a stored row of `kind` was false. Nobody knows how many others are, so all go.
+    pub fn refute(&self, kind: Kind) {
+        if self.mode != StoreMode::Off {
+            self.note(&StoreFault::False);
+            self.clear(kind);
         }
     }
 
@@ -108,10 +117,14 @@ impl Store {
         if let StoreMode::On { max_bytes } = self.mode
             && report.added > 0
         {
-            let tidied =
-                merge::merge(&self.folder).and_then(|()| evict::evict(&self.folder, max_bytes));
-            if let Err(fault) = tidied {
-                report.add_note(&fault);
+            // A store that cannot be joined must still not grow for ever.
+            for done in [
+                merge::merge(&self.folder),
+                evict::evict(&self.folder, max_bytes),
+            ] {
+                if let Err(fault) = done {
+                    report.add_note(&fault);
+                }
             }
         }
         report

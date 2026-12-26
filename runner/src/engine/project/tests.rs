@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use super::super::answer::Reason;
 use super::super::facts::{
-    ByteOrigin, Change, FactGroup, FactSet, FileId, FileRecord, PathClass, RowRef, SideSet,
-    SourceFile, SourceLanguage, SourceSet,
+    ByteOrigin, Change, FactGroup, FactSet, FileId, FileLook, FileRecord, PathClass, RowRef,
+    SideSet, SourceFile, SourceLanguage, SourceSet,
 };
 use super::super::{NameTable, ProjectParts, ProjectSettings, Work};
 use super::Project;
@@ -21,6 +21,7 @@ fn project() -> Project {
         side: SideSet::HEAD,
         origin: ByteOrigin::Disk,
         size: 1,
+        look: FileLook::Unknown,
     };
     let sources = SourceSet {
         root: PathBuf::new(),

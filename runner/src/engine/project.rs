@@ -1,8 +1,28 @@
-//! The `Project` type.
+//! The `Project` type, and the steps that make one from files.
+
+pub(super) mod copy_windows;
+pub(super) mod file_gaps;
+pub(super) mod file_reader;
+pub(super) mod hashes;
+pub(super) mod new_numbers;
+pub(super) mod outline;
+pub(super) mod own_tokens;
+pub(super) mod pairs;
+pub(super) mod path_counts;
+pub(super) mod rows;
+mod run_of_nodes;
+pub(super) mod sample;
+#[cfg(test)]
+pub(super) mod small;
+pub(super) mod token_facts;
+pub(super) mod tree_counts;
+mod value_form;
+pub(super) mod ways;
+pub(super) mod workers;
 
 use std::sync::Arc;
 
-use super::answer::Reason;
+use super::answer::{Gap, Reason};
 use super::copies::{CopyIndex, copy_index};
 use super::facts::{
     FactGroup, FileId, FileRecord, Function, Item, KeptFunction, NameId, Pair, RowRef, SourceSet,
@@ -18,6 +38,8 @@ use super::{NameTable, ProjectParts, Work};
 #[derive(Debug)]
 pub struct Project {
     parts: ProjectParts,
+    /// Functions of changed files that were not kept.
+    unkept: Vec<Gap>,
     /// Steps for one join.
     steps: u64,
     imports: Joined<ImportGraph>,
@@ -39,6 +61,7 @@ impl Project {
             .sum();
         Self {
             parts,
+            unkept: Vec::new(),
             steps: tokens
                 .saturating_mul(steps_per_token)
                 .saturating_add(100_000),
@@ -47,6 +70,12 @@ impl Project {
             links: Joined::default(),
             copies: Joined::default(),
         }
+    }
+
+    /// The same project, which knows that these functions are too long for flow.
+    pub(super) fn without(mut self, unkept: Vec<Gap>) -> Self {
+        self.unkept = unkept;
+        self
     }
 
     /// The files of all sides.
@@ -108,6 +137,9 @@ impl Project {
 
     /// The functions that were kept for flow, sorted by row.
     ///
+    /// When one of a changed file is missing, because it is longer than `Limits::kept_tokens`, the
+    /// rows of the unit that need flow are incomplete. [`Project::unkept`] names it.
+    ///
     /// # Errors
     ///
     /// [`Reason::UndeclaredFact`] when the unit declares neither `flow` nor `def-use`.
@@ -115,7 +147,17 @@ impl Project {
         if !work.has(FactGroup::DefUse) {
             work.need(FactGroup::Flow)?;
         }
+        let missed = self.unkept.first().map_or(Ok(()), |gap| Err(gap.reason));
+        // The others can still be judged, so the unit gets them.
+        let flow = [FactGroup::Flow, FactGroup::DefUse];
+        work.given(&flow, missed).or(Ok(()))?;
         Ok(&self.parts.kept)
+    }
+
+    /// The functions of changed files that were not kept for flow.
+    #[must_use]
+    pub fn unkept(&self) -> &[Gap] {
+        &self.unkept
     }
 
     /// Which file imports which.
@@ -177,5 +219,11 @@ impl Project {
     }
 }
 
+#[cfg(test)]
+mod decision_tests;
+#[cfg(test)]
+mod read_tests;
+#[cfg(test)]
+mod record_tests;
 #[cfg(test)]
 mod tests;

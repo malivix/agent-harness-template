@@ -28,6 +28,11 @@ pub struct Counts {
     pub short_circuits: u16,
     /// Loops, also those of comprehensions, and their filters.
     pub loops: u16,
+    /// Those of `loops` without a condition, such as `loop` of Rust. They are no decision.
+    pub endless_loops: u16,
+    /// Those of `arms` that are taken when no other one of their switch is: one for each `match` of
+    /// Rust and `select` of Go without a case for the rest. They are no decision either.
+    pub last_arms: u16,
     /// Handlers.
     pub handlers: u16,
     /// Returns, without those that leave only on an error.
@@ -40,4 +45,21 @@ pub struct Counts {
     pub assignments: u16,
     /// The deepest nesting of branches and loops.
     pub depth: u16,
+}
+
+impl Counts {
+    /// Every place where the function goes one of two ways, and 1: `v(G)` of `McCabe` with each `&&`
+    /// and `||` as a decision. Without those it is this less `short_circuits`.
+    #[must_use]
+    pub fn cyclomatic(&self) -> u32 {
+        let sum = |counts: &[u16]| counts.iter().copied().map(u32::from).sum::<u32>();
+        let ways = [
+            self.decisions,
+            self.arms,
+            self.loops,
+            self.handlers,
+            self.short_circuits,
+        ];
+        1 + sum(&ways).saturating_sub(sum(&[self.endless_loops, self.last_arms]))
+    }
 }

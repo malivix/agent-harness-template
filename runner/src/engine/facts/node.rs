@@ -43,6 +43,8 @@ impl Node {
     pub const READS: u8 = 1;
     /// A call of a macro.
     pub const MACRO: u8 = 1;
+    /// A call with `new`: it makes a value of the class that it names.
+    pub const NEW: u8 = 2;
     /// It leaves only on an error.
     pub const ON_ERROR: u8 = 1;
     /// It names its loop.

@@ -3,6 +3,10 @@
 /// The hash part of a table whose texts lie elsewhere: numbers by hash, with open addressing and
 /// steps of one. The standard map would need the text as its key, and so a copy of each name.
 ///
+/// A number that stands further from its own slot goes before one that stands nearer. So no text is
+/// far away, whatever came first, and one that a file has a million times does not cost a long
+/// search each time.
+///
 /// Who uses it gives a hash with a random start value and compares the text on each hit.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Slots {
@@ -43,8 +47,8 @@ impl Slots {
         match self.search(upper, is_equal) {
             Ok(number) => number,
             Err(free) => {
-                self.numbers[free] = next + 1;
                 self.hashes.push(upper);
+                self.place(next, free);
                 next
             }
         }
@@ -55,14 +59,7 @@ impl Slots {
         if self.numbers.is_empty() {
             return None;
         }
-        let mut place = self.first_place(upper(hash));
-        loop {
-            let number = self.numbers[place].checked_sub(1)?;
-            if self.hashes[number as usize] == upper(hash) && is_equal(number) {
-                return Some(number);
-            }
-            place = (place + 1) & (self.numbers.len() - 1);
-        }
+        self.look(upper(hash), is_equal).0.ok()
     }
 
     /// How many slots were looked at. A test uses it to show that the work stays linear.
@@ -74,16 +71,53 @@ impl Slots {
         upper as usize & (self.numbers.len() - 1)
     }
 
-    /// The equal number, or the first free slot on the way to it.
+    /// How far `place` is behind the slot that this hash asks for.
+    fn distance(&self, upper: u32, place: usize) -> usize {
+        place.wrapping_sub(upper as usize) & (self.numbers.len() - 1)
+    }
+
     fn search(&mut self, upper: u32, is_equal: impl Fn(u32) -> bool) -> Result<u32, usize> {
+        let (found, steps) = self.look(upper, is_equal);
+        self.comparisons += steps;
+        found
+    }
+
+    /// The equal number, or the slot where it belongs, and how many slots were looked at.
+    fn look(&self, upper: u32, is_equal: impl Fn(u32) -> bool) -> (Result<u32, usize>, u64) {
         let mut place = self.first_place(upper);
+        let (mut distance, mut steps) = (0, 0);
+        loop {
+            steps += 1;
+            let Some(number) = self.numbers[place].checked_sub(1) else {
+                return (Err(place), steps);
+            };
+            let other = self.hashes[number as usize];
+            if other == upper && is_equal(number) {
+                return (Ok(number), steps);
+            }
+            // The equal one would stand before a number that is nearer to its own slot.
+            if self.distance(other, place) < distance {
+                return (Err(place), steps);
+            }
+            place = (place + 1) & (self.numbers.len() - 1);
+            distance += 1;
+        }
+    }
+
+    /// Puts `number` at `place` or behind it, and moves on what is nearer to its own slot.
+    fn place(&mut self, number: u32, mut place: usize) {
+        let mut own = number + 1;
         loop {
             self.comparisons += 1;
-            let Some(number) = self.numbers[place].checked_sub(1) else {
-                return Err(place);
-            };
-            if self.hashes[number as usize] == upper && is_equal(number) {
-                return Ok(number);
+            let there = self.numbers[place];
+            if there == 0 {
+                self.numbers[place] = own;
+                return;
+            }
+            let distance = |entry: u32| self.distance(self.hashes[entry as usize - 1], place);
+            if distance(there) < distance(own) {
+                self.numbers[place] = own;
+                own = there;
             }
             place = (place + 1) & (self.numbers.len() - 1);
         }
@@ -93,13 +127,12 @@ impl Slots {
         let size = (self.numbers.len() * 2).max(FEWEST);
         self.numbers.clear();
         self.numbers.resize(size, 0);
-        for index in 0..self.hashes.len() {
-            let mut place = self.first_place(self.hashes[index]);
-            while self.numbers[place] != 0 {
-                place = (place + 1) & (size - 1);
-            }
-            self.numbers[place] = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        // Moving them is no new search, so it does not count as one.
+        let comparisons = self.comparisons;
+        for (number, index) in (0..).zip(0..self.hashes.len()) {
+            self.place(number, self.first_place(self.hashes[index]));
         }
+        self.comparisons = comparisons;
     }
 }
 
@@ -139,6 +172,23 @@ mod tests {
         }
         // 2.5 for each name is the limit of the design.
         assert!(slots.comparisons() < 3 * 20_000 * 5 / 2);
+    }
+
+    #[test]
+    fn a_common_text_is_near_its_slot() {
+        let mut random = Random::new(1);
+        for _ in 0..200 {
+            let mut slots = Slots::default();
+            let hashes: Vec<u64> = (0..4_000).map(|_| random.next_number()).collect();
+            for (number, &hash) in (0..).zip(&hashes) {
+                slots.find_or_add(hash, number, |_| false);
+            }
+            let before = slots.comparisons();
+            for _ in 0..100 {
+                slots.find_or_add(hashes[7], 4_000, |number| number == 7);
+            }
+            assert!(slots.comparisons() - before <= 800);
+        }
     }
 
     #[test]

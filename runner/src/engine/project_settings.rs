@@ -14,7 +14,8 @@ use super::{ImportAlias, SourcePackage};
 pub struct ProjectSettings {
     /// Crates, modules and packages of the project, sorted by folder.
     pub packages: Vec<SourcePackage>,
-    /// Other names for folders, from `paths` in `tsconfig.json`. The first match counts.
+    /// Other names for folders, from `paths` in `tsconfig.json`. As in TypeScript an exact name
+    /// counts first and then the pattern with the longest text before its `*`, whatever the order.
     pub aliases: Vec<ImportAlias>,
     /// Folders from which Python looks for modules.
     pub source_folders: Vec<PathBuf>,

@@ -1,14 +1,14 @@
 //! From tokens to the tree: one reader for each language, and the [`TreeReader`] that all of
 //! them use. [`NodeKind`](super::facts::NodeKind) says which shapes they write.
 
-mod checkpoint;
 mod go;
+mod moment;
 mod python;
 mod reader;
 mod rust;
 mod script;
 
-pub use checkpoint::Checkpoint;
+pub use moment::Moment;
 pub use reader::TreeReader;
 
 use super::Fuel;

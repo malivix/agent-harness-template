@@ -20,7 +20,7 @@ pub struct Tokens {
     pub end: Vec<u32>,
     /// The partner of a bracket or of a template, else [`Tokens::NONE`].
     pub mate: Vec<u32>,
-    /// 1: a line break stands before it.
+    /// [`Tokens::AFTER_BREAK`] or 0.
     pub flags: Vec<u8>,
     /// The first byte of each line.
     pub line_starts: Vec<u32>,
@@ -35,6 +35,17 @@ pub struct Tokens {
 impl Tokens {
     /// No partner.
     pub const NONE: u32 = u32::MAX;
+
+    /// A flag: a line break stands before the token.
+    pub const AFTER_BREAK: u8 = 1;
+
+    /// True when a line break stands before `token`. False for one that is not there.
+    #[must_use]
+    #[inline]
+    pub fn is_after_break(&self, token: u32) -> bool {
+        let flags = self.flags.get(token as usize);
+        flags.is_some_and(|flags| flags & Self::AFTER_BREAK != 0)
+    }
 
     /// How many tokens there are, with the last one.
     #[must_use]

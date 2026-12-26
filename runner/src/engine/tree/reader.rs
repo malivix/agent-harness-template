@@ -5,7 +5,7 @@ use super::super::facts::{
     Keyword, Node, NodeIndex, NodeKind, Operator, TokenGap, TokenKind, TokenSpan, Tokens, Tree,
 };
 use super::super::{Fuel, Limits};
-use super::Checkpoint;
+use super::Moment;
 
 /// Moves over the tokens of a file and writes its tree. All tree readers use it.
 ///
@@ -89,8 +89,7 @@ impl<'a> TreeReader<'a> {
     /// True when a line break stands before the next token.
     #[must_use]
     pub fn is_after_break(&self) -> bool {
-        let flags = self.tokens.flags.get(self.place as usize);
-        flags.is_some_and(|flags| flags & 1 != 0)
+        self.tokens.is_after_break(self.place)
     }
 
     /// True when the next token is this keyword.
@@ -251,45 +250,75 @@ impl<'a> TreeReader<'a> {
         self.tree.nodes.get_mut(node.index())
     }
 
-    /// This moment, for [`TreeReader::wrap`] and [`TreeReader::rewind`].
+    /// This moment, for [`TreeReader::wrap`].
+    #[inline]
     #[must_use]
-    pub fn mark(&self) -> Checkpoint {
-        Checkpoint::new(self.tree, self.place, self.depth)
+    pub fn moment(&self) -> Moment {
+        Moment {
+            place: self.place,
+            nodes: self.tree.nodes.len(),
+            functions: self.tree.functions.len(),
+            calls: self.tree.calls.len(),
+            closures: self.tree.closures.len(),
+        }
     }
 
     /// Starts a node around everything written since `start`, for a form that shows only later
     /// what it is, such as `a ? b : c`. Close it as any other. No node opened since `start` may
     /// still be open.
     ///
-    /// It moves those nodes by one and draws a step for each.
+    /// It moves those nodes and all marks that point at them, and draws a step for each node.
     ///
     /// # Errors
     ///
     /// [`Reason::OutOfFuel`].
-    pub fn wrap(&mut self, start: &Checkpoint, kind: NodeKind) -> Result<NodeIndex, Reason> {
-        let moved = self.tree.nodes.len().saturating_sub(start.nodes);
-        self.fuel.draw(moved as u64)?;
-        let last = self.open(kind)?;
-        if let Some(node) = self.node(last) {
-            node.token = start.place;
-        }
-        let first = NodeIndex(last.0 - u32::try_from(moved).unwrap_or(last.0));
-        self.tree.nodes[first.index()..].rotate_right(1);
-        for function in self.tree.functions.iter_mut().skip(start.functions) {
-            function.node.0 += 1;
-        }
-        for call in self.tree.calls.iter_mut().skip(start.calls) {
-            call.node.0 += 1;
-        }
-        Ok(first)
+    pub fn wrap(&mut self, start: Moment, kind: NodeKind) -> Result<NodeIndex, Reason> {
+        let [node] = self.wrap_in(start, [kind])?;
+        Ok(node)
     }
 
-    /// Goes back to `start` and drops all that was written since. The fuel stays drawn, so a
-    /// reader that tries too often stops.
-    pub fn rewind(&mut self, start: &Checkpoint) {
-        start.cut(self.tree);
-        self.place = start.place;
-        self.depth = start.depth;
+    /// The same with several nodes, each inside the one before it. All move at once.
+    ///
+    /// # Errors
+    ///
+    /// [`Reason::OutOfFuel`].
+    pub fn wrap_in<const N: usize>(
+        &mut self,
+        start: Moment,
+        kinds: [NodeKind; N],
+    ) -> Result<[NodeIndex; N], Reason> {
+        let moved = self.tree.nodes.len().saturating_sub(start.nodes);
+        self.fuel.draw(moved as u64)?;
+        let by = u32::try_from(moved).unwrap_or(u32::MAX);
+        let mut opened = [NodeIndex(0); N];
+        for (kind, index) in kinds.into_iter().zip(&mut opened) {
+            let last = self.open(kind)?;
+            if let Some(node) = self.node(last) {
+                node.token = start.place;
+            }
+            *index = NodeIndex(last.0.saturating_sub(by));
+        }
+        if let Some(nodes) = self.tree.nodes.get_mut(start.nodes..) {
+            nodes.rotate_right(N.min(nodes.len()));
+        }
+        let Tree {
+            functions,
+            calls,
+            closures,
+            ..
+        } = &mut *self.tree;
+        let functions = functions.iter_mut().skip(start.functions);
+        let calls = calls.iter_mut().skip(start.calls);
+        let closures = closures.iter_mut().skip(start.closures);
+        let marks = functions
+            .map(|mark| &mut mark.node)
+            .chain(calls.map(|mark| &mut mark.node))
+            .chain(closures.map(|mark| &mut mark.node));
+        for node in marks {
+            // The fuel of a file allows far fewer nodes than an index can count.
+            node.0 = node.0.saturating_add(u32::try_from(N).unwrap_or(u32::MAX));
+        }
+        Ok(opened)
     }
 
     /// One level deeper.

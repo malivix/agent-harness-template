@@ -7,7 +7,7 @@ use super::super::project_settings;
 use super::read_side;
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::{
-    ByteOrigin, Change, FactSet, PathClass, SideSet, SourceFile, SourceSet,
+    ByteOrigin, Change, FactSet, FileLook, PathClass, SideSet, SourceFile, SourceSet,
 };
 use crate::engine::{ByteSource, Work};
 
@@ -36,6 +36,7 @@ fn set() -> SourceSet {
         side,
         origin: ByteOrigin::Disk,
         size,
+        look: FileLook::Unknown,
     };
     SourceSet {
         root: PathBuf::new(),

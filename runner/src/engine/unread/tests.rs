@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::super::answer::{Gap, Reason};
-use super::super::facts::{ByteOrigin, Change, FileId, PathClass, SideSet, SourceFile, SourceSet};
+use super::super::facts::{
+    ByteOrigin, Change, FileId, FileLook, PathClass, SideSet, SourceFile, SourceSet,
+};
 use super::Unread;
 
 fn gap(path: &str) -> Gap {
@@ -21,6 +23,7 @@ fn set() -> SourceSet {
         side,
         origin: ByteOrigin::Disk,
         size: 1,
+        look: FileLook::Unknown,
     };
     let everywhere = SideSet::HEAD.with(SideSet::base(0));
     SourceSet {

@@ -27,6 +27,13 @@
 /// | `Await`, `Break`, `Continue`, `ListLoop`, `ListFilter` | none | - |
 /// | `Return`, `Throw` | the nodes of its expressions | - |
 ///
+/// **Names that a signature makes.** The parameters of a closure and the named results of Go have
+/// no rows of their own, so the first `Statement` of the body has a `Define` for each. The
+/// parameters of a function with a name stand in `Tree::parameters`. `count` counts the receiver
+/// of a method too: `self` of Rust and Python, and `(t T)` of Go.
+///
+/// **Jumps.** A `goto` of Go is a `Statement` whose token is the word `goto`.
+///
 /// **Which functions have a name.** In Rust, Python and Go only declared ones: a closure or a
 /// `lambda` stays a `Closure`, also as the value of a variable. TypeScript and JavaScript declare
 /// most functions as values, so there each function is a `Function` that the language itself gives
@@ -36,7 +43,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum NodeKind {
-    /// A function with a name, at any depth. Its token is the name.
+    /// A function with a name, at any depth. Its token is the name, or the `[` of a computed one.
     Function,
     /// A function without a name. Its last token is in `Tree::closures`.
     Closure,
@@ -74,8 +81,8 @@ pub enum NodeKind {
     Assign,
     /// A name that is made here, also by a loop, a pattern or a handler. Its token is the name.
     Define,
-    /// A call. Its token is the last name of what is called. `MACRO` for a macro of Rust, whose
-    /// inside is not read.
+    /// A call. Its token is the last name of what is called, or the last token of that when it is
+    /// no name. `MACRO` for a macro of Rust, whose inside is not read. `NEW` for `new A()`.
     Call,
     /// An `await`.
     Await,

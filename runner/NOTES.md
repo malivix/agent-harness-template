@@ -50,6 +50,7 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 - A part that is not built returns `Reason::NotBuilt` or `HarnessError::not_built`. Never return an empty result for it: that reads as "nothing found".
 - To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
+- After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.
 - Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it.
 
 ## Messages

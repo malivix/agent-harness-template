@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{ByteOrigin, PathClass, SideSet, SourceLanguage};
+use super::{ByteOrigin, FileLook, PathClass, SideSet, SourceLanguage};
 
 /// One version of one file. See [`FileId`](super::FileId).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,4 +25,6 @@ pub struct SourceFile {
     pub origin: ByteOrigin,
     /// Its size in bytes. It orders the work and decides how much memory a reader reserves.
     pub size: u64,
+    /// What the list saw of it on the disk.
+    pub look: FileLook,
 }

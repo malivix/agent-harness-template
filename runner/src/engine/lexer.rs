@@ -3,9 +3,9 @@
 mod go;
 mod line_breaks;
 mod python;
-mod rust;
+pub(super) mod rust;
 mod scanner;
-mod script;
+pub(super) mod script;
 
 pub use line_breaks::LineBreaks;
 pub use scanner::Scanner;

@@ -104,3 +104,9 @@ fn a_damaged_table_costs_only_its_own_rows() {
     let two = vec![table(&[(1, "a"), (2, "x")]), table(&[(2, "y")])];
     assert!(store().accept(joined(two), &[]).is_empty());
 }
+
+mod damage;
+mod faults;
+mod life;
+mod races;
+pub(super) mod steps;

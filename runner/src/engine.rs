@@ -21,6 +21,7 @@ mod byte_source;
 mod components;
 mod copies;
 mod def_use;
+mod dependency;
 pub mod facts;
 mod flow;
 mod fuel;
@@ -59,6 +60,7 @@ pub use byte_source::ByteSource;
 pub use components::Components;
 pub use copies::{CopyBlock, CopyIndex, CopySpan, copy_index};
 pub use def_use::{DefUse, Definition, NameRead, def_use};
+pub use dependency::Dependency;
 pub use flow::{EdgeKind, FlowBlock, FlowEdge, FlowGraph, flow};
 pub use fuel::Fuel;
 pub use graph::Graph;
@@ -88,7 +90,10 @@ pub use row_index::RowIndex;
 pub use source::{Checkout, changed_since, sources};
 pub use source_package::SourcePackage;
 pub use ticket::Ticket;
-pub use tree::{Checkpoint, TreeReader, tree};
+pub use tree::{Moment, TreeReader, tree};
 pub use unread::Unread;
 pub use work::Work;
 pub use work_counts::WorkCounts;
+
+#[cfg(test)]
+mod path_tests;

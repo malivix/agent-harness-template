@@ -1,4 +1,10 @@
-//! The `NameTable` type.
+//! The `NameTable` type, and what gives the texts of a file their numbers.
+
+mod marks;
+mod texts;
+
+pub(super) use marks::TokenMarks;
+pub(super) use texts::Texts;
 
 use std::hash::{BuildHasher, RandomState};
 

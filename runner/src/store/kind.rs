@@ -30,13 +30,14 @@ impl Kind {
         }
     }
 
-    /// The name of its folder.
+    /// The name of its folder. The version is in it, so another runner keeps its own rows.
     #[must_use]
-    pub fn folder(self) -> &'static str {
-        match self {
-            Self::Commits => "commits-1",
-            Self::CommitLines => "commit-lines-1",
-            Self::Outside => "outside-1",
-        }
+    pub fn folder(self) -> String {
+        let name = match self {
+            Self::Commits => "commits",
+            Self::CommitLines => "commit-lines",
+            Self::Outside => "outside",
+        };
+        format!("{name}-{}", self.version())
     }
 }

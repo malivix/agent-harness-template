@@ -68,7 +68,7 @@ fn statement(reader: &mut TreeReader<'_>) -> Result<(), Reason> {
 }
 
 fn value(reader: &mut TreeReader<'_>) -> Result<(), Reason> {
-    let start = reader.mark();
+    let start = reader.moment();
     if reader.kind() != TokenKind::Name {
         return Ok(());
     }
@@ -91,7 +91,7 @@ fn value(reader: &mut TreeReader<'_>) -> Result<(), Reason> {
         reader.step()?;
     }
     if reader.eat_operator(Operator::Question)? {
-        let node = reader.wrap(&start, NodeKind::Ternary)?;
+        let node = reader.wrap(start, NodeKind::Ternary)?;
         value(reader)?;
         reader.eat_operator(Operator::Colon)?;
         value(reader)?;
@@ -165,25 +165,38 @@ fn a_node_can_be_put_around_what_was_read() {
 }
 
 #[test]
-fn a_try_can_be_taken_back() {
+fn a_wrap_moves_every_mark_with_its_node() {
+    use NodeKind::{Closure, Condition, Ternary};
     let tokens = lex("a b c");
     let (mut fuel, mut tree) = (Fuel::for_tree(3), Tree::default());
     let mut reader = TreeReader::new(b"a b c", &tokens, &mut fuel, &mut tree);
-    let start = reader.mark();
-    let node = reader.leaf(NodeKind::Closure).unwrap();
-    let span = TokenSpan { first: 0, last: 1 };
-    let function = None;
-    let closures = &mut reader.tree().closures;
-    closures.push(ClosureMark {
+    let closure = |node| ClosureMark {
         node,
-        span,
-        function,
-    });
+        span: TokenSpan { first: 0, last: 1 },
+        function: None,
+    };
+    let before = reader.leaf(NodeKind::Closure).unwrap();
+    reader.tree().closures.push(closure(before));
     reader.step().unwrap();
-    reader.gap(0, 0, Reason::UnknownForm);
-    reader.rewind(&start);
-    assert_eq!(reader.place(), 0);
-    assert_eq!(tree, Tree::default());
+    let start = reader.moment();
+    let inside = reader.leaf(NodeKind::Closure).unwrap();
+    reader.tree().closures.push(closure(inside));
+    reader.step().unwrap();
+    let [outer, inner] = reader
+        .wrap_in(start, [NodeKind::Ternary, NodeKind::Condition])
+        .unwrap();
+    reader.close(inner);
+    reader.close(outer);
+    let wanted = [(Closure, 0), (Ternary, 2), (Condition, 1), (Closure, 0)];
+    assert_eq!(shape(&tree), wanted);
+    let places: Vec<u32> = tree.nodes.iter().map(|node| node.token).collect();
+    assert_eq!(
+        places,
+        [0, 1, 1, 1],
+        "a new node starts where the old ones do"
+    );
+    let marks: Vec<NodeIndex> = tree.closures.iter().map(|own| own.node).collect();
+    assert_eq!(marks, [NodeIndex(0), NodeIndex(3)]);
 }
 
 #[test]

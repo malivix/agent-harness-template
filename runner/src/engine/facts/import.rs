@@ -1,6 +1,6 @@
 //! The `Import` type.
 
-use super::{ImportKind, NameId, Rows};
+use super::{ImportForm, ImportKind, NameId, RowId, Rows};
 
 /// An import.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,8 +10,16 @@ pub struct Import {
     pub path: NameId,
     /// The names that it brings, in `FileRecord::import_names`. Empty for a whole module.
     pub names: Rows,
+    /// The new name of a whole module: `import a.b as c` and `extern crate a as b`.
+    pub here: Option<NameId>,
+    /// The file that `#[path = "x.rs"]` gives to a `mod x;`, without its quotes.
+    pub file: Option<NameId>,
+    /// The item around it, in `FileRecord::items`.
+    pub owner: Option<RowId>,
     /// How many folders up it starts.
     pub level: u16,
+    /// What it does with the path.
+    pub form: ImportForm,
     /// When it counts.
     pub kind: ImportKind,
     /// It also hands the names on: `pub use`, `export from`, `export type from`.

@@ -340,7 +340,12 @@ impl<'a> Scanner<'a> {
         self.tokens.start.push(start);
         self.tokens.end.push(end);
         self.tokens.mate.push(Tokens::NONE);
-        self.tokens.flags.push(u8::from(is_after_break));
+        let flags = if is_after_break {
+            Tokens::AFTER_BREAK
+        } else {
+            0
+        };
+        self.tokens.flags.push(flags);
         Ok(())
     }
 

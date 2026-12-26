@@ -1,18 +1,165 @@
 //! Finds the file behind each import.
+//!
+//! Each language has its own rules, and they all search the same tables: which files stand where
+//! ([`Places`]), what the manifests say ([`Packages`]), and which names a file binds
+//! ([`BoundNames`]). The tables take one pass over the project, and an import then costs a few
+//! lookups for each part of its path.
+//!
+//! A doubt is never settled by a guess. An import with two possible files, or with a file that
+//! may belong to another side, is unresolved.
 
-use super::super::answer::Reason;
+mod bound_names;
+mod go;
+mod packages;
+mod places;
+mod python;
+mod rust;
+mod rust_crates;
+mod rust_module;
+mod rust_scopes;
+mod script;
+mod script_files;
+mod standard;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use super::super::answer::{Gap, LineRange, Reason};
+use super::super::facts::{FileId, FileRecord, Import, NameId, SourceLanguage};
 use super::super::{Project, ProjectSettings, Work};
-use super::ImportGraph;
+use super::{ImportEdge, ImportGraph, OutsideImport};
+use bound_names::BoundNames;
+use packages::Packages;
+use places::Places;
+
+/// Steps for one edge. An edge takes 20 bytes, so with 40 steps for each token of the project the
+/// list stays below 50 bytes for each token, even when many files import a package of many files.
+const EDGE_STEPS: u64 = 16;
+
+/// Where an import leads. The files stand in the list that the caller gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Found {
+    /// To files of the project.
+    Files,
+    /// To a package, or to the standard library. The path starts with its name.
+    Outside(NameId),
+    /// To nothing that is certain.
+    Nothing,
+}
+
+/// What a name at the start of a path means.
+enum Target<T> {
+    /// Something of the project.
+    Ours(T),
+    /// A package or the standard library.
+    Outside,
+    /// Nothing, or more than one thing.
+    Nothing,
+}
+
+/// What all languages search.
+struct Tables<'a> {
+    project: &'a Project,
+    work: &'a Work,
+    places: Places<'a>,
+    packages: Packages<'a>,
+    names: BoundNames<'a>,
+
+    /// Manifests that were not read. Then a name that no manifest has may still be one of ours.
+    has_gaps: bool,
+}
 
 /// Resolves all imports of `project`.
 ///
 /// # Errors
 ///
-/// [`Reason::WorkLimit`], [`Reason::Deadline`] or [`Reason::NotBuilt`].
+/// [`Reason::WorkLimit`] or [`Reason::Deadline`].
 pub fn imports(
-    _project: &Project,
-    _settings: &ProjectSettings,
-    _work: &Work,
+    project: &Project,
+    settings: &ProjectSettings,
+    work: &Work,
 ) -> Result<ImportGraph, Reason> {
-    Err(Reason::NotBuilt)
+    let places = Places::new(project);
+    let packages = Packages::new(settings, &places);
+    let tables = Tables {
+        project,
+        work,
+        places,
+        packages,
+        names: BoundNames::new(project, work)?,
+
+        has_gaps: !settings.gaps.is_empty(),
+    };
+    let rust = rust::Rust::new(&tables, settings);
+    let python = python::Python::new(&tables, settings);
+    let script = script::Script::new(&tables, settings);
+    let mut graph = ImportGraph::default();
+    let mut files: Vec<FileId> = Vec::new();
+    for record in project.records() {
+        if record.imports.is_empty() {
+            continue;
+        }
+        for (row, import) in (0_u32..).zip(&record.imports) {
+            work.draw(1 + u64::from(import.names.len()))?;
+            files.clear();
+            let found = match record.language {
+                SourceLanguage::Rust => rust.find(record, (row, import), &mut files)?,
+                SourceLanguage::Python => python.find(record, import, &mut files)?,
+                SourceLanguage::TypeScript | SourceLanguage::Script => {
+                    script.find(record, import, &mut files)?
+                }
+                SourceLanguage::Go => go::find(&tables, record, import, &mut files)?,
+            };
+            add(
+                &mut graph,
+                (project, record),
+                (row, import),
+                (found, &mut files),
+            );
+        }
+    }
+    // Records come in the order of their files and imports in the order of their rows, so this
+    // finds sorted lists. It holds the promise also for a record that was built another way.
+    graph.edges.sort_unstable();
+    graph.outside.sort_unstable();
+    Ok(graph)
 }
+
+/// Puts one import into exactly one of the three lists.
+fn add(
+    graph: &mut ImportGraph,
+    (project, record): (&Project, &FileRecord),
+    (row, import): (u32, &Import),
+    (found, files): (Found, &mut Vec<FileId>),
+) {
+    let from = record.file;
+    match found {
+        Found::Files if !files.is_empty() => {
+            files.sort_unstable();
+            files.dedup();
+            graph.edges.extend(files.iter().map(|&to| ImportEdge {
+                from,
+                import: row,
+                to,
+                kind: import.kind,
+                hands_on: import.hands_on,
+            }));
+        }
+        Found::Outside(path) => graph.outside.push(OutsideImport {
+            from,
+            import: row,
+            path,
+        }),
+        Found::Files | Found::Nothing => {
+            let file = project.sources().file(from);
+            graph.unresolved.push(Gap {
+                path: file.map_or_else(|| Arc::from(Path::new("")), |file| Arc::clone(&file.path)),
+                lines: Some(LineRange::one(import.line)),
+                reason: Reason::UnclearLink,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

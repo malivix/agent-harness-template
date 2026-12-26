@@ -6,7 +6,9 @@ use std::sync::Arc;
 use super::super::{Answers, Catalog, MeasureId, RowReport, ViewParts};
 use super::View;
 use crate::engine::answer::{Gap, Reason};
-use crate::engine::facts::{Change, FactSet, SourceFile, SourceSet};
+use crate::engine::facts::{
+    Change, FactSet, FileId, FileRecord, ImportName, SourceFile, SourceLanguage, SourceSet,
+};
 use crate::engine::{
     ByteSource, NameTable, Project, ProjectParts, ProjectSettings, Reading, Unread, Work,
     WorkCounts,
@@ -36,10 +38,20 @@ fn reading() -> Reading {
             commits: Vec::new(),
         },
     });
+    // More rows than the tokens of the project pay for: a join over them stops, and nothing else.
+    let mut names = NameTable::default();
+    let text = names.add("a").unwrap();
+    let name = ImportName {
+        name: text,
+        here: text,
+    };
     let parts = ProjectParts {
         sources: Arc::clone(&sources),
-        records: Vec::new(),
-        names: Arc::new(NameTable::default()),
+        records: vec![Arc::new(FileRecord {
+            import_names: vec![name; 200_000].into(),
+            ..FileRecord::empty(FileId(0), SourceLanguage::Rust)
+        })],
+        names: Arc::new(names),
         kept: Vec::new(),
         pairs: Vec::new(),
         settings: ProjectSettings::default(),
@@ -88,10 +100,11 @@ fn after(ask: impl FnOnce(&View<'_>)) -> Vec<RowReport> {
 fn a_join_that_failed_is_a_gap_of_the_rows_that_need_it() {
     let reports = after(|view| {
         let asked = view.head().imports(view.work());
-        assert_eq!(asked.unwrap_err(), Reason::NotBuilt);
+        assert_eq!(asked.unwrap_err(), Reason::WorkLimit);
+        assert_eq!(view.work().stopped(), None);
     });
     assert_eq!(reports[0].answers.gaps, []);
-    assert_eq!(reports[1].answers.gaps, [Gap::whole(Reason::NotBuilt)]);
+    assert_eq!(reports[1].answers.gaps, [Gap::whole(Reason::WorkLimit)]);
 }
 
 #[test]

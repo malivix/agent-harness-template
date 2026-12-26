@@ -4,9 +4,9 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Nothing here is built. The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Wave 1 is built: the engine reads the files, joins the imports and keeps the history. No row uses it yet, and `harness verify` does not start it. The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
-Marks: **[M]** measured on one Apple M2 Max with files in memory, **[E]** estimate. Linux, Windows and a cold file cache were never tried.
+Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Linux, Windows and a cold file cache were never tried.
 
 ## 1. The design in short
 
@@ -235,6 +235,8 @@ A row that the owner lets stop a change moves to a second step, `measure-gates`.
 
 - The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
 - Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
+- **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
+- Eight dense files of 8 MiB broke the memory limit: 691 to 863 MiB instead of 626. This is open.
 - **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. Time is compared only in the scheduled run, old and new program in turn, and only reported.
 
 ## 10. How it is proven right

@@ -1,0 +1,265 @@
+//! What a file is for, from its path and from what it says about itself.
+
+use std::path::Path;
+
+use crate::engine::facts::{PathClass, SourceLanguage};
+use crate::walk::path_text;
+
+/// So many bytes at the start of a file are searched for a mark.
+pub(super) const MARK_BYTES: usize = 1024;
+/// So many lines.
+const MARK_LINES: usize = 10;
+
+/// Folders with code from elsewhere.
+const VENDORED: &[&str] = &[
+    "vendor",
+    "vendored",
+    "third_party",
+    "third-party",
+    "node_modules",
+    "bower_components",
+];
+
+/// Folders that a program writes.
+const GENERATED: &[&str] = &["__generated__", "generated"];
+
+/// What a program puts into the names of its files.
+const GENERATED_NAMES: &[&str] = &[
+    ".generated.",
+    ".gen.",
+    "_generated.",
+    ".pb.",
+    "_pb2.",
+    "_pb2_grpc.",
+];
+
+/// Names of a file or folder whose code is a test, without the ending.
+const TESTS: &[&str] = &[
+    "test",
+    "tests",
+    "__tests__",
+    "testdata",
+    "conftest",
+    "fixtures",
+    "spec",
+    "specs",
+    "e2e",
+    "bench",
+    "benches",
+];
+
+/// Endings of texts for people.
+const DOCUMENTS: &[&str] = &["md", "mdx", "rst", "adoc", "txt"];
+
+/// Endings of manifests, locks and settings.
+const SETTINGS: &[&str] = &[
+    "toml",
+    "yaml",
+    "yml",
+    "json",
+    "jsonc",
+    "json5",
+    "ini",
+    "cfg",
+    "conf",
+    "lock",
+    "properties",
+    "mod",
+    "sum",
+    "work",
+];
+
+/// Names of settings without such an ending.
+const SETTING_NAMES: &[&str] = &[
+    "Makefile",
+    "Dockerfile",
+    "Justfile",
+    "justfile",
+    "CODEOWNERS",
+];
+
+/// Names of documents without such an ending.
+const DOCUMENT_NAMES: &[&str] = &["LICENSE", "NOTICE", "README", "CHANGELOG", "AUTHORS"];
+
+/// The class from the path alone. A change cannot alter it for a file that stays where it is.
+pub(super) fn of_path(path: &Path) -> PathClass {
+    let text = path_text(path);
+    let (folders, name) = text.rsplit_once('/').unwrap_or(("", &text));
+    let in_folder = |names: &[&str]| folders.split('/').any(|part| names.contains(&part));
+    let has = |marks: &[&str]| marks.iter().any(|mark| name.contains(mark));
+    let ending = path.extension().and_then(|ending| ending.to_str());
+    let ends = |endings: &[&str]| ending.is_some_and(|ending| endings.contains(&ending));
+    if in_folder(VENDORED) || has(&[".min."]) {
+        PathClass::Vendored
+    } else if in_folder(GENERATED) || has(GENERATED_NAMES) || name.starts_with("zz_generated") {
+        PathClass::Generated
+    } else if in_folder(TESTS) || is_test(name) {
+        PathClass::Test
+    } else if SourceLanguage::of(path).is_some() {
+        PathClass::Product
+    } else if ends(DOCUMENTS) || DOCUMENT_NAMES.contains(&name) {
+        PathClass::Document
+    } else if ends(SETTINGS) || SETTING_NAMES.contains(&name) || name.starts_with('.') {
+        PathClass::Setting
+    } else {
+        PathClass::Product
+    }
+}
+
+/// What a file says about its origin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Mark {
+    /// Nothing.
+    #[default]
+    None,
+    /// A program wrote it.
+    Generated,
+}
+
+/// The class from the path and what [`mark_of`] found.
+pub(super) fn of(path: &Path, mark: Mark) -> PathClass {
+    match of_path(path) {
+        PathClass::Product | PathClass::Test if mark == Mark::Generated => PathClass::Generated,
+        class @ (PathClass::Product
+        | PathClass::Test
+        | PathClass::Generated
+        | PathClass::Vendored
+        | PathClass::Document
+        | PathClass::Setting) => class,
+    }
+}
+
+fn is_test(name: &str) -> bool {
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    let is_python = Path::new(name)
+        .extension()
+        .is_some_and(|ending| ending == "py");
+    TESTS.contains(&stem)
+        || stem.ends_with("_test")
+        || stem.ends_with("_tests")
+        || (is_python && stem.starts_with("test_"))
+        || name.contains(".test.")
+        || name.contains(".spec.")
+}
+
+/// Looks for a comment in the first lines that says that a program wrote the file: `@generated`,
+/// or "generated" with "do not edit" in the same line or the next one. One of the two alone is not
+/// enough, because people write both.
+pub(super) fn mark_of(text: &[u8]) -> Mark {
+    if says_generated(text) {
+        Mark::Generated
+    } else {
+        Mark::None
+    }
+}
+
+fn says_generated(text: &[u8]) -> bool {
+    let text = &text[..text.len().min(MARK_BYTES)];
+    let text = String::from_utf8_lossy(text).to_ascii_lowercase();
+    let (mut said_generated, mut said_keep) = (false, false);
+    for line in text.lines().take(MARK_LINES) {
+        let line = line.trim_start();
+        if !line.starts_with(['/', '#', '*', '<', '"', '\'']) {
+            (said_generated, said_keep) = (false, false);
+            continue;
+        }
+        let sure = ["automatically generated", "auto-generated", "autogenerated"];
+        // `@generated` in quotes is talk about the mark.
+        let has_mark = line
+            .split_once("@generated")
+            .is_some_and(|(before, _)| !before.ends_with(['`', '"', '\'']));
+        let keep = [
+            "do not edit",
+            "do not modify",
+            "do not change",
+            "don't edit",
+        ];
+        let generated = line.contains("generated");
+        let kept = keep.iter().any(|words| line.contains(words));
+        if has_mark
+            || sure.iter().any(|words| line.contains(words))
+            || (generated || said_generated) && (kept || said_keep)
+        {
+            return true;
+        }
+        (said_generated, said_keep) = (generated, kept);
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_path_decides() {
+        for (path, class) in [
+            ("src/a.rs", PathClass::Product),
+            ("src/latest.rs", PathClass::Product),
+            ("src/generated_drift.rs", PathClass::Product),
+            ("vendor.rs", PathClass::Product),
+            ("app/query.sql", PathClass::Product),
+            ("src/tests.rs", PathClass::Test),
+            ("tests/data/a.json", PathClass::Test),
+            ("pkg/a_test.go", PathClass::Test),
+            ("pkg/test_a.py", PathClass::Test),
+            ("web/a.spec.ts", PathClass::Test),
+            ("vendor/x/a_test.go", PathClass::Vendored),
+            ("web/node_modules/a/index.js", PathClass::Vendored),
+            ("web/jquery.min.js", PathClass::Vendored),
+            ("api/a.pb.go", PathClass::Generated),
+            ("api/a_pb2.pyi", PathClass::Generated),
+            ("api/zz_generated.deepcopy.go", PathClass::Generated),
+            ("web/generated/a.ts", PathClass::Generated),
+            ("docs/a.md", PathClass::Document),
+            ("LICENSE", PathClass::Document),
+            ("Cargo.toml", PathClass::Setting),
+            ("go.mod", PathClass::Setting),
+            (".github/workflows/ci.yml", PathClass::Setting),
+            (".gitignore", PathClass::Setting),
+        ] {
+            assert_eq!(of_path(Path::new(path)), class, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_mark_counts_only_where_code_is_read() {
+        assert_eq!(of(Path::new("a.rs"), Mark::Generated), PathClass::Generated);
+        assert_eq!(
+            of(Path::new("tests/a.rs"), Mark::Generated),
+            PathClass::Generated
+        );
+        assert_eq!(
+            of(Path::new("vendor/a.rs"), Mark::Generated),
+            PathClass::Vendored
+        );
+        assert_eq!(of(Path::new("a.rs"), Mark::None), PathClass::Product);
+    }
+
+    #[test]
+    fn programs_mark_their_files_and_people_talk_about_marks() {
+        for text in [
+            "// Code generated by x. DO NOT EDIT.\npackage a\n",
+            "// @generated by prost-build\n",
+            "/**\n * @generated SignedSource<<1>>\n */\n",
+            "# This file was generated by x.\r\n# Do not edit it.\r\n",
+            "\"\"\"Automatically generated file.\n",
+            "// <auto-generated>\n",
+        ] {
+            assert!(says_generated(text.as_bytes()), "{text}");
+        }
+        let far = format!("{}// @generated\n", "// a\n".repeat(MARK_LINES));
+        for text in [
+            "// Do not edit the order below.\n",
+            "// Reads the generated code.\n",
+            "// Looks for `@generated` in a file.\n",
+            "let a = 1; // @generated\n",
+            "// The generated code.\nuse a;\n// Do not edit.\n",
+            far.as_str(),
+            "",
+        ] {
+            assert!(!says_generated(text.as_bytes()), "{text}");
+        }
+        assert!(!says_generated(b"\xff\xfe\n"));
+    }
+}

@@ -807,7 +807,7 @@ mod tests {
     }
 
     #[test]
-    fn fixed_values_replace_equivalent_parent_names() {
+    fn fixed_values_keep_names_that_differ_in_case() {
         let mut env = Env::from([("test_endpoint".into(), "parent".into())]);
         let own = BTreeMap::from([("TEST_ENDPOINT".to_owned(), "fixed".to_owned())]);
         apply_fixed(&mut env, &own);

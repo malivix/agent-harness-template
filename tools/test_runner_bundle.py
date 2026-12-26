@@ -153,9 +153,7 @@ class Bundle(unittest.TestCase):
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         self.assertEqual(archive.name, digest + ".gz")
         self.assertEqual(pins["ci"]["runner_archive"], "file:" + digest)
-        self.assertEqual(
-            pins["ci"]["runner_fingerprint"], info["runner_fingerprint"]
-        )
+        self.assertEqual(pins["ci"]["runner_fingerprint"], info["runner_fingerprint"])
         rows = (self.bundle / "SHA256SUMS").read_text().splitlines()
         self.assertEqual(
             [row.split("  ")[1] for row in rows],

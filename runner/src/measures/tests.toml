@@ -1,0 +1,98 @@
+# The rows of the unit `tests`. See `measures/row_text.rs` for the fields.
+
+[weakened-tests]
+name = "Weakened, removed or skipped tests"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "both"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["base", "change", "tests"]
+trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed"
+computes = "Extract (test, normalised assertion text) multisets of changed test files at base and head, pair moved assertions by hash, report the difference plus lost tests and new skips; O(bytes of changed test files)."
+threshold = "0 without a stated reason"
+unknown_when = "no merge base"
+fault = "assert_eq!(x, 3) becomes assert!(x > 0)"
+lookalike = "A test moved unchanged to another file or only reformatted"
+proof = "judged"
+tried = "64"
+
+[tests-without-check]
+name = "Tests without a real check"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tests", "links", "base"]
+trust = "heuristic: helpers behind traits, fixtures or dynamic dispatch are missed and look like none"
+computes = "For each test span classify assertion kinds in the body and in same-repository helpers to call depth 2 by name; none/weak/strong is the maximum found; O(test bytes + calls)."
+threshold = "new tests of level none = 0"
+unknown_when = "doubtful links"
+fault = "A new test that calls parse(x) and checks nothing"
+lookalike = "A test whose check sits in helper assert_valid(), or a Rust test returning Result with ?"
+proof = "smoke"
+tried = "77"
+
+[assertions-per-changed-test]
+name = "Assertions for each changed test"
+area = "Tests: result, stability and what they check"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "tests", "runs"]
+trust = "heuristic: macro or table-driven assertions count once"
+computes = "Count assertion calls in changed test spans and divide by changed tests; same walk as tests-without-check; O(test bytes)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "input unread"
+fault = "A changed test that lost 3 of 4 assertions shows 4 to 1"
+lookalike = "A table-driven test with one assertion over 20 rows must not be called poor"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+tried = "77"
+
+[code-knows-test]
+name = "Product code that knows its test"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "tree", "literals", "tests", "base"]
+trust = "heuristic: a real domain constant can stand in both places"
+computes = "In added product conditions look for test-runner names, CI variables, test IDs, and constants equal to a non-trivial literal passed in a test, through a hash join; O(changed bytes + test literals)."
+threshold = "0 new without a reason"
+unknown_when = "input unread"
+fault = 'if input == "case-7f3" { return 42 } where a test uses "case-7f3"'
+lookalike = "if status == 404 with a test that also uses 404; trivial and well-known constants are excluded"
+proof = "judged"
+
+[tests-in-quarantine]
+name = "Tests in quarantine"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tests", "history", "declared"]
+trust = "approximate: line history resets when a line is moved or reformatted"
+computes = "List skip, ignore and flaky markers in test spans and quarantine files, take the entry date from line history and check owner and end date; O(markers x file history)."
+threshold = "each entry has an owner and an end date; none past it"
+unknown_when = "nothing declared; shallow or partial clone"
+fault = "A skip marker with end date 2020-01-01"
+lookalike = "A test skipped only on Windows by a platform condition"
+proof = "smoke"

@@ -1,0 +1,58 @@
+# The rows of the unit `intervals`. See `measures/row_text.rs` for the fields.
+
+[analyzer-selectivity]
+name = "Selectivity of a sound analyzer"
+area = "Formal methods"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "ci"
+languages = ["rust", "go"]
+facts = ["def-use", "evidence", "flow", "base"]
+trust = 'heuristic: without full types and aliasing our analysis is not sound, so "proven" is too strong a word'
+computes = "From the interval analysis of new-unproven-checks: checks proven safe divided by all index, division and overflow checks in analysed functions; O(functions)."
+threshold = "no worse than the base on equal checks"
+unknown_when = "tool absent; part of the file unread"
+fault = "a[i] with an unchecked parameter i is not proven"
+lookalike = "for i in 0..a.len() { a[i] } is proven"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[new-unproven-checks]
+name = "New alarms of a sound analyzer"
+area = "Formal methods"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "go"]
+facts = ["def-use", "evidence", "flow", "base"]
+trust = "heuristic: calls return unknown, no aliasing, so true and false alarms mix"
+computes = "Interval fixpoint with widening for integer locals inside each changed function; report index, division and narrowing sites not bounded, minus the base by (function, operation, normalised text); near linear for each function."
+threshold = "0 or a guard, or a reason"
+unknown_when = "tool absent; part of the file unread"
+fault = "New x / n without n != 0 check"
+lookalike = "x / n after if n == 0 { return }"
+proof = "smoke"
+
+[widening-loss]
+name = "Precision lost by widening **(own)**"
+area = "Formal methods"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["rust", "go"]
+facts = ["def-use", "flow", "base"]
+trust = "exact: about our own analyzer only"
+computes = "Counter inside the same fixpoint: variables with a finite bound in the loop condition and an unlimited interval after narrowing; O(loops)."
+threshold = "worse than at the merge base; mark only"
+unknown_when = "part of the file unread"
+fault = "while i < n { i += k } loses the bound"
+lookalike = "for i in 0..10 keeps it"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

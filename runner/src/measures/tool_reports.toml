@@ -1,0 +1,95 @@
+# The rows of the unit `tool_reports`. See `measures/row_text.rs` for the fields.
+
+[type-and-lint-findings]
+name = "Findings of the type checker and chosen lints"
+area = "Trust in the checks"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact as a count of what the tool reports; the tool has its own false alarms"
+computes = "Run the compiler or linter of the language in its machine format and count findings; output that cannot be parsed or 0 files read gives unknown; cost of the tool."
+threshold = "0"
+unknown_when = "tool absent"
+fault = "A call with a wrong argument type."
+lookalike = "A right call through an alias of the same type."
+proof = "planted"
+
+[formatter-differences]
+name = "Formatter differences"
+area = "Trust in the checks"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact for the installed formatter version"
+computes = "Run the formatter in check mode and count the listed files; O(bytes)."
+threshold = "0"
+unknown_when = "tool absent"
+fault = "One line with wrong indent."
+lookalike = "A block that the formatter is told to skip."
+proof = "planted"
+
+[useless-operations]
+name = "Useless operations"
+area = "Copies and dead code"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact for the kinds that compilers and linters report; checks already decided need value ranges that our engine does not have"
+computes = "Run the linter rules for unused stores, constant conditions and operations without effect, take new findings against the base; cost of the tool. Later the engine may add never-read stores from def-use."
+threshold = "0 new"
+unknown_when = "tool absent"
+fault = "A value that is assigned twice before the first read."
+lookalike = "A store that a closure or deferred call reads later."
+proof = "planted"
+
+[type-coverage]
+name = "Type coverage"
+area = "Language and type safety"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "ci"
+languages = ["python", "typescript"]
+facts = ["evidence", "tree"]
+trust = "exact with the tool of the language; our own count sees only written annotations and must carry that name"
+computes = "Run the coverage report of the type checker and read known / all; absent tool gives unknown; one type check. For Rust and Go always 100 %, so no row."
+threshold = "must not fall"
+unknown_when = "tool absent"
+fault = "A Python module that loses the annotations of five functions."
+lookalike = "A local without annotation whose type is inferred."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[match-exhaustiveness]
+name = "Match exhaustiveness and dead arms"
+area = "Exhaustiveness: is every path clear?"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact where the compiler knows the closed type (Rust, TypeScript with never); in Python by mypy or pyright; Go only by an extra linter"
+computes = "Run the compiler or linter with its exhaustiveness rule and read missing cases and dead arms; an unset rule gives unknown; cost of the tool."
+threshold = "missing = 0"
+unknown_when = "tool absent"
+fault = "A new variant without an arm in a TypeScript switch with never."
+lookalike = "A match over text with a default arm."
+proof = "planted"

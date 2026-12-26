@@ -1,5 +1,6 @@
 //! The `CheckOutput` type of the `checks` module, in its own file (CODE-13).
 
+use crate::engine::answer::Gap;
 use crate::record::Finding;
 
 /// What a check found.
@@ -7,6 +8,11 @@ use crate::record::Finding;
 pub struct CheckOutput {
     /// How many items the check looked at. Each check states its unit.
     pub examined: u64,
+    /// How many items it should have looked at, in the same unit. `None` when the check does not
+    /// know; then only `examined` counts.
+    pub expected: Option<u64>,
+    /// What it could not look at, each with its reason.
+    pub unread: Vec<Gap>,
     /// Every problem, in the order found.
     pub findings: Vec<Finding>,
     /// The reason the check had nothing to look at on this run, such as an event it does not

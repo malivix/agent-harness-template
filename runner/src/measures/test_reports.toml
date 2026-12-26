@@ -1,0 +1,151 @@
+# The rows of the unit `test_reports`. See `measures/row_text.rs` for the fields.
+
+[test-pass-gate]
+name = "Test pass gate"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact: only for tests the runner lists; a test that the runner never collected is invisible"
+computes = "Run every test once with zero retries, parse the runner report, count items whose first attempt failed, crashed or timed out; T=0 or a truncated report gives unknown; O(T)."
+threshold = "F = 0; all tests before merge"
+unknown_when = "report absent or cut"
+fault = "A test asserts add(2,2)==5: that test ID is named"
+lookalike = "A test that expects an error and gets it; an ignored test is counted apart, not as failed"
+proof = "planted"
+
+[test-time]
+name = "Test time"
+area = "Build and CI"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "approximate: machine noise; parallel tests share time"
+computes = "Read duration for each test from the report, median, P95 and slowest ten, compare with declared limit; O(T)."
+threshold = "declared time limit for each test"
+unknown_when = "report absent or cut"
+fault = "A test with sleep(30)"
+lookalike = "The first test that pays for a shared setup"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[requirement-test-links]
+name = "Requirements with a passing test, both ways"
+area = "Requirements, process and review"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["documents", "tests", "evidence"]
+trust = "exact: that a linked test passed; not that it checks the requirement"
+computes = "Join requirement IDs with IDs in test names or tags and with the report, two shares; O(n)."
+threshold = "1 for requirements of this change"
+unknown_when = "report absent or cut"
+fault = "REQ-12 of this change without a test"
+lookalike = "A requirement marked as checked by hand"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[threats-with-test]
+name = "Threats with a refusing test"
+area = "Security"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["declared", "evidence"]
+trust = "exact: that the test ran; not that it refuses the threat"
+computes = "Join a declared threat list (boundary, test ID) with the test report; O(n)."
+threshold = "1 for changed boundaries"
+unknown_when = "nothing declared; report absent or cut"
+fault = 'Boundary "webhook" with a test ID that does not exist'
+lookalike = "A test renamed together with its entry"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[examples-that-run]
+name = "Examples that run"
+area = "Naming, readability and documents"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["documents", "evidence"]
+trust = "exact for what is run; share not run is printed"
+computes = "Rust doctest, Python doctest, Go Example functions by the test tool; TypeScript has no standard way, so unknown; failures / runnable and new marks not to run; build dominates."
+threshold = "0 failures, no new 'do not run'"
+unknown_when = "report absent or cut"
+fault = "A document example that calls a renamed function."
+lookalike = "An example marked as not runnable at the base."
+proof = "planted"
+
+[broken-properties]
+name = "Broken properties and relations"
+area = "Property tests and fuzzing"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tests", "evidence"]
+trust = "exact: a counterexample is real if the rule is right; zero is only a bound"
+computes = "Run declared property tests (proptest, Hypothesis, fast-check, Go fuzz or rapid), parse counterexamples and passes, print n and 3/n; O(cases)."
+threshold = "0, where a rule is declared"
+unknown_when = "report absent or cut"
+fault = "decode(encode(x)) != x for x with a zero byte"
+lookalike = "A property that discards all inputs is unknown, not pass"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[generator-discard-share]
+name = "Discard share of a generator"
+area = "Property tests and fuzzing"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new", over = 0.5 }
+run = "verify"
+languages = ["python", "typescript", "rust"]
+facts = ["evidence"]
+trust = "exact: where the library prints it; proptest and Go fuzz only in part, else unknown"
+computes = "Read used and discarded counts from the statistics of the property library; O(1)."
+threshold = "above 50 %: rewrite the generator; used = 0: unknown, not pass"
+unknown_when = "report absent or cut"
+fault = "assume(x % 1000 == 0) discards 99.9 %"
+lookalike = "A generator that builds multiples of 1000 directly"
+proof = "planted"
+
+[generator-label-coverage]
+name = "Label coverage of generated inputs"
+area = "Property tests and fuzzing"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["python", "typescript", "rust"]
+facts = ["evidence", "declared"]
+trust = "approximate: statistical, print error levels"
+computes = "Count declared labels among used inputs and apply a sequential confidence interval to each share; O(inputs)."
+threshold = "each declared label at its wanted share, for example error case 5 %"
+unknown_when = "nothing declared; report absent or cut"
+fault = 'Label "error case" wanted 5 %, seen 0.1 %'
+lookalike = "A label at 4.9 % with an undecided interval says go on"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"

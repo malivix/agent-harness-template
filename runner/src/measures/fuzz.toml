@@ -1,0 +1,77 @@
+# The rows of the unit `fuzz`. See `measures/row_text.rs` for the fields.
+
+[fuzz-crashes]
+name = "Crashes found by fuzzing"
+area = "Property tests and fuzzing"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "go", "python", "typescript"]
+facts = ["evidence", "base"]
+trust = "exact: for replay; grouping by stack is approximate"
+computes = "Replay every saved input on head and base with a time limit, group crashes by normalised top stack frames, report groups not on base; O(corpus); campaigns separate."
+threshold = "0 in replay of saved inputs"
+unknown_when = "report absent or cut; no merge base"
+fault = "Saved input of 3 bytes makes the parser panic on head"
+lookalike = "A crash that also happens on base is listed as old"
+proof = "rig"
+
+[fuzz-discovery-chance]
+name = "Chance that the next input finds something new"
+area = "Property tests and fuzzing"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", under = 1 }
+run = "schedule"
+languages = ["rust", "go", "python"]
+facts = ["evidence"]
+trust = "approximate: valid for random inputs, biased for coverage-guided choice"
+computes = "Keep a hit count for each coverage element, f1 = inputs owning an element hit once, print f1/n; O(1) for each input."
+threshold = "stop when U x inputs for each hour is below 1"
+unknown_when = "no coverage report"
+fault = "A campaign stopped after 100 inputs, each finding new code"
+lookalike = "A campaign flat for hours shows near 0"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[reachable-coverage-estimate]
+name = "Estimated reachable coverage"
+area = "Property tests and fuzzing"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "go", "python"]
+facts = ["evidence", "runs"]
+trust = "approximate: Chao1 is a lower bound for unseen elements, so the share is too high"
+computes = "S/(S+f1^2/(2 f2)) from the same counters, unknown if f2=0; O(1)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no coverage report"
+fault = "Many elements seen once: share well below 1"
+lookalike = "All elements seen often: share 1 does not mean all code"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[fuzzer-comparison]
+name = "Fuzzer comparison: time to fault and A12"
+area = "Property tests and fuzzing"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact: arithmetic; the runs decide"
+computes = "Given at least 20 times-to-find for each side, compute the rank sum A12 and log-rank test with censoring; O(m log m)."
+threshold = "p below 0.05 and A12 above 0.64, a convention"
+unknown_when = "input unread"
+fault = "Side B finds the fault in half the time in 20 runs"
+lookalike = "Two runs of the same fuzzer: A12 near 0.5"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

@@ -81,6 +81,8 @@ pub fn parse(
         0
     };
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,

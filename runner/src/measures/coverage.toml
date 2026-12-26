@@ -1,0 +1,168 @@
+# The rows of the unit `coverage`. See `measures/row_text.rs` for the fields.
+
+[crap]
+name = "CRAP"
+area = "Size and complexity"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", over = 30 }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "evidence"]
+trust = "approximate: coverage says run, not checked"
+computes = "Join line or branch coverage with v(G) per span, CC^2 x (1 - cov)^3 + CC; a function that is not in the report gives unknown, not 0 %; O(functions) after a coverage run."
+threshold = "30 (convention); above CC 30 no coverage can pass"
+unknown_when = "no coverage report"
+fault = "A new function with v = 12 that no test runs."
+lookalike = "The same function run in full by tests scores 12."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[error-paths-tested]
+name = "Error paths run by a test"
+area = "Error handling"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "evidence", "change"]
+trust = "approximate: run is known, checked is not without the assertion side; ? in Rust needs region coverage"
+computes = "Error branches in changed lines (handlers, error returns, ?) joined with branch or region coverage; run / all, and the open ones; no report gives unknown; O(branches) after the coverage run."
+threshold = "changed error path never run: ask"
+unknown_when = "no coverage report"
+fault = "A new error return that no test runs."
+lookalike = "A new error return run by a test that expects the error."
+proof = "rig"
+
+[outcomes-no-test-names]
+name = "Outcomes that no test names **(variant)**"
+area = "Exhaustiveness: is every path clear?"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "evidence"]
+trust = "heuristic: reached is known, checked is guessed; 27 of 80 entries of a close form were useful (76)"
+computes = "List returns, error kinds and panics per changed function, join with coverage lines per ending, list at most 5 that are never reached; O(endings) after the coverage run."
+threshold = "new error kinds never reached: list at most 5"
+unknown_when = "no coverage report; report absent or cut"
+fault = "A new error kind that no test reaches."
+lookalike = "An ending reached by a test that asserts on the error kind."
+proof = "smoke"
+
+[tests-reaching-change]
+name = "Tests that a change reaches"
+area = "Tests: result, stability and what they check"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", under = 1 }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change"]
+trust = "approximate: data files, environment and generated code are not in the map"
+computes = "Look up tests whose recorded run touched a changed file, all tests if a file is new or unmapped, and divide their recorded time by the total; O(changed files) after one recorded full run."
+threshold = "every changed file is in the map, else all tests; all tests still run before the merge"
+unknown_when = "no coverage report"
+fault = "A test that runs changed function f is in the list"
+lookalike = "A test that only shares the binary but never enters the file is not"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+tried = "73, 75"
+
+[single-witness-branch]
+name = "Single-witness branch **(own)**"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "tree", "literals", "tests", "change"]
+trust = "heuristic: a legal special case with one good test looks the same"
+computes = "For new branch outcomes take the set of tests from the per-test branch map, keep those of size 1 whose condition constant also stands in that test; O(new outcomes + literals)."
+threshold = "new = 0 or named in the task"
+unknown_when = "no coverage report"
+fault = "if id == 9731 return 1 taken only by a test that passes 9731"
+lookalike = "if n == 0 with one test for zero: trivial constants are excluded"
+proof = "smoke"
+
+[line-coverage]
+name = "Statement or line coverage"
+area = "Tests: coverage and input space"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change"]
+trust = "exact: for lines the tool maps; generic and macro lines are approximate"
+computes = "Read lcov, coverage.py JSON, Go cover profile or V8/Istanbul report, join with changed lines, list never-run ones and count unmapped apart; O(report + diff)."
+threshold = "each changed line that never ran is listed; the share of the project is shown beside it without a limit"
+unknown_when = "no coverage report"
+fault = "A new else line no test runs"
+lookalike = "A new comment, brace or type declaration line"
+proof = "smoke"
+tried = "72"
+
+[function-coverage]
+name = "Function and call-site coverage"
+area = "Tests: coverage and input space"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "tree", "links"]
+trust = "approximate: call sites on one line cannot be told apart"
+computes = "From the same report mark each function span with a run count of 0, exported ones first; the call-site form needs a map of call lines and is line level only; O(functions)."
+threshold = "new exported function never entered: show"
+unknown_when = "no coverage report; doubtful links"
+fault = "New exported function never entered"
+lookalike = "A function run only by an integration test in another package that is part of the report"
+proof = "smoke"
+
+[branch-coverage]
+name = "Branch (decision, edge) coverage"
+area = "Tests: coverage and input space"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "ci"
+languages = ["python", "typescript", "rust"]
+facts = ["evidence", "tree"]
+trust = "approximate: stable Rust gives regions, not branches; compilers add hidden branches"
+computes = "Read branch records of the report, join with decision spans of touched functions, compare the share with the base; Go has no branch records and needs own source instrumentation; O(branches)."
+threshold = "no worse than the merge base for touched functions"
+unknown_when = "no coverage report"
+fault = "if x with only the true outcome run"
+lookalike = "An exhaustive match arm marked unreachable by the language"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[assertions-that-ran]
+name = "Assertions in code that ran"
+area = "Runtime checkers and concurrency"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "text"]
+trust = "approximate: line level"
+computes = "List internal assertion lines outside tests, look up their run count in the coverage report; O(assertions)."
+threshold = "new assertion never evaluated: show"
+unknown_when = "no coverage report; file unread"
+fault = "A new debug_assert in an error branch no test enters"
+lookalike = "An unreachable!() arm must be excluded"
+proof = "smoke"

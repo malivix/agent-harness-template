@@ -1,0 +1,133 @@
+# The rows of the unit `declared_tables`. See `measures/row_text.rs` for the fields.
+
+[decision-table-complete]
+name = "Decision table completeness"
+area = "Exhaustiveness: is every path clear?"
+claim = "absence"
+scope = "project"
+level = "strong"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["any"]
+facts = ["declared"]
+trust = "exact for a table in the declared form; there is no table unless the project writes one"
+computes = "Parse the declared table; each pair of rules must differ in one stated condition; sum of 2^dashes = 2^n; name one missing row by splitting on a condition; O(r^2 x n)."
+threshold = "missing = 0, overlap = 0 for a declared table"
+unknown_when = "nothing declared"
+fault = "Three conditions with 7 of 8 mixes covered: prints the eighth."
+lookalike = "A row with a dash that covers two mixes."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[t-way-coverage]
+name = "t-way combination coverage"
+area = "Tests: coverage and input space"
+claim = "absence"
+scope = "project"
+level = "medium"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["declared", "formats"]
+trust = "exact: given the declarations; combinations set inside test code are unseen, then unknown"
+computes = "Read declared options and valid values plus the tested combinations from CI matrices and declared test configurations, fill a bit set for each t-subset, divide by valid tuples; O(tests x C(k,t)), t at most 3."
+threshold = "declared options: S_2 = 100 % of valid pairs, else no worse"
+unknown_when = "nothing declared"
+fault = "Options a,b,c each on or off, matrix only all-on and all-off: pair (a on, b off) named"
+lookalike = "A pair excluded by a declared constraint"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[option-pair-coverage]
+name = "Pair coverage of options"
+area = "Configuration and infrastructure as code"
+claim = "absence"
+scope = "project"
+level = "medium"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["declared", "formats"]
+trust = "exact: given the declarations"
+computes = "Same bit sets as t-way-coverage with t=2, limited to pairs with a changed option. Merged into t-way-coverage; it keeps its own line and limit."
+threshold = "1 for pairs with a changed option"
+unknown_when = "nothing declared"
+fault = "Changed option b=on never tested with a=off"
+lookalike = "A pair excluded by constraint"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[queue-drain-time]
+name = "Queue drain time"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "users"
+level = "medium"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["any"]
+facts = ["declared", "formats"]
+trust = "exact: arithmetic on guesses; undeclared is unknown"
+computes = "B/(c m d - l) from declared numbers, infinite if capacity is not above arrival; O(1)."
+threshold = "T <= declared recovery time; no declared time = unknown"
+unknown_when = "nothing declared"
+fault = "Capacity 90/s, arrival 100/s: never drains"
+lookalike = "Capacity 200/s, 10 minute outage: 10 minutes"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[quorum-overlap]
+name = "Quorum overlap"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "users"
+level = "medium"
+limit = { kind = "fixed", under = 1 }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared"]
+trust = "exact: arithmetic; settings changed for one call in code are missed"
+computes = "Read N, R, W by known keys or declaration, compute R+W-N; O(1)."
+threshold = "overlap >= 1 where the design claims fresh reads"
+unknown_when = "nothing declared"
+fault = "N=3, R=W=1 with a claim of fresh reads"
+lookalike = "N=3, R=W=2"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[privacy-loss]
+name = "Privacy loss epsilon"
+area = "Privacy"
+claim = "value"
+scope = "users"
+level = "weak"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["any"]
+facts = ["declared"]
+trust = "exact: sum of what is declared; whether the mechanism keeps its epsilon is not checked"
+computes = "Sum epsilon and delta over all entries of a declared release ledger, compare with the budget; O(releases)."
+threshold = "declared budget; sum over ALL releases"
+unknown_when = "nothing declared"
+fault = "Third release takes the sum to 1.2 over budget 1"
+lookalike = "A release on disjoint data, if declared"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[iso-25010-cover]
+name = "ISO/IEC 25010 product quality model"
+area = "Quality models"
+claim = "absence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "schedule"
+languages = ["any"]
+facts = ["settings"]
+trust = "exact: for the map, which is our judgment"
+computes = "Map each measure of our own catalog to one of nine characteristics and list those with no running measure; O(measures)."
+threshold = "each characteristic has at least one measure, or a stated reason"
+unknown_when = "input unread"
+fault = "No running measure for Safety"
+lookalike = "A characteristic declared as not needed, with reason"
+proof = "smoke"

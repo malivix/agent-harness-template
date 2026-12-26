@@ -1,0 +1,89 @@
+//! The `Tokens` type.
+
+use super::{Comment, FileNames, LineOf, TextGap, TokenKind};
+
+/// The tokens of one file, as columns: a reader that asks only for kinds touches only kinds.
+///
+/// All columns of a token have one length. The last token is always [`TokenKind::End`]. A worker
+/// keeps one `Tokens` and fills it again for each file; [`Scanner::new`] empties it.
+///
+/// [`Scanner::new`]: crate::engine::Scanner::new
+#[derive(Clone, Debug, Default)]
+pub struct Tokens {
+    /// What it is.
+    pub kind: Vec<TokenKind>,
+    /// Which one. See [`TokenKind`].
+    pub value: Vec<u32>,
+    /// The first byte.
+    pub start: Vec<u32>,
+    /// The byte after the last one.
+    pub end: Vec<u32>,
+    /// The partner of a bracket or of a template, else [`Tokens::NONE`].
+    pub mate: Vec<u32>,
+    /// 1: a line break stands before it.
+    pub flags: Vec<u8>,
+    /// The first byte of each line.
+    pub line_starts: Vec<u32>,
+    /// The comments, in the order of the file.
+    pub comments: Vec<Comment>,
+    /// What the lexer did not know.
+    pub gaps: Vec<TextGap>,
+    /// The names of this file. Empty in a `KeptFunction`, whose names have project numbers.
+    pub names: FileNames,
+}
+
+impl Tokens {
+    /// No partner.
+    pub const NONE: u32 = u32::MAX;
+
+    /// How many tokens there are, with the last one.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.kind.len()
+    }
+
+    /// True before the first file was read.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.kind.is_empty()
+    }
+
+    /// The bytes of a token in `text`. Empty when they do not fit.
+    #[must_use]
+    pub fn text<'a>(&self, token: u32, text: &'a [u8]) -> &'a [u8] {
+        let index = token as usize;
+        match (self.start.get(index), self.end.get(index)) {
+            (Some(&start), Some(&end)) => {
+                text.get(start as usize..end as usize).unwrap_or_default()
+            }
+            _ => &[],
+        }
+    }
+
+    /// The line of a byte, counted from 1. It searches, so ask for findings and not for each
+    /// token; a pass from front to back uses [`Tokens::line_reader`].
+    #[must_use]
+    pub fn line_of(&self, byte: u32) -> u32 {
+        let lines = self.line_starts.partition_point(|&start| start <= byte);
+        u32::try_from(lines.max(1)).unwrap_or(u32::MAX)
+    }
+
+    /// Lines for bytes that only rise, without a search.
+    #[must_use]
+    pub fn line_reader(&self) -> LineOf<'_> {
+        LineOf::new(&self.line_starts)
+    }
+
+    /// Empties the columns and keeps their memory.
+    pub(in crate::engine) fn clear(&mut self) {
+        self.kind.clear();
+        self.value.clear();
+        self.start.clear();
+        self.end.clear();
+        self.mate.clear();
+        self.flags.clear();
+        self.line_starts.clear();
+        self.comments.clear();
+        self.gaps.clear();
+    }
+}

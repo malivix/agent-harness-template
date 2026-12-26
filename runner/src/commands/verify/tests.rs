@@ -342,6 +342,7 @@ fn placeholders_expand_as_whole_arguments() {
 
 fn context(root: &Path) -> CheckContext<'_> {
     CheckContext {
+        reading: None,
         project: &crate::config::project::DEFAULTS,
         policy: &crate::config::project::DEFAULTS,
         root,

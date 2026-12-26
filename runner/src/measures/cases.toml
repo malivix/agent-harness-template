@@ -1,0 +1,96 @@
+# The rows of the unit `cases`. See `measures/row_text.rs` for the fields.
+
+[catch-all-over-closed-type]
+name = "Catch-all arms over a closed type"
+area = "Exhaustiveness: is every path clear?"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "links", "base"]
+trust = "heuristic: the subject type is guessed from the named arms; exact for Rust in its linter"
+computes = "For each match with a default arm whose named arms are variants of one project type, swallowed = variants - named; new against base; O(arms)."
+threshold = "new = 0 or a reason; outside types are allowed"
+unknown_when = "doubtful links; no merge base"
+fault = "A new _ => arm over an own enum with 5 variants of which 2 are named."
+lookalike = "A default arm over an integer or an outside type."
+proof = "judged"
+
+[silent-paths]
+name = "Silent paths (exhaustiveness share) **(variant)**"
+area = "Exhaustiveness: is every path clear?"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "base"]
+trust = "heuristic: a missing else is most often right; the type of the subject is guessed from the arms"
+computes = "Per decision the bit set of named variants; silent = the rest caught by a default or missing else whose body is empty or returns an empty value; count new ones over own types; O(arms)."
+threshold = "0 new silent paths over a type that the project owns"
+unknown_when = "no merge base"
+fault = "default: return null over an own union, which hides a new variant."
+lookalike = "An if without else that only guards an early return."
+proof = "smoke"
+tried = "76"
+
+[new-variant-probe]
+name = "New-variant probe **(own)**"
+area = "Exhaustiveness: is every path clear?"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["types", "tree", "links", "literals", "base"]
+trust = "heuristic in the cheap form (places by variant names); the real form, one type check per type with an added variant, is exact for compile errors but belongs in CI"
+computes = "Places that name 2 or more variants of T; forced = match without default or with never; NV = forced / places; compare with the base; O(uses of the variants)."
+threshold = "NV of a changed type not below the base"
+unknown_when = "doubtful links; no merge base"
+fault = "A match over an own enum that gets a default arm: NV falls."
+lookalike = "A place that uses one variant to build a value."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[reach-of-new-value]
+name = "Reach of a new value **(variant)**"
+area = "Exhaustiveness: is every path clear?"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["literals", "types", "tree", "formats", "documents", "base", "change"]
+trust = "heuristic: a set is guessed from places that share values; short common words join unrelated sets"
+computes = "Inverted index from value (variant name or literal) to places; for a new value of a set, places with 2 or more old values and not the new one; O(tokens) to build, O(places) per value."
+threshold = "each place answered"
+unknown_when = "SQL built at run time; no merge base"
+fault = "A new status archived in the enum while a SQL CHECK lists the old three."
+lookalike = "A place that lists two values on purpose with a default arm: named as default, not counted."
+proof = "smoke"
+
+[state-event-table]
+name = "State-event table completeness"
+area = "Exhaustiveness: is every path clear?"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "new", over = 0 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "base"]
+trust = "heuristic: works only where a nested match or match on a pair over two own enums is written; other forms are not found and are unknown"
+computes = "Read matches on (state, event) and mark each pair as answered, refused or caught by a default; H = the rest; O(S x E)."
+threshold = "new pairs without an answer = 0"
+unknown_when = "no merge base"
+fault = "A new event that no state except one names, with an empty default."
+lookalike = "A pair with a stated ignore arm."
+proof = "smoke"

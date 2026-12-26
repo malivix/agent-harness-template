@@ -1,0 +1,134 @@
+# The rows of the unit `overlay`. See `measures/row_text.rs` for the fields.
+
+[fix-red-green]
+name = "Fix test red before, green after"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "history", "base", "evidence"]
+trust = "approximate: a compile error on the old tree is unknown, not red; the failure may have another cause than the bug"
+computes = "For a commit of type fix: check out the merge base in a throwaway folder, overlay only the changed test files, run the changed tests, require fail there and pass on head; O(one base build + changed tests)."
+threshold = "proven for each change of type fix"
+unknown_when = "report absent or cut; shallow or partial clone"
+fault = "A fix with a new test that also passes on the old code: not proven"
+lookalike = "A fix whose new test needs a new function: unknown (old tree does not build), not a fault"
+proof = "rig"
+tried = "74"
+
+[old-tests-respected]
+name = "Old tests respected"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["base", "change", "evidence"]
+trust = "approximate: a wanted behaviour or API change also breaks old tests; no build means unknown"
+computes = "Overlay the base version of each changed or deleted test file on the head tree in a throwaway folder, run it, list tests that passed on base and fail on head; O(one build + those tests)."
+threshold = "each one is named in the task or answered; a wanted change of behaviour may break an old test"
+unknown_when = "report absent or cut; no merge base"
+fault = "The change edits the expected value of an old test from 3 to 4 and the code now returns 4"
+lookalike = "An old test that only got a new name: its old text still passes"
+proof = "rig"
+
+[changed-behavior]
+name = "Changed behavior"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["base", "tests", "evidence"]
+trust = "approximate: only tried inputs; clocks and randomness are dropped as unstable"
+computes = "Build base and head, run both with the same inputs taken from tests, each twice, report inputs whose normalised output differs between sides but not within a side; O(4 runs per input)."
+threshold = "each difference is named in the task or answered"
+unknown_when = "report absent or cut; no merge base"
+fault = "round() changed from half-even to half-up: input 2.5 is named"
+lookalike = "A function that prints the time: differs within one side, so it is silent"
+proof = "rig"
+tried = "72"
+
+[tests-from-task-alone]
+name = "Tests written from the task alone"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["task", "links", "evidence"]
+trust = "heuristic: about a third of good changes also fail such tests (10 of 28 in finding 74)"
+computes = "A separate agent gets only the task text and public signatures, writes tests, and the runner executes them on head and lists the failures; one agent run plus one test run."
+threshold = "each failure is a fault or a wrong test"
+unknown_when = "no task text; report absent or cut"
+fault = 'Task says "empty list gives 0", code raises: the written test fails'
+lookalike = "A test that asserts a detail the task leaves open: must be labelled a wrong test"
+proof = "smoke"
+
+[flaky-against-base]
+name = "Flaky failures, told apart by the base"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "base"]
+trust = "approximate: with r reruns a rate f is seen with chance 1-(1-f)^r; print r"
+computes = "Rerun only failed tests r times on the same commit; flaky only if one rerun passes and the same normalised failure text occurs on the merge base; O(r x failed tests)."
+threshold = "new flaky tests = 0; a failure that does not meet the rule stops"
+unknown_when = "report absent or cut; no merge base"
+fault = "A test failing 1 in 3 on both sides is labelled flaky"
+lookalike = "A new race that fails 1 in 3 only on head stays a real failure"
+proof = "rig"
+
+[test-order-dependence]
+name = "Order dependence of tests"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "approximate: only tried orders; runners that start one process per test hide in-process sharing"
+computes = "Run the suite in default, reverse and k seeded random orders, each twice, list tests whose stable result changes, then bisect for the partner test; O((k+2) suites + log n runs)."
+threshold = "new = 0"
+unknown_when = "report absent or cut"
+fault = "Test B passes only after test A filled a global cache: B and A are named"
+lookalike = "A test that fails at random in every order is flaky, not order dependent"
+proof = "rig"
+
+[cleared-warning-proof]
+name = "A cleared warning is a repaired fault"
+area = "Language and type safety"
+claim = "absence"
+looks_at = "both"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "base", "change"]
+trust = "approximate: moved findings are paired by rule and function; no proof does not mean no repair"
+computes = "Findings at base minus head whose function still exists; for each, a test that fails on base code and passes on head = proven, else listed; two test runs."
+threshold = "each unproven one is answered"
+unknown_when = "report absent or cut; tool absent"
+fault = "A null warning that vanished through a cast, without a test."
+lookalike = "A style warning that has no behavior to test must be left out by rule class."
+proof = "smoke"

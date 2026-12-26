@@ -16,6 +16,7 @@ mod commit;
 pub use commit::Commit;
 
 mod ignore_rule;
+pub mod partial;
 pub(crate) mod staged;
 pub mod worktree;
 pub use ignore_rule::IgnoreRule;

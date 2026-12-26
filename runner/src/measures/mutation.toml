@@ -1,0 +1,153 @@
+# The rows of the unit `mutation`. See `measures/row_text.rs` for the fields.
+
+[mutation-score]
+name = "Mutation score"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "runs"]
+trust = "approximate: equivalent mutants lower it; the sample gives about 0.98/sqrt(n)"
+computes = "Sample n mutants over the project, run the reaching tests until the first kill, print K/M with a Wilson interval and the counts of timeouts and unreached; O(n x tests)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "tool absent; report absent or cut"
+fault = "A module without assertions shows a low share"
+lookalike = "An equivalent mutant (i<n to i!=n) must be described as possible, not as gap"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+tried = "68"
+
+[live-mutants-changed-lines]
+name = "Live mutants on changed lines"
+area = "Mutation"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change"]
+trust = "approximate: some survivors are equivalent (about half of the unkilled were real gaps in finding 68)"
+computes = "Generate at most one mutant for each changed covered line, all behind one switch in one build in a throwaway copy, run reaching tests, list survivors, at most 10; O(mutants x reaching tests)."
+threshold = "each shown one is tested or answered"
+unknown_when = "tool absent; no coverage report"
+fault = "a <= b mutated to a < b survives, no test at a==b"
+lookalike = "A changed log text or capacity hint: excluded as trivial"
+proof = "rig"
+tried = "68, 72, 76"
+
+[emptied-functions]
+name = "Emptied functions (extreme mutation)"
+area = "Mutation"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "tree", "change"]
+trust = "approximate: types without a simple default are skipped and counted as unknown"
+computes = "Replace the body of each new or changed covered function by default values of its return type behind a switch, run reaching tests, list functions for which every variant passes; O(3 x functions x tests)."
+threshold = "new or changed function: 0 or a reason"
+unknown_when = "tool absent; no coverage report"
+fault = "validate(x) emptied to Ok(()) and all tests pass"
+lookalike = "A function whose real body already returns the default; Display or logging functions"
+proof = "rig"
+
+[subsuming-mutation-score]
+name = "Subsuming (dominator) mutation score"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "runs"]
+trust = "approximate: subsumption only relative to the present tests"
+computes = "Full kill matrix without early stop as bit sets, group equal rows, keep those without a proper non-empty subset row, share killed; O(M^2 x T/64)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "tool absent; report absent or cut"
+fault = "Two mutants, one killed by all tests that kill the other: one is counted"
+lookalike = "Duplicate mutants do not raise the score"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[compiler-equal-mutants]
+name = "Equal and repeated mutants found by the compiler (TCE)"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "ci"
+languages = ["rust", "go", "python"]
+facts = ["evidence"]
+trust = "exact: equal code proves equality; unequal code proves nothing"
+computes = "Compile each mutant, hash normalised function code (assembly or bytecode without lines) and drop equals; O(M compiles)."
+threshold = "worse than at the merge base; mark only (list: a filter)"
+unknown_when = "tool absent"
+fault = "x*1 instead of x compiles to the same code: removed"
+lookalike = "A mutant differing only in a panic line number"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[commit-relevant-mutants]
+name = "Commit-relevant mutants"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "base", "runs"]
+trust = "approximate: judged by outputs that tests can see"
+computes = "Apply each mutant at places present in both versions, run on old and new, keep those whose test outputs differ from new and from old+mutant; O(2 x mutation run)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "tool absent; report absent or cut"
+fault = "A mutant in an unchanged helper whose effect only shows through the new caller"
+lookalike = "A mutant with the same effect on both versions"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[pie-sensitivity]
+name = "Fault sensitivity (PIE: run, infect, spread)"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["python", "typescript"]
+facts = ["evidence", "runs"]
+trust = "heuristic: product assumes independence and depends on the kind of change"
+computes = "Estimate reach from coverage, infection and spread by random value changes at sampled places over many runs; O(places x runs)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "tool absent; no coverage report"
+fault = "A computed value that is always clamped later shows spread near 0"
+lookalike = "A place never reached is unknown for I and P, not 0"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[self-witness-share]
+name = "Self-witness share **(variant)**"
+area = "Mutation"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change"]
+trust = "exact: given the kill data"
+computes = "From the run of live-mutants-changed-lines count killed mutants for which every killing test is new; needs old tests first and no early stop on new ones; O(same run)."
+threshold = "worse than at the merge base; mark only (list: 100 % sends the change to a tester who sees only the task)"
+unknown_when = "tool absent; no coverage report"
+fault = "New code killed only by the author's new tests: 100 %"
+lookalike = "A feature that is entirely new is always 100 % and must not be blamed"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

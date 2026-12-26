@@ -198,6 +198,8 @@ enum Listed {
 
 fn skipped(reason: &str) -> CheckOutput {
     CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: 0,
         findings: Vec::new(),
         skipped: Some(reason.to_owned()),
@@ -377,6 +379,7 @@ mod tests {
 
     fn check(fixture: &Fixture, project: &Project, base: Option<&str>) -> CheckOutput {
         let context = CheckContext {
+            reading: None,
             project,
             policy: project,
             root: fixture.root(),
@@ -440,6 +443,7 @@ mod tests {
         fixture.write("tests.txt", "test a\n");
         let trusted = project();
         let context = CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &trusted,
             root: fixture.root(),

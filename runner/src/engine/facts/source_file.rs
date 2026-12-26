@@ -1,0 +1,28 @@
+//! The `SourceFile` type.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use super::{ByteOrigin, PathClass, SideSet, SourceLanguage};
+
+/// One version of one file. See [`FileId`](super::FileId).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceFile {
+    /// The path below the root. The old and the new version of a file that was not renamed have
+    /// the same one.
+    pub path: Arc<Path>,
+    /// Its language, or `None` when no reader is there for it. Such a file has no record.
+    pub language: Option<SourceLanguage>,
+    /// Its class by the rules at the merge base, or by today's when there is no base.
+    pub class: PathClass,
+    /// The class that the change would give it, when that is another one.
+    pub new_class: Option<PathClass>,
+    /// Git was told to hide edits of it.
+    pub hidden: bool,
+    /// Where it stands.
+    pub side: SideSet,
+    /// Where its bytes are.
+    pub origin: ByteOrigin,
+    /// Its size in bytes. It orders the work and decides how much memory a reader reserves.
+    pub size: u64,
+}

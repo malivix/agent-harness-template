@@ -52,6 +52,15 @@ impl std::fmt::Display for HarnessError {
 }
 
 impl HarnessError {
+    /// A part of the runner that is planned and not built. It is never taken for a result.
+    #[must_use]
+    pub fn not_built(part: &str) -> Self {
+        Self::Environment {
+            what: format!("{part} is not built yet"),
+            install: "use a later version of harness".to_owned(),
+        }
+    }
+
     /// The exit code this error ends the process with.
     #[must_use]
     pub fn exit_code(&self) -> ExitCode {

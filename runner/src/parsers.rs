@@ -11,6 +11,7 @@ pub mod clippy;
 pub mod deps_policy;
 pub mod diff_coverage;
 pub mod doctest;
+pub mod facts;
 pub mod fmt;
 pub mod generic;
 mod svelte;

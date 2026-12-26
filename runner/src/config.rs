@@ -1,7 +1,9 @@
 //! Readers for the harness config files that `xtask` owns.
 
 pub mod architecture;
+pub mod declared;
 pub mod gates;
+pub mod measures;
 pub mod project;
 pub mod quality;
 pub mod tools;

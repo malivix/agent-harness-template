@@ -33,6 +33,7 @@ fn changed(name: &str, path: &str, base: &str, head: &str, more: Option<&str>) -
 fn check(fixture: &Fixture, base: &str, files: &[PathBuf]) -> CheckOutput {
     let project = Project::default();
     run(&CheckContext {
+        reading: None,
         root: fixture.root(),
         merge_base: Some(base),
         staged: false,

@@ -1,0 +1,69 @@
+//! The `Tree` type.
+
+use super::{
+    ArgumentMark, CallMark, ClosureMark, FieldMark, FunctionMark, ImportMark, ImportNameMark,
+    ItemMark, LiteralMark, MemberMark, Node, ParameterMark, TokenGap, TokenSpan, TypeMark,
+};
+
+/// What a tree reader writes for one file. Every list is in reading order, and places are tokens
+/// of this file. A worker keeps one `Tree` and fills it again for each file; [`TreeReader::new`]
+/// empties it.
+///
+/// [`TreeReader::new`]: crate::engine::TreeReader::new
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tree {
+    /// The nodes. See `NodeKind`.
+    pub nodes: Vec<Node>,
+    /// The functions with a name.
+    pub functions: Vec<FunctionMark>,
+    /// The functions without a name. See `NodeKind`.
+    pub closures: Vec<ClosureMark>,
+    /// The declared names that other code can use. See `Item`.
+    pub items: Vec<ItemMark>,
+    /// The insides of types.
+    pub types: Vec<TypeMark>,
+    /// Fields and variants.
+    pub members: Vec<MemberMark>,
+    /// The written bases of types.
+    pub bases: Vec<TokenSpan>,
+    /// The parameters of the functions.
+    pub parameters: Vec<ParameterMark>,
+    /// The uses of fields.
+    pub field_uses: Vec<FieldMark>,
+    /// The imports.
+    pub imports: Vec<ImportMark>,
+    /// The names that imports bring.
+    pub import_names: Vec<ImportNameMark>,
+    /// The calls.
+    pub calls: Vec<CallMark>,
+    /// The arguments of the calls.
+    pub arguments: Vec<ArgumentMark>,
+    /// The tokens of paths of imports and of callees.
+    pub segments: Vec<u32>,
+    /// Numbers and texts.
+    pub literals: Vec<LiteralMark>,
+    /// What was not understood.
+    pub gaps: Vec<TokenGap>,
+}
+
+impl Tree {
+    /// Empties the lists and keeps their memory.
+    pub(in crate::engine) fn clear(&mut self) {
+        self.nodes.clear();
+        self.functions.clear();
+        self.closures.clear();
+        self.items.clear();
+        self.types.clear();
+        self.members.clear();
+        self.bases.clear();
+        self.parameters.clear();
+        self.field_uses.clear();
+        self.imports.clear();
+        self.import_names.clear();
+        self.calls.clear();
+        self.arguments.clear();
+        self.segments.clear();
+        self.literals.clear();
+        self.gaps.clear();
+    }
+}

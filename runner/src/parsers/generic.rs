@@ -132,6 +132,8 @@ pub fn exit_code(
     }
     let qm = measure(context)?;
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: u64::from(output.status.is_some()),
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
@@ -202,6 +204,8 @@ fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         })
         .collect();
     Some(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,
@@ -225,6 +229,8 @@ pub fn sarif(
     };
     let parsed = text.and_then(|text| read_sarif(&text, &qm, context.root));
     Ok(parsed.unwrap_or_else(|| CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: 0,
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
@@ -259,6 +265,8 @@ fn read_sarif(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
     }
     let examined = artifacts.max(findings.len() as u64).max(1);
     Some(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,
@@ -331,6 +339,8 @@ pub fn lines(
         findings.push(extra);
     }
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: u64::from(output.status.is_some()),
         findings,
         skipped: None,

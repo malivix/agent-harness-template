@@ -20,6 +20,8 @@ pub const QM: &str = "QM-96.generated";
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     if !ctx.root.join(crate::policy::FILE).is_file() {
         return Ok(CheckOutput {
+            expected: None,
+            unread: Vec::new(),
             examined: 0,
             findings: Vec::new(),
             skipped: Some("no harness/policy.toml, so harness sync is not set up".to_owned()),
@@ -54,6 +56,8 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         })
         .collect();
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: outputs.len() as u64,
         findings,
         skipped: None,
@@ -88,6 +92,7 @@ mod tests {
             &text.replace(&pin, &"a".repeat(64)),
         );
         let output = run(&CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root: fixture.root(),
@@ -150,6 +155,7 @@ mod tests {
         assert!(ci.contains("      - run: \"echo branch\"\n"), "{ci}");
         fixture.commit("edit the CI setup and sync in one change");
         let context = |root| CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root,
@@ -208,6 +214,7 @@ mod tests {
         fixture.write(".github/workflows/ci.yml", &ci);
         fixture.commit("edit the CI setup on the branch");
         let output = run(&CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root: fixture.root(),

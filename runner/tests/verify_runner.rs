@@ -260,6 +260,7 @@ mod tests {
         let planned = [sleeper("slow-a"), sleeper("slow-b")];
         let quality = QualityFile::from_toml("version = 1\n").unwrap();
         let context = CheckContext {
+            reading: None,
             project: &harness_runner::config::project::DEFAULTS,
             policy: &harness_runner::config::project::DEFAULTS,
             root: &root,

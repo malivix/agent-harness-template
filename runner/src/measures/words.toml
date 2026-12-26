@@ -1,0 +1,169 @@
+# The rows of the unit `words`. See `measures/row_text.rs` for the fields.
+
+[word-cohesion-c3]
+name = "Similarity of words inside a class or file (C3)"
+area = "Cohesion and object orientation"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree"]
+trust = "heuristic: words, not meaning; rarity weights replace the published LSI, so the value is not C3 of the paper"
+computes = "Split identifiers and comments to words, tf-idf vector per function, unit length, mean pair cosine = (|sum|^2 - n) / (n(n-1)); O(words)."
+threshold = "function whose nearest file by words is another one: hint only"
+unknown_when = "file unread"
+fault = "A date parser put into a file about invoices, whose words fit another file."
+lookalike = "A new invoice function in the same file."
+proof = "smoke"
+
+[name-contradicts-code]
+name = "Name contradicts code"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "tree", "def-use", "base"]
+trust = "heuristic: exact only where the return type is written; kinds such as get that writes need the effect of calls"
+computes = "Split the first word; is/has/can with a written non-bool return, get without return value, set or void name with a value; only new names; O(functions)."
+threshold = "0 new; exceptions of the language listed"
+unknown_when = "part of the file unread; no merge base"
+fault = "A new is_valid with the written return type text."
+lookalike = "A Go or TypeScript function is_x that returns a type guard or bool plus error."
+proof = "judged"
+
+[name-length-and-words]
+name = "Name length, full words, dictionary"
+area = "Naming, readability and documents"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "below", at = 5, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "def-use", "word-lists", "base"]
+trust = "heuristic: a word list never fits a domain"
+computes = "Known words / words after the split, and names of 1 or 2 letters whose first to last use spans 25 lines; O(names)."
+threshold = "below the project's own 5th percentile and fallen by the change; mark only"
+unknown_when = "part of the file unread"
+fault = "A two-letter local used over 60 lines."
+lookalike = "A loop index i in a 4-line loop."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[spelling]
+name = "Spelling"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["items", "text", "documents", "word-lists", "base"]
+trust = "approximate: a list of known mistakes misses unknown ones; false alarms are few but not zero"
+computes = "Split text and names to words, one hash lookup in a list of known misspellings minus exceptions, new ones only; O(bytes). A list with a free licence must be shipped."
+threshold = "0 new outside the exception list"
+unknown_when = "input unread"
+fault = "A new comment with recieve."
+lookalike = "The same letters in a quoted outside name on the exception list."
+proof = "smoke"
+
+[one-concept-one-word]
+name = "One concept, one word"
+area = "Naming, readability and documents"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "tree", "word-lists", "base"]
+trust = "heuristic: two words can be two ideas"
+computes = "Count uses per listed word family, report a new rare form when the other has 90 %; for a name the number of written basic types; O(names)."
+threshold = "new minority form: hint"
+unknown_when = "input unread"
+fault = "A new fetchUser where 40 names say loadUser and the family is listed."
+lookalike = "fetch in the name of an outside interface."
+proof = "smoke"
+
+[unit-missing-in-name]
+name = "Unit missing in a name"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "tree", "types", "word-lists", "base"]
+trust = "heuristic: a word list on names; many are clear from the context"
+computes = "New names that hold timeout, delay, size, length, amount and the like, with a written bare number type and no unit word; O(names)."
+threshold = "show new ones"
+unknown_when = "input unread"
+fault = "A new parameter timeout: u64."
+lookalike = "timeout_ms: u64 or timeout: Duration."
+proof = "smoke"
+
+[stale-comment]
+name = "Comment left behind by the code"
+area = "Naming, readability and documents"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "items", "base"]
+trust = "heuristic for body names, approximate for named parameters in doc forms"
+computes = "Functions with changed tokens and an equal comment; code-like words in the comment (backticks, @param, Args) that the base function had and the head has not; O(changed tokens)."
+threshold = "0 with missing names"
+unknown_when = "no merge base"
+fault = "A renamed parameter whose @param line keeps the old name."
+lookalike = "A comment that names an item of another module that still exists."
+proof = "judged"
+
+[reading-ease-fog]
+name = "Reading ease (Flesch) and Gunning Fog"
+area = "Naming, readability and documents"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["any"]
+facts = ["documents", "word-lists", "base"]
+trust = "heuristic: syllables by rule, English only, code words distort it; under 100 words unknown"
+computes = "Strip code, count sentences, words and syllables, both formulas; O(words)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only (list: long sentences as a hint. Fog below 12 for a wide audience, a convention)"
+unknown_when = "input unread"
+fault = "A paragraph with 60-word sentences."
+lookalike = "A list of commands, which is left out."
+proof = "smoke"
+limit_test = "30 made paragraphs with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 paragraphs (value only)"
+
+[requirement-smells]
+name = "Requirement smells"
+area = "Requirements, process and review"
+claim = "presence"
+scope = "change"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["task", "documents"]
+trust = "heuristic: English only"
+computes = "Word lists and patterns for vague words, number without unit, comparison without base; passive only roughly; O(bytes)."
+threshold = "shown to the author before work starts"
+unknown_when = "no task text"
+fault = '"The search must be fast"'
+lookalike = '"Fast Lane" as a product name; "3 retries" is a count'
+proof = "smoke"

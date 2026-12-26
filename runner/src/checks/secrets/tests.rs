@@ -235,6 +235,7 @@ fn check(fixture: &Fixture, base: Option<&str>) -> CheckOutput {
 
 fn check_files(fixture: &Fixture, base: Option<&str>, changed: &[PathBuf]) -> CheckOutput {
     run(&CheckContext {
+        reading: None,
         project: &DEFAULTS,
         policy: &DEFAULTS,
         root: fixture.root(),

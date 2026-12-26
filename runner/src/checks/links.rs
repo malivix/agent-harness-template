@@ -514,6 +514,7 @@ mod tests {
         fixture.write(".git", "gitdir: nowhere/at/all\n");
         fixture.write("AGENTS.md", "# Map\n");
         let context = CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),

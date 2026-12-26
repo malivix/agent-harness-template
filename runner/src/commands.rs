@@ -1,5 +1,6 @@
 //! Parses the command line by hand and runs the command it names.
 
+mod adapter;
 mod blocked;
 mod check_harness;
 mod commit_msg;
@@ -114,6 +115,7 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some((name, rest)) if name == "sync" => sync::run(rest),
         Some((name, rest)) if name == "init" => init::run(rest),
         Some((name, rest)) if name == "upgrade" => upgrade::run(rest),
+        Some((name, rest)) if name == "adapter" => adapter::run(rest),
         Some((name, _)) => Err(HarnessError::Usage(format!(
             "unknown command `{name}`\n{USAGE}"
         ))),

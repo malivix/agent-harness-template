@@ -1,0 +1,96 @@
+# The rows of the list that are not built, each with its reason.
+
+[functional-size-cosmic]
+name = "Functional size: COSMIC and function points"
+area = "Size and complexity"
+reason = "Not computed. No honest computation: a count of routes, storage calls and responses can be made in O(V+E) but it is not CFP and must not carry the name; reopen only if a project declares its processes and data groups in a file."
+
+[learned-readability]
+name = "Learned readability"
+area = "Naming, readability and documents"
+reason = "Not computed. The features are one O(tokens) pass, but a value without verified weights would be invented; reopen if someone supplies the published weights and a labelled set to test them."
+
+[team-code-fit]
+name = "Fit of team and code"
+area = "Git history and people"
+reason = "Not computed. The sparse product is O(nnz), but no honest input exists for real contact; reopen only if an owner supplies such data, which is personal data."
+
+[assertion-state-coverage]
+name = "State coverage of assertions"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. No taint runtime exists for Rust and Go, and a homemade one for Python/JS loses tags at native code, so the share would be wrong without a sign. emptied-functions answers the same question honestly."
+
+[checked-coverage]
+name = "Checked coverage"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. No usable dynamic slicer for the four languages; emptied-functions gives the cheap equivalent."
+
+[object-code-branch-coverage]
+name = "Object-code against source-code branch coverage"
+area = "Tests: coverage and input space"
+reason = "Not computed. No portable tracer for three systems, no meaning for Python and TypeScript."
+
+[boundary-distance]
+name = "Boundary coverage distance"
+area = "Tests: coverage and input space"
+reason = "Not computed. A number under this name would be invented. Print the smallest recorded distance beside boundary-coverage instead."
+
+[input-space-explored]
+name = "Share of the input space explored"
+area = "Formal methods"
+reason = "Not computed. Usual tools export no path conditions for counting. Exception: a finite domain of at most 2^20 values can be enumerated by a test, which is then symbolic-paths-closed."
+
+[worst-case-time]
+name = "Worst-case execution time"
+area = "Performance"
+reason = "Not computed. A measured maximum is only a lower bound. Needs a commercial tool and a simple processor."
+
+[carbon-intensity]
+name = "Software carbon intensity"
+area = "Performance"
+reason = "Not computed. Needs production energy, region and hardware data. Without them any number is invented."
+
+[task-time-horizon]
+name = "Task time horizon"
+area = "Code written by agents"
+reason = "Not computed. No project has a large task set with human times; it rates a model, not code."
+
+[toil-share]
+name = "Toil share"
+area = "Resilience, observability and operations"
+reason = "Not computed. No file holds this; asking people is the owner's process."
+
+[cwe-top25-score]
+name = "CWE Top 25 score"
+area = "Security"
+reason = "Not computed. It has no value for a project. Use the list once to pick rules."
+
+[ansible-metrics]
+name = "46 Ansible code metrics"
+area = "Configuration and infrastructure as code"
+reason = "Not computed. The counts without the model judge nothing; useful single rules belong to infrastructure-rules."
+
+[system-usability-scale]
+name = "System Usability Scale"
+area = "User interface, accessibility and web"
+reason = "Not computed. Needs people. A model that answers as users would be invented data."
+
+[cocomo-effort]
+name = "Effort estimate (COCOMO)"
+area = "Requirements, process and review"
+reason = "Not computed. Says nothing about quality and the constants do not fit code written by agents."
+
+[cmmi-level]
+name = "CMMI maturity"
+area = "Requirements, process and review"
+reason = "Not computed. Not a property of a repository."
+
+[iso-25023-measures]
+name = "ISO/IEC 25023 quality measures"
+area = "Quality models"
+reason = "Not computed. The countable ones are rows elsewhere (coupling, complexity, access rules); as a set there is no value."
+
+[technical-debt-ratio]
+name = "Technical debt ratio (SQALE)"
+area = "Quality models"
+reason = "Not computed. A single total from guesses, which the owner excluded and finding 69 refutes."

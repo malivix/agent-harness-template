@@ -1,0 +1,114 @@
+# The rows of the unit `paths`. See `measures/row_text.rs` for the fields.
+
+[essential-complexity]
+name = "Essential complexity ev(G)"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["flow", "tree", "base"]
+trust = "approximate: needs our own flow graph; exceptions and panics are left out, and early return or break counts as unstructured, which modern code uses on purpose"
+computes = "Build the flow graph per function, reduce one-entry one-exit blocks innermost first, ev = v of the rest; near O(N+E)."
+threshold = "no worse than the merge base; 1 is ideal"
+unknown_when = "part of the file unread; no merge base"
+fault = "A loop with a jump out of its middle into a later block by goto."
+lookalike = "A loop inside an if inside a loop, all with one exit: ev = 1."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[module-design-complexity]
+name = "Module design and integration complexity iv(G), S1"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["flow", "links", "base"]
+trust = "heuristic: which call is a project call is decided by name and import"
+computes = "On the flow graph remove decisions whose branches hold no project call, iv = v of the rest; S1 = sum(iv) - n + 1; near O(N+E)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only (list: compare S1 with the number of integration tests)"
+unknown_when = "doubtful links; part of the file unread"
+fault = "A new branch that decides which of two project functions is called raises iv by 1."
+lookalike = "A new branch that only sets a local value leaves iv."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[ball-larus-paths]
+name = "Ball-Larus path number"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "new", over = 64 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["flow", "tree", "base"]
+trust = "approximate: exact on our graph, but exceptions, panics and impossible paths are not in it"
+computes = "Remove back edges, then P(v) = sum of P(w) over successors in reverse topological order, saturating at 2^63; short-circuit conditions split first; O(N+E)."
+threshold = "new or changed function above 64 and above its merge-base value: show"
+unknown_when = "part of the file unread; no merge base"
+fault = "A function that goes from 48 to 96 paths by one more independent if."
+lookalike = "Two ifs replaced by one three-way switch: the number falls."
+proof = "smoke"
+
+[knots]
+name = "Knots"
+area = "Data flow in a function"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["flow", "tree", "base"]
+trust = "approximate: needs source order; structured code has almost none, so the value is nearly always 0"
+computes = "List jumps as intervals of line numbers and count crossing pairs with a sweep and an ordered tree; O(j log j + knots)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "part of the file unread"
+fault = "Two gotos whose ranges cross."
+lookalike = "Two nested loops, whose ranges are nested."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[unguarded-partial-operations]
+name = "Total functions: unguarded partial operations"
+area = "Exhaustiveness: is every path clear?"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "flow", "def-use", "base"]
+trust = "heuristic: without types an index can be a map, and division can be of floats; guards in callers are not seen"
+computes = "List partial operations per function, look up the dominator chain for a guard with the same operand text (length, null, zero test) not changed since; new ones only; O(tokens + N)."
+threshold = "new in production code = 0 or a reason"
+unknown_when = "part of the file unread; no merge base"
+fault = "A new items[0] without a test of the length."
+lookalike = "if items: return items[0]."
+proof = "smoke"
+
+[loop-termination]
+name = "Termination: loops without a visible limit"
+area = "Exhaustiveness: is every path clear?"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["flow", "def-use", "tree", "base"]
+trust = "heuristic: patterns only, no solver; unknown does not mean endless"
+computes = "for over a collection or range = bounded; a counter with a fixed step to a fixed limit = bounded; a value that falls on each path = shrinking; else unknown; new unknown loops outside marked server loops are asked; O(N+E)."
+threshold = "new unknown loop outside a server loop: ask"
+unknown_when = "part of the file unread; no merge base"
+fault = "A new while true retry without a limit."
+lookalike = "A while loop over a queue in a function marked as server loop."
+proof = "smoke"

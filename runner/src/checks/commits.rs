@@ -208,6 +208,7 @@ mod tests {
 
     fn check(fixture: &Fixture, base: &str) -> CheckOutput {
         run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -440,6 +441,7 @@ mod tests {
     fn no_merge_base_examines_nothing() {
         let (fixture, _) = branch("no_merge_base_examines_nothing");
         let output = run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -473,6 +475,7 @@ mod tests {
             head,
         };
         run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -545,6 +548,7 @@ mod tests {
         };
         let (policy, head) = (with(policy), with(head));
         run(&CheckContext {
+            reading: None,
             project: &head,
             policy: &policy,
             root: fixture.root(),

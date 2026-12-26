@@ -4,7 +4,7 @@
 //! prints as `path:line: check-id: message; fix`, and the last line is `harness: ok` or
 //! `harness: N problems`.
 
-use crate::checks::{self, CHECKS, CheckContext, CheckEntry};
+use crate::checks::{self, CHECKS, CheckContext, CheckEntry, ReadingCell};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::config::project::Project;
@@ -64,7 +64,9 @@ fn with_context(
         (None, crate::snapshot::change_set(&root)?.0)
     };
     let policy = Project::load_trusted(&root, merge_base.as_deref(), &project)?;
+    let reading = ReadingCell::without_rows(&root);
     body(&CheckContext {
+        reading: Some(&reading),
         root: &root,
         merge_base: merge_base.as_deref(),
         staged: false,
@@ -222,6 +224,7 @@ mod tests {
 
     fn context() -> CheckContext<'static> {
         CheckContext {
+            reading: None,
             root: Path::new("."),
             merge_base: None,
             staged: false,

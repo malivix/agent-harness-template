@@ -1,0 +1,313 @@
+# The rows of the unit `history`. See `measures/row_text.rs` for the fields.
+
+[co-change-coupling]
+name = "Co-change coupling"
+area = "Coupling"
+claim = "value"
+scope = "users"
+level = "weak"
+limit = { kind = "new", from = 0.7 }
+run = "verify"
+languages = ["any"]
+facts = ["history", "imports", "change", "base"]
+trust = "approximate: past habit, not need; squashed and mass commits distort it"
+computes = "Pair counts from commits with 2 to 8 files in a hash map, support >= 5 and confidence >= 0.7, name the missing partner of a changed file, at most 3 lines; O(sum k^2) once, then per new commit."
+threshold = "support >= 5, confidence >= 0.7"
+unknown_when = "shallow or partial clone; unresolved imports"
+fault = "A change of the schema file without its partner that changed with it in 9 of 10 commits."
+lookalike = "The partner was deleted or renamed: silent."
+proof = "smoke"
+
+[change-entropy-hcm]
+name = "Entropy of changes (HCM)"
+area = "Information theory"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "base"]
+trust = "approximate: exact arithmetic on commits; the unit of time and the filter for mass changes are our choice"
+computes = "Per period the share of changes per file, H normalised, decayed sum per file; the exponent must be negative for old periods; O(log entries)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "shallow or partial clone"
+fault = "A file that is part of each scattered period."
+lookalike = "A file that alone changed in its period: H = 0."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+
+[change-spread]
+name = "Spread of one change"
+area = "Git history and people"
+claim = "value"
+scope = "users"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 90, least = 30 }
+run = "verify"
+languages = ["any"]
+facts = ["change"]
+trust = "exact arithmetic; the percentile needs 30 or more earlier changes"
+computes = "Entropy of changed lines per file / log2(files), 0 for one file; O(files)."
+threshold = "top 10 % of the project: second reviewer"
+unknown_when = "input unread"
+fault = "100 lines even over 20 files: 1."
+lookalike = "100 lines in one file and 1 line in the change log: near 0.1."
+proof = "smoke"
+limit_test = "30 made past changes with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 past changes (value only)"
+
+[relative-churn]
+name = "Relative churn"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "text"]
+trust = "approximate: added plus deleted counts a changed line twice; renames by Git's guess"
+computes = "Numstat per file and window from the history index, then the eight ratios, zero divisors undefined; O(log entries)."
+threshold = "top 5 % per line"
+unknown_when = "shallow or partial clone; file unread"
+fault = "A file of 200 lines with 900 churned lines in 90 days."
+lookalike = "A new file of 900 lines, left out as created in the window."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+
+[recent-changes-half-life]
+name = "Recent changes with half-life (hotspot)"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "text", "base"]
+trust = "approximate: commits differ in size; the best cheap order for repairs (finding 67: 32.5 % of repairs in 20 % of the lines), no verdict on a change"
+computes = "One value per file: R = R x 2^(-dt/180) + 1 per commit, divide by code lines; O(1) per commit and file."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "shallow or partial clone; file unread"
+fault = "A 100-line file with 20 commits last month comes before a 5,000-line file with 25."
+lookalike = "A mass format commit is on the ignore list and adds nothing."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+tried = "67"
+
+[age-and-earlier-changes]
+name = "Time since last change, number of earlier changes, authors"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "change", "base"]
+trust = "approximate: renames and joined identities"
+computes = "Index per file with last commit time, set of commits and authors; mean, union, count over the touched files; O(touched entries)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "shallow or partial clone"
+fault = "A change to a file untouched for three years by its fifth author."
+lookalike = "A new file: no age."
+proof = "smoke"
+limit_test = "30 made past changes with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 past changes (value only)"
+
+[repair-share-of-file]
+name = "Share of repairs in the history of a file"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 90, least = 30, over = 0.5 }
+run = "schedule"
+languages = ["any"]
+facts = ["history"]
+trust = "heuristic: a repair is told by the commit header only"
+computes = "fix commits / commits per file over the first-parent log, at least 10 commits; O(log entries)."
+threshold = "over one half and in the top 10 % of the project"
+unknown_when = "shallow or partial clone"
+fault = "A file with 9 of 14 commits typed fix."
+lookalike = "A file with one commit that is a fix: unknown."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+tried = "67"
+
+[author-experience]
+name = "Experience of the author"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "runs"]
+trust = "heuristic: agents commit under one name, so experience of a person is not visible; personal data, never show by name"
+computes = "Counts per author and folder with the yearly weight 1/(n+1); O(log entries)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "A first change of an author in a subsystem: SEXP 0."
+lookalike = "The same author under a second address joined by the mailmap."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+off = true
+note = "Off by default: it is about single people."
+
+[ownership-minor-authors]
+name = "Ownership and minor contributors"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "runs"]
+trust = "heuristic: pair work, squash merges and agent commits blur the author"
+computes = "Commits per author and file, top share, authors below 5 %; O(log entries)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "A file with 30 authors of whom 20 have one commit of 500."
+lookalike = "A file with one author: 1 and 0."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+off = true
+note = "Off by default: it is about single people."
+
+[truck-factor]
+name = "Truck factor"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "fixed", up_to = 1 }
+run = "schedule"
+languages = ["any"]
+facts = ["history"]
+trust = "heuristic: DOA weights were fitted on few projects; agent commits hide who knows the code"
+computes = "DOA per file and author, greedy removal of the author with most files until over half have none; O(files x authors)."
+threshold = "1: tell the owner"
+unknown_when = "shallow or partial clone"
+fault = "A project where one author made 90 % of the files: 1."
+lookalike = "Two authors who each know every file: 2."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+off = true
+note = "Off by default: it is about single people."
+
+[line-survival]
+name = "Survival of lines"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "text", "runs"]
+trust = "approximate: moved and reformatted lines look dead unless followed by token hash"
+computes = "Birth and death time per token line from the diffs of the first-parent log, product-limit estimate with living lines as open, per group of commits; O(changed lines in history)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone; file unread"
+fault = "A group of commits where half of the lines are gone after 30 days."
+lookalike = "A line that moved to another file with equal tokens lives on."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[needed-repair-soon]
+name = "Changes that needed repair soon"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "runs"]
+trust = "heuristic: reverts by message are good; repairs by line tracing blame the wrong commit often"
+computes = "For changes older than W days: reverted, or lines removed by a fix within W days by tracing the parent diff; rate only from n = 10 with an interval; O(changed lines in the window)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "A commit reverted by name after two days."
+lookalike = "A feature that is extended after two days."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[undone-fix]
+name = "Undone fix (dead end in its simple form) **(own)**"
+area = "Git history and people"
+claim = "presence"
+scope = "users"
+level = "weak"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["history", "change"]
+trust = "heuristic: equal lines can return for good reasons; needs commits typed as fix"
+computes = "Per file a hash set of the lines that fix commits removed, short and common lines left out; longest run of added lines from one fix; O(added lines) with the index."
+threshold = "3 or more lines from one fix"
+unknown_when = "shallow or partial clone"
+fault = "A change that puts back five lines which a fix removed two months ago."
+lookalike = "A closing bracket or a common import line that returns."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[requirement-volatility]
+name = "Requirement volatility"
+area = "Requirements, process and review"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["documents", "history", "runs"]
+trust = "approximate: rewording counts as change"
+computes = "Diff of requirement IDs and texts between two dates / count at start; O(commits x file)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "10 of 40 changed in a month"
+lookalike = "File moved without changes"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[defect-density]
+name = "Defect density"
+area = "Requirements, process and review"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["history", "text", "base"]
+trust = "heuristic: fixes by title, and small files look worse"
+computes = "Commits of type fix touching a file or area / 1,000 code lines, both parts shown; O(log)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "shallow or partial clone; file unread"
+fault = "Area with 12 fixes in 800 lines"
+lookalike = "One fix that touches 40 files"
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+
+[fix-without-test]
+name = "Fix without a test"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+scope = "project"
+level = "medium"
+starts = "as today"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["history", "change", "files"]
+trust = "heuristic: relies on the commit title and path classes"
+computes = "For each commit of type fix since the merge base, classify each changed path as product, test or other (Rust: also hunks inside cfg(test) spans) and flag product>0 with test=0; O(changed files)."
+threshold = "0 without a reason"
+unknown_when = "shallow or partial clone"
+fault = 'A commit "fix: ..." that edits only src/a.py'
+lookalike = 'A commit "fix: typo" that edits only a README'
+proof = "judged"
+tried = "77"

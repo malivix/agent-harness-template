@@ -72,6 +72,8 @@ pub fn parse(
         return Ok(taken_out(path));
     }
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: none_ran.then(|| "the library has no doc example to run".to_owned()),
@@ -82,6 +84,8 @@ pub fn parse(
 /// The record of a run whose change took the doc examples out of `path`.
 fn taken_out(path: PathBuf) -> CheckOutput {
     CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: 0,
         findings: vec![Finding {
             qm: QM.to_owned(),

@@ -1,0 +1,170 @@
+# The rows of the unit `schema`. See `measures/row_text.rs` for the fields.
+
+[blocking-migration]
+name = "Blocking migration, with lock level"
+area = "Databases"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared", "base"]
+trust = "approximate: rules are for PostgreSQL first; table size only if declared; migrations written in code are unread"
+computes = "Tokenise changed migration statements, map statement form to lock mode and rewrite for the declared database version, ignore tables created in the same change, check lock_timeout; O(statements)."
+threshold = "0 new"
+unknown_when = "nothing declared; SQL built at run time"
+fault = "CREATE INDEX ON orders(x) on an old table"
+lookalike = "CREATE INDEX CONCURRENTLY, or an index on a table created in the same change"
+proof = "planted"
+
+[filter-without-index]
+name = "Filter or join without an index"
+area = "Databases"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "heuristic: size and selectivity are unknown; ORM queries are unread"
+computes = "Build table and index state from migrations, read equality, range and join columns of new queries, look for an index whose first column is one of them; foreign keys likewise; O(queries + indexes)."
+threshold = "no new unanswered pair"
+unknown_when = "SQL built at run time; no merge base"
+fault = "WHERE email = ? on users with no index on email"
+lookalike = "A lookup table of 10 fixed rows declared small"
+proof = "smoke"
+
+[redundant-index]
+name = "Redundant index"
+area = "Databases"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "exact: for migrations fully read"
+computes = "Sort final index column lists for each table, compare neighbours for prefix with equal method, order, predicate and no uniqueness; O(k log k)."
+threshold = "0 new"
+unknown_when = "input unread"
+fault = "Index (a) beside (a,b)"
+lookalike = "Unique (a) beside (a,b); (b) beside (a,b)"
+proof = "planted"
+
+[rules-only-in-code]
+name = "Rules that only the code enforces"
+area = "Databases"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript"]
+facts = ["literals", "tree", "formats", "declared", "base"]
+trust = "heuristic: field to column mapping by name; free-form checks are unread"
+computes = "Extract (table, column, predicate) from validators of known schema libraries and from CHECK, NOT NULL, UNIQUE, length, join by declared or model-class mapping, compare intervals; O(fields)."
+threshold = "no new unanswered gap"
+unknown_when = "nothing declared"
+fault = "Model says max_length 50, column is text without a check"
+lookalike = "Column stricter than code is a contradiction, equal limits are silent"
+proof = "smoke"
+
+[sql-smells]
+name = "SQL smell count"
+area = "Databases"
+claim = "presence"
+scope = "users"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["formats"]
+trust = "heuristic: many hits are harmless"
+computes = "Pattern rules on tokenised SQL (SELECT *, leading wildcard, ORDER BY random) with counts for each rule; O(bytes)."
+threshold = "shown; keep only rules with a direct result"
+unknown_when = "SQL built at run time"
+fault = "LIKE '%x' on a large table"
+lookalike = "SELECT * inside EXISTS"
+proof = "smoke"
+
+[one-field-one-limit]
+name = "One field, one limit **(variant)**"
+area = "Databases"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript"]
+facts = ["formats", "literals", "declared", "base"]
+trust = "heuristic: join by name mixes different fields; conversions such as bytes against characters are missed"
+computes = "Extract length, range, enum and nullability for each field at each layer, join by declared or equal path, test nesting; O(fields)."
+threshold = "no new disagreement"
+unknown_when = "nothing declared"
+fault = "API allows 100 characters, column varchar(50)"
+lookalike = "API allows 50, column 100"
+proof = "smoke"
+
+[way-back-level]
+name = "Way back **(own)**"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "users"
+level = "medium"
+limit = { kind = "fixed", over = 2 }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "links", "change"]
+trust = "heuristic: stored formats and effects by name tables; unread migrations give unknown"
+computes = "Maximum level over changed items from a table: dropped or narrowed column R4, new stored format R3, new outside effect R4, reversible migration R2, flag R1, else R0; O(diff)."
+threshold = "R3 and R4 need a written reason or a split in two steps"
+unknown_when = "doubtful links"
+fault = "ALTER TABLE users DROP COLUMN phone: R4"
+lookalike = "ADD COLUMN note text NULL: R0"
+proof = "judged"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[personal-columns-without-purpose]
+name = "Personal columns without purpose or expiry"
+area = "Privacy"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared", "base"]
+trust = "heuristic: by column name"
+computes = "New columns whose name is in the personal list or annotated, without a declared purpose and retention; the overdue-row count needs a database; O(columns)."
+threshold = "0 new"
+unknown_when = "nothing declared; no merge base"
+fault = "ADD COLUMN birth_date without an entry"
+lookalike = "ADD COLUMN file_name"
+proof = "smoke"
+
+[coordination-need]
+name = "Coordination need of a rule"
+area = "Messaging and distributed consistency"
+claim = "absence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["declared", "formats"]
+trust = "heuristic: rule kinds must be declared; anything else is unknown"
+computes = "Look up each declared rule kind (unique, sum not below zero, foreign key with delete, only growing set) in a table and check for a constraint, lock or single writer; O(rules)."
+threshold = "each 'needs' rule has a lock, constraint or single writer"
+unknown_when = "nothing declared; SQL built at run time"
+fault = '"Balance not below 0" with a plain read-then-update'
+lookalike = '"Likes only grow": free'
+proof = "smoke"

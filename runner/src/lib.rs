@@ -1,5 +1,6 @@
 //! Library half of the `xtask` harness runner.
 
+pub mod adapters;
 pub mod agent;
 pub mod artifacts;
 pub mod branch;
@@ -9,10 +10,11 @@ pub mod clock;
 pub mod commands;
 pub mod commit_message;
 pub mod config;
+pub mod engine;
 mod environment;
 pub mod exit;
-#[cfg(test)]
-mod fixture;
+pub mod fixture;
+pub mod formats;
 pub mod git;
 pub mod github;
 pub mod hash;
@@ -20,11 +22,13 @@ mod jj;
 pub mod language;
 pub mod ledger;
 pub mod markdown;
+pub mod measures;
 pub mod output;
 pub mod own_paths;
 pub mod pack;
 pub mod parsers;
 pub mod policy;
+pub mod profile;
 pub mod real_path;
 pub mod record;
 pub mod repo;
@@ -33,6 +37,7 @@ pub mod runner_name;
 pub mod scaffold;
 pub mod sha256;
 pub mod snapshot;
+pub mod store;
 pub mod swap;
 pub mod sync;
 pub mod trailers;

@@ -47,6 +47,7 @@ fn check_with(fixture: &Fixture, base: &str, toml: &str) -> CheckOutput {
 fn check_files(fixture: &Fixture, base: &str, toml: &str, changed: &[PathBuf]) -> CheckOutput {
     let project = Project::parse(toml, "harness/project.toml".as_ref()).unwrap();
     run(&CheckContext {
+        reading: None,
         project: &crate::config::project::DEFAULTS,
         policy: &project,
         root: fixture.root(),

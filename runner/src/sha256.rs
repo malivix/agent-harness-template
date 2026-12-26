@@ -84,6 +84,21 @@ const H0: [u32; 8] = [
 /// The lowercase hex SHA-256 of `data`.
 #[must_use]
 pub fn hex(data: &[u8]) -> String {
+    text(digest_words(data))
+}
+
+/// The SHA-256 of `data` as bytes.
+#[must_use]
+pub fn digest(data: &[u8]) -> [u8; 32] {
+    let mut bytes = [0; 32];
+    let slots = bytes.as_chunks_mut::<4>().0;
+    for (slot, word) in slots.iter_mut().zip(digest_words(data)) {
+        *slot = word.to_be_bytes();
+    }
+    bytes
+}
+
+fn digest_words(data: &[u8]) -> [u32; 8] {
     let mut state = H0;
     let tail = absorb(&mut state, data);
     finish(state, data.len() as u64, tail)
@@ -106,7 +121,7 @@ pub(crate) fn reader_hex(
         length = length.wrapping_add(count as u64);
         let tail = absorb(&mut state, buffer);
         if count < CHUNK {
-            return Ok(finish(state, length, tail));
+            return Ok(text(finish(state, length, tail)));
         }
     }
 }
@@ -121,13 +136,17 @@ fn absorb<'a>(state: &mut [u32; 8], data: &'a [u8]) -> &'a [u8] {
 }
 
 /// Pad only the final partial block. The length field can require a second block.
-fn finish(mut state: [u32; 8], length: u64, tail: &[u8]) -> String {
+fn finish(mut state: [u32; 8], length: u64, tail: &[u8]) -> [u32; 8] {
     let mut padded = [0_u8; 128];
     let end = if tail.len() < 56 { 64 } else { 128 };
     padded[..tail.len()].copy_from_slice(tail);
     padded[tail.len()] = 0x80;
     padded[end - 8..end].copy_from_slice(&length.wrapping_mul(8).to_be_bytes());
     absorb(&mut state, &padded[..end]);
+    state
+}
+
+fn text(state: [u32; 8]) -> String {
     let mut text = String::with_capacity(64);
     for word in state {
         for shift in (0..8).rev() {
@@ -185,6 +204,13 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bytes_and_hex_are_the_same_hash() {
+        let bytes = digest(b"abc");
+        let text: Vec<String> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(text.concat(), hex(b"abc"));
+    }
 
     #[test]
     fn known_vectors() {

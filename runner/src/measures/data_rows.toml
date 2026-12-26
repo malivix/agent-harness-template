@@ -1,0 +1,188 @@
+# The rows of the unit `data_rows`. See `measures/row_text.rs` for the fields.
+
+[broken-data-rules]
+name = "Rows that break a data rule"
+area = "Data quality and machine learning"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: for the data scanned"
+computes = "One scan that counts broken rows for each declared rule; O(N x rules)."
+threshold = "0 broken before the constraint is added"
+unknown_when = "no started system; no data given"
+fault = "3 rows with a negative price"
+lookalike = "NULL where NULL is allowed"
+proof = "planted"
+
+[iso-25012-data-quality]
+name = "ISO/IEC 25012 and 25024 data quality"
+area = "Quality models"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: for that part"
+computes = "A list of names; its countable part, filled values / needed values, is a not-null rule of broken-data-rules. Merged into broken-data-rules; it keeps its own line and limit."
+threshold = "0 empty values in a field declared as needed"
+unknown_when = "no data given"
+fault = "Required column with 5 % NULL"
+lookalike = "Optional column with NULL"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[functional-dependency-g3]
+name = "Violation of a functional dependency (g3)"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new", over = 0 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact"
+computes = "Hash group by X, sum of largest Y count, 1-sum/N; O(N)."
+threshold = "0"
+unknown_when = "no started system; no data given"
+fault = "One postcode with two city names in a declared copy"
+lookalike = "An undeclared chance dependency"
+proof = "planted"
+
+[data-freshness]
+name = "Data freshness"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: for that column; clock error"
+computes = "now - max(event time) of a declared column; index lookup."
+threshold = "declared limit"
+unknown_when = "no started system; nothing declared"
+fault = "Yesterday's file loaded again today"
+lookalike = "A market closed on Sunday, if declared"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[population-stability-index]
+name = "Population stability index"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: depends on bins; empty bins need smoothing"
+computes = "Fixed bins from the reference, sum (p-q) ln(p/q), limit simulated from n, m and B; O(N)."
+threshold = "the usual 0.1 and 0.25 are wrong for small samples: use a value from n, m and B"
+unknown_when = "no data given"
+fault = "Half of the values move to another bin"
+lookalike = "n=100 and 20 bins gives 0.2 or more without a shift"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[distribution-distance]
+name = "Kolmogorov-Smirnov and Wasserstein distance"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "exact: for the samples"
+computes = "Sort both samples, largest gap for KS and integral for W1, against the project's own weekly spread; O(N log N)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no data given"
+fault = "Unit changed from metres to feet"
+lookalike = "Large N with a gap of 0.001"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[calibration-error]
+name = "Calibration: ECE and Brier"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["python"]
+facts = ["evidence"]
+trust = "approximate: ECE is biased upward for small N"
+computes = "Equal-mass bins of saved predictions with labels, ECE, Brier, and ECE of a simulated perfect model at the same N; O(N log N)."
+threshold = "compare against the ECE of a perfect model at the same N"
+unknown_when = "no data given"
+fault = "Model says 0.9, right in 0.6"
+lookalike = "N=50 with ECE 0.08 as a perfect model has"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[training-serving-skew]
+name = "Training-serving skew"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new", over = 0 }
+run = "schedule"
+languages = ["python"]
+facts = ["evidence"]
+trust = "exact: for joined rows"
+computes = "Join logged served features with recomputed ones by key, share of unequal beyond rounding; O(N)."
+threshold = "0 unequal beyond rounding"
+unknown_when = "no data given; no export given"
+fault = "Serving uses 0, training the mean for missing"
+lookalike = "Difference of 1e-7"
+proof = "planted"
+
+[worst-slice-gap]
+name = "Worst slice and fairness gap"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["python"]
+facts = ["evidence", "declared"]
+trust = "exact: for declared groups; small groups are undecided"
+computes = "Quality for each declared group with interval, largest difference; O(N)."
+threshold = "no group worse than before beyond its interval"
+unknown_when = "no data given; nothing declared"
+fault = "Recall 0.9 against 0.6 in one group"
+lookalike = "Group of 8 rows with a wide interval"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[k-anonymity]
+name = "k-anonymity, l-diversity, t-closeness"
+area = "Privacy"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: for declared columns; outside data is not known"
+computes = "Group rows by declared quasi-identifiers, smallest group k, distinct sensitive values l, distribution distance t; O(n)."
+threshold = "declared by the data owner; no universal k"
+unknown_when = "no data given; nothing declared"
+fault = "One row alone in (postcode, birth year)"
+lookalike = "Groups of 20 with varied values"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"

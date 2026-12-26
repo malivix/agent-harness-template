@@ -40,6 +40,7 @@ fn with_policy<T>(
     let root = fixture.root();
     let changed = git::changed_files(root, Some(base), Changes::WorkingTree).unwrap();
     let ctx = CheckContext {
+        reading: None,
         project: &DEFAULTS,
         policy,
         root,

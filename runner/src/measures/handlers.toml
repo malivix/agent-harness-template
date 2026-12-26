@@ -1,0 +1,58 @@
+# The rows of the unit `handlers`. See `measures/row_text.rs` for the fields.
+
+[swallowed-errors]
+name = "Swallowed errors"
+area = "Error handling"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "text", "base"]
+trust = "approximate for empty handlers; heuristic for ignored results in Go and Rust, which need result types"
+computes = "Handler with no statement and no reason comment; handler that only returns a default; _ = f() and .ok(); with moved code paired; O(tokens)."
+threshold = "0 new"
+unknown_when = "no merge base; file unread"
+fault = "A new except Exception: pass."
+lookalike = "An except FileNotFoundError: pass with a reason beside a delete."
+proof = "judged"
+
+[overbroad-handler]
+name = "Handler wider than what is thrown"
+area = "Error handling"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript"]
+facts = ["tree", "links", "types", "base"]
+trust = "heuristic: the root-type form is exact as syntax; the surplus of types needs exception flow, which Python does not give; TypeScript can only catch all, so there only a catch without a test of the kind counts"
+computes = "New handlers that catch the root type, do not raise again and are not in an entry point; O(handlers)."
+threshold = "new = 0 outside top-level handlers"
+unknown_when = "doubtful links; no merge base"
+fault = "A new except Exception in a parser helper that returns None."
+lookalike = "The same handler in the main loop of a server that logs."
+proof = "judged"
+
+[lost-cause]
+name = "Lost cause"
+area = "Error handling"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "def-use", "base"]
+trust = "approximate: within the handler only; a logged cause is not a lost one for a reader but is counted"
+computes = "In each handler find a new error that does not take the caught name (from e, cause: e, %w, map_err with the value); O(handlers)."
+threshold = "new = 0, except at public borders where detail must stay inside"
+unknown_when = "part of the file unread; no merge base"
+fault = 'catch (e) { throw new Error("failed") }.'
+lookalike = 'throw new Error("failed", { cause: e }).'
+proof = "judged"

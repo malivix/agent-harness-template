@@ -1,0 +1,245 @@
+# The rows of the unit `outside_lists`. See `measures/row_text.rs` for the fields.
+
+[cvss]
+name = "CVSS"
+area = "Security"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: lookup"
+computes = "Print the vector and score that the advisory carries, with version and kind; own computation only by the official table; O(1)."
+threshold = "highest severity above that of the merge base; mark only"
+unknown_when = "index missing or old"
+fault = "Advisory with 9.8 v3.1"
+lookalike = "v3 and v4 scores of one hole are never compared"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[epss]
+name = "EPSS"
+area = "Security"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed", from = 0.1 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: lookup of a model's guess"
+computes = "Lookup of the CVE in a stored daily file with its date, too old is unknown; O(1)."
+threshold = "each new hole with a chance of 10 % or more is shown (our start value; FIRST names no universal threshold)"
+unknown_when = "index missing or old"
+fault = "CVE with 0.9 goes first"
+lookalike = "Percentile 95 at probability 0.10 is not printed as 95 %"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[lev]
+name = "LEV, likely exploited"
+area = "Security"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: arithmetic on a lower bound; needs years of files"
+computes = "Product over 30-day windows of stored EPSS history; O(windows)."
+threshold = "highest value above that of the merge base; mark only"
+unknown_when = "index missing or old"
+fault = "A CVE at 0.2 for a year: about 0.93"
+lookalike = "A CVE published yesterday equals its EPSS weighted"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[hole-repair-order]
+name = "Repair order of known holes"
+area = "Security"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence", "links"]
+trust = 'approximate: join exact, "reached" only by name (Go has govulncheck)'
+computes = "Join lock file with offline advisories by version range, sort by (known exploited, reached or unknown, EPSS, severity); O(packages)."
+threshold = "0 new; a new advisory on old code opens work and does not stop the change"
+unknown_when = "index missing or old; doubtful links"
+fault = "A listed exploited hole in a direct dependency"
+lookalike = "Same package at a fixed version"
+proof = "planted"
+
+[hole-exposure-time]
+name = "Exposure time of a hole"
+area = "Security"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "schedule"
+languages = ["any"]
+facts = ["formats", "history", "evidence"]
+trust = "exact: for merged history with advisory dates"
+computes = "Walk the commits that changed the lock file, find when the affected version came and left, subtract the later of fix date and entry; O(lock commits x parse)."
+threshold = "list open ones above 30 days (start value)"
+unknown_when = "index missing or old; shallow or partial clone"
+fault = "Fix public for 60 days, still old"
+lookalike = "Affected version used only before the hole's fix existed"
+proof = "smoke"
+
+[scorecard]
+name = "OpenSSF Scorecard"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "approximate: two totals rest on different checks"
+computes = "Run the OpenSSF tool or read its published result, show single checks, no total; network."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "forge not reachable"
+fault = "Workflow token with write-all"
+lookalike = "A skipped check is unknown, not 0"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[slsa-level]
+name = "SLSA level"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "worse", bad = "below" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: for signatures; the level of the builder is declared"
+computes = "Verify each artifact's attestation with the official verifier against expected repository and workflow, level by checklist; O(artifacts)."
+threshold = "verified share 1; level no lower than before"
+unknown_when = "forge not reachable"
+fault = "Artifact signed by another workflow"
+lookalike = "Older release from before attestations: listed apart"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[licence-conflicts]
+name = "Licence conflicts"
+area = "Supply chain and dependencies"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence", "declared"]
+trust = "exact: for the declared field; the real licence text may differ"
+computes = "Read licence fields from the local package store, parse SPDX expressions, evaluate against the allowed set (OR any, AND all); O(packages)."
+threshold = "0; unknown is no pass"
+unknown_when = "index missing or old; nothing declared"
+fault = "GPL-3.0-only under an MIT/Apache policy"
+lookalike = "MIT OR GPL-3.0-only"
+proof = "planted"
+
+[technical-lag]
+name = "Technical lag and libyears"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence"]
+trust = "exact: with a dated index; an old index is unknown"
+computes = "Date of the ideal version (named rule) minus date of the used one, maximum and list; O(packages)."
+threshold = "no worse for touched packages"
+unknown_when = "index missing or old"
+fault = "Package 3 years behind"
+lookalike = "Newest version already used: 0"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[new-dependency-admission]
+name = "Admission of a new dependency"
+area = "Supply chain and dependencies"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "base", "evidence", "declared"]
+trust = "exact: for hash and source; age needs the network, else unknown"
+computes = "Lock file diff, check hash and source from the file, existence and age by one lookup for each new name; O(new names)."
+threshold = "0; T=7 days with a way out for security fixes"
+unknown_when = "index missing or old; nothing declared"
+fault = "New package from a Git URL without hash; published yesterday"
+lookalike = "A transitive package moved in the file"
+proof = "judged"
+
+[look-alike-package]
+name = "Look-alike package name"
+area = "Supply chain and dependencies"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "base", "evidence"]
+trust = "heuristic: honest short names are close"
+computes = "Damerau-Levenshtein distance at most 1 (2 for long names) and swapped separators against a stored popular list, new name itself not on it; O(new x list) with length filter."
+threshold = "0 without an answer"
+unknown_when = "index missing or old; no merge base"
+fault = "reqeusts"
+lookalike = "preact beside react, itself popular"
+proof = "smoke"
+
+[ossf-criticality]
+name = "OpenSSF criticality score"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: measures fame"
+computes = "Published score or formula over ten forge signals; network."
+threshold = "a new dependency whose score is below the lowest one in use; mark only"
+unknown_when = "forge not reachable"
+fault = "A package that thousands need"
+lookalike = "A small stable one scores low without fault"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[version-from-memory]
+name = "Version from memory **(variant)**"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new", over = 180 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "base", "evidence"]
+trust = "approximate: long-term support lines look old"
+computes = "For each new direct dependency compare date of the chosen version with the newest stable older than 7 days, over 180 days without a reason; one lookup each."
+threshold = "0 without a reason; 180 days is our start value"
+unknown_when = "index missing or old; no merge base"
+fault = "New axios 0.21 in 2026"
+lookalike = "A package whose newest version is 3 years old"
+proof = "planted"

@@ -1,0 +1,151 @@
+# The rows of the unit `browser`. See `measures/row_text.rs` for the fields.
+
+[target-size]
+name = "Target size"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new", over = 0 }
+run = "ci"
+languages = ["typescript"]
+facts = ["evidence"]
+trust = 'approximate: "equivalent" and "essential" exceptions need a person'
+computes = "Bounding boxes of interactive elements at declared page states, 24-pixel circle test with a grid; O(n)."
+threshold = "0 new failures"
+unknown_when = "no started system"
+fault = "Two 16-pixel icons side by side"
+lookalike = "A link inside a sentence"
+proof = "rig"
+
+[flashing]
+name = "Flashing"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed", over = 3 }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: viewing distance and screen are assumed"
+computes = "Decode frames, relative luminance for each block, count opposing changes in one second and area; O(frames x pixels)."
+threshold = "at most 3"
+unknown_when = "no started system"
+fault = "White and black alternating at 10 Hz"
+lookalike = "A fade over 1 s"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[new-accessibility-findings]
+name = "New automatic accessibility findings"
+area = "User interface, accessibility and web"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["typescript"]
+facts = ["evidence", "base"]
+trust = "approximate: automatic rules see a minority of barriers"
+computes = "Run axe on declared page states, key (rule, state, element path), minus base; a few rules on JSX tokens by our engine; O(nodes)."
+threshold = "0 new"
+unknown_when = "no started system; no merge base"
+fault = "img without alt"
+lookalike = 'img alt="" as decoration'
+proof = "rig"
+
+[keyboard-tasks]
+name = "Tasks done by keyboard"
+area = "User interface, accessibility and web"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: for listed tasks"
+computes = "Scripted tasks with key events only, check goal, visible focus and no trap; O(steps)."
+threshold = "every declared task reaches its goal"
+unknown_when = "no started system; nothing declared"
+fault = "div with onclick only"
+lookalike = "A mouse-only shortcut with a keyboard way beside it"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[web-vitals]
+name = "Core Web Vitals: LCP, INP, CLS"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: lab runs have no real users"
+computes = "Performance observer in the page, session-window CLS, interaction latency, P75 over field data or repeated lab runs; O(events)."
+threshold = "good: LCP 2.5 s, INP 200 ms, CLS 0.1; poor: INP over 500 ms, CLS over 0.25"
+unknown_when = "no started system; no export given"
+fault = "Image without size shifts the text: CLS 0.3"
+lookalike = "A shift within 500 ms after a click"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[lighthouse-score]
+name = "Lighthouse performance score"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "approximate: varies by several points between runs"
+computes = "Read the tool's JSON and show its single metrics; one load each."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: compare single metrics in pairs)"
+unknown_when = "no started system"
+fault = "Blocking script of 2 s"
+lookalike = "A 3-point change without a cause"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[keystroke-model]
+name = "Fitts time and keystroke model"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "heuristic: operator times are averages of trained users"
+computes = "From a scripted task sum K, P, H, M operators with Fitts time by measured distance and size; O(steps)."
+threshold = "no worse than base for frequent tasks"
+unknown_when = "no started system; nothing declared"
+fault = "A frequent task gains two dialogs"
+lookalike = "A rare task gets longer"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[visual-difference]
+name = "Visual difference"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new", over = 0 }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "base"]
+trust = "approximate: fonts, animation and time must be frozen"
+computes = "Screenshots of declared states at base and head on one machine, hash tiles, count differing pixels in the others; O(pixels)."
+threshold = "0 unexpected pages"
+unknown_when = "no started system; no merge base"
+fault = "A header moved by 20 pixels on a page not in the task"
+lookalike = "Edge smoothing differences"
+proof = "rig"

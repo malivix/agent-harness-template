@@ -1,0 +1,73 @@
+//! Adapters: programs that find out what no source file says, such as coverage or whether a
+//! query fits its database. One contract holds for all of them: section C.5 of the design.
+//!
+//! The runner writes a [`Request`], the adapter answers with [`Evidence`], and only the runner
+//! judges. An adapter that lies, forgets an item or ends too early makes its rows unknown.
+
+mod adapter;
+mod changed_lines;
+mod evidence;
+mod evidence_fact;
+mod left_out;
+mod not_built_adapter;
+mod placed_probe;
+mod probe;
+mod request;
+mod request_probe;
+mod room;
+
+mod bench;
+mod browser;
+mod builds;
+mod counted_copy;
+mod coverage;
+mod data_rows;
+mod database_rig;
+mod formal;
+mod fuzz;
+mod mutation;
+mod named_tests;
+mod operations;
+mod outside_lists;
+mod overlay;
+mod runtime_checkers;
+mod service_rig;
+mod test_reports;
+mod tool_reports;
+
+pub use adapter::Adapter;
+pub use changed_lines::ChangedLines;
+pub use evidence::{Evidence, read_evidence};
+pub use evidence_fact::EvidenceFact;
+pub use left_out::LeftOut;
+pub use not_built_adapter::NotBuiltAdapter;
+pub use placed_probe::PlacedProbe;
+pub use probe::{failed_rows, place_probes};
+pub use request::Request;
+pub use request_probe::RequestProbe;
+pub use room::Room;
+
+/// Every built-in adapter. `harness adapter <name>` runs one.
+pub const ADAPTERS: &[&dyn Adapter] = &[
+    &bench::ADAPTER,
+    &browser::ADAPTER,
+    &builds::ADAPTER,
+    &counted_copy::ADAPTER,
+    &coverage::ADAPTER,
+    &data_rows::ADAPTER,
+    &database_rig::ADAPTER,
+    &formal::ADAPTER,
+    &fuzz::ADAPTER,
+    &mutation::ADAPTER,
+    &named_tests::ADAPTER,
+    &operations::ADAPTER,
+    &outside_lists::ADAPTER,
+    &overlay::ADAPTER,
+    &runtime_checkers::ADAPTER,
+    &service_rig::ADAPTER,
+    &test_reports::ADAPTER,
+    &tool_reports::ADAPTER,
+];
+
+#[cfg(test)]
+mod tests;

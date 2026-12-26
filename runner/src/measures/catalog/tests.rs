@@ -1,0 +1,119 @@
+//! The catalog that is built into the runner.
+
+use std::collections::BTreeSet;
+
+use super::super::{Level, LimitKind, Scope, UNITS};
+use super::Catalog;
+use crate::engine::answer::{Claim, LooksAt};
+use crate::engine::facts::FactGroup;
+
+fn catalog() -> Catalog {
+    Catalog::load().unwrap()
+}
+
+#[test]
+fn it_holds_each_of_the_445_rows_once() {
+    let catalog = catalog();
+    let mut seen = BTreeSet::new();
+    for row in catalog.rows() {
+        assert!(seen.insert(row.id.0), "{} twice", row.id);
+    }
+    for row in catalog.not_built() {
+        assert!(seen.insert(row.id.0), "{} twice", row.id);
+        assert!(row.reason.ends_with('.'), "{}", row.id);
+    }
+    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (426, 19));
+    assert_eq!((seen.len(), UNITS.len()), (445, 48));
+}
+
+#[test]
+fn every_row_is_complete_and_plain_text() {
+    for row in catalog().rows() {
+        let text = &row.text;
+        assert_eq!(text.limit.fault(), None, "{}", row.id);
+        for part in [
+            &text.name,
+            &text.area,
+            &text.trust,
+            &text.computes,
+            &text.threshold,
+            &text.unknown_when,
+            &text.fault,
+            &text.lookalike,
+        ] {
+            let is_plain = part.chars().all(|sign| !sign.is_control());
+            assert!(
+                is_plain && part.trim() == part && !part.is_empty(),
+                "{}",
+                row.id
+            );
+        }
+        assert!(
+            !text.facts.is_empty() && !text.languages.is_empty(),
+            "{}",
+            row.id
+        );
+    }
+}
+
+#[test]
+fn a_row_knows_its_unit_and_its_facts() {
+    let catalog = catalog();
+    let row = catalog.find("new-dependency-cycle").unwrap();
+    assert_eq!((row.unit.0, row.text.claim), ("graph", Claim::Presence));
+    assert!(row.facts.has(FactGroup::Imports));
+    assert!(!row.facts.has(FactGroup::Sessions));
+    assert!(catalog.of_unit(row.unit).any(|other| other.id == row.id));
+    assert!(catalog.find("no-such-row").is_none());
+}
+
+#[test]
+fn nothing_is_stronger_than_its_proof() {
+    for row in catalog().rows() {
+        if row.starts_as_today() {
+            assert_eq!(row.level(), row.text.level, "{}", row.id);
+        } else {
+            assert!(row.level() <= Level::Weak, "{} has no proof yet", row.id);
+        }
+    }
+    let off = catalog()
+        .rows()
+        .iter()
+        .filter(|row| row.level() == Level::Off)
+        .count();
+    assert_eq!(off, 3, "rows about single people");
+}
+
+/// Rows that compare two setups inside of the records, not two sides of the change.
+const OWN_PAIRS: &[&str] = &["pass-at-k"];
+
+#[test]
+fn a_limit_that_looks_back_needs_the_base() {
+    let mut missing = Vec::new();
+    for row in catalog().rows() {
+        let limit = &row.text.limit;
+        let looks_back = matches!(limit.kind, LimitKind::New | LimitKind::Worse) || limit.grown;
+        // An adapter runs on both sides and brings the value of the base along.
+        let brings_it = row.text.scope == Scope::Evidence || OWN_PAIRS.contains(&row.id.0);
+        if looks_back && !brings_it && !row.facts.has(FactGroup::Base) {
+            missing.push(row.id.0);
+        }
+    }
+    assert_eq!(missing, Vec::<&str>::new());
+}
+
+#[test]
+fn a_row_with_findings_and_a_base_says_where_it_looks() {
+    for row in catalog().rows() {
+        let has_choice = row.text.claim != Claim::Value && row.facts.has(FactGroup::Base);
+        assert_eq!(row.text.looks_at.is_some(), has_choice, "{}", row.id);
+        // Such a row shows only what is new, so its unit cannot list the rest as old.
+        if has_choice && row.text.limit.kind == LimitKind::Each {
+            assert_eq!(row.looks_at(), LooksAt::Both, "{}", row.id);
+        }
+    }
+    let catalog = catalog();
+    let looks_at = |id| catalog.find(id).unwrap().looks_at();
+    assert_eq!(looks_at("breaking-interface-change"), LooksAt::Both);
+    assert_eq!(looks_at("new-dependency-cycle"), LooksAt::Head);
+}

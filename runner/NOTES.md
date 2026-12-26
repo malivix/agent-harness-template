@@ -43,6 +43,15 @@ Of the `[paths]` keys, the code reads only `scratch`. The other folders are fixe
 - Do not move `src/verify/base.rs`. CI looks for that path to decide whether the merge base can run the core checks.
 - To remove a command or a check, add it to `src/retired.rs`. Older projects still call it (R-369).
 
+## Build a part of the measure engine
+
+The [design](../docs/measure-engine.md) has the reasons; the types say who owns what and which error means what. Start at the head of `src/engine.rs`.
+
+- A part that is not built returns `Reason::NotBuilt` or `HarnessError::not_built`. Never return an empty result for it: that reads as "nothing found".
+- To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name.
+- Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
+- Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it.
+
 ## Messages
 
 Write the command in a message as `cargo xtask`. The output module replaces it with `[project] runner`, which is `harness` by default.

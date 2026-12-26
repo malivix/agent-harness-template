@@ -48,6 +48,8 @@ pub fn parse(
     }
     findings.extend(exit_finding(output, &findings, QM, FIX));
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,

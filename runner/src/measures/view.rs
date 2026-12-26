@@ -1,0 +1,204 @@
+//! The `View` type.
+
+use super::{Runs, ViewParts};
+use crate::adapters::Evidence;
+use crate::config::declared::Declared;
+use crate::engine::answer::Reason;
+use crate::engine::facts::{Change, FactGroup, SourceSet};
+use crate::engine::{ByteSource, History, Project, Work};
+use crate::fixture::FixtureReport;
+use crate::formats::Formats;
+use crate::ledger::task::Task;
+use crate::ledger::verdicts::Mark;
+
+/// The groups that the readers of formats deliver.
+const FORMATS: &[FactGroup] = &[
+    FactGroup::Documents,
+    FactGroup::Settings,
+    FactGroup::WordLists,
+    FactGroup::Formats,
+];
+
+/// What one unit can see. Every fact beyond the files of the head needs its group in the catalog;
+/// without it the answer is [`Reason::UndeclaredFact`], and all later calls fail too.
+///
+/// A fact that is declared and could not be had is an error for the rows that declare it. The
+/// view remembers it, so a unit that drops the error cannot clear them, and its other rows go on.
+#[derive(Debug)]
+pub struct View<'a> {
+    parts: ViewParts<'a>,
+    work: Work,
+}
+
+impl<'a> View<'a> {
+    /// The view of a unit. `work` knows the facts of its due rows.
+    #[must_use]
+    pub fn new(parts: ViewParts<'a>, work: Work) -> Self {
+        Self { parts, work }
+    }
+
+    /// The steps and the deadline. Every loop over pairs draws from it, and the joins of
+    /// [`Project`] take it.
+    #[must_use]
+    pub fn work(&self) -> &Work {
+        &self.work
+    }
+
+    /// The files of all sides.
+    #[must_use]
+    pub fn sources(&self) -> &'a SourceSet {
+        &self.parts.reading.sources
+    }
+
+    /// The project now.
+    #[must_use]
+    pub fn head(&self) -> &'a Project {
+        &self.parts.reading.head
+    }
+
+    /// The bytes of a file, to compare text.
+    #[must_use]
+    pub fn bytes(&self) -> &'a dyn ByteSource {
+        self.parts.bytes
+    }
+
+    /// The project at each merge base, usually one.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, or [`Reason::UndeclaredFact`]. So have all methods below.
+    pub fn bases(&self) -> Result<&'a [Project], Reason> {
+        self.work.need(FactGroup::Base)?;
+        let bases = self.parts.reading.bases.as_ref();
+        let bases = bases.map(Vec::as_slice).map_err(|reason| *reason);
+        self.work.given(&[FactGroup::Base], bases)
+    }
+
+    /// The change: files, lines and commits.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn change(&self) -> Result<&'a Change, Reason> {
+        self.work.need(FactGroup::Change)?;
+        Ok(&self.parts.reading.sources.change)
+    }
+
+    /// Past commits.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn history(&self) -> Result<&'a History, Reason> {
+        self.work.need(FactGroup::History)?;
+        self.work.given(&[FactGroup::History], self.parts.history)
+    }
+
+    /// Manifests, settings, documents, word lists and other formats of the head.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn formats(&self) -> Result<&'a Formats, Reason> {
+        self.need_formats()?;
+        self.work.given(FORMATS, self.parts.formats)
+    }
+
+    /// The same at each merge base.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn base_formats(&self) -> Result<&'a [Formats], Reason> {
+        self.need_formats()?;
+        self.work.need(FactGroup::Base)?;
+        self.work.given(&[FactGroup::Base], self.parts.base_formats)
+    }
+
+    /// What the project declares.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn declared(&self) -> Result<&'a Declared, Reason> {
+        self.work.need(FactGroup::Declared)?;
+        self.work.given(&[FactGroup::Declared], self.parts.declared)
+    }
+
+    /// The same at each merge base.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn base_declared(&self) -> Result<&'a [Declared], Reason> {
+        self.work.need(FactGroup::Declared)?;
+        self.work.need(FactGroup::Base)?;
+        self.work
+            .given(&[FactGroup::Base], self.parts.base_declared)
+    }
+
+    /// The answer of an adapter.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`], and [`Reason::NotReported`] when it did not run.
+    pub fn evidence(&self, adapter: &str) -> Result<&'a Evidence, Reason> {
+        self.work.need(FactGroup::Evidence)?;
+        let mut all = self.parts.evidence.iter();
+        let found = all.find(|evidence| evidence.adapter == adapter);
+        self.work
+            .given(&[FactGroup::Evidence], found.ok_or(Reason::NotReported))
+    }
+
+    /// This run and past runs. A record names the session that wrote it.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn runs(&self) -> Result<&'a Runs, Reason> {
+        if !self.work.has(FactGroup::Sessions) {
+            self.work.need(FactGroup::Runs)?;
+        }
+        let groups = [FactGroup::Runs, FactGroup::Sessions];
+        self.work.given(&groups, self.parts.runs)
+    }
+
+    /// What people and reviewers said about findings.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn marks(&self) -> Result<&'a [Mark], Reason> {
+        self.work.need(FactGroup::Marks)?;
+        self.work.given(&[FactGroup::Marks], self.parts.marks)
+    }
+
+    /// The task.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn task(&self) -> Result<&'a Task, Reason> {
+        self.work.need(FactGroup::Task)?;
+        self.work.given(&[FactGroup::Task], self.parts.task)
+    }
+
+    /// How each row did on its planted fault.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn fixtures(&self) -> Result<&'a FixtureReport, Reason> {
+        self.work.need(FactGroup::Fixtures)?;
+        self.work.given(&[FactGroup::Fixtures], self.parts.fixtures)
+    }
+
+    fn need_formats(&self) -> Result<(), Reason> {
+        // Asking for the last one makes the error when none is there.
+        let declared = FORMATS.iter().find(|&&group| self.work.has(group));
+        self.work.need(*declared.unwrap_or(&FactGroup::Formats))
+    }
+}
+
+#[cfg(test)]
+mod tests;

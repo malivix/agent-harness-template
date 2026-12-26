@@ -1,0 +1,246 @@
+# The rows of the unit `calls`. See `measures/row_text.rs` for the fields.
+
+[used-share-of-options]
+name = "Used share of the options **(own)**"
+area = "Size and complexity"
+claim = "absence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "links", "literals", "types"]
+trust = "heuristic: calls are joined by name and import; one computed value makes the function unknown"
+computes = "possible = product of the domain sizes of bool, enum and optional parameters; used = distinct tuples at product calls; share or unknown; O(calls)."
+threshold = "changed function with 8 or more possible and under half used: ask for one named choice"
+unknown_when = "doubtful links"
+fault = "A function with three bools (8 mixes) that is called with only two mixes."
+lookalike = "A published library function whose callers are outside: unknown."
+proof = "smoke"
+
+[henry-kafura]
+name = "Henry and Kafura information flow"
+area = "Coupling"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "tree", "def-use", "text", "base"]
+trust = "heuristic: flows through shared data and unresolved calls are missed, and the square blows up each error"
+computes = "Fan-in and fan-out as flows by parameter, result and shared global, times length; print both fans beside the product; O(V+E)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "doubtful links; part of the file unread"
+fault = "A function that reads two globals, is fed by ten callers and feeds ten."
+lookalike = "A leaf used by a hundred callers with no outflow: 0."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[card-glass]
+name = "Card and Glass system complexity"
+area = "Coupling"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "tree", "base"]
+trust = "heuristic: call targets by name; the limits of the authors are not used"
+computes = "S = fan-out^2, D = (inputs + outputs) / (fan-out + 1), C = S + D per function; O(V+E)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only (list: 25.3 and 26.5 come from 8 old systems, do not use)"
+unknown_when = "doubtful links"
+fault = "A function that goes from 3 to 12 distinct project callees."
+lookalike = "Three more calls of a callee it already had."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[kind-of-coupling]
+name = "Kind of coupling"
+area = "Coupling"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "links", "items", "base"]
+trust = "heuristic: common coupling by a shared changeable global is found well; content, control and stamp need types"
+computes = "Classify each import edge by rules: assignment to a global of another module = common; write to a foreign private-by-convention field = content; literal flag that reaches a branch = control; else stamp or data; keep the worst; O(uses)."
+threshold = "no new edge of kind common or content"
+unknown_when = "doubtful links; no merge base"
+fault = "A module that assigns a variable declared in another module."
+lookalike = "A module that reads a constant of another module."
+proof = "judged"
+
+[connascence]
+name = "Connascence"
+area = "Coupling"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["literals", "links", "tree", "imports", "base"]
+trust = "heuristic: equal literals need not mean the same thing; order, timing, value and identity are not computable here"
+computes = "Hash index from bare literal, constant table and format string to files; calls with 3 or more unnamed arguments; report pairs over folders that are new; common values such as 0, 1 and empty text are left out; O(tokens)."
+threshold = "no new meaning or algorithm link across folders"
+unknown_when = "doubtful links; unresolved imports"
+fault = "The same status code 7421 newly compared in two folders."
+lookalike = "The number 0 or 100 in two folders."
+proof = "smoke"
+
+[pass-through-and-lone-interface]
+name = "Pass-through functions and one-implementation interfaces"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "links", "types", "base"]
+trust = "heuristic: Go implements interfaces without naming them, so only method names can be compared there"
+computes = "Body = one project call with the same arguments in the same order; interface whose name occurs in at most 1 implements, impl or base list; new against base; O(functions + types)."
+threshold = "each new one is asked"
+unknown_when = "doubtful links; no merge base"
+fault = "A new service method that only calls the same method of the store."
+lookalike = "A wrapper that adds a default argument or changes the error."
+proof = "smoke"
+
+[function-written-again]
+name = "Function written again"
+area = "Copies and dead code"
+claim = "presence"
+looks_at = "both"
+scope = "users"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "tree", "base"]
+trust = "heuristic: equal sets of called names are no proof of equal work"
+computes = "Index from callee name to functions; for a new g count hits, keep f with |calls(f)| >= 3 and overlap >= 0.8 and no call to f; O(calls of g x list length), names in over 5 % of the functions are left out."
+threshold = "each pair is one question"
+unknown_when = "doubtful links; no merge base"
+fault = "A new function that opens, reads, parses and checks a file with the same four helpers as an old one."
+lookalike = "Two tests that call the same setup helpers."
+proof = "smoke"
+
+[never-varying-parameter]
+name = "Parameter that never varies"
+area = "Copies and dead code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "links", "literals", "base"]
+trust = "heuristic: one unseen or doubtful call makes it unknown; callbacks and trait methods are left out"
+computes = "Group the resolved product calls per function; for each parameter test for one literal at 2 or more calls, or a default that no call sets; O(calls)."
+threshold = "0 new"
+unknown_when = "doubtful links"
+fault = "A new parameter retries that all four callers set to 3."
+lookalike = "A parameter of a published function, or of a method required by an interface."
+proof = "smoke"
+
+[swapped-arguments]
+name = "Swapped arguments"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "tree", "base"]
+trust = "heuristic: strict form is seldom wrong but needs one certain target; two functions with the same name make it unknown"
+computes = "For each call with one certain target and named arguments, strict: argument i has the exact name of parameter j and the other way round; loose: best pair exchange gains 0.6 in similarity; O(calls x k^2)."
+threshold = "0 new"
+unknown_when = "doubtful links"
+fault = "resize(height, width) for parameters (width, height)."
+lookalike = "A call in a function named swap, transpose or reverse, or with keyword arguments."
+proof = "judged"
+
+[banned-types-and-calls]
+name = "Banned types and calls"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "links", "settings", "base"]
+trust = "approximate: resolved through imports and renames in a file; method calls on a value of a banned type need types, so Rust keeps its linter"
+computes = "Expand each called path by the imports of the file and look it up in the banned list; a list entry that names nothing known is itself a finding; O(references)."
+threshold = "0"
+unknown_when = "doubtful links; unresolved imports"
+fault = "from os import system as s; s(x) with os.system banned."
+lookalike = "A project function that is also called system."
+proof = "judged"
+
+[error-collapse]
+name = "Error collapse **(variant)**"
+area = "Error handling"
+claim = "value"
+scope = "users"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "go", "typescript"]
+facts = ["links", "tree", "types"]
+trust = "heuristic: error kinds are followed by name; boxed or text errors end in unknown"
+computes = "Set of error kinds that reach each entry point by a fixed point over the call graph, and the distinct outward results; EC = 1 - out / in; O(E x kinds / 64)."
+threshold = "change merges a retryable and a permanent failure: ask"
+unknown_when = "doubtful links"
+fault = "A timeout and a bad password that are now both mapped to internal error."
+lookalike = "Two kinds of bad input mapped to one bad request with a different text."
+proof = "smoke"
+
+[metric-label-series]
+name = "Metric series from labels"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "users"
+level = "medium"
+limit = { kind = "fixed", over = 100 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "literals", "def-use"]
+trust = 'heuristic: the type of a variable is often unknown, then "unknown"'
+computes = "Find metric calls of known libraries, classify each label source as constant, enum or unbounded by name and origin (request, ID, path), multiply; O(calls)."
+threshold = "official advice: most metrics below 10, only a handful above, find another way above 100"
+unknown_when = "doubtful links; part of the file unread"
+fault = "labels(user_id=user.id)"
+lookalike = "labels(method=request.method) limited to HTTP verbs; label route template"
+proof = "judged"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[log-density]
+name = "Log statement density"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "text", "base"]
+trust = "approximate: own log wrappers must be declared"
+computes = "Log calls by name table / code lines x 1000; O(bytes)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "doubtful links; file unread"
+fault = "A module of 2,000 lines with 0 log calls"
+lookalike = "print in a command-line tool"
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"

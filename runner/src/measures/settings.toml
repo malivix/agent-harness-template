@@ -1,0 +1,134 @@
+# The rows of the unit `settings`. See `measures/row_text.rs` for the fields.
+
+[broken-watch]
+name = "Broken watch **(variant)**"
+area = "Resilience, observability and operations"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["literals", "links", "formats", "base"]
+trust = "exact: for literal names; built names and generated suffixes (_total, _bucket) need a table"
+computes = "Collect literal metric, log-event and span names emitted at base and head and names used in alert, dashboard and runbook files; report used, emitted before, gone now; O(bytes)."
+threshold = "0"
+unknown_when = "doubtful links; no merge base"
+fault = "Metric orders_failed renamed, alert still uses it"
+lookalike = "A name moved to another file"
+proof = "planted"
+
+[config-checked-early]
+name = "Configuration checked early and with real values"
+area = "Configuration and infrastructure as code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript", "go", "rust"]
+facts = ["formats", "links", "tree", "base"]
+trust = "heuristic: start path by name"
+computes = "List read sites of keys, mark those reached from the start function through name-based calls or in a settings class, share for new keys; the real-value share needs a rerun of tests and is unknown here; O(V+E)."
+threshold = "CE=1 for new keys; CT no worse"
+unknown_when = "doubtful links; no merge base"
+fault = 'os.environ["PAY_KEY"] read first inside a request handler'
+lookalike = "A settings class built in main"
+proof = "judged"
+
+[undeclared-config-keys]
+name = "Keys read but declared nowhere"
+area = "Configuration and infrastructure as code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "links", "literals", "documents", "base"]
+trust = "exact: for literal keys; built keys are unknown"
+computes = "Literal keys of environment and config reads minus keys in example files, manifests, workflows and docs, base subtracted, default lowers it; O(bytes)."
+threshold = "0 new"
+unknown_when = "doubtful links"
+fault = 'getenv("NEW_LIMIT") written nowhere'
+lookalike = "PATH, HOME and CI, set by the system"
+proof = "planted"
+
+[stale-flags]
+name = "Stale feature flags"
+area = "Configuration and infrastructure as code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["declared", "formats", "history", "base"]
+trust = 'exact: for expiry; evaluation data absent, so "one value for all" is unknown'
+computes = "Read the declared flag list with owner and expiry, find both branches in code, age from line history; O(flags)."
+threshold = "every new flag has owner and expiry; none expired"
+unknown_when = "nothing declared; shallow or partial clone"
+fault = "Flag new_cart expired last month, still in code"
+lookalike = "A permanent switch declared as such"
+proof = "planted"
+
+[environment-differences]
+name = "Settings that differ between environments"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared", "base"]
+trust = "exact: for files present; secrets and values set elsewhere are unseen"
+computes = "Flatten each environment file to key and type, outer join, report unmarked differences, never print values; O(keys)."
+threshold = "0 new unmarked"
+unknown_when = "nothing declared"
+fault = "Key TIMEOUT in staging, missing in production"
+lookalike = "DEBUG marked as expected difference"
+proof = "planted"
+
+[half-wired-names]
+name = "Half-wired names **(variant)**"
+area = "Configuration and infrastructure as code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["literals", "links", "formats", "base"]
+trust = "heuristic: built names and outside partners; kinds by call tables"
+computes = "One pass collects (kind, name, read or write) from call tables and files, hash join, report new names with one side empty and not declared outside; O(bytes)."
+threshold = "0 new undeclared"
+unknown_when = "doubtful links; SQL built at run time"
+fault = 'publish("order.paid") with no subscriber anywhere'
+lookalike = "A topic declared as consumed by a partner"
+proof = "judged"
+
+[stable-error-codes]
+name = "Stable error codes"
+area = "Services and API"
+claim = "presence"
+looks_at = "both"
+scope = "users"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["literals", "declared", "base"]
+trust = "exact: for removed literal codes; changed meaning is shown as changed text only"
+computes = "Collect codes by a declared pattern at base and head and from the published list, report removed and unlisted ones; O(bytes)."
+threshold = "0 without a declared break"
+unknown_when = "nothing declared; no merge base"
+fault = "E042 gone from code and list"
+lookalike = "E042 moved to another file"
+proof = "planted"

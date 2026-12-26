@@ -236,6 +236,8 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         })
         .collect();
     Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,
@@ -692,6 +694,7 @@ mod tests {
         approval: Option<&'a Approval>,
     ) -> CheckContext<'a> {
         CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),

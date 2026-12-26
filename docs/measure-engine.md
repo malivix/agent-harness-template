@@ -54,11 +54,14 @@ Each row makes one kind of claim:
 | Absence with a finding | found | unknown; a finding with a doubtful user is dropped |
 | Presence or absence without a finding | clear | **unknown** |
 | Value | exact | "at least" for a sum, else unknown |
+| Value, and the change touches no place that has one | unchanged, with the number of places | unknown |
 | Nothing of this kind in the project | not here | unknown |
 
 A link between two pieces of code is certain, doubtful, outside or missing. A presence row uses only certain links. An absence row counts a doubtful link as a use. So a doubt ends in silence, not in a false alarm.
 
-**New is two claims**: it is here now, and it was not there before. At the merge base the doubt counts the other way round: a doubtful partner means that it was there. If a file that could hold the partner was not read, the row says "here, not known if new". Such a finding never counts as new.
+**New is two claims**: it is here now, and it was not there before. At the merge base the doubt counts the other way round: a doubtful partner means that it was there. If a file that could hold the partner was not read, the row says "here, not known if new". Such a finding never counts as new. A link that leads nowhere can hide the partner too.
+
+**Some findings exist only beside the base**, such as a test that is gone. A row says so with `looks_at = "both"`. It is clear only when the head and every base were read.
 
 **Worse** needs a base value that is exact, or bounded on the side that matters. Else both values are printed without a judgment.
 
@@ -144,25 +147,27 @@ The rows are in catalog files that are built into the runner:
 ```toml
 [new-dependency-cycle]
 claim = "presence"
+looks_at = "head"                     # head, or both: seen only beside the merge base
 scope = "project"
 level = "strong"                      # the highest level it may reach
 limit = { kind = "new", over = 0 }
 run = "verify"                        # verify, ci or schedule
 languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
 trust = "Exact on the import graph. Unknown with an unresolved project import."
 ```
 
 A project can lower `level` and change `limit` and `run` in `harness/measures.toml`. The copy at the merge base counts.
 
-**A unit** computes a group of rows from one kind of fact. It says which facts it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown.
+**A unit** computes a group of rows from one kind of fact. Each row names the facts that it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown, and so is one whose unit met an error and said nothing.
 
 **Limits**
 
 | Kind | Meaning | Rows |
 | --- | --- | --- |
-| new | here now, not there before | 165 |
+| new | here now, not there before | 161 |
 | worse | beyond the merge base | 43 |
-| fixed | a fixed value | 47 |
+| fixed | a fixed value | 51 |
 | percentile | beyond the project's own percentile, and grown | 41 |
 | trend | value and change over 20 values; no mark until experiment X16 | 49 |
 | declared | a value from `harness/declared.toml` | 33 |
@@ -186,7 +191,7 @@ An adapter brings facts from another program: a coverage report, a database, a b
 
 1. The runner writes a request: a random ID, the tree, the merge bases, the changed lines, the rows, and the items that it knows, such as queries or changed functions.
 2. The request holds a **probe** for each row: one folder with a planted fault and one with a look-alike, under random names.
-3. The adapter answers with the same ID, a hash of the request, the items done, the items left out with a reason, and the facts.
+3. The adapter answers with the same ID, a hash of the request, the items done and left out for each row, and the facts.
 4. The runner judges. It never takes a verdict from an adapter.
 
 | Situation | Result |

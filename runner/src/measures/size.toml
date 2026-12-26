@@ -1,0 +1,194 @@
+# The rows of the unit `size`. See `measures/row_text.rs` for the fields.
+
+[lines-of-code]
+name = "Lines of code (physical, code-only, logical)"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "base"]
+trust = "exact for code lines; logical lines are approximate, because statements are counted from tokens"
+computes = "One lexer pass: a line counts if a non-comment token touches it (a string of several lines counts all its lines); logical = statement starts; print which form; O(bytes). Finding 67: size predicts repairs of a file, 71: it does not rank changes."
+threshold = "file already above the project's own 95th percentile and grown by the change; never an absolute size"
+unknown_when = "file unread"
+fault = "A file above the project's 95th percentile that grows by 80 code lines."
+lookalike = "80 added comment lines in the same file."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+tried = "67, 71"
+
+[function-length]
+name = "Function length"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: spans come from a token reader (finding 81: 2 of 717,657 differed); macros hide code"
+computes = "For each span count the lines with a non-comment token; pair functions with the base by path and name, then by body hash; growth = max(0, head - max(limit, base)); O(tokens)."
+threshold = "no worse than the merge base above the project's own 95th percentile; leave out lines that only pass on errors"
+unknown_when = "no merge base; file unread"
+fault = "A 90-line function that grows to 130."
+lookalike = "The same 90-line function moved to another file."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+tried = "77"
+
+[file-length]
+name = "File length"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 90, least = 30, over = 500, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "base"]
+trust = "exact"
+computes = "Same count as lines-of-code, taken per file; only the threshold differs (over 500, top 10 % and grown); O(bytes). Merged into ['lines-of-code']; it keeps its own line and limit."
+threshold = "over 500, in the top 10 % of the project and grown"
+unknown_when = "no merge base; file unread"
+fault = "A file that grows from 480 to 620 code lines and is in the top 10 %."
+lookalike = "A file of 620 code lines that shrinks to 610."
+proof = "smoke"
+limit_test = "30 made files with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 files (value only)"
+
+[change-size]
+name = "Size of a change"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+starts = "as today"
+limit = { kind = "percentile", bad = "above", at = 90, least = 30 }
+run = "verify"
+languages = ["any"]
+facts = ["change", "text"]
+trust = "exact for lines; the percentile needs 30 or more earlier changes, else no verdict"
+computes = "Added and deleted lines, files, folders from the diff against the merge base; code-only by the token pass; percentile over the last 12 months from the history index; O(changed bytes)."
+threshold = "above the project's own 90th percentile of 12 months"
+unknown_when = "file unread"
+fault = "A change of 900 product code lines where the 90th percentile is 300."
+lookalike = "900 lines in a lockfile or a generated file."
+proof = "smoke"
+limit_test = "30 made past changes with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 past changes (value only)"
+tried = "71, 77"
+
+[arguments-and-flags]
+name = "Arguments and flags of a function"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "base"]
+trust = "approximate: a bool behind an alias or without annotation (Python, JavaScript) is not seen; a default of true or false counts as bool"
+computes = "Count parameters without the receiver, parameters with written type bool or a bool default, and bool fields per type; O(tokens)."
+threshold = "5, 1 and 2 (convention); better: more than at the merge base"
+unknown_when = "input unread"
+fault = "A function that gains a sixth parameter that is a bool."
+lookalike = "A method with five parameters plus self."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[written-type-complexity]
+name = "Complexity of a written type"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "fixed", over = 200 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text"]
+trust = "approximate: aliases are not opened"
+computes = "For each written type sum weight = 10 x nesting depth over its nodes, by bracket depth in the token stream; keep our numbers apart from Clippy's; O(tokens)."
+threshold = "200 (our own choice)"
+unknown_when = "file unread"
+fault = "A field typed as a map of a list of a map of a tuple of callbacks."
+lookalike = "A named alias for that type, used many times."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[halstead]
+name = "Halstead measures"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "heuristic: operator and operand classes are our own table, so no value compares with another tool; T and B have no trustworthy basis"
+computes = "Two hash sets and two counters per span, then V, D, E and both B forms with their names; O(tokens)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "file unread"
+fault = "An expression with 30 new distinct names raises V."
+lookalike = "Renaming one local everywhere leaves V equal."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[token-entropy]
+name = "Token entropy"
+area = "Information theory"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "runs"]
+trust = "exact arithmetic without a meaning for quality"
+computes = "Counter per token kind and unit, H in bits; O(tokens)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "file unread"
+fault = "A generated table of equal lines: very low."
+lookalike = "Reordered functions in a file: equal."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[comment-density]
+name = "Comment density and public items with text"
+area = "Naming, readability and documents"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "items", "base"]
+trust = "exact for the counts; documented says nothing about right"
+computes = "Comment lines / (comment + code lines); public items with an attached doc comment / public items; O(bytes)."
+threshold = "public items of a published package without text: 0 new"
+unknown_when = "file unread"
+fault = "A new public item of a published package without text."
+lookalike = "A new private item without text."
+proof = "smoke"
+
+[module-depth]
+name = "Module depth"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "below", at = 5, least = 30, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "items", "tree", "base"]
+trust = "heuristic: a stand-in formula, not from the book; long bad code looks deep"
+computes = "Code lines / (public items + their parameters) per module; no public item gives undefined; O(items)."
+threshold = "below the project's own 5th percentile and fallen by the change; mark only (list: ask the reviewer what the new layer hides)"
+unknown_when = "file unread"
+fault = "A new module with 12 public functions of 2 lines."
+lookalike = "A module whose public functions stay as they are while its body grows."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"

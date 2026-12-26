@@ -432,6 +432,8 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
         })
         .collect();
     Some(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,

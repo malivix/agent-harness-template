@@ -71,6 +71,8 @@ fn row_for(step: &Step, ending: &Ending, quality: &QualityFile, tail: &[String])
 
 fn checked(examined: u64, findings: Vec<Finding>) -> Ending {
     Ending::Checked(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,
@@ -490,6 +492,8 @@ fn exited(status: Option<i32>, examined: u64, findings: Vec<Finding>) -> Ending 
     Ending::Exited {
         status,
         parsed: Ok(CheckOutput {
+            expected: None,
+            unread: Vec::new(),
             examined,
             findings,
             skipped: None,
@@ -630,6 +634,8 @@ fn skipped_output_renders_as_a_skip_row() {
 #[test]
 fn skipped_output_with_a_gate_finding_still_fails() {
     let ending = Ending::Checked(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
         examined: 1,
         findings: vec![finding("QM-50")],
         skipped: Some("not a pull request event: push".to_owned()),
@@ -644,6 +650,8 @@ fn skipped_output_with_a_nonzero_exit_still_fails() {
     let ending = Ending::Exited {
         status: Some(2),
         parsed: Ok(CheckOutput {
+            expected: None,
+            unread: Vec::new(),
             examined: 1,
             findings: Vec::new(),
             skipped: Some("nothing to do".to_owned()),

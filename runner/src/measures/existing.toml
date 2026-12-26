@@ -1,0 +1,115 @@
+# The rows of the unit `existing`. See `measures/row_text.rs` for the fields.
+
+[checks-really-ran]
+name = "Checks that really ran"
+area = "Trust in the checks"
+claim = "absence"
+scope = "run"
+level = "strong"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["runs", "files"]
+trust = "approximate: exact for our own checks; an outside tool that does not print what it read gives no count and must say unknown"
+computes = "Per step, expected = files from Git that match the step's globs, read = set of paths the step reports; unread = expected minus read; empty expected, missing report or unread > 0 gives unknown; O(files) with sorted lists."
+threshold = "0 unread"
+unknown_when = "input unread"
+fault = "A step whose glob matches 40 files reports 3 read and no finding: must say unknown with the 37 paths."
+lookalike = "A step whose skipped files are all named in its own exclude list stays a pass."
+proof = "planted"
+
+[protected-files-changed]
+name = "Protected files changed"
+area = "Trust in the checks"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["any"]
+facts = ["change", "settings"]
+trust = "exact"
+computes = "Match each path of the diff (old and new name) against the protected globs; O(files x globs), one compiled glob set."
+threshold = "list each one"
+unknown_when = "input unread"
+fault = "A renamed gate file, listed under its old name in the protected list."
+lookalike = "A new file in a folder with a similar name that no glob matches."
+proof = "smoke"
+
+[generated-equal-source]
+name = "Generated files equal their source"
+area = "Trust in the checks"
+claim = "presence"
+scope = "run"
+level = "strong"
+starts = "as today"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["files", "settings"]
+trust = "exact for our own generator"
+computes = "Render each generated file in memory and compare bytes; O(bytes)."
+threshold = "0"
+unknown_when = "input unread"
+fault = "One word edited by hand in a generated file."
+lookalike = "A hand edit in a part that the generator marks as free for the project."
+proof = "planted"
+
+[agent-instruction-length]
+name = "Length of the instructions for agents"
+area = "Trust in the checks"
+claim = "presence"
+scope = "run"
+level = "medium"
+starts = "as today"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["documents"]
+trust = "exact"
+computes = "Count lines of the root file, of the section under its Safety heading and of each nested file; O(bytes)."
+threshold = "100, 20 and 40 lines (convention)"
+unknown_when = "input unread"
+fault = "A root file of 101 lines."
+lookalike = "A long document that is linked from the root file."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[commit-form]
+name = "Form of a commit"
+area = "Trust in the checks"
+claim = "presence"
+scope = "run"
+level = "strong"
+starts = "as today"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["history"]
+trust = "exact against the written rule"
+computes = "One regular expression for the header and a trailer parser per commit from merge base to head; O(commits x message length)."
+threshold = "0; header at most 72 characters"
+unknown_when = "shallow or partial clone"
+fault = "A header of 73 characters."
+lookalike = "A header of 72 characters with a letter of several bytes."
+proof = "planted"
+
+[new-secrets]
+name = "New secrets"
+area = "Security"
+claim = "presence"
+looks_at = "head"
+scope = "run"
+level = "strong"
+starts = "as today"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["change", "text", "base"]
+trust = "exact: for fixed forms; free passwords are missed"
+computes = "Prefilter of fixed prefixes, then one pattern for each provider form over changed files, minus base values; O(bytes)."
+threshold = "0"
+unknown_when = "no merge base; file unread"
+fault = "A fake token in provider form in config.py"
+lookalike = "A documented example key; a content hash"
+proof = "planted"

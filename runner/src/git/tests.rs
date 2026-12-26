@@ -631,6 +631,7 @@ fn language_inventory_keeps_git_calls_constant_across_plain_units() {
             })
             .collect();
         let context = CheckContext {
+            reading: None,
             project: &policy,
             policy: &policy,
             root: fixture.root(),

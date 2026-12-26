@@ -22,7 +22,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn};
+use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn, ReadingCell};
 use crate::commands::Report;
 use crate::config::gates::{Action, GatesFile, Step};
 use crate::config::project::{Project, Vcs};
@@ -818,6 +818,7 @@ fn run_with_main(
     )?;
     let approval = approval_of(root, vars, merge_base, &planned, options)?;
     let context = CheckContext {
+        reading: Some(&ReadingCell::without_rows(root)),
         root,
         merge_base,
         staged: options.staged,

@@ -52,4 +52,10 @@ pub struct RunInput<'a> {
     pub report_steps: &'a [String],
     /// The passes a local run may reuse, `None` when every step runs.
     pub reuse: Option<&'a super::Reuse<'a>>,
+    /// What the checks read that compare uncommitted work with `HEAD`: its commit is the merge
+    /// base, and the settings that judge the change are those of that commit. `None` when the
+    /// merge base of `context` counts.
+    pub at_head: Option<&'a CheckContext<'a>>,
+    /// The report files before this run. [`run_steps`](super::run_steps) fills it in.
+    pub reports: Option<&'a super::Reports>,
 }

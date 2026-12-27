@@ -184,6 +184,16 @@ direction = "down"
 tool = "clippy -D warnings"
 
 [[row]]
+qm = "QM-05"
+step = "runner-build"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo test --no-run"
+
+[[row]]
 qm = "QM-38"
 step = "runner-test"
 tier = "fast"

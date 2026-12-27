@@ -9,8 +9,9 @@
 //!
 //! With `{nextest-junit}`, read only the report under the invocation's private store.
 //! A run that fails before the tests start, such as on a compile error, writes no report, but
-//! an earlier run's report stays. So a report is not read when its file time or its root
-//! `timestamp` is older than the step's start.
+//! an earlier run's report stays. So a report is read only when the program of this step wrote it
+//! ([`super::OldReport`]). A killed run can leave a nextest behind that still writes. So the root
+//! `timestamp`, the start of the test run, must not be before the start of the step either.
 //!
 //! The root total must match the cases that ran. Each case needs a distinct binary and
 //! test name pair. A missing, old, incomplete or inconsistent report gives `examined = 0`.
@@ -29,7 +30,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
-use crate::parsers::{exit_finding, relative};
+use crate::parsers::{exit_finding, new_report, old_note, relative};
 use crate::record::Finding;
 
 /// The measure of a failing test.
@@ -58,10 +59,6 @@ pub(crate) const REPORT: &str = "target/nextest/default/junit.xml";
 /// What to check when nextest exits successfully without usable results.
 pub(super) const REPORT_FIX: &str = "check `target/nextest/default/junit.xml` for a fresh report with matching totals and distinct test names per binary";
 
-/// How much older than the step's start the report may look, for file systems that keep
-/// coarse times.
-const CLOCK_SLACK: Duration = Duration::from_secs(2);
-
 /// Reads the `JUnit` report of the selected nextest profile.
 ///
 /// # Errors
@@ -77,7 +74,7 @@ pub fn parse(
         (Some(_), Some(bound)) if Path::new(bound).is_absolute() => bound,
         _ => return missing(output, context),
     };
-    let parsed = fresh_report(context, path)?.and_then(|text| read_report(&text, context));
+    let parsed = new_report(context, path)?.and_then(|text| read_report(&text, context));
     let Some(mut parsed) = parsed else {
         return missing(output, context);
     };
@@ -98,35 +95,16 @@ fn exit_fix(output: &ProgramOutput) -> &'static str {
 #[expect(clippy::unnecessary_wraps, reason = "a ParserFn returns a Result")]
 pub(crate) fn missing(
     output: &ProgramOutput,
-    _: &ParseContext<'_>,
+    context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
+    let report = context.spec.report.as_deref();
     Ok(CheckOutput {
         findings: exit_finding(output, &[], QM, exit_fix(output))
             .into_iter()
             .collect(),
+        note: old_note(context, report.or(Some(REPORT))),
         ..CheckOutput::default()
     })
-}
-
-/// The report text, when the file exists and is not older than `started`.
-///
-/// Its findings go into the step record, so a tracked link must not lead out of the project.
-pub(crate) fn fresh_report(
-    context: &ParseContext<'_>,
-    report: &str,
-) -> Result<Option<String>, HarnessError> {
-    crate::own_paths::check_link(context.root, report)?;
-    let path = context.root.join(report);
-    let modified = std::fs::metadata(&path).and_then(|meta| meta.modified());
-    if !modified.is_ok_and(|modified| modified >= earliest(context.started)) {
-        return Ok(None);
-    }
-    Ok(std::fs::read_to_string(path).ok())
-}
-
-/// The oldest time a report of a step that began at `started` may carry.
-fn earliest(started: SystemTime) -> SystemTime {
-    started.checked_sub(CLOCK_SLACK).unwrap_or(started)
 }
 
 /// The first element and the text after its start tag.
@@ -441,7 +419,7 @@ fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
 fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let (tag, rest) = report_root(text)?;
     let [timestamp] = fields(tag, ["timestamp"])?;
-    if element_name(tag)? != "testsuites" || rfc3339(timestamp?)? < earliest(context.started) {
+    if element_name(tag)? != "testsuites" || is_before(timestamp?, context.started)? {
         return None;
     }
     let cases = test_cases(tag, rest)?;
@@ -499,6 +477,18 @@ fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str)
         message,
         fix: FIX.to_owned(),
     }
+}
+
+/// True when the RFC 3339 stamp `text` is before `start`. The stamp is cut after its last digit, so
+/// `start` is cut there too.
+fn is_before(text: &str, start: SystemTime) -> Option<bool> {
+    let fraction = text.split_once('.').map_or("", |(_, fraction)| fraction);
+    let digits = fraction.bytes().take_while(u8::is_ascii_digit).take(9);
+    let step = digits.fold(1_000_000_000, |step, _| step / 10);
+    let start = start.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    let nanos = start.subsec_nanos() / step * step;
+    let start = Duration::new(start.as_secs(), nanos);
+    Some(rfc3339(text)? < SystemTime::UNIX_EPOCH + start)
 }
 
 /// The time of an RFC 3339 stamp such as `2026-11-29T06:36:30.701+01:00`, as nextest writes
@@ -746,6 +736,23 @@ bad sum</system-err>",
         assert_eq!(stale.findings, []);
         let none = checkout("parsers-test-no-test", Some(NO_TEST_XML));
         assert_eq!(parsed(&none, 4, NO_TEST).examined, 0);
+    }
+
+    /// A killed run can leave a nextest behind that writes its report after the next step started.
+    #[test]
+    fn a_test_run_from_before_the_step_is_not_read() {
+        let time = UNIX_EPOCH + Duration::from_secs(BEFORE_SAMPLES);
+        for (text, late_ms, is_before) in [
+            ("2026-11-29T05:00:00.250Z", 251, true),
+            ("2026-11-29T05:00:00.250Z", 250, false),
+            ("2026-11-29T06:00:00.250+01:00", 249, false),
+            // Whole seconds say nothing about the part of the second.
+            ("2026-11-29T05:00:00Z", 999, false),
+            ("2026-11-29T05:00:00Z", 1000, true),
+        ] {
+            let start = time + Duration::from_millis(late_ms) + Duration::from_micros(7);
+            assert_eq!(super::is_before(text, start), Some(is_before), "{text}");
+        }
     }
 
     #[test]

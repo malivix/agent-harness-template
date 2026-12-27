@@ -382,6 +382,8 @@ fn input<'a>(
         report_only: false,
         report_steps: &[],
         reuse: None,
+        reports: None,
+        at_head: None,
     }
 }
 

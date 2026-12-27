@@ -38,6 +38,8 @@ Of the `[paths]` keys, the code reads only `scratch`. The other folders are fixe
 - `CheckContext` has two project files. Judge a change by `policy`, the trusted copy. `project` is the branch's copy, which the change can edit.
 - A finding needs a quality row for its QM ID. A step that examined nothing is `UNKNOWN`, so set the examined count.
 - A step without `parser` uses the parser with the name of its ID. Generic parsers are in `GENERIC` and all others in `PARSERS`, both in `src/parsers.rs`.
+- A parser that reads a file takes it through `new_report` in `src/parsers.rs`. Do not compare the time of a file with a clock: that let a report of the last run count.
+- A check that compares with the merge base and can judge open edits on the default branch goes into `HEAD_CHECKS` in `src/verify/plan.rs`. It then gets `HEAD` as the merge base.
 - Add a check that must survive a branch that deletes it to `CORE_CHECKS` in `src/verify/plan.rs` (R-28).
 - Add a file that judges changes to `CORE_PATHS` in `src/checks/protected_diff.rs`. Its `xtask/` prefix stands for `[harness] crate_dir`.
 - Do not move `src/verify/base.rs`. CI looks for that path to decide whether the merge base can run the core checks.

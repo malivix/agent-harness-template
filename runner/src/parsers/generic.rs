@@ -6,7 +6,7 @@
 //!   for each line that the optional `pattern` matches, as `lines` reads it; with none, it is
 //!   one finding: the first line that starts with `error`, else the last non-empty line of
 //!   stderr, then stdout.
-//! - `junit`: the `JUnit` XML file at `report`, when it is no older than the step's start. The
+//! - `junit`: the `JUnit` XML file at `report`, when the program of the step wrote it. The
 //!   count of `testcase` elements that ran is `examined`. Each case with a failed
 //!   attempt is one finding. A missing, old or cut report examined nothing.
 //! - `sarif`: the SARIF 2.1 log at `report`, else on stdout. Each result is a finding at its
@@ -25,8 +25,8 @@ use regex::Regex;
 
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
-use crate::parsers::relative;
-use crate::parsers::test::{attribute, fresh_report, report_root, test_cases};
+use crate::parsers::test::{attribute, report_root, test_cases};
+use crate::parsers::{new_report, old_note, relative};
 use crate::record::Finding;
 
 /// The fix line of a generic finding.
@@ -150,6 +150,7 @@ pub(crate) fn missing_junit(
         findings: exit_line_finding(output, &measure(context)?)
             .into_iter()
             .collect(),
+        note: old_note(context, context.spec.report.as_deref()),
         ..CheckOutput::default()
     })
 }
@@ -169,8 +170,7 @@ pub fn junit(
         .report
         .as_deref()
         .ok_or_else(|| config(context, "the step has no `report`"))?;
-    let parsed =
-        fresh_report(context, report)?.and_then(|text| read_junit(&text, &qm, context.root));
+    let parsed = new_report(context, report)?.and_then(|text| read_junit(&text, &qm, context.root));
     let Some(mut parsed) = parsed else {
         return missing_junit(output, context);
     };
@@ -224,7 +224,7 @@ pub fn sarif(
 ) -> Result<CheckOutput, HarnessError> {
     let qm = measure(context)?;
     let text = match context.spec.report.as_deref() {
-        Some(report) => fresh_report(context, report)?,
+        Some(report) => new_report(context, report)?,
         None => Some(String::from_utf8_lossy(&output.stdout).into_owned()),
     };
     let parsed = text.and_then(|text| read_sarif(&text, &qm, context.root));
@@ -234,7 +234,7 @@ pub fn sarif(
         examined: 0,
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
-        note: None,
+        note: old_note(context, context.spec.report.as_deref()),
     }))
 }
 
@@ -621,8 +621,9 @@ mod tests {
         let fixture = Fixture::new("generic_junit_old");
         fixture.write("junit.xml", PYTEST);
         let spec = spec("junit", Some("junit.xml"), None);
+        let old = crate::parsers::OldReport::before_start(fixture.root(), "junit.xml");
         let ctx = ParseContext {
-            started: std::time::SystemTime::now() + std::time::Duration::from_secs(60),
+            old: old.as_ref(),
             ..context(fixture.root(), &spec)
         };
         assert_eq!(

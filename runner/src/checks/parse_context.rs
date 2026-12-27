@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use super::ReadingCell;
 use crate::measures::RunWhen;
+use crate::parsers::OldReport;
 use crate::parsers::facts::Asked;
 
 /// A question to an adapter, with the place where its answer is kept for the measures.
@@ -21,8 +22,8 @@ pub struct Question<'a> {
 /// What a parser reads beside the program's output.
 ///
 /// The `fmt` parser counts the `Formatting` lines of `rustfmt -v`, so it reads no file. The
-/// `test` parser reads the `JUnit` file nextest writes under `root`, and only when that file is
-/// no older than `started`. The `diff-coverage` parser reads the changed lines against
+/// `test` parser reads the `JUnit` file nextest writes under `root`, and only when it is no
+/// longer the `old` one. The `diff-coverage` parser reads the changed lines against
 /// `merge_base`.
 #[derive(Clone, Copy, Debug)]
 pub struct ParseContext<'a> {
@@ -30,6 +31,9 @@ pub struct ParseContext<'a> {
     pub root: &'a Path,
     /// When the step started.
     pub started: SystemTime,
+    /// The report file of the step as it was before the program started, `None` when there was
+    /// none.
+    pub old: Option<&'a OldReport>,
     /// The merge-base commit SHA of the run, or `None` on the first commit or with no default
     /// branch.
     pub merge_base: Option<&'a str>,

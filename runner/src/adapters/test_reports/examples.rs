@@ -25,6 +25,7 @@ pub(super) fn read(text: &str) -> Result<Seen, Reason> {
     let context = ParseContext {
         root: Path::new(""),
         started: SystemTime::UNIX_EPOCH,
+        old: None,
         merge_base: None,
         spec: &ParseSpec::NONE,
         question: None,

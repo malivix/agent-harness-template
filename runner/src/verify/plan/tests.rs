@@ -457,6 +457,28 @@ fn uncommitted_work_on_the_default_tip_is_compared_with_head() {
     assert_eq!(case.verdict("diff-check"), skip);
 }
 
+/// `harness check` finds a weakened test in the open edits on the default branch, so `verify` does
+/// too. A clean tree there has no change.
+#[test]
+fn open_edits_on_the_default_tip_are_judged_like_a_branch() {
+    let protected = "[[fast]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\n";
+    let commits = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
+    let mut case = Case::new(&[protected, commits]);
+    case.merge_base = None;
+    let skip = Verdict::Skip("no merge base".to_owned());
+    for (history, verdict) in [
+        (History::LocalTip, &Verdict::Run),
+        (History::DefaultTip, &skip),
+    ] {
+        case.history = history;
+        assert_eq!(&case.verdict("protected-diff"), verdict);
+        assert_eq!(case.verdict("commits"), skip, "no commit to judge");
+    }
+    for id in ["duplicates", "test-integrity", "test-lists"] {
+        assert!(compares_with_head(id), "{id}");
+    }
+}
+
 #[test]
 fn local_run_without_default_ref_marks_every_step() {
     let mut case = Case::new(&[FMT, LAYERS]);

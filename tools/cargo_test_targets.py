@@ -11,9 +11,10 @@ HARNESS_TEST_JOBS=1 in CI; a shell variable has no effect there. One job runs pl
 
 With more jobs, each target prints a start line, and its output is printed whole when it
 ends. The run fails if the build, any binary or the doc tests fail; every target still runs.
-The --deadline-s limit counts from the start of the script, build included. On it, or on
+The --deadline-s limit counts from the start of the script, build included. So `harness verify`
+builds in a step before this one; then the build here has nothing to do. On the limit, or on
 SIGTERM or SIGINT, the script kills the process group of each running target, prints their
-partial output, names the unfinished ones and exits 124, 143 or 130. Each target runs in its
+partial output, says how long the build took, names the unfinished ones and exits 124, 143 or 130. Each target runs in its
 own process group, so nested cargo and rustc processes stop with it. A local timeout kills
 only the script, so set the deadline below the step timeout. A supervised run sends TERM to
 the script's group before KILL; the script handles TERM, but a KILL alone would leave the
@@ -90,7 +91,8 @@ def build(cargo, cargo_args, limit):
             check(limit)
             time.sleep(0.05)
     except Stop as reason:
-        stop(reason, [("build", "   Building", process, log)], [])
+        note = "no test ran; the next run goes on with the build"
+        stop(reason, [("build", "   Building", process, log)], [], note)
     if process.returncode != 0:
         sys.exit(process.returncode)
     targets = []
@@ -153,7 +155,7 @@ def check(limit):
         raise Stop(f"deadline of {limit[1]} s")
 
 
-def stop(reason, running, waiting):
+def stop(reason, running, waiting, note):
     """Kill each running group, print its partial output, name the unfinished, and exit."""
     for number in SIGNALS:
         signal.signal(number, signal.SIG_IGN)
@@ -165,12 +167,13 @@ def stop(reason, running, waiting):
                 pass
         process.wait()
         emit(f"{header} (stopped)", read_back(log))
+    emit(f"note: {note}")
     unfinished = [name for name, *_ in running] + [plan[0] for plan in waiting]
     emit(f"error: stopped by {reason}; unfinished: {', '.join(unfinished) or 'none'}")
     sys.exit(STOP_CODES.get(str(reason), 124))
 
 
-def run_all(work, jobs, limit):
+def run_all(work, jobs, limit, built_s):
     """Run the plans, `jobs` at a time, in the main thread. Return the failed names."""
     waiting, running, failed = list(work), [], []
     try:
@@ -197,7 +200,8 @@ def run_all(work, jobs, limit):
             check(limit)
             time.sleep(0.05)
     except Stop as reason:
-        stop(reason, running, waiting)
+        note = f"the build took {built_s:.0f} s of the time; a rerun does not repeat it"
+        stop(reason, running, waiting, note)
     return failed
 
 
@@ -212,8 +216,10 @@ def main(argv):
     limit = None if deadline is None else (time.monotonic() + deadline, deadline)
     for number in SIGNALS:
         signal.signal(number, on_signal)
+    begin = time.monotonic()
     targets = build(cargo, cargo_args, limit)
-    failed = run_all(list(plans(targets, cargo, cargo_args, test_args)), jobs, limit)
+    built_s = time.monotonic() - begin
+    failed = run_all(list(plans(targets, cargo, cargo_args, test_args)), jobs, limit, built_s)
     if failed:
         emit(f"error: {len(failed)} test target(s) failed: {', '.join(failed)}")
         return 101

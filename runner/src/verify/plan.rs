@@ -192,8 +192,19 @@ pub(crate) fn plan_for_project(
 const HISTORY_CHECKS: &[&str] = &["commits"];
 
 /// The checks that compare with `HEAD` when it is the merge base. Before the first commit of a
-/// branch, they judge the uncommitted change (QM-22).
-const HEAD_CHECKS: &[&str] = &["duplicates"];
+/// branch, and on the default branch, they judge the uncommitted change as `harness check` does.
+/// `commits` is not one of them: there is no commit to judge yet.
+const HEAD_CHECKS: &[&str] = &[
+    "duplicates",
+    "protected-diff",
+    "test-integrity",
+    "test-lists",
+];
+
+/// True for a check that judges uncommitted work against `HEAD`.
+pub(crate) fn compares_with_head(id: &str) -> bool {
+    HEAD_CHECKS.contains(&id)
+}
 
 /// True unless the run is `--pre-commit` and `step` is a program step without
 /// `pre_commit = true` (R-336), or a check of [`HISTORY_CHECKS`] (R-345).
@@ -459,7 +470,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
         // check_history already refused a CI run without history, so this is a local run or
         // a run on the default-branch tip: fail closed.
         let reads_head = input.history == History::LocalTip
-            && matches!(&step.action, Action::Check(id) if HEAD_CHECKS.contains(&id.as_str()));
+            && matches!(&step.action, Action::Check(id) if compares_with_head(id));
         if needs_merge_base(input.registry, step) && !reads_head {
             return Verdict::Skip("no merge base".to_owned());
         }

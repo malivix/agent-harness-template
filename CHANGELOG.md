@@ -2,12 +2,15 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.5.0
 
 **Before you upgrade**
 
 - Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
 - Install the new program first. 0.4.0 does not know the step `measures` and the key `reports`, and stops with an error when your `harness/gates.toml` has one of them.
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it.
+- After the upgrade, set `runner_version = "0.5.0"` in `harness/project.toml`. If your CI installs a fixed version, the first pull request already does this.
+- Merge `harness/gates.toml.harness-new` and `harness/quality.toml.harness-new` into your own files, then delete them. Without the merge, an existing project does not get the step `measures`.
 
 **What is new**
 
@@ -15,6 +18,8 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - With the step `measures`, what your change made worse takes at most 8 lines, not 10.
 - A copied-code check that cannot read a file, for example one above 8 MiB, names the file and does not fail the run. Leave such a file out with `[duplicates] skip` in `harness/project.toml`.
 - A line break in a file name cannot start a line of its own in the output of a check.
+- After a failed build, a test step no longer shows the failed tests of the run before. A report counts only when the program of this step wrote it. When it did not, the row says that the report is older.
+- With open edits on the default branch, `harness verify test-integrity`, `test-lists` and `protected-diff` find what `harness check` finds. Before, they were skipped. A step with the stage `gate` can now fail there.
 
 ## 0.4.0
 

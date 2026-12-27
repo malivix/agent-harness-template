@@ -113,6 +113,8 @@ The file has one `[[fast]]`, `[[full]]` or `[[scheduled]]` table per step.
 
 A placeholder is an argument of its own: `{packages}` (changed units), `{core_packages}` (those with `core = true`), `{diff_file}` (the diff from the merge base), `{junit}` (an XML path, instead of `report`) or `{nextest-junit}` (after `--tool-config-file`).
 
+A `report` counts only when the program of the step wrote it. Before the start, the runner sets the time of the old file to a day in 2001 and keeps its text. A tool that leaves the file untouched gives `UNKNOWN`. Prefer `{junit}`: each run has its own path.
+
 ## 6. Command rules and protected paths: harness/policy.toml
 
 `harness sync` turns the policy into Claude permissions and Codex prefix rules. A prefix misses a flag after the operands, so the forge's branch rules stay the real limit. The runner reads the policy at the merge base, so a branch cannot reduce its own protection.

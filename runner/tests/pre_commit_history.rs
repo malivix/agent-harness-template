@@ -11,6 +11,7 @@ mod tests {
     use super::support::Scratch;
     use harness_runner::scaffold::source::own_repo;
 
+    use std::fmt::Write as _;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -209,6 +210,67 @@ mod tests {
             let text = String::from_utf8_lossy(&out.stdout);
             assert!(text.contains(shown), "{flags:?} {literal}: {text} {out:?}");
             git(&root, &["add", "--all"]);
+        }
+    }
+
+    /// Open edits on the default branch are a change against `HEAD`. A step says the same about
+    /// them as its check, and a clean tree has nothing to compare.
+    #[test]
+    fn open_edits_on_the_default_branch_are_judged_as_the_check_does() {
+        let root = branch_with_a_bad_commit("open-edits");
+        let test = "#[test]\nfn adds() {\n    assert_eq!(1 + 1, 2);\n}\n";
+        write(&root, "tests/sum.rs", test);
+        write(&root, "names.txt", "adds\nsubtracts\n");
+        write(&root, ".gitignore", ".artifacts/\n.harness/\n");
+        let list = "[[test_list]]\nunit = \"all\"\npath = \".\"\n\
+                    argv = [\"cat\", \"names.txt\"]\npattern = \"^(?P<name>.+)$\"\n";
+        write(&root, "harness/project.toml", &format!("{PROJECT}{list}"));
+        let (mut gates, mut quality) = (GATES.to_owned(), QUALITY.to_owned());
+        let steps = [
+            ("test-integrity", "QM-40"),
+            ("test-lists", "QM-40"),
+            ("protected-diff", "QM-108"),
+            ("protected-diff", "QM-108.core-local"),
+        ];
+        for (step, qm) in steps {
+            let table = format!("[[fast]]\nid = \"{step}\"\ncheck = \"{step}\"\n");
+            if !gates.contains(&table) {
+                gates.push_str(&table);
+            }
+            write!(
+                quality,
+                "[[row]]\nqm = \"{qm}\"\nstep = \"{step}\"\ntier = \"fast\"\nmode = \"gate\"\n\
+                 stage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"harness\"\n"
+            )
+            .unwrap();
+        }
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "chore: tests"]);
+        let tip = "refs/remotes/origin/trunk";
+        git(&root, &["update-ref", tip, "HEAD"]);
+        git(&root, &["symbolic-ref", "refs/remotes/origin/HEAD", tip]);
+        let names = ["verify", "test-integrity", "test-lists", "protected-diff"];
+        let clean = harness(&root, &names);
+        assert_eq!(clean.status.code(), Some(0), "{clean:?}");
+
+        write(&root, "tests/sum.rs", "#[test]\nfn adds() {}\n");
+        // The list of the change is not the one that judges it.
+        write(&root, "harness/project.toml", PROJECT);
+        write(&root, "names.txt", "adds\n");
+        for (step, _) in steps {
+            let check = harness(&root, &["check", step]);
+            let shown = String::from_utf8_lossy(&check.stdout).into_owned();
+            let place = format!(": {step}: ");
+            let found: Vec<&str> = shown.lines().filter(|line| line.contains(&place)).collect();
+            assert!(!found.is_empty(), "{check:?}");
+            let done = harness(&root, &["verify", step]);
+            let text = String::from_utf8_lossy(&done.stdout);
+            for line in found {
+                assert!(text.contains(line), "{step}: {line}\n{text}");
+            }
+            assert_eq!(done.status.code(), check.status.code(), "{shown}\n{text}");
         }
     }
 

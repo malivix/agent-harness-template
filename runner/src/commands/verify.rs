@@ -64,6 +64,9 @@ mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
 use expansion::{PackageInputs, expansion};
 
+mod head_policy;
+use head_policy::HeadPolicy;
+
 mod junit;
 mod link_locations;
 pub(super) mod one;
@@ -77,6 +80,8 @@ use record_paths::RecordPaths;
 
 mod run_input;
 pub use run_input::RunInput;
+mod reports;
+pub use reports::Reports;
 mod reuse;
 pub use reuse::Reuse;
 
@@ -401,6 +406,14 @@ impl Inputs {
             _ => policy.fast_deadline_s(),
         };
         Ok(Some(Duration::from_secs(u64::from(seconds))))
+    }
+
+    /// What judges the open edits when `HEAD` is the merge base, else `None`.
+    fn head_policy(&self, root: &Path) -> Result<Option<HeadPolicy>, HarnessError> {
+        let base = self.deadline_base.as_deref();
+        let head = base.filter(|_| self.history == History::LocalTip);
+        head.map(|head| HeadPolicy::read(root, head, &self.project))
+            .transpose()
     }
 
     /// The reason each `GATE-DIFF` row prints: the first run's, else the default copy's.
@@ -776,6 +789,23 @@ fn run_recorded(
     })
 }
 
+/// The inputs of the run, with the units that `options` asks for.
+fn selected_inputs(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+) -> Result<Inputs, HarnessError> {
+    let mut inputs = read_inputs(root, options, vars)?;
+    one::select_units(options, &mut inputs);
+    Ok(inputs)
+}
+
+fn no_base_step() -> Outcome {
+    let (lines, code) = (vec![NO_BASE_STEP.to_owned()], ExitCode::Success);
+    let (report, not_run) = (Report { lines, code }, None);
+    Outcome { report, not_run }
+}
+
 fn run_with_main(
     source: &Path,
     options: &Options,
@@ -788,14 +818,10 @@ fn run_with_main(
         .then(|| git::staged::Snapshot::new(source))
         .transpose()?;
     let root = staged.as_ref().map_or(source, |view| view.root(source));
-    let mut inputs = read_inputs(root, options, vars)?;
-    one::select_units(options, &mut inputs);
-    let inputs = inputs;
+    let inputs = selected_inputs(root, options, vars)?;
     let merge_base = inputs.merge_base.as_deref();
     let Some(filter) = run_filter(options, &inputs) else {
-        let (lines, code) = (vec![NO_BASE_STEP.to_owned()], ExitCode::Success);
-        let (report, not_run) = (Report { lines, code }, None);
-        return Ok(Outcome { report, not_run });
+        return Ok(no_base_step());
     };
     let mut planned = with_shard(plan_run(root, &inputs, options, &filter)?, options.shard)?;
     mark_unavailable(&mut planned, inputs.place, vars);
@@ -831,6 +857,8 @@ fn run_with_main(
         project: &inputs.project,
         policy: &policy,
     };
+    let head_policy = inputs.head_policy(root)?;
+    let at_head = head_policy.as_ref().map(|head| head.context(&context));
     let reason = inputs.gate_diff_reason();
     let compared = compared_with(inputs.first_run.as_deref(), merge_base);
     let reuse = Reuse::new((root, tools_root), compared, &inputs, (options, vars))?;
@@ -852,7 +880,9 @@ fn run_with_main(
         unpinned: &unpinned,
         report_only: options.rows == Rows::ReportOnly,
         report_steps: &options.core_reports,
+        at_head: at_head.as_ref(),
         reuse: reuse.as_ref(),
+        reports: None,
     };
     let mut done = execute_plan(
         &run,
@@ -1941,6 +1971,8 @@ fn run_program_step<'a>(
         timeout: remaining,
         log: log.clone(),
     };
+    let reports = input.reports;
+    let old = reports.and_then(|reports| reports.before_start(input.root, step));
     let started = SystemTime::now();
     let mut run = run_step::run_program_at(&spec, input.place);
     crate::verify::cancellation::check()?;
@@ -1951,7 +1983,7 @@ fn run_program_step<'a>(
         (input, step),
         (parser, report),
         (&run, deadline.limit),
-        (started, question.as_ref()),
+        (started, old.as_ref(), question.as_ref()),
     );
     Ok(Ran::Ended {
         ending,
@@ -1965,7 +1997,11 @@ fn program_ending(
     (input, step): (&RunInput<'_>, &Step),
     (parser, report): (ParserFn, Option<String>),
     (run, limit): (&run_step::ProgramRun, Duration),
-    (started, asked): (SystemTime, Option<&asking::Pending<'_>>),
+    (started, old, asked): (
+        SystemTime,
+        Option<&parsers::OldReport>,
+        Option<&asking::Pending<'_>>,
+    ),
 ) -> Ending {
     let (mut parser, mut parse) = (parser, std::borrow::Cow::Borrowed(&step.parse));
     if let Some(path) = report {
@@ -1976,6 +2012,7 @@ fn program_ending(
         spec: &parse,
         root: input.root,
         started,
+        old,
         merge_base: input.context.merge_base,
         question: asking::question(input, asked),
     };

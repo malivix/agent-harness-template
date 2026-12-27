@@ -1,0 +1,150 @@
+# A skip whose last day is over. In the look-alike only one system skips the test.
+
+[rust.fault]
+found = ['tests/cart.rs:2 adds = 1']
+[rust.fault.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "adds"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/cart.rs" = '''
+#[test]
+#[ignore = "server"]
+fn adds() {
+    assert_eq!(add(1, 2), 3);
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "other"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/cart.rs" = '''
+#[test]
+#[cfg_attr(windows, ignore)]
+fn adds() {
+    assert_eq!(add(1, 2), 3);
+}
+'''
+
+[python.fault]
+found = ['tests/test_cart.py:4 test_adds = 1']
+[python.fault.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "test_adds"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/test_cart.py" = '''
+import pytest
+
+
+@pytest.mark.skip(reason="server")
+def test_adds():
+    assert add(1, 2) == 3
+'''
+
+[python.lookalike]
+[python.lookalike.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "other"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/test_cart.py" = '''
+import sys
+
+import pytest
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="server")
+def test_adds():
+    assert add(1, 2) == 3
+'''
+
+[typescript.fault]
+found = ['tests/cart.test.ts:1 adds = 1']
+[typescript.fault.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "adds"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/cart.test.ts" = '''
+test.skip("adds", () => {
+  expect(add(1, 2)).toBe(3);
+});
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "other"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"tests/cart.test.ts" = '''
+test.skipIf(process.platform === "win32")("adds", () => {
+  expect(add(1, 2)).toBe(3);
+});
+'''
+
+[go.fault]
+found = ['cart_test.go:6 TestAdds = 1']
+[go.fault.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "TestAdds"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	t.Skip("server")
+}
+'''
+
+[go.lookalike]
+[go.lookalike.files]
+"harness/declared.toml" = '''
+[[allow]]
+row = "tests-in-quarantine"
+place = "other"
+reason = "The server is down."
+until = "2020-01-01"
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("server")
+	}
+	if Add(1, 2) != 3 {
+		t.Fatal("sum")
+	}
+}
+'''

@@ -1,8 +1,7 @@
 //! The `ImportGraph` type.
 
-use super::super::answer::Gap;
 use super::super::facts::FileId;
-use super::{ImportEdge, OutsideImport};
+use super::{ImportEdge, OutsideImport, UnresolvedImport};
 
 /// Which file imports which. Each import is in exactly one of the three lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -11,9 +10,9 @@ pub struct ImportGraph {
     pub edges: Vec<ImportEdge>,
     /// Imports of packages, sorted.
     pub outside: Vec<OutsideImport>,
-    /// Imports that fit nothing, each with its file and line. A row that says "no cycle" or "not
+    /// Imports that fit nothing. A row that says "no cycle" or "not
     /// used" counts them as missing links.
-    pub unresolved: Vec<Gap>,
+    pub unresolved: Vec<UnresolvedImport>,
 }
 
 impl ImportGraph {

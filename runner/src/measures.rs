@@ -24,8 +24,10 @@ mod scope;
 mod unit;
 mod unit_entry;
 mod unit_name;
+mod unread;
 mod view;
 mod view_parts;
+mod word_list;
 
 mod bench;
 mod browser;
@@ -50,6 +52,7 @@ mod handlers;
 mod history;
 mod intervals;
 mod marks;
+mod meaning;
 mod mutation;
 mod named_tests;
 mod names;
@@ -74,6 +77,8 @@ mod test_reports;
 mod tests;
 mod tool_reports;
 mod types;
+#[cfg(test)]
+mod weighed_tests;
 mod words;
 
 pub use answers::Answers;

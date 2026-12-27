@@ -65,7 +65,8 @@ pub(crate) fn run_units(
 ) -> Result<Vec<Judged>, Reason> {
     let mut jobs = Vec::new();
     for &unit in units {
-        let own = rows.iter().filter(|row| row.unit == unit.name());
+        let own = rows.iter();
+        let own = own.filter(|row| row.unit == unit.name() && unit.builds(row.id));
         let own: Vec<&Row> = own.copied().collect();
         if !own.is_empty() {
             jobs.push((unit, own));
@@ -85,13 +86,14 @@ pub(crate) fn run_units(
         .collect();
     let scopes = Scopes::new(parts, limits);
     let judged = rows.iter().map(|row| {
-        let report = reports.remove(&row.id).ok_or(Reason::NotBuilt)?;
         // Nobody asked for the joins of a planned row, so its coverage would start them.
-        let is_planned = |unit: &&dyn Unit| unit.name() == row.unit && !unit.is_built();
-        let coverage = if units.iter().any(is_planned) {
-            coverage::nothing(Reason::NotBuilt)
+        let is_planned = |unit: &&dyn Unit| unit.name() == row.unit && !unit.builds(row.id);
+        let (report, coverage) = if units.iter().any(is_planned) {
+            let nothing = coverage::nothing(Reason::NotBuilt);
+            (RowReport::silent(row.id), nothing)
         } else {
-            scopes.of(row)
+            let report = reports.remove(&row.id).ok_or(Reason::NotBuilt)?;
+            (report, scopes.of(row))
         };
         Ok(judged(
             row,
@@ -144,6 +146,7 @@ fn judged(row: &Row, report: RowReport, coverage: &Coverage, change: &Change) ->
         }
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere => Vec::new(),
     };

@@ -3,8 +3,8 @@
 use super::{Runs, ViewParts};
 use crate::adapters::Evidence;
 use crate::config::declared::Declared;
-use crate::engine::answer::Reason;
-use crate::engine::facts::{Change, FactGroup, SourceSet};
+use crate::engine::answer::{Gap, Reason};
+use crate::engine::facts::{Change, FactGroup, FileId, SourceSet};
 use crate::engine::{ByteSource, History, Project, Work};
 use crate::fixture::FixtureReport;
 use crate::formats::Formats;
@@ -41,6 +41,17 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn work(&self) -> &Work {
         &self.work
+    }
+
+    /// The faults of the list of files. With one nobody knows what else belongs to a side.
+    pub(super) fn list_gaps(&self) -> impl Iterator<Item = &'a Gap> {
+        let reading = self.parts.reading;
+        reading.sources.gaps.iter().chain(&reading.gaps.list)
+    }
+
+    /// The versions of files that were not read, or that changed meanwhile.
+    pub(super) fn unread_files(&self) -> &'a [(FileId, Gap)] {
+        &self.parts.reading.gaps.files
     }
 
     /// The files of all sides.

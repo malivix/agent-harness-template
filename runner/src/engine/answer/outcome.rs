@@ -30,6 +30,16 @@ pub enum Outcome {
         /// Where the facts come from.
         origin: Origin,
     },
+    /// The change brought nothing, and something was unread or unclear before it too. What is
+    /// hidden there is no news, and nobody says that there is nothing.
+    NoneNew {
+        /// How many items were looked at.
+        examined: u64,
+        /// What nobody could judge, before the change and after it.
+        open: Vec<Gap>,
+        /// Where the facts come from.
+        origin: Origin,
+    },
     /// No answer.
     Unknown {
         /// Each reason once, sorted. Never empty.

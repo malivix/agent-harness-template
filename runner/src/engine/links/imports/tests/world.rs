@@ -197,11 +197,8 @@ impl World {
                     .collect();
                 let mut outside = graph.outside.iter();
                 let outside = outside.find(|own| own.from == file && own.import == row);
-                let lines = Some(LineRange::one(import.line));
-                let is_open = graph
-                    .unresolved
-                    .iter()
-                    .any(|gap| *gap.path == *Path::new(path) && gap.lines == lines);
+                let mut open = graph.unresolved.iter();
+                let is_open = open.any(|own| own.from == file && own.import == row);
                 match (edges.is_empty(), outside, is_open) {
                     (false, None, false) => edges.join(", "),
                     (true, Some(own), false) => format!("out: {}", project.name(own.path)),

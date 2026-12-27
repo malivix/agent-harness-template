@@ -240,17 +240,22 @@ fn read_files(reading: &Reading) -> CheckOutput {
 /// How many rows have an answer, by its kind. There is no total: a row that is not built is no
 /// better than one that is clear.
 fn summary(judged: &[Judged]) -> String {
-    let (mut found, mut clear, mut unknown, mut not_built) = (0, 0, 0, 0);
+    let (mut found, mut clear, mut none_new) = (0, 0, 0);
+    let (mut unknown, mut not_built) = (0, 0);
     for row in judged {
         match &row.outcome {
             Outcome::Found { .. } => found += 1,
             Outcome::Clear { .. } | Outcome::Unchanged { .. } => clear += 1,
+            Outcome::NoneNew { .. } => none_new += 1,
             Outcome::Unknown { why, .. } if why.contains(&Reason::NotBuilt) => not_built += 1,
             Outcome::Unknown { .. } => unknown += 1,
             Outcome::NotHere => {}
         }
     }
-    format!("rows: {found} found, {clear} clear, {unknown} unknown, {not_built} not built")
+    format!(
+        "rows: {found} found, {clear} clear, {none_new} with nothing new, {unknown} unknown, \
+         {not_built} not built"
+    )
 }
 
 #[cfg(test)]

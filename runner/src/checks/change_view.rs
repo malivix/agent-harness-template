@@ -6,7 +6,7 @@
 //! and Go.
 
 mod dependencies;
-mod escapes;
+pub(crate) mod escapes;
 mod fixes;
 mod source;
 

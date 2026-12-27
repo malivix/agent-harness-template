@@ -1,0 +1,139 @@
+# A new way around the types. Beside it the same words in comments, texts and names.
+
+[rust.fault]
+found = ["a.rs:2 = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    unsafe { std::mem::transmute(read(path)) }
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    // No transmute( here.
+    show("transmute(1)");
+    read(path)
+}
+'''
+
+[python.fault]
+found = ["a.py:4 = 1", "a.py:5 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+from typing import Any, cast
+
+
+def load(path: Any):
+    return cast(int, read(path))
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+from typing import Any
+
+
+def load(path: str, **rest: Any) -> dict[str, Any]:
+    # Any path will do.
+    show("path: Any", table.cast(path))
+    return read(path)
+'''
+
+[typescript.fault]
+found = ["a.ts:2 = 2"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function load(path: string): number {
+  return (read(path) as any) + (size as any);
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export function load(path: string): number {
+  // Take any of them, as any will do.
+  show("as any", { any: 1 });
+  return read(path);
+}
+'''
+
+[go.fault]
+found = ["a.go:3 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+func Load(path any) int {
+	return read(path)
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+// Load takes any path.
+func Load(path string) int {
+	show("path any")
+	return read(path)
+}
+
+func size(path any) int {
+	return 1
+}
+'''

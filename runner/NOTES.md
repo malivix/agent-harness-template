@@ -48,10 +48,10 @@ Of the `[paths]` keys, the code reads only `scratch`. The other folders are fixe
 The [design](../docs/measure-engine.md) has the reasons; the types say who owns what and which error means what. Start at the head of `src/engine.rs`.
 
 - A part that is not built returns `Reason::NotBuilt` or `HarnessError::not_built`. Never return an empty result for it: that reads as "nothing found".
-- To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name.
+- To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name. When some of its rows stay planned, `Unit::builds` says false for them.
 - A join that goes through all files uses `in_runs` (`src/engine/project/workers.rs`). Each thread has its own `Work`, and the steps are added up afterwards, so neither the result nor the limit depends on the number of threads.
 - Rows are judged in one place, `measures::run`. The step, the fixtures and the answer of an adapter all go through it.
-- The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them.
+- The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them. Write many alike files or lines as numbers, `m@01..29@.py`, and what the change leaves alone under `both`; `RowCases::read` says how.
 - Findings reach the screen only through `profile::finish`. Do not print a second list.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
 - After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.

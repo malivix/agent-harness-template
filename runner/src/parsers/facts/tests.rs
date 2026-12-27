@@ -87,7 +87,10 @@ fn reasons(evidence: &Evidence) -> [Vec<Reason>; 2] {
         match judged.unwrap().outcome {
             Outcome::Clear { .. } => Vec::new(),
             Outcome::Unknown { why, .. } => why,
-            other @ (Outcome::Found { .. } | Outcome::Unchanged { .. } | Outcome::NotHere) => {
+            other @ (Outcome::Found { .. }
+            | Outcome::Unchanged { .. }
+            | Outcome::NoneNew { .. }
+            | Outcome::NotHere) => {
                 panic!("{other:?}")
             }
         }

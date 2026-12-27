@@ -13,7 +13,7 @@ use crate::measures::{Row, Scope, ViewParts};
 /// Nobody looked at anything.
 pub(super) fn nothing(why: Reason) -> Coverage {
     let side = SideCoverage::of_run(vec![Gap::whole(why)]);
-    Coverage::new(side, BaseCoverage::NotNeeded, Origin::Fresh)
+    Coverage::new(side, BaseCoverage::Unknown(why), Origin::Fresh)
 }
 
 /// Makes the coverage of each row.
@@ -96,8 +96,12 @@ impl<'a> Scopes<'a> {
                 || self.changed.contains(&*file.path);
             // A file that a tool wrote can hold the only user of an item.
             let counts = file.class.may_get_finding() || row.text.claim == Claim::Absence;
-            let is_source = file.side.has(side) && file.language.is_some();
-            if is_source && is_in_scope && counts {
+            // A file in a language that the row does not read holds nothing for it.
+            let is_read = file.language.is_some_and(|language| row.reads(language));
+            let is_source = file.side.has(side) && is_read;
+            // A link that the change left alone hides nothing.
+            let is_empty = file.look.is_link() && !self.changed.contains(&*file.path);
+            if is_source && is_in_scope && counts && !is_empty {
                 expected.insert(id.0);
             }
         }
@@ -143,7 +147,13 @@ impl<'a> Scopes<'a> {
         let mut count = LinkCount::default();
         if row.facts.has(FactGroup::Imports) {
             match project.imports(&self.work()) {
-                Ok(graph) => count.missing = graph.unresolved.len() as u64,
+                Ok(graph) => {
+                    let own = graph.unresolved.iter().filter(|own| {
+                        let record = project.record(own.from);
+                        record.is_some_and(|record| row.reads(record.language))
+                    });
+                    count.missing = own.count() as u64;
+                }
                 Err(reason) => gaps.push(Gap::whole(reason)),
             }
         }

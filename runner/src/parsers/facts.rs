@@ -8,6 +8,7 @@ mod asked;
 mod beside;
 mod case;
 mod expected;
+mod made_files;
 mod row_cases;
 
 pub use asked::Asked;
@@ -136,7 +137,11 @@ fn add(output: &mut CheckOutput, judged: Judged, (claim, measure): (Claim, &str)
             output.unread.extend(why.into_iter().map(Gap::whole));
         }
         Outcome::Unknown { open, .. } => output.unread.extend(open),
-        Outcome::Clear { .. } | Outcome::Unchanged { .. } | Outcome::NotHere => {}
+        // What was unread before the change too is in the profile.
+        Outcome::Clear { .. }
+        | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
+        | Outcome::NotHere => {}
     }
 }
 

@@ -5,6 +5,7 @@ use super::{
     Literal, Member, NameId, NameUse, Note, Parameter, SourceLanguage, TypeDecl,
 };
 use crate::engine::answer::Gap;
+use crate::measures::UnitName;
 
 /// All that stays of a source file. Text, tokens and tree are dropped after it.
 ///
@@ -87,6 +88,14 @@ impl FileRecord {
             + size_of_val(&*self.copy_marks)
             + size_of_val(&*self.notes)
             + size_of_val(&*self.gaps)
+    }
+
+    /// What `unit` wrote down. The notes of one unit stand together.
+    #[must_use]
+    pub fn notes_of(&self, unit: UnitName) -> &[Note] {
+        let first = self.notes.iter().position(|note| note.unit == unit);
+        let own = &self.notes[first.unwrap_or(self.notes.len())..];
+        &own[..own.partition_point(|note| note.unit == unit)]
     }
 
     /// The record of a file without any row. Tests fill in what they need.

@@ -33,6 +33,7 @@ fn amounts(judged: &Judged) -> Vec<Amount> {
         Outcome::Found { rows, .. } => rows.iter().map(|(own, _)| own.sides.head.amount).collect(),
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere => Vec::new(),
     }

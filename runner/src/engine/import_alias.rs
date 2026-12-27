@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 /// Another name for paths, such as `@/*` for `src/*`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ImportAlias {
     /// The folder where it holds, below the root.
     pub folder: PathBuf,

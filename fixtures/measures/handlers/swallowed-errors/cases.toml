@@ -1,0 +1,169 @@
+# A new handler that does nothing, and the same with a reason, with a use of the error or for a
+# cleanup.
+
+[rust.fault]
+found = ["a.rs:4 = 1", "a.rs:6 = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load(path: &str) {
+    match read(path) {
+        Ok(text) => show(text),
+        Err(_) => {}
+    }
+    std::fs::remove_file(path).ok();
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+fn load(path: &str) {
+    match read(path) {
+        Ok(text) => show(text),
+        // The file is only a cache.
+        Err(_) => {}
+    }
+    // Somebody else may have removed it.
+    std::fs::remove_file(path).ok();
+    let text = read(path).ok();
+    match read(path) {
+        Err(error) => (Some(error), 1),
+        Ok(_) => (text, 0),
+    };
+}
+'''
+
+[python.fault]
+found = ["a.py:4 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+def load(path):
+    try:
+        return read(path)
+    except Exception:
+        pass
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+def load(path):
+    try:
+        remove(path)
+    except FileNotFoundError:
+        # Somebody else removed it.
+        pass
+    try:
+        return read(path)
+    except OSError as error:
+        log.warning("not read: %s", error)
+'''
+
+[typescript.fault]
+found = ["a.ts:4 = 1", "a.ts:5 = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export async function load(path: string) {
+  try {
+    await read(path);
+  } catch (e) {}
+  await write(path).catch(() => {});
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export async function load(path: string) {
+  try {
+    await read(path);
+  } catch {
+    // The file is only a cache.
+  }
+  await stream.cancel().catch(() => {});
+  await read(path).catch((e) => { show(e); });
+}
+'''
+
+[go.fault]
+found = ["a.go:5 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+func load(path string) (int, error) {
+	size, err := read(path)
+	if err != nil {
+		return 0, nil
+	}
+	return size, nil
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+func load(path string) (int, error) {
+	size, err := read(path)
+	if err != nil {
+		return 0, err
+	}
+	if err := check(path); err != nil {
+		// An old file has no sum.
+		return size, nil
+	}
+	return size, nil
+}
+'''

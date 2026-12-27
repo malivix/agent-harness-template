@@ -86,6 +86,7 @@ fn words(outcome: &Outcome) -> Vec<String> {
         }
         Outcome::Clear { .. } => vec!["clear".to_owned()],
         Outcome::Unchanged { .. } => vec!["unchanged".to_owned()],
+        Outcome::NoneNew { .. } => vec!["none new".to_owned()],
         Outcome::Unknown { why, .. } => why.iter().map(|why| format!("unknown: {why}")).collect(),
         Outcome::NotHere => vec!["not here".to_owned()],
     }

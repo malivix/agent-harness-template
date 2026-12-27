@@ -17,6 +17,12 @@ pub struct RowAnswers {
     pub others: u64,
     /// What the unit could not judge.
     pub gaps: Vec<Gap>,
+    /// What the unit could not judge and what was in doubt before the change too. It hides nothing
+    /// new, and without a base that is known it is a gap like the others.
+    pub old_gaps: Vec<Gap>,
+    /// The unit looked at each gap and each unclear link of the row. In `gaps` and in the doubtful
+    /// findings are all that can hide something new, and `at_base` counts those at the base.
+    pub is_weighed: bool,
     /// Why nothing that the unit says about the base counts, for example because it asked for the
     /// base and got an error.
     pub base_fault: Option<Reason>,
@@ -30,5 +36,6 @@ impl RowAnswers {
             && self.values.is_empty()
             && self.others == 0
             && self.gaps.is_empty()
+            && self.old_gaps.is_empty()
     }
 }

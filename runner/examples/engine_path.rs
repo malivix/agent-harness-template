@@ -100,8 +100,10 @@ fn joined(project: &Project, work: &Work, clock: &mut Clock) -> Done {
     let what = format!("{} cycles, {largest} files in the largest", sizes.len());
     clock.say("graph", &what)?;
     let mut files: BTreeMap<String, usize> = BTreeMap::new();
-    for gap in &found.unresolved {
-        *files.entry(gap.path.display().to_string()).or_default() += 1;
+    for own in &found.unresolved {
+        *files
+            .entry(own.gap(project).path.display().to_string())
+            .or_default() += 1;
     }
     for (path, times) in files.iter().take(20) {
         output::line(&format!("  {times} unresolved in {path}"))?;

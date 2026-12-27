@@ -29,3 +29,13 @@ pub struct SourceFile {
     /// What the list saw of it on the disk.
     pub look: FileLook,
 }
+
+impl SourceFile {
+    /// True for a file that Go builds only for a test. The other code of its package does not see
+    /// it.
+    #[must_use]
+    pub fn is_go_test(&self) -> bool {
+        let path = self.path.as_os_str().as_encoded_bytes();
+        path.ends_with(b"_test.go")
+    }
+}

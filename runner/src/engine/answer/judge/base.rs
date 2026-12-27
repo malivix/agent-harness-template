@@ -73,8 +73,12 @@ fn weakened(base_value: BaseValue, base: &SideGaps<'_>, place: &Place, rests: Re
 /// | anything else | not known |
 ///
 /// For an absence row "not there" rests on a certain user or on an item that did not exist, and no
-/// unclear link can change that.
-pub(super) fn newness(claim: Claim, finding: &Finding, bases: &BaseCoverage) -> Newness {
+/// unclear link can change that. A weighed row has said itself which gap can hide this finding.
+pub(super) fn newness(
+    (claim, is_weighed): (Claim, bool),
+    finding: &Finding,
+    bases: &BaseCoverage,
+) -> Newness {
     let sides = match bases {
         BaseCoverage::NotNeeded => return Newness::NotAsked,
         BaseCoverage::Unknown(reason) => Err(*reason),
@@ -94,6 +98,7 @@ pub(super) fn newness(claim: Claim, finding: &Finding, bases: &BaseCoverage) -> 
         match finding.at_base.get(index) {
             None => return open(Reason::NotReported),
             Some(BaseMatch::NotKnown(gap)) => return Newness::NotKnown(gap.clone()),
+            Some(BaseMatch::NotThere) if is_weighed => {}
             // The partner can stand in a file that was not read, or behind a link that leads
             // nowhere.
             Some(BaseMatch::NotThere | BaseMatch::There) => {

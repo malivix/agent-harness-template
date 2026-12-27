@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::Case;
+use super::made_files::write_out;
 use crate::exit::HarnessError;
 
 /// The planted cases of one row in one language: a part of
@@ -29,14 +30,36 @@ impl RowCases {
 
     /// Reads a file of cases: one entry for each language. `@token@` stands for a made-up token of
     /// a provider and `@example@` for the one in its documents, so that no scanner stops the file.
+    /// A path with `@01..29@` stands for 29 files, in whose text `@n@` is the own number and
+    /// `@n+1@` the next one. A line with `@01..29@` stands for 29 lines.
     ///
     /// # Errors
     ///
-    /// When its form is wrong.
+    /// When its form is wrong, or when one side of a case has a file twice.
     pub fn read(text: &str, path: &Path) -> Result<BTreeMap<String, Self>, HarnessError> {
         let token = concat!("AKIA", "Q7ZP2MX4LRW3TKB6");
         let example = concat!("AKIA", "IOSFODNN7", "EXAMPLE");
         let text = text.replace("@token@", token).replace("@example@", example);
-        crate::config::parse_toml(&text, path)
+        let mut languages: BTreeMap<String, Self> = crate::config::parse_toml(&text, path)?;
+        for cases in languages.values_mut() {
+            for case in cases.all_mut() {
+                write_out(case).map_err(|twice| HarnessError::Config {
+                    path: path.to_path_buf(),
+                    line: None,
+                    message: format!("the file `{twice}` stands there twice"),
+                })?;
+            }
+        }
+        Ok(languages)
+    }
+
+    fn all_mut(&mut self) -> impl Iterator<Item = &mut Case> {
+        let all = [
+            &mut self.fault,
+            &mut self.lookalike,
+            &mut self.beyond,
+            &mut self.within,
+        ];
+        all.into_iter().flatten()
     }
 }

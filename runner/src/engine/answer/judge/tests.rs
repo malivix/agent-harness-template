@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use super::super::{
     Amount, BaseCoverage, BaseMatch, BaseValue, Bound, Claim, Comparison, Coverage, Direction,
@@ -121,6 +122,7 @@ fn size(outcome: &Outcome) -> Option<(usize, Bound)> {
         Outcome::Found { rows, bound, .. } => Some((rows.len(), *bound)),
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere => None,
     }
@@ -131,6 +133,7 @@ fn why(outcome: &Outcome) -> &[Reason] {
         Outcome::Unknown { why, .. } => why,
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Found { .. }
         | Outcome::NotHere => &[],
     }
@@ -145,6 +148,7 @@ fn newness(claim: Claim, at_base: Vec<BaseMatch>, coverage: &Coverage) -> Newnes
         Outcome::Found { rows, .. } => rows[0].1.clone(),
         other @ (Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere) => {
             panic!("nothing found: {other:?}")
@@ -276,6 +280,7 @@ fn a_base_value_loses_its_bound_with_its_files() {
             Outcome::Found { rows, .. } => rows[0].0.sides.clone(),
             other @ (Outcome::Clear { .. }
             | Outcome::Unchanged { .. }
+            | Outcome::NoneNew { .. }
             | Outcome::Unknown { .. }
             | Outcome::NotHere) => {
                 panic!("no value: {other:?}")
@@ -364,6 +369,7 @@ fn every_outcome_says_where_its_facts_come_from() {
             Outcome::Found { origin, .. }
             | Outcome::Clear { origin, .. }
             | Outcome::Unchanged { origin, .. }
+            | Outcome::NoneNew { origin, .. }
             | Outcome::Unknown { origin, .. } => assert_eq!(origin, stored),
             Outcome::NotHere => panic!("something was expected"),
         }
@@ -746,4 +752,157 @@ fn many_gaps_and_many_values_of_one_file_take_no_longer_than_a_search_for_each()
     let outcome = judge(Claim::Value, values(measured.collect()), &on(head));
     assert_eq!(size(&outcome), Some((40_000, Bound::Exact)));
     assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
+}
+
+// A weighed row: its unit named each gap that can hide something new.
+
+fn weighed(findings: Vec<Finding>, gaps: Vec<Gap>) -> RowAnswers {
+    RowAnswers {
+        gaps,
+        is_weighed: true,
+        ..found(findings)
+    }
+}
+
+/// A gap and a link without a target, on both sides.
+fn unclear_before_too() -> Coverage {
+    let side = side(
+        Read::Part,
+        LinkCount {
+            missing: 1,
+            ..CLEAR
+        },
+    );
+    Coverage::new(side.clone(), BaseCoverage::Known(vec![side]), Origin::Fresh)
+}
+
+#[test]
+fn what_was_unclear_before_too_is_no_news_and_never_clear() {
+    for claim in [Claim::Presence, Claim::Absence] {
+        let outcome = judge(
+            claim,
+            weighed(Vec::new(), Vec::new()),
+            &unclear_before_too(),
+        );
+        let expected = Outcome::NoneNew {
+            examined: 5,
+            open: vec![gap()],
+            origin: Origin::Fresh,
+        };
+        assert_eq!(outcome, expected);
+        let fresh = place("a.rs").gap(Reason::UnknownForm);
+        let named = weighed(Vec::new(), vec![fresh.clone()]);
+        let Outcome::Unknown {
+            why: reasons, open, ..
+        } = judge(claim, named, &unclear_before_too())
+        else {
+            panic!("a gap that can hide something new is a doubt");
+        };
+        assert_eq!((reasons, open), (vec![Reason::UnknownForm], vec![fresh]));
+        let doubtful = weighed(vec![finding(DOUBTFUL, Vec::new())], Vec::new());
+        let dropped = judge(claim, doubtful, &unclear_before_too());
+        assert_eq!(why(&dropped), [Reason::UnclearLink]);
+        let whole = with_bases(vec![side(Read::All, CLEAR)]);
+        assert!(is_clear(&judge(
+            claim,
+            weighed(Vec::new(), Vec::new()),
+            &whole
+        )));
+    }
+}
+
+/// The coverage alone does not know what the unit could not judge.
+#[test]
+fn an_old_doubt_that_only_the_unit_knows_is_named_and_never_clear() {
+    let old = place("a.rs").gap(Reason::UnclearLink);
+    let answers = |examined| RowAnswers {
+        old_gaps: vec![old.clone()],
+        examined: Some(examined),
+        ..weighed(Vec::new(), Vec::new())
+    };
+    let whole = with_bases(vec![side(Read::All, CLEAR)]);
+    for examined in [0, 5] {
+        let expected = Outcome::NoneNew {
+            examined,
+            open: vec![old.clone()],
+            origin: Origin::Fresh,
+        };
+        let outcome = judge(Claim::Presence, answers(examined), &whole);
+        assert_eq!(outcome, expected);
+    }
+    // Without a base nobody knows that it is old.
+    let alone = Coverage::new(
+        side(Read::All, CLEAR),
+        BaseCoverage::Unknown(Reason::NoMergeBase),
+        Origin::Fresh,
+    );
+    let Outcome::Unknown { open, .. } = judge(Claim::Presence, answers(5), &alone) else {
+        panic!("it can be new");
+    };
+    assert_eq!(open, [old]);
+}
+
+/// Each gap of the coverage is looked up beside those of the unit.
+#[test]
+fn many_gaps_on_both_sides_are_joined_fast() {
+    let gaps = |name: &str| -> Vec<Gap> {
+        let all = (0..60_000).map(|at| place(&format!("{name}{at}.rs")).gap(Reason::UnknownForm));
+        all.collect()
+    };
+    let answers = RowAnswers {
+        old_gaps: gaps("a"),
+        ..weighed(vec![finding(CLEAR, vec![BaseMatch::NotThere])], Vec::new())
+    };
+    let head = SideCoverage::new(BitSet::default(), BitSet::default(), gaps("b"), CLEAR);
+    let bases = BaseCoverage::Known(vec![side(Read::All, CLEAR)]);
+    let coverage = Coverage::new(head, bases, Origin::Fresh);
+    let start = Instant::now();
+    let Outcome::Found { open, .. } = judge(Claim::Presence, answers, &coverage) else {
+        panic!("a proven finding stands");
+    };
+    assert_eq!(open.len(), 120_000);
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_weighed_finding_stands_beside_the_gaps() {
+    for claim in [Claim::Presence, Claim::Absence] {
+        let of = |partner| {
+            let one = weighed(vec![finding(CLEAR, vec![partner])], Vec::new());
+            let Outcome::Found {
+                rows, bound, open, ..
+            } = judge(claim, one, &unclear_before_too())
+            else {
+                panic!("a proven finding stands");
+            };
+            assert_eq!((bound, open), (Bound::AtLeast, vec![gap()]));
+            rows[0].1.clone()
+        };
+        assert_eq!(of(BaseMatch::NotThere), Newness::New);
+        assert_eq!(of(BaseMatch::There), Newness::Old);
+        assert_eq!(of(BaseMatch::NotKnown(gap())), Newness::NotKnown(gap()));
+    }
+}
+
+#[test]
+fn without_a_base_nobody_can_weigh() {
+    let side = || side(Read::Part, CLEAR);
+    let without = [
+        BaseCoverage::NotNeeded,
+        BaseCoverage::Unknown(Reason::NoMergeBase),
+        BaseCoverage::Known(Vec::new()),
+    ];
+    for bases in without {
+        let coverage = Coverage::new(side(), bases, Origin::Fresh);
+        let outcome = judge(Claim::Presence, weighed(Vec::new(), Vec::new()), &coverage);
+        assert_eq!(why(&outcome), [Reason::TooLarge]);
+    }
+    let fault = |is_weighed| RowAnswers {
+        base_fault: Some(Reason::WorkLimit),
+        is_weighed,
+        ..found(Vec::new())
+    };
+    let of = |is_weighed| judge(Claim::Presence, fault(is_weighed), &unclear_before_too());
+    assert!(matches!(of(true), Outcome::Unknown { .. }));
+    assert_eq!(of(true), of(false));
 }

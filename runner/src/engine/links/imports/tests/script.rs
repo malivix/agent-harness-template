@@ -138,6 +138,28 @@ fn a_name_is_a_package_of_the_project_or_from_outside() {
 }
 
 #[test]
+fn aliases_that_were_not_read_count_below_their_folder() {
+    let of = |config: &str| {
+        found(
+            shop().gap_in(config),
+            "app/src/x.ts",
+            &["undeclared", "react"],
+        )
+    };
+    for around in [
+        "tsconfig.json",
+        "app/jsconfig.json",
+        "app/src/tsconfig.json",
+    ] {
+        assert_eq!(of(around), ["?", "out: react"], "{around}");
+    }
+    let read = ["out: undeclared", "out: react"];
+    assert_eq!(of("core/tsconfig.json"), read);
+    assert_eq!(of("no/source/tsconfig.json"), read);
+    assert_eq!(of("core/package.json")[0], "?", "it may have that name");
+}
+
+#[test]
 fn the_longest_alias_of_the_nearest_folder_wins() {
     let world = shop()
         .files(&["app/other/a.ts", "app/src/dir/deep.ts"])

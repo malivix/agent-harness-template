@@ -53,11 +53,13 @@ fn head(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
         "# Profile".to_owned(),
         String::new(),
         format!(
-            "{} measures: {} found something, {} found nothing, {} have no answer, {} are not \
+            "{} measures: {} found something, {} found nothing, {} found nothing new \
+             beside what was unclear before, {} have no answer, {} are not \
              set up, {} have nothing to look at here, {not_due} did not run.",
             catalog.rows().len(),
             counts.found,
             counts.clear,
+            counts.none_new,
             counts.unknown,
             counts.not_set_up,
             counts.not_here,
@@ -73,6 +75,7 @@ struct Counts {
     worse: usize,
     found: usize,
     clear: usize,
+    none_new: usize,
     unknown: usize,
     not_set_up: usize,
     not_here: usize,
@@ -83,6 +86,7 @@ impl Counts {
         let count = match outcome {
             Outcome::Found { .. } => &mut self.found,
             Outcome::Clear { .. } | Outcome::Unchanged { .. } => &mut self.clear,
+            Outcome::NoneNew { .. } => &mut self.none_new,
             Outcome::Unknown { .. } if standing::is_not_set_up(outcome) => &mut self.not_set_up,
             Outcome::Unknown { .. } => &mut self.unknown,
             Outcome::NotHere => &mut self.not_here,
@@ -191,7 +195,11 @@ fn unknown(rows: &Rows<'_>, unread: &[Gap]) -> Vec<String> {
 fn gaps(outcome: &Outcome) -> impl Iterator<Item = &Gap> {
     let open: &[Gap] = match outcome {
         Outcome::Found { open, .. } | Outcome::Unknown { open, .. } => open,
-        Outcome::Clear { .. } | Outcome::Unchanged { .. } | Outcome::NotHere => &[],
+        // It was unclear before the change too, and `profile.json` has it.
+        Outcome::NoneNew { .. }
+        | Outcome::Clear { .. }
+        | Outcome::Unchanged { .. }
+        | Outcome::NotHere => &[],
     };
     open.iter().filter(|gap| !gap.path.as_os_str().is_empty())
 }
@@ -205,17 +213,18 @@ fn areas(rows: &Rows<'_>) -> Vec<String> {
     }
     let mut lines = heading("Areas");
     lines.push(
-        "| Area | Made worse | Found | Nothing found | Not known | Not set up | Not here |"
+        "| Area | Made worse | Found | Nothing found | Nothing new | Not known | Not set up | Not here |"
             .to_owned(),
     );
-    lines.push("| --- | --- | --- | --- | --- | --- | --- |".to_owned());
+    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |".to_owned());
     lines.extend(areas.iter().map(|(area, counts)| {
         format!(
-            "| {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} |",
             cell(area),
             counts.worse,
             counts.found,
             counts.clear,
+            counts.none_new,
             counts.unknown,
             counts.not_set_up,
             counts.not_here

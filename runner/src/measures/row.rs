@@ -2,7 +2,7 @@
 
 use super::{Level, MeasureId, Proof, RowText, UNITS, UnitName};
 use crate::engine::answer::LooksAt;
-use crate::engine::facts::{FactGroup, FactSet};
+use crate::engine::facts::{FactGroup, FactSet, SourceLanguage};
 
 /// A row of the catalog.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,11 +42,26 @@ impl Row {
         self.text.level.min(shown)
     }
 
-    /// False when its unit is only planned.
+    /// True when it looks at code in `language`.
+    #[must_use]
+    pub fn reads(&self, language: SourceLanguage) -> bool {
+        let name = match language {
+            SourceLanguage::Rust => "rust",
+            SourceLanguage::Python => "python",
+            SourceLanguage::Go => "go",
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                "typescript"
+            }
+        };
+        let mut own = self.text.languages.iter();
+        own.any(|own| own == name || own == "any")
+    }
+
+    /// False when it is only planned.
     #[must_use]
     pub fn is_built(&self) -> bool {
         let mut units = UNITS.iter().map(|entry| entry.unit);
-        units.any(|unit| unit.name() == self.unit && unit.is_built())
+        units.any(|unit| unit.name() == self.unit && unit.builds(self.id))
     }
 
     /// Where a finding can be seen, for `judge`. A row without the base looks at the head.

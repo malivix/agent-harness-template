@@ -6,6 +6,8 @@
 mod base;
 mod gaps;
 
+use std::collections::BTreeSet;
+
 use super::{
     BaseCoverage, BaseValue, Bound, Claim, Coverage, Finding, Gap, LinkCount, LooksAt, Measurement,
     Newness, Origin, Outcome, Reason, Rests, RowAnswers, SideCoverage,
@@ -21,6 +23,8 @@ use gaps::{SideGaps, SortedGaps};
 /// | presence | nothing | clear | unknown |
 /// | absence | findings | found | without the doubtful ones; unknown when a file is unread or a link leads nowhere |
 /// | absence | nothing | clear | unknown |
+/// | presence or absence, weighed | findings | found | found, at least |
+/// | presence or absence, weighed | nothing | clear | unknown with a gap that can hide something new, else none new |
 /// | value | values | found | "at least" for a count, else unknown |
 /// | value | only values of other places | unchanged | unknown |
 /// | any | it did not say that it looked | unknown | unknown |
@@ -29,11 +33,25 @@ use gaps::{SideGaps, SortedGaps};
 /// file that was not read there can hold what is gone now. `looks_at` has no meaning for a value,
 /// which carries its own base values.
 ///
+/// A row is weighed when its unit looked at each gap and each unclear link and named those that can
+/// hide something new. Without a merge base nothing was there before, so that word does not count.
+///
 /// When nothing was expected, or everything was read and held nothing to look at, the outcome is
 /// [`Outcome::NotHere`] and not a pass.
 #[must_use]
-pub fn judge(claim: Claim, looks_at: LooksAt, answers: RowAnswers, coverage: &Coverage) -> Outcome {
+pub fn judge(
+    claim: Claim,
+    looks_at: LooksAt,
+    mut answers: RowAnswers,
+    coverage: &Coverage,
+) -> Outcome {
     let fault = answers.base_fault.map(BaseCoverage::Unknown);
+    let is_weighed = answers.is_weighed && has_base(fault.as_ref().unwrap_or(&coverage.bases));
+    if !is_weighed {
+        // Nobody knows what was in doubt before.
+        answers.gaps.append(&mut answers.old_gaps);
+    }
+    let is_silent = answers.is_silent();
     let case = Case {
         claim,
         looks_at: if claim == Claim::Value {
@@ -45,13 +63,21 @@ pub fn judge(claim: Claim, looks_at: LooksAt, answers: RowAnswers, coverage: &Co
         bases: fault.as_ref().unwrap_or(&coverage.bases),
         origin: coverage.origin,
         has_gap: !answers.gaps.is_empty(),
+        is_weighed,
+        old_gaps: &answers.old_gaps,
     };
-    if answers.is_silent() && case.is_empty() {
+    if is_silent && case.is_empty() {
         return Outcome::NotHere;
     }
-    let mut open = case.head.gaps().to_vec();
+    let mut open = if case.is_weighed {
+        Vec::new()
+    } else {
+        case.head.gaps().to_vec()
+    };
     open.extend(answers.gaps);
-    open.extend(case.sides().iter().flat_map(SideCoverage::gaps).cloned());
+    if !case.is_weighed {
+        open.extend(case.sides().iter().flat_map(SideCoverage::gaps).cloned());
+    }
     let Some(examined) = answers.examined else {
         // What is missing for the whole row, such as its tool, says why the unit was silent.
         let is_explained = open.iter().any(|gap| gap.path.as_os_str().is_empty());
@@ -88,6 +114,10 @@ struct Case<'a> {
     origin: Origin,
     /// The unit itself named a gap.
     has_gap: bool,
+    /// The gaps of the unit are all that can hide something new.
+    is_weighed: bool,
+    /// What was in doubt before too, for a row that is weighed.
+    old_gaps: &'a [Gap],
 }
 
 impl Case<'_> {
@@ -115,6 +145,7 @@ impl Case<'_> {
     fn is_whole(&self) -> bool {
         let sides = self.sides();
         self.is_read()
+            && self.old_gaps.is_empty()
             && self.head.is_linked()
             && self.base_fault().is_none()
             && sides.iter().all(SideCoverage::is_whole)
@@ -144,7 +175,9 @@ impl Case<'_> {
         let mut why: Vec<Reason> = open.iter().map(|gap| gap.reason).collect();
         why.extend(more);
         why.extend(self.base_fault());
-        if !self.head.is_linked() || !self.sides().iter().all(SideCoverage::is_linked) {
+        let sides = self.sides().iter();
+        let is_linked = self.head.is_linked() && sides.clone().all(SideCoverage::is_linked);
+        if !self.is_weighed && !is_linked {
             why.push(Reason::UnclearLink);
         }
         // A file is missing, and nobody said why.
@@ -186,12 +219,30 @@ impl Case<'_> {
         // The only user can stand in the file that was not read, or behind a link that leads
         // nowhere. A doubtful link counts for its own finding.
         let can_hide = !self.is_read() || !self.has_scope() || self.head.has_missing_link();
-        let is_lost = self.claim == Claim::Absence && can_hide;
-        if is_lost || (sure.is_empty() && (has_doubt || !self.is_whole())) {
+        let is_lost = self.claim == Claim::Absence && can_hide && !self.is_weighed;
+        let is_open = if self.is_weighed {
+            self.has_gap
+        } else {
+            !self.is_whole()
+        };
+        if is_lost || (sure.is_empty() && (has_doubt || is_open)) {
             return self.unknown(open, &[]);
         }
+        if self.is_weighed {
+            let mut named: BTreeSet<Gap> = open.iter().cloned().collect();
+            let rest = self.old_gaps.iter().chain(self.head.gaps());
+            open.extend(rest.filter(|gap| named.insert((*gap).clone())).cloned());
+        }
         if sure.is_empty() {
-            return self.nothing(examined);
+            return if self.is_whole() {
+                self.nothing(examined)
+            } else {
+                Outcome::NoneNew {
+                    examined,
+                    open,
+                    origin: self.origin,
+                }
+            };
         }
         let bound = if self.is_whole() && !has_doubt {
             Bound::Exact
@@ -201,7 +252,7 @@ impl Case<'_> {
         let rows = sure
             .into_iter()
             .map(|finding| {
-                let newness = newness(self.claim, &finding, self.bases);
+                let newness = newness((self.claim, self.is_weighed), &finding, self.bases);
                 (finding, newness)
             })
             .collect();
@@ -290,6 +341,10 @@ impl Case<'_> {
             ..Finding::new(place, "")
         })
     }
+}
+
+fn has_base(bases: &BaseCoverage) -> bool {
+    matches!(bases, BaseCoverage::Known(sides) if !sides.is_empty())
 }
 
 /// A presence row may use certain links only. An absence row counts a doubtful user as a user.

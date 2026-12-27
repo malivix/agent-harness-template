@@ -15,3 +15,12 @@ pub enum FileLook {
     /// A file, a link or a device.
     There(FileStamp),
 }
+
+impl FileLook {
+    /// True for a link or a device. What a link leads to stands in the list itself, or it is no part
+    /// of the project, so the link has no code of its own.
+    #[must_use]
+    pub fn is_link(&self) -> bool {
+        matches!(self, Self::There(stamp) if !stamp.is_regular)
+    }
+}

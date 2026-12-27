@@ -49,10 +49,12 @@ fn it_counts_the_source_files_and_keeps_the_judged_rows() {
     let judged = cell.judged().unwrap();
     let form = judged.iter().find(|row| row.row.0 == "commit-form");
     assert!(matches!(form.unwrap().outcome, Outcome::Clear { .. }));
-    // `new-secrets` cannot be clear: the change adds a file that nobody can read.
+    // The change adds a file that nobody can read, so no row can be clear that needs it. Two rows can
+    // say that it hides nothing for them: no import leads to it, so it closes no circle, and no
+    // manifest names a package. `largest-cyclic-group` still has its value, as "at least 0".
     let note = output.note.unwrap();
     assert!(
-        note.starts_with("rows: 0 found, 1 clear, 1 unknown, "),
+        note.starts_with("rows: 1 found, 1 clear, 2 with nothing new, 22 unknown, "),
         "{note}"
     );
     assert!(note.ends_with(" not built"), "{note}");

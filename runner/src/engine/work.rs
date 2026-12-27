@@ -124,7 +124,7 @@ impl Work {
     }
 
     /// The steps that are left.
-    pub(super) fn left(&self) -> u64 {
+    pub(crate) fn left(&self) -> u64 {
         self.left.get()
     }
 

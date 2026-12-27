@@ -1,0 +1,128 @@
+# A ternary in a ternary, and `&&` beside `||`. Beside it two that stand next to each other, and
+# brackets.
+
+[rust.fault]
+found = ["a.rs:2 = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load(a: bool, b: bool, c: bool) -> bool {
+    a && b || c
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+fn load(a: bool, b: bool, c: bool) -> bool {
+    show(a && b, a || c);
+    (a && b) || c
+}
+'''
+
+[python.fault]
+found = ["a.py:2 = 1", "a.py:3 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+def load(a, b, c):
+    show(a and b or c)
+    return 1 if a else 2 if b else 3
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+def load(a, b, c):
+    show((a and b) or c)
+    d = 1 if a else (2 if b else 3)
+    return pair(1 if a else 2, d if b else 3)
+'''
+
+[typescript.fault]
+found = ["a.ts:2 = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function load(a: boolean, b: boolean): number {
+  return a ? 1 : b ? 2 : 3;
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export function load(a: boolean, b: boolean): number {
+  const c = a ? (b ? 1 : 2) : 3;
+  return pair(a ? 1 : 2, b ? c : 3);
+}
+'''
+
+[go.fault]
+found = ["a.go:4 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+func load(a, b, c bool) bool {
+	return a && b || c
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+func load(a, b, c bool) bool {
+	show(a && b, a || c)
+	return (a && b) || c
+}
+'''

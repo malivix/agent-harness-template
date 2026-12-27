@@ -3,21 +3,77 @@
 [invented-packages]
 name = "Invented packages and names"
 area = "Code written by agents"
-claim = "absence"
+claim = "presence"
 looks_at = "head"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
 run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "formats", "links", "base"]
+languages = ["python", "typescript", "go"]
+facts = ["imports", "formats", "base"]
 trust = "approximate: Python import names differ from package names; plugins and path tricks are missed"
-computes = "Map each new import to a package, standard-library or local module, report those in none of the three; O(imports); names of functions are left to the compiler or type checker."
+computes = "Each import of product code that runs when the file is loaded, outside of an `if` and a `try` with a handler, and leads out of the project, against the manifests around the file, the lock files and the modules of the language; O(imports). In Rust an unknown crate leads nowhere and the compiler names it; names of functions are left to the compiler or type checker."
 threshold = "0"
-unknown_when = "doubtful links; unresolved imports"
+unknown_when = "unresolved imports; no lock file; names that are only alike; a manifest that was not read in full; a declared package of Python whose modules nobody knows; a name that only a bundler or a host knows"
 fault = "import fastjsonx, in no lock file"
 lookalike = "import yaml with PyYAML in the lock file; optional import inside try"
 proof = "judged"
+
+[unused-dependencies]
+name = "Unused declared dependencies"
+area = "Supply chain and dependencies"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "formats", "base"]
+trust = "heuristic: plugins, features, types packages and import names differ"
+computes = "Packages that a manifest newly names for the program, or whose last import is gone, minus those whose name stands in any other text than a document or a lock; O(files)."
+threshold = "0 new"
+unknown_when = "unresolved imports"
+fault = "left-pad declared, never imported"
+lookalike = "pytest-cov used only through an option; @types/node"
+proof = "judged"
+
+[undeclared-dependencies]
+name = "Used but undeclared dependencies"
+area = "Supply chain and dependencies"
+claim = "presence"
+looks_at = "head"
+scope = "project"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript"]
+facts = ["imports", "formats", "base"]
+trust = "approximate: Python names need the installed metadata or a map"
+computes = "Imported packages, also of tests and outside of an `if` and a `try` with a handler, that no manifest around the file names and that a lock file has, or that nobody can look up because there is none; with a name map for Python; O(imports); compilers already do it for Rust and Go."
+threshold = "0 new"
+unknown_when = "unresolved imports; names that are only alike; a manifest that was not read in full; a declared package of Python whose modules nobody knows"
+fault = "import requests, only present through another package"
+lookalike = "import yaml with PyYAML declared; a workspace package"
+proof = "judged"
+
+[dependency-graph-counts]
+name = "Dependency count, depth and duplicates"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "base"]
+trust = "exact: for Cargo, npm, pnpm and uv; go.sum and requirements files have no edges, then unknown"
+computes = "Parse the lock file graph, count direct, total, longest path (after condensing cycles) and names with several versions; O(V+E)."
+threshold = "show the change"
+unknown_when = "no merge base"
+fault = "Two major versions of one package"
+lookalike = "A platform-only package on another system"
+proof = "smoke"
 
 [sbom-completeness]
 name = "SBOM completeness"
@@ -38,44 +94,6 @@ lookalike = "A development dependency left out on purpose"
 proof = "judged"
 limit_test = "one case just beyond the limit and one just inside it"
 
-[unused-dependencies]
-name = "Unused declared dependencies"
-area = "Supply chain and dependencies"
-claim = "absence"
-looks_at = "head"
-scope = "project"
-level = "medium"
-limit = { kind = "new" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "formats", "base"]
-trust = "heuristic: plugins, features, types packages and import names differ"
-computes = "Declared direct packages minus imports, scripts, config and plugin names; O(files)."
-threshold = "0 new"
-unknown_when = "unresolved imports"
-fault = "left-pad declared, never imported"
-lookalike = "pytest-cov used only through an option; @types/node"
-proof = "judged"
-
-[undeclared-dependencies]
-name = "Used but undeclared dependencies"
-area = "Supply chain and dependencies"
-claim = "absence"
-looks_at = "head"
-scope = "project"
-level = "strong"
-limit = { kind = "new" }
-run = "verify"
-languages = ["python", "typescript"]
-facts = ["imports", "formats", "base"]
-trust = "approximate: Python names need the installed metadata or a map"
-computes = "Imported top-level packages minus declared, standard library and local modules, with a name map; O(files); compilers already do it for Rust and Go."
-threshold = "0 new"
-unknown_when = "unresolved imports"
-fault = "import requests, only present through another package"
-lookalike = "import yaml with PyYAML declared; a workspace package"
-proof = "judged"
-
 [audited-dependencies]
 name = "Audited share of the dependencies"
 area = "Supply chain and dependencies"
@@ -94,21 +112,3 @@ fault = "Exemptions rise from 40 to 41"
 lookalike = "A version bump with a delta audit"
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
-
-[dependency-graph-counts]
-name = "Dependency count, depth and duplicates"
-area = "Supply chain and dependencies"
-claim = "value"
-scope = "users"
-level = "weak"
-limit = { kind = "each" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base"]
-trust = "exact: for Cargo, npm, pnpm and uv; go.sum and requirements files have no edges, then unknown"
-computes = "Parse the lock file graph, count direct, total, longest path (after condensing cycles) and names with several versions; O(V+E)."
-threshold = "show the change"
-unknown_when = "no merge base"
-fault = "Two major versions of one package"
-lookalike = "A platform-only package on another system"
-proof = "smoke"

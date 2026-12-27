@@ -9,6 +9,7 @@ use crate::measures::{Catalog, Scope, UnitName};
 /// Rows of the units `graph`, `size` and `copies`, which these units stand for.
 const CYCLE: &str = "new-dependency-cycle";
 const LENGTH: &str = "function-length";
+const PLANNED: &str = "ways-to-do-one-job";
 
 fn fail() {
     panic!("a fault of this unit");
@@ -54,6 +55,25 @@ impl Unit for Finds {
     }
 }
 
+/// Only the row of cycles has code. It has no answer when it is asked for another one.
+#[derive(Debug)]
+struct Part;
+impl Unit for Part {
+    fn name(&self) -> UnitName {
+        UnitName("graph")
+    }
+    fn builds(&self, row: MeasureId) -> bool {
+        row.0 == CYCLE
+    }
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        // Only the planned row declares the links.
+        if !out.is_due(MeasureId(PLANNED)) && !view.work().has(FactGroup::Links) {
+            out.looked(MeasureId(CYCLE), 5);
+        }
+        Ok(())
+    }
+}
+
 /// The base has two files, and the change touches `new.py`.
 fn repository(name: &str, long: usize) -> Fixture {
     let fixture = Fixture::new(&format!("measures_run_{name}"));
@@ -95,6 +115,7 @@ fn whys(judged: &Judged) -> &[Reason] {
         Outcome::Found { .. }
         | Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::NotHere => &[],
     }
 }
@@ -119,6 +140,20 @@ fn a_unit_that_panics_loses_its_own_rows_only() {
         // A value row that looked and gave no value.
         assert_eq!(whys(&judged[1]), [Reason::NotReported]);
     }
+}
+
+/// Else a planned row could look clear, or pull in facts that nobody uses.
+#[test]
+fn a_unit_can_hold_rows_with_and_without_code() {
+    let fixture = repository("part", 0);
+    let catalog = Catalog::load().unwrap();
+    let rows = [PLANNED, CYCLE].map(|id| catalog.find(id).unwrap());
+    let cell = cell(&fixture);
+    let shared = cell.for_rows(&rows[1..]).unwrap();
+    let judged = run_units(&[&Part], &parts(shared), &rows, &Limits::gate()).unwrap();
+    assert_eq!(whys(&judged[0]), [Reason::NotBuilt]);
+    assert!(matches!(judged[1].outcome, Outcome::Clear { .. }));
+    assert!(!rows[0].is_built() && rows[1].is_built());
 }
 
 #[test]
@@ -190,4 +225,43 @@ fn a_built_in_step_leaves_the_rows_of_programs_and_of_the_run_for_later() {
     assert!(!is_due("formatter-differences", RunWhen::Ci));
     assert!(!is_due("protected-files-changed", RunWhen::Verify));
     assert!(is_due("protected-files-changed", RunWhen::Ci));
+}
+
+/// The outcome of a row about the whole project, for a unit that finds nothing.
+fn of_project(fixture: &Fixture, row: &str) -> Outcome {
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(row).unwrap();
+    let cell = cell(fixture);
+    let shared = cell.for_rows(&[row]).unwrap();
+    let unit = Says(row.unit.0, row.id.0);
+    let judged = run_units(&[&unit], &parts(shared), &[row], &Limits::gate());
+    judged.unwrap().pop().unwrap().outcome
+}
+
+#[test]
+fn a_link_that_the_change_left_alone_hides_nothing() {
+    let fixture = repository("link", 0);
+    let link = |name| std::os::unix::fs::symlink("old.py", fixture.root().join(name)).unwrap();
+    link("link.py");
+    fixture.commit("feat: add a link");
+    fixture.git(&["branch", "-f", "main"]);
+    fixture.write("new.py", "B = 3\n");
+    let row = "tests-in-quarantine";
+    let outcome = of_project(&fixture, row);
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+    // A new one can stand where a file was.
+    std::fs::remove_file(fixture.root().join("new.py")).unwrap();
+    link("new.py");
+    let changed = of_project(&fixture, row);
+    assert!(matches!(changed, Outcome::Unknown { .. }), "{changed:?}");
+}
+
+#[test]
+fn a_file_in_a_language_that_the_row_does_not_read_is_no_gap() {
+    let fixture = repository("language", 0);
+    fixture.write("lib.rs", "fn a( {\n");
+    let outcome = of_project(&fixture, "tests-in-quarantine");
+    assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
+    let other = of_project(&fixture, "invented-packages");
+    assert!(matches!(other, Outcome::Clear { .. }), "{other:?}");
 }

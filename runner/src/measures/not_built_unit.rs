@@ -1,6 +1,6 @@
 //! The `NotBuiltUnit` type.
 
-use super::{Answers, Unit, UnitName, View};
+use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;
 
 /// The place of a unit that is planned. All its rows are unknown.
@@ -12,7 +12,7 @@ impl Unit for NotBuiltUnit {
         self.0
     }
 
-    fn is_built(&self) -> bool {
+    fn builds(&self, _row: MeasureId) -> bool {
         false
     }
 

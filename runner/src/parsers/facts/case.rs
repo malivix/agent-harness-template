@@ -32,7 +32,11 @@ pub struct Case {
     /// The files now, by path.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
-    /// The files at the merge base. Without it there is no merge base.
+    /// The files that stand now and at the merge base, unless `files` or `base` has another text
+    /// for them. [`RowCases::read`](super::RowCases::read) moves them there.
+    #[serde(default)]
+    pub both: BTreeMap<String, String>,
+    /// The files at the merge base. Without it, and without `both`, there is no merge base.
     pub base: Option<BTreeMap<String, String>>,
     /// For a row that an adapter answers: what it is asked beside the reports, such as
     /// `property:round-trip`.
@@ -88,7 +92,10 @@ impl Case {
             settings,
         };
         let reading = read(&set, &bytes, plan, &limits)?;
-        let declared = self.declared();
+        let base_declared = self.base.as_ref().and_then(declared);
+        let declared = declared(&self.files);
+        let base_declared = base_declared.unwrap_or_else(|| Ok(Declared::default()));
+        let base_declared = base_declared.map(|own| [own]);
         let history = self.history();
         let runs = Runs {
             steps: self.steps.clone(),
@@ -104,7 +111,10 @@ impl Case {
                 Some(own) => own.as_ref().map_err(|reason| *reason),
                 None => beside.declared,
             },
-            base_declared: Err(Reason::NotBuilt),
+            base_declared: match &base_declared {
+                Ok(own) => self.with_base(&own[..]),
+                Err(reason) => Err(*reason),
+            },
             evidence: &evidence,
             runs: Ok(&runs),
             marks: Err(Reason::NotBuilt),
@@ -207,11 +217,6 @@ impl Case {
             Some(_) => Ok(base),
             None => Err(Reason::NoMergeBase),
         }
-    }
-
-    fn declared(&self) -> Option<Result<Declared, Reason>> {
-        let text = self.files.get("harness/declared.toml")?;
-        Some(toml::from_str(text).map_err(|_error| Reason::UnknownForm))
     }
 
     fn sources(&self, disk: Option<(&Path, Option<&str>)>) -> SourceSet {
@@ -349,6 +354,7 @@ fn words(outcome: &Outcome) -> String {
     match outcome {
         Outcome::Found { .. } => "found".to_owned(),
         Outcome::Clear { .. } => "clear".to_owned(),
+        Outcome::NoneNew { .. } => "none new".to_owned(),
         Outcome::Unchanged { .. } => "unchanged".to_owned(),
         Outcome::Unknown { why, .. } => {
             let why: Vec<&str> = why.iter().map(|reason| reason.text()).collect();
@@ -384,6 +390,11 @@ fn other_lines(text: Option<&String>, other: Option<&String>) -> Vec<LineRange> 
         .filter(|(_, line)| !known.contains(line))
         .map(|(number, _)| LineRange::one(number))
         .collect()
+}
+
+fn declared(files: &BTreeMap<String, String>) -> Option<Result<Declared, Reason>> {
+    let text = files.get("harness/declared.toml")?;
+    Some(toml::from_str(text).map_err(|_error| Reason::UnknownForm))
 }
 
 /// The files of a case as the engine asks for them.

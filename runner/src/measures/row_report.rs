@@ -14,3 +14,14 @@ pub struct RowReport {
     /// `RowAnswers::others` says how many of them the change does not touch.
     pub population: Vec<f64>,
 }
+
+impl RowReport {
+    /// The report of a row that nobody asked about.
+    pub(super) fn silent(row: MeasureId) -> Self {
+        Self {
+            row,
+            answers: RowAnswers::default(),
+            population: Vec::new(),
+        }
+    }
+}

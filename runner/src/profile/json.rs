@@ -77,6 +77,14 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
             json!({"outcome": "unchanged", "others": others}),
             Some(origin),
         ),
+        Outcome::NoneNew {
+            examined,
+            open,
+            origin,
+        } => (
+            json!({"outcome": "none new", "examined": examined, "open": gaps(open)}),
+            Some(origin),
+        ),
         Outcome::Unknown { why, open, origin } => {
             let why: Vec<&str> = why.iter().map(|reason| reason.text()).collect();
             (

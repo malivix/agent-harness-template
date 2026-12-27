@@ -75,7 +75,8 @@ impl<'a> Script<'a> {
             is_typed: ScriptFiles::is_typed(record.language, self.name_of(record.file)),
         };
         let folder = tables.places.folder_of(record.file);
-        let spot = if is_relative(path) {
+        let mut is_inside = is_relative(path);
+        let spot = if is_inside {
             search.find(folder, path)
         } else if let Some(own) = self.declared.get(path) {
             work.draw(EDGE_STEPS.saturating_mul(own.len() as u64))?;
@@ -85,6 +86,10 @@ impl<'a> Script<'a> {
             match self.by_name(search, folder, path, work)? {
                 Target::Ours(spot) => Some(spot),
                 Target::Outside => return Ok(Found::Outside(import.path)),
+                Target::Inside => {
+                    is_inside = true;
+                    None
+                }
                 Target::Nothing => None,
             }
         };
@@ -96,6 +101,8 @@ impl<'a> Script<'a> {
         }
         Ok(if is_found {
             Found::Files
+        } else if is_inside {
+            Found::Inside
         } else {
             Found::Nothing
         })
@@ -162,19 +169,22 @@ impl<'a> Script<'a> {
             }
         }
         let Some((name, rest)) = split_package(path) else {
-            return Ok(Target::Nothing);
+            return Ok(Target::Inside);
         };
         if STANDARD.node.contains(name) {
             return Ok(Target::Outside);
         }
         let package = packages.named(Family::Script, name, folder);
+        if package == Named::Several {
+            return Ok(Target::Nothing);
+        }
         if package != Named::No {
             let root = package.only().and_then(|package| packages.folder(package));
             let spot = root.and_then(|root| match rest {
                 "" => search.start(root),
                 rest => search.find(root, rest),
             });
-            return Ok(spot.map_or(Target::Nothing, Target::Ours));
+            return Ok(spot.map_or(Target::Inside, Target::Ours));
         }
         if packages
             .needs(places, Family::Script, (folder, false), name)
@@ -198,7 +208,11 @@ impl<'a> Script<'a> {
             places.below(root, first.as_bytes()).is_some() || search.find(root, first).is_some()
         });
         Ok(
-            if is_claimed || is_ours || packages.has_gaps(Family::Script) {
+            if is_claimed
+                || is_ours
+                || packages.has_gaps(Family::Script)
+                || packages.has_open_config(places, folder)
+            {
                 Target::Nothing
             } else {
                 Target::Outside

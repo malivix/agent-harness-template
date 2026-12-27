@@ -29,7 +29,7 @@ pub(super) fn find(
     let first = path.split('/').next().unwrap_or(path);
     // "./x" is allowed only outside of modules, and "/x" never.
     if matches!(first, "" | "." | "..") {
-        return Ok(Found::Nothing);
+        return Ok(Found::Inside);
     }
     for (name, rest) in prefixes(path) {
         let module = packages.named(Family::Go, name, folder);
@@ -42,7 +42,7 @@ pub(super) fn find(
             let spots = own.map_or(&[][..], |own| places.go_files(own));
             work.draw(EDGE_STEPS.saturating_mul(spots.len() as u64))?;
             if spots.is_empty() || !spots.iter().all(|spot| spot.is_sure) {
-                return Ok(Found::Nothing);
+                return Ok(Found::Inside);
             }
             files.extend(spots.iter().map(|spot| spot.file));
             return Ok(Found::Files);

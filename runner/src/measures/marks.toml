@@ -10,9 +10,9 @@ level = "strong"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "base"]
+facts = ["text", "tree", "base"]
 trust = "approximate: stubs by known names are close to exact; code in comments is a guess from token shape"
-computes = "New comment runs whose tokens look like statements (end marks, brackets, assignments in 2 or more lines); new TODO without an issue; new todo!, unimplemented!, NotImplementedError, panic with that text; O(comments)."
+computes = "New comment runs whose tokens look like statements (end marks, brackets, assignments in 2 or more lines); new TODO without an issue; new todo!, unimplemented!, NotImplementedError outside of a class, panic and throw with that text; O(tokens)."
 threshold = "0 new stubs"
 unknown_when = "no merge base; file unread"
 fault = "A new product function whose body is only NotImplementedError."
@@ -29,9 +29,9 @@ level = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "base", "word-lists"]
+facts = ["text", "tree", "base"]
 trust = "approximate: patterns are exact as syntax; that they confuse was shown for C and only in part for others"
-computes = "A table of patterns per language matched in one walk (assignment as value, mixed && and || without brackets, nested ternary, side effect in a condition), new against base; O(tokens x patterns)."
+computes = "A ternary directly inside of another one, and && beside || without brackets, new against base; O(tokens)."
 threshold = "0 new against the merge base, for the patterns proven in the language"
 unknown_when = "no merge base; file unread"
 fault = "A new nested ternary in TypeScript."
@@ -48,9 +48,9 @@ level = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "base", "word-lists"]
-trust = "heuristic: word overlap and phrases"
-computes = "For new comments, overlap of words with the next code line >= 0.5, or a listed phrase; O(comments)."
+facts = ["text", "tree", "base", "word-lists"]
+trust = "heuristic: word overlap"
+computes = "New single comments of 2 to 8 words that all stand in the next line too, where a sign such as += counts as its word; O(tokens)."
 threshold = "show new ones"
 unknown_when = "no merge base; file unread"
 fault = "// increment counter above counter += 1."
@@ -70,7 +70,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base"]
 trust = "approximate: written forms are exact; an alias of any and any from a library are missed; few new ones were useful (77)"
-computes = "Count listed token patterns per function, pair moved code by body hash, new = head - base; O(tokens)."
+computes = "New comments that turn type checking off, any, as unknown as, cast, transmute and *_unchecked calls outside of tests and without a reason; moved ones paired by their text; O(tokens)."
 threshold = "0 new without a reason"
 unknown_when = "no merge base; file unread"
 fault = "A new as any in a changed function."
@@ -89,11 +89,11 @@ starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "base", "evidence"]
-trust = "approximate: new marks are exact; without effect needs one more linter run"
-computes = "Per file and rule max(0, marks at head - at base) over the listed forms, with rule name and reason tested by pattern; O(bytes)."
+facts = ["text", "tree", "base"]
+trust = "approximate: new marks are exact; a mark without effect needs one more linter run and is not found"
+computes = "New comments and attributes that turn all rules off without a rule name and a reason; moved ones paired; O(tokens)."
 threshold = "0 new without rule name and reason"
-unknown_when = "tool absent; no merge base"
+unknown_when = "no merge base; file unread"
 fault = "A new noqa without a rule."
 lookalike = "A moved line with its old mark."
 proof = "judged"
@@ -112,9 +112,9 @@ run = "verify"
 languages = ["rust", "go"]
 facts = ["text", "tree", "settings", "base"]
 trust = "approximate: the keyword is exact in source; macros and dependencies need the compiler or their sources"
-computes = "Count unsafe blocks, functions and impls outside the marked crates; in Go files that import unsafe; O(tokens)."
+computes = "New unsafe keywords and attributes in Rust outside the crates that harness/architecture.toml marks at the merge base, and uses of the package unsafe in Go; O(tokens)."
 threshold = "0 new outside marked crates"
-unknown_when = "no merge base; file unread"
+unknown_when = "no merge base; file unread; no harness/architecture.toml for Rust"
 fault = "A new unsafe block in an unmarked crate."
 lookalike = "The word unsafe in a string or a lint name."
 proof = "judged"
@@ -129,9 +129,9 @@ level = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["literals", "tree", "items", "base"]
+facts = ["literals", "tree", "text", "items", "base"]
 trust = "heuristic: equal text need not be one idea"
-computes = "Hash map from literal to files; hash each sorted triple of (name, type) of the parameters to functions; report new members; O(tokens + sum C(k,3)) with k capped at 10."
+computes = "New texts of 12 or more letters outside of tests that equal the one constant of the product with that text; groups of parameters are not looked for; O(tokens)."
 threshold = "new literal equal to a named constant that exists: medium"
 unknown_when = "no merge base"
 fault = "A new literal equal to an existing named constant, in a third file."

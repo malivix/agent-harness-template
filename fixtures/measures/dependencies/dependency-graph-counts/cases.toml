@@ -1,0 +1,323 @@
+# A package comes in two versions. The look-alike adds one that only another system needs.
+
+[rust.fault]
+found = ["Cargo.lock packages = 3", "Cargo.lock packages in several versions = 1", "Cargo.lock longest chain = 2"]
+[rust.fault.base]
+"src/lib.rs" = '''
+'''
+"Cargo.lock" = '''
+version = 4
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "itoa",
+]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+'''
+[rust.fault.files]
+"src/lib.rs" = '''
+'''
+"Cargo.lock" = '''
+version = 4
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "itoa 1.0.0",
+]
+
+[[package]]
+name = "itoa"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+'''
+
+[rust.lookalike]
+found = ["Cargo.lock packages = 3", "Cargo.lock packages in several versions = 0", "Cargo.lock longest chain = 2"]
+[rust.lookalike.base]
+"src/lib.rs" = '''
+'''
+"Cargo.lock" = '''
+version = 4
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "itoa",
+]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+'''
+[rust.lookalike.files]
+"src/lib.rs" = '''
+'''
+"Cargo.lock" = '''
+version = 4
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "itoa",
+]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "winapi"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+'''
+
+[python.fault]
+found = ["uv.lock packages = 3", "uv.lock packages in several versions = 1", "uv.lock longest chain = 2"]
+[python.fault.base]
+"app.py" = '''
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "itoa" }]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+'''
+[python.fault.files]
+"app.py" = '''
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "itoa", version = "1.0.0" }]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "itoa"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+'''
+
+[python.lookalike]
+found = ["uv.lock packages = 3", "uv.lock packages in several versions = 0", "uv.lock longest chain = 2"]
+[python.lookalike.base]
+"app.py" = '''
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "itoa" }]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+'''
+[python.lookalike.files]
+"app.py" = '''
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "app"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "itoa" }]
+
+[[package]]
+name = "itoa"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "pywin32"
+version = "310"
+source = { registry = "https://pypi.org/simple" }
+'''
+
+[typescript.fault]
+found = ["pnpm-lock.yaml packages = 3", "pnpm-lock.yaml packages in several versions = 1", "pnpm-lock.yaml longest chain = 2"]
+[typescript.fault.base]
+"app.ts" = '''
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  app@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  itoa@1.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  app@1.0.0:
+    dependencies:
+      itoa: 1.0.0
+
+  itoa@1.0.0: {}
+'''
+[typescript.fault.files]
+"app.ts" = '''
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  app@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  itoa@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  itoa@2.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  app@1.0.0:
+    dependencies:
+      itoa: 1.0.0
+
+  itoa@1.0.0: {}
+
+  itoa@2.0.0: {}
+'''
+
+[typescript.lookalike]
+found = ["pnpm-lock.yaml packages = 3", "pnpm-lock.yaml packages in several versions = 0", "pnpm-lock.yaml longest chain = 2"]
+[typescript.lookalike.base]
+"app.ts" = '''
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  app@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  itoa@1.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  app@1.0.0:
+    dependencies:
+      itoa: 1.0.0
+
+  itoa@1.0.0: {}
+'''
+[typescript.lookalike.files]
+"app.ts" = '''
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  app@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  itoa@1.0.0:
+    resolution: {integrity: sha512-x}
+
+  fsevents@2.3.3:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  app@1.0.0:
+    dependencies:
+      itoa: 1.0.0
+
+  itoa@1.0.0: {}
+
+  fsevents@2.3.3: {}
+'''
+
+[go.fault]
+found = ["go.sum packages = 2", "go.sum packages in several versions = 1"]
+[go.fault.base]
+"app.go" = '''
+package demo
+'''
+"go.sum" = '''
+example.com/itoa v1.0.0 h1:x=
+example.com/itoa v1.0.0/go.mod h1:x=
+'''
+[go.fault.files]
+"app.go" = '''
+package demo
+'''
+"go.sum" = '''
+example.com/itoa v1.0.0 h1:x=
+example.com/itoa v1.0.0/go.mod h1:x=
+example.com/itoa v0.4.8 h1:x=
+example.com/itoa v0.4.8/go.mod h1:x=
+'''
+
+[go.lookalike]
+found = ["go.sum packages = 2", "go.sum packages in several versions = 0"]
+[go.lookalike.base]
+"app.go" = '''
+package demo
+'''
+"go.sum" = '''
+example.com/itoa v1.0.0 h1:x=
+example.com/itoa v1.0.0/go.mod h1:x=
+'''
+[go.lookalike.files]
+"app.go" = '''
+package demo
+'''
+"go.sum" = '''
+example.com/itoa v1.0.0 h1:x=
+example.com/itoa v1.0.0/go.mod h1:x=
+golang.org/x/sys v0.30.0 h1:x=
+golang.org/x/sys v0.30.0/go.mod h1:x=
+'''

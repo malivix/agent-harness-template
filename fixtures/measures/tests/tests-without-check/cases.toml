@@ -1,0 +1,152 @@
+# A new test only calls the code. The one of the look-alike checks in a helper or by an error.
+
+[rust.fault]
+found = ['tests/cart.rs:2 parses = 1']
+[rust.fault.base]
+"src/lib.rs" = '''
+pub fn parse(_: &str) {}
+'''
+[rust.fault.files]
+"src/lib.rs" = '''
+pub fn parse(_: &str) {}
+'''
+"tests/cart.rs" = '''
+#[test]
+fn parses() {
+    parse("a");
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub fn parse(_: &str) {}
+'''
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub fn parse(_: &str) {}
+'''
+"tests/cart.rs" = '''
+#[test]
+fn parses() -> Result<(), Error> {
+    parse("a")?;
+    Ok(())
+}
+'''
+
+[python.fault]
+found = ['tests/test_cart.py:1 test_parses = 1']
+[python.fault.base]
+"cart.py" = '''
+x = 1
+'''
+[python.fault.files]
+"cart.py" = '''
+x = 1
+'''
+"tests/test_cart.py" = '''
+def test_parses():
+    parse("a")
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"cart.py" = '''
+x = 1
+'''
+[python.lookalike.files]
+"cart.py" = '''
+x = 1
+'''
+"tests/test_cart.py" = '''
+def same(item):
+    assert item.is_valid
+
+
+def both(item):
+    same(item)
+
+
+def test_parses():
+    both(parse("a"))
+'''
+
+[typescript.fault]
+found = ['tests/cart.test.ts:1 parses = 1']
+[typescript.fault.base]
+"cart.ts" = '''
+export const x = 1;
+'''
+[typescript.fault.files]
+"cart.ts" = '''
+export const x = 1;
+'''
+"tests/cart.test.ts" = '''
+test("parses", () => {
+  parse("a");
+});
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"cart.ts" = '''
+export const x = 1;
+'''
+[typescript.lookalike.files]
+"cart.ts" = '''
+export const x = 1;
+'''
+"tests/cart.test.ts" = '''
+function same(item: Item) {
+  expect(item.valid).toBe(true);
+}
+
+test("parses", () => {
+  same(parse("a"));
+});
+'''
+
+[go.fault]
+found = ['cart_test.go:5 TestParses = 1']
+[go.fault.base]
+"cart.go" = '''
+package cart
+'''
+[go.fault.files]
+"cart.go" = '''
+package cart
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestParses(t *testing.T) {
+	Parse("a")
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"cart.go" = '''
+package cart
+'''
+[go.lookalike.files]
+"cart.go" = '''
+package cart
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestParses(t *testing.T) {
+	same(t, Parse("a"))
+}
+
+func same(t *testing.T, ok bool) {
+	if !ok {
+		t.Fatal("not valid")
+	}
+}
+'''

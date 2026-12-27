@@ -50,15 +50,15 @@ const GO: &str = "C archive bufio builtin bytes cmp compress container context c
     testing text time unicode unique unsafe uuid weak";
 
 /// Names that a language brings along: the first part of an import.
-pub(super) struct Standard {
-    pub(super) python: HashSet<&'static str>,
+pub(crate) struct Standard {
+    pub(crate) python: HashSet<&'static str>,
     /// Without `node:` before it.
-    pub(super) node: HashSet<&'static str>,
+    pub(crate) node: HashSet<&'static str>,
     pub(super) go: HashSet<&'static str>,
 }
 
 /// The sets, made at the first use.
-pub(super) static STANDARD: LazyLock<Standard> = LazyLock::new(|| Standard {
+pub(crate) static STANDARD: LazyLock<Standard> = LazyLock::new(|| Standard {
     python: set(PYTHON),
     node: set(NODE),
     go: set(GO),

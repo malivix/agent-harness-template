@@ -47,6 +47,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         Outcome::Found { rows, .. } => rows.len(),
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere => 0,
     };
@@ -278,17 +279,29 @@ fn a_row_with_an_answer_speaks_for_the_older_check() {
     };
     let new = found(vec![(cycle(4), Newness::New)]);
     let other = "  medium old escape in a test";
-    assert_eq!(shown(Level::Medium, clear), [other]);
-    assert_eq!(shown(Level::Medium, new), [other]);
+    assert_eq!(shown(Level::Medium, clear.clone()), [other]);
+    assert_eq!(shown(Level::Medium, new.clone()), [other]);
+    // A weak row is only counted, so the older line is the only one that says what and where.
+    let both = [other, "  weak   old new-copies"];
+    assert_eq!(shown(Level::Weak, clear), both);
+    assert_eq!(shown(Level::Weak, new), both);
     // Without an answer the older check goes on, at the level that the project gave the row.
     let waits = || unknown(&[Reason::NotBuilt], Vec::new());
     assert_eq!(
         shown(Level::Medium, waits()),
         ["  medium old new-copies", other]
     );
+    assert_eq!(shown(Level::Weak, waits()), both);
+    assert_eq!(shown(Level::Weak, Outcome::NotHere), both);
+    // What the older check found may be what this row could not judge.
+    let none_new = Outcome::NoneNew {
+        examined: 3,
+        open: vec![Gap::whole(Reason::PartUnread)],
+        origin: Origin::Fresh,
+    };
     assert_eq!(
-        shown(Level::Weak, waits()),
-        [other, "  weak   old new-copies"]
+        shown(Level::Medium, none_new),
+        ["  medium old new-copies", other]
     );
     // No row was judged at all.
     let lines = finish(None, fixture.root(), Some(&view));
@@ -318,10 +331,22 @@ fn a_row_and_a_step_with_the_same_words_are_one_line() {
         let finding = Finding::new(whole.clone(), "174 lines, over the limit of 100");
         let outcome = found(vec![(finding, newness.clone())]);
         let row = judged(&catalog, "agent-instruction-length", Level::Medium, outcome);
-        let lines = finish(Some(results(&[row], &catalog)), fixture.root(), Some(&view));
+        let lines = finish(
+            Some(results(std::slice::from_ref(&row), &catalog)),
+            fixture.root(),
+            Some(&view),
+        );
         let count = |part: &str| lines.iter().filter(|one| one.contains(part)).count();
         assert_eq!(count("174 lines"), usize::from(newness == Newness::New));
         assert_eq!(count("no `## Safety`"), 1, "{lines:#?}");
+        // A weak row shows no line of its own, so the line of the step stays.
+        let row = Judged {
+            level: Level::Weak,
+            ..row
+        };
+        let weak = finish(Some(results(&[row], &catalog)), fixture.root(), Some(&view));
+        let said = weak.iter().filter(|one| one.contains("174 lines"));
+        assert_eq!(said.count(), 1);
     }
 }
 
@@ -402,7 +427,7 @@ fn both_files_are_written_after_a_failed_step() {
     assert_eq!(row["found"][0]["path"], "src/price.rs");
     assert_eq!(row["found"][0]["key"].as_str().unwrap().len(), 64);
     assert!(row["trust"].as_str().unwrap().len() > 10);
-    assert_eq!(json["not_built"].as_array().unwrap().len(), 19);
+    assert_eq!(json["not_built"].as_array().unwrap().len(), 24);
     // Without a folder nothing is lost in silence.
     let gone = finish(
         Some(results(&rows, &catalog)),
@@ -433,7 +458,7 @@ fn sample_findings() -> Vec<Sample> {
         ("new-dependency-cycle", Level::Medium, new(cycle(4))),
         ("suppressed-warnings", Level::Medium, new(mark)),
         ("function-length", Level::Weak, found(long)),
-        ("copied-code-share", Level::Weak, copied),
+        ("erosion-and-verbosity", Level::Weak, copied),
         ("type-escapes", Level::Weak, known),
     ]
 }

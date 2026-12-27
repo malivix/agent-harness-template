@@ -69,10 +69,14 @@ pub(super) fn worse(row: &Row, judged: &Judged) -> usize {
 }
 
 /// The findings of the older checks that no row speaks about, with the level of their row. A row
-/// speaks about its own older name, and about the same words at the same place.
+/// speaks about its own older name, and about the same words at the same place. A weak row is only
+/// counted, so it takes no line away.
 fn older(view: &[Line], answers: &[(&Row, &Judged)]) -> Vec<Line> {
     let mut said = BTreeSet::new();
     for (row, judged) in answers {
+        if judged.level < Level::Medium {
+            continue;
+        }
         let findings = standing::findings(row, judged);
         said.extend(findings.map(|(finding, ..)| {
             let place = standing::at(&finding.place);
@@ -83,7 +87,11 @@ fn older(view: &[Line], answers: &[(&Row, &Judged)]) -> Vec<Line> {
     for line in view.iter().filter(|line| !said.contains(&line.text)) {
         let own = answers.iter().find(|(row, _)| row.id.0 == line.row);
         let is_open = own.is_none_or(|(_, judged)| {
-            matches!(judged.outcome, Outcome::Unknown { .. } | Outcome::NotHere)
+            judged.level < Level::Medium
+                || matches!(
+                    judged.outcome,
+                    Outcome::Unknown { .. } | Outcome::NoneNew { .. } | Outcome::NotHere
+                )
         });
         let level = own.map_or(line.level, |(_, judged)| judged.level.min(line.level));
         if is_open && level > Level::Off {
@@ -214,7 +222,10 @@ impl<'a> Doubt<'a> {
                 self.add_files(open);
             }
             Outcome::Found { open, .. } => self.add_files(open),
-            Outcome::Clear { .. } | Outcome::Unchanged { .. } | Outcome::NotHere => {}
+            Outcome::Clear { .. }
+            | Outcome::Unchanged { .. }
+            | Outcome::NoneNew { .. }
+            | Outcome::NotHere => {}
         }
     }
 

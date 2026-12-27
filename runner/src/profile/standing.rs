@@ -26,6 +26,7 @@ pub(super) fn findings<'a>(
         Outcome::Found { rows, .. } => rows,
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
+        | Outcome::NoneNew { .. }
         | Outcome::Unknown { .. }
         | Outcome::NotHere => &[],
     };

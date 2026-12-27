@@ -32,8 +32,8 @@ impl<T> Named<T> {
 const NONE: u32 = u32::MAX;
 
 /// Languages that import each other's packages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Family {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum Family {
     Rust,
     Python,
     /// TypeScript and JavaScript.
@@ -42,7 +42,9 @@ pub(super) enum Family {
 }
 
 impl Family {
-    fn of(language: SourceLanguage) -> Self {
+    pub(crate) const ALL: [Self; 4] = [Self::Rust, Self::Python, Self::Script, Self::Go];
+
+    pub(crate) fn of(language: SourceLanguage) -> Self {
         match language {
             SourceLanguage::Rust => Self::Rust,
             SourceLanguage::Python => Self::Python,
@@ -59,7 +61,7 @@ impl Family {
         match name {
             "Cargo.toml" => Some(Self::Rust),
             "go.mod" => Some(Self::Go),
-            "jsconfig.json" | "package.json" | "tsconfig.json" => Some(Self::Script),
+            "package.json" => Some(Self::Script),
             "pyproject.toml" | "setup.cfg" | "setup.py" => Some(Self::Python),
             // A list for pip.
             _ => {
@@ -101,6 +103,9 @@ pub(super) struct Packages<'a> {
     parts: HashSet<(u32, &'a str)>,
     /// For each family: a manifest was not read, so a name that none has may still be one of ours.
     has_gaps: [bool; 4],
+    /// The folders with a `tsconfig.json` that was not read in full. What it calls by other names
+    /// counts only for the files below.
+    open_configs: HashSet<u32>,
 }
 
 impl<'a> Packages<'a> {
@@ -114,8 +119,15 @@ impl<'a> Packages<'a> {
             needed: HashMap::new(),
             parts: HashSet::new(),
             has_gaps: [false; 4],
+            open_configs: HashSet::new(),
         };
         for gap in &settings.gaps {
+            let name = gap.path.file_name();
+            if name.is_some_and(|name| name == "tsconfig.json" || name == "jsconfig.json") {
+                let folder = gap.path.parent().and_then(|at| places.folder_at(at));
+                own.open_configs.extend(folder);
+                continue;
+            }
             match Family::of_manifest(&gap.path) {
                 Some(family) => own.has_gaps[family.index()] = true,
                 None => own.has_gaps = [true; 4],
@@ -197,6 +209,12 @@ impl<'a> Packages<'a> {
     /// True when a manifest of this family was not read.
     pub(super) fn has_gaps(&self, family: Family) -> bool {
         self.has_gaps[family.index()]
+    }
+
+    /// True when a `tsconfig.json` around `folder` was not read in full.
+    pub(super) fn has_open_config(&self, places: &Places<'_>, folder: u32) -> bool {
+        let mut around = std::iter::successors(Some(folder), |&at| places.above(at));
+        !self.open_configs.is_empty() && around.any(|at| self.open_configs.contains(&at))
     }
 
     /// The dependency that an import in `folder` calls `name`, when a manifest that counts there

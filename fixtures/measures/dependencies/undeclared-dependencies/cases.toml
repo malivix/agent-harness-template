@@ -1,0 +1,289 @@
+# An import of a package that is only there because another one needs it. The look-alikes are a declared package with another name and a package of the workspace.
+
+[python.fault]
+found = ["app.py:2 = 1"]
+[python.fault.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML", "httpx"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "httpx"
+version = "0.28.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "idna" }]
+
+[[package]]
+name = "idna"
+version = "3.10"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import httpx
+'''
+[python.fault.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML", "httpx"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "httpx"
+version = "0.28.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "idna" }]
+
+[[package]]
+name = "idna"
+version = "3.10"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import httpx
+import idna
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML", "httpx"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "httpx"
+version = "0.28.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "idna" }]
+
+[[package]]
+name = "idna"
+version = "3.10"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import httpx
+'''
+[python.lookalike.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML", "httpx"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "httpx"
+version = "0.28.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "idna" }]
+
+[[package]]
+name = "idna"
+version = "3.10"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import httpx
+import yaml
+'''
+
+[typescript.fault]
+found = ["app.ts:2 = 1"]
+[typescript.fault.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react-dom": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react-dom@19.0.0:
+    resolution: {integrity: sha512-x}
+
+  scheduler@0.25.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react-dom@19.0.0:
+    dependencies:
+      scheduler: 0.25.0
+
+  scheduler@0.25.0: {}
+'''
+"app.ts" = '''
+import "react-dom";
+'''
+"packages/tool/package.json" = '''
+{
+  "name": "@demo/tool",
+  "main": "index.ts"
+}
+'''
+"packages/tool/index.ts" = '''
+export const tool = 1;
+'''
+[typescript.fault.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react-dom": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react-dom@19.0.0:
+    resolution: {integrity: sha512-x}
+
+  scheduler@0.25.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react-dom@19.0.0:
+    dependencies:
+      scheduler: 0.25.0
+
+  scheduler@0.25.0: {}
+'''
+"app.ts" = '''
+import "react-dom";
+import "scheduler";
+'''
+"packages/tool/package.json" = '''
+{
+  "name": "@demo/tool",
+  "main": "index.ts"
+}
+'''
+"packages/tool/index.ts" = '''
+export const tool = 1;
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react-dom": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react-dom@19.0.0:
+    resolution: {integrity: sha512-x}
+
+  scheduler@0.25.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react-dom@19.0.0:
+    dependencies:
+      scheduler: 0.25.0
+
+  scheduler@0.25.0: {}
+'''
+"app.ts" = '''
+import "react-dom";
+'''
+"packages/tool/package.json" = '''
+{
+  "name": "@demo/tool",
+  "main": "index.ts"
+}
+'''
+"packages/tool/index.ts" = '''
+export const tool = 1;
+'''
+[typescript.lookalike.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react-dom": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react-dom@19.0.0:
+    resolution: {integrity: sha512-x}
+
+  scheduler@0.25.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react-dom@19.0.0:
+    dependencies:
+      scheduler: 0.25.0
+
+  scheduler@0.25.0: {}
+'''
+"app.ts" = '''
+import "react-dom";
+import { tool } from "@demo/tool";
+'''
+"packages/tool/package.json" = '''
+{
+  "name": "@demo/tool",
+  "main": "index.ts"
+}
+'''
+"packages/tool/index.ts" = '''
+export const tool = 1;
+'''

@@ -94,3 +94,28 @@ reason = "Not computed. The countable ones are rows elsewhere (coupling, complex
 name = "Technical debt ratio (SQALE)"
 area = "Quality models"
 reason = "Not computed. A single total from guesses, which the owner excluded and finding 69 refutes."
+
+[copied-code-share]
+name = "Share of copied code"
+area = "Copies and dead code"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). `new-copies` and `near-copies` name each copy that a change adds; reopen when scheduled rows run."
+
+[new-information-share]
+name = "New-information share **(variant)**"
+area = "Copies and dead code"
+reason = "Not computed. In a trial over 180 commits of three projects 71 of 97 values below 0.3 were generated data or moved code, and 12 of the other 26 stood in changes that `new-copies` marks. A value cannot name the source, so nobody could act on it."
+
+[naturalness]
+name = "Naturalness (surprise)"
+area = "Information theory"
+reason = "Not computed. In a trial over 180 commits of three projects none of 30 lines read from the top 5 % had a fault: they held names that were new."
+
+[compression-distance]
+name = "Compression ratio and distance"
+area = "Information theory"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend. No compressor is among the dependencies, so the number would compare with no other tool, and `near-copies` names the pairs."
+
+[test-set-diameter]
+name = "Test set diameter (diversity)"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend. On texts as short as a test the distance leaves its range, so equal tests and short tests look alike."

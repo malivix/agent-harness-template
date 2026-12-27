@@ -22,7 +22,7 @@ fn it_holds_each_of_the_445_rows_once() {
         assert!(seen.insert(row.id.0), "{} twice", row.id);
         assert!(row.reason.ends_with('.'), "{}", row.id);
     }
-    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (426, 19));
+    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (421, 24));
     assert_eq!((seen.len(), UNITS.len()), (445, 48));
 }
 

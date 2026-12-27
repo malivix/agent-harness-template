@@ -6,7 +6,7 @@ use std::path::Path;
 use super::super::super::answer::Reason;
 use super::super::super::facts::{
     FileId, FileRecord, FunctionFlags, Import, ImportForm, Item, ItemKind, MemberKind, NameId,
-    RowId, RowRef, SourceLanguage, TypeForm, Visibility,
+    RowId, RowRef, SourceFile, SourceLanguage, TypeForm, Visibility,
 };
 use super::super::super::{Grouped, Project, RowIndex, Work};
 use super::super::{ImportEdge, ImportGraph};
@@ -634,8 +634,7 @@ impl<'a> Lookup<'a> {
 
     fn is_go_test(&self, file: FileId) -> bool {
         let source = self.project.sources().file(file);
-        let name = source.and_then(|source| source.path.file_name()?.to_str());
-        name.is_some_and(|name| name.ends_with("_test.go"))
+        source.is_some_and(SourceFile::is_go_test)
     }
 
     /// Adds what the imports of all names of a file bring for `name`. When the name already stands

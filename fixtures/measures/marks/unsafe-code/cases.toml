@@ -1,0 +1,144 @@
+# Unsafe code in a crate that may not have it, and in one that may.
+
+[rust.fault]
+found = ["src/a.rs:2 = 1"]
+[rust.fault.base]
+"src/a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+"Cargo.toml" = '''
+[package]
+name = "app"
+'''
+"harness/architecture.toml" = '''
+version = 1
+layers = ["core"]
+
+[crates.app]
+layer = "core"
+'''
+[rust.fault.files]
+"src/a.rs" = '''
+fn load(path: &str) -> u32 {
+    unsafe { read(path) }
+}
+'''
+"Cargo.toml" = '''
+[package]
+name = "app"
+'''
+"harness/architecture.toml" = '''
+version = 1
+layers = ["core"]
+
+[crates.app]
+layer = "core"
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+"Cargo.toml" = '''
+[package]
+name = "app"
+'''
+"fast/Cargo.toml" = '''
+[package]
+name = "fast"
+'''
+"fast/src/b.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+"harness/architecture.toml" = '''
+version = 1
+layers = ["core"]
+
+[crates.app]
+layer = "core"
+
+[crates.fast]
+layer = "core"
+unsafe = true
+'''
+[rust.lookalike.files]
+"src/a.rs" = '''
+#![deny(unsafe_code)]
+// No unsafe here.
+fn load(path: &str) -> u32 {
+    show("unsafe { 1 }");
+    read(path)
+}
+'''
+"Cargo.toml" = '''
+[package]
+name = "app"
+'''
+"fast/Cargo.toml" = '''
+[package]
+name = "fast"
+'''
+"fast/src/b.rs" = '''
+fn load(path: &str) -> u32 {
+    unsafe { read(path) }
+}
+'''
+"harness/architecture.toml" = '''
+version = 1
+layers = ["core"]
+
+[crates.app]
+layer = "core"
+
+[crates.fast]
+layer = "core"
+unsafe = true
+'''
+
+[go.fault]
+found = ["a.go:6 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+import "unsafe"
+
+func load(path string) int {
+	return int(unsafe.Sizeof(path))
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+// load is not unsafe.Pointer work.
+func load(path string) int {
+	show("unsafe.Pointer")
+	return read(path)
+}
+'''

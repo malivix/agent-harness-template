@@ -21,17 +21,16 @@ mod script;
 mod script_files;
 mod standard;
 
-use std::path::Path;
-use std::sync::Arc;
-
-use super::super::answer::{Gap, LineRange, Reason};
-use super::super::facts::{FileId, FileRecord, Import, NameId, SourceLanguage};
+use super::super::answer::Reason;
+use super::super::facts::{FileId, Import, NameId, SourceLanguage};
 use super::super::project::workers::in_runs;
 use super::super::{Project, ProjectSettings, Work};
-use super::{ImportEdge, ImportGraph, OutsideImport};
+use super::{ImportEdge, ImportGraph, OutsideImport, UnresolvedImport};
 use bound_names::BoundNames;
+pub(crate) use packages::Family;
 use packages::Packages;
 use places::Places;
+pub(crate) use standard::STANDARD;
 
 /// Steps for one edge. An edge takes 20 bytes, so with 40 steps for each token of the project the
 /// list stays below 50 bytes for each token, even when many files import a package of many files.
@@ -44,7 +43,9 @@ enum Found {
     Files,
     /// To a package, or to the standard library. The path starts with its name.
     Outside(NameId),
-    /// To nothing that is certain.
+    /// To something of the project or of the language, and nobody can say to what.
+    Inside,
+    /// To nothing that is certain. It can be a package.
     Nothing,
 }
 
@@ -54,6 +55,8 @@ enum Target<T> {
     Ours(T),
     /// A package or the standard library.
     Outside,
+    /// Something of the project or of the language, and nobody can say what.
+    Inside,
     /// Nothing, or more than one thing.
     Nothing,
 }
@@ -106,8 +109,7 @@ pub fn imports(
                         | SourceLanguage::JavaScript => script.find(record, import, files, part)?,
                         SourceLanguage::Go => go::find(&tables, record, import, files, part)?,
                     };
-                    let place = (project, &**record);
-                    add(&mut found, place, (row, import), (target, files));
+                    add(&mut found, record.file, (row, import), (target, files));
                 }
             }
             Ok(found)
@@ -129,11 +131,10 @@ pub fn imports(
 /// Puts one import into exactly one of the three lists.
 fn add(
     graph: &mut ImportGraph,
-    (project, record): (&Project, &FileRecord),
+    from: FileId,
     (row, import): (u32, &Import),
     (found, files): (Found, &mut Vec<FileId>),
 ) {
-    let from = record.file;
     match found {
         Found::Files if !files.is_empty() => {
             files.sort_unstable();
@@ -151,12 +152,11 @@ fn add(
             import: row,
             path,
         }),
-        Found::Files | Found::Nothing => {
-            let file = project.sources().file(from);
-            graph.unresolved.push(Gap {
-                path: file.map_or_else(|| Arc::from(Path::new("")), |file| Arc::clone(&file.path)),
-                lines: Some(LineRange::one(import.line)),
-                reason: Reason::UnclearLink,
+        Found::Files | Found::Inside | Found::Nothing => {
+            graph.unresolved.push(UnresolvedImport {
+                from,
+                import: row,
+                is_inside: found == Found::Inside,
             });
         }
     }

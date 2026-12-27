@@ -1,6 +1,64 @@
 //! The unit `tests`. Its rows stand in `measures/tests.toml`.
+//!
+//! One pass over the tokens of a file with test code gives the tests, their checks and their skips.
+//! All rows use it. It knows checks by their words and not by their types.
 
-use super::{NotBuiltUnit, UnitName};
+mod facts;
+mod knows;
+mod per_test;
+mod quarantine;
+mod reader;
+mod unchecked;
+mod weakened;
+mod words;
+
+use super::{Answers, MeasureId, Unit, UnitName, View};
+use crate::engine::Notes;
+use crate::engine::answer::{Gap, Reason};
+use crate::engine::facts::FileText;
+
+const NAME: &str = "tests";
 
 /// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("tests"));
+pub(super) const UNIT: Tests = Tests;
+
+/// Says what the tests of a project check.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Tests;
+
+/// One row: its name and its answer.
+type Answer = fn(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>;
+
+const ROWS: &[(MeasureId, Answer)] = &[
+    (weakened::ROW, weakened::answer),
+    (unchecked::ROW, unchecked::answer),
+    (knows::ROW, knows::answer),
+    (quarantine::ROW, |view, out| {
+        quarantine::answer(view, out, crate::clock::now())
+    }),
+    (per_test::ROW, per_test::answer),
+];
+
+impl Unit for Tests {
+    fn name(&self) -> UnitName {
+        UnitName(NAME)
+    }
+
+    fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+        facts::note(file, notes)
+    }
+
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        for &(row, answer) in ROWS {
+            if out.is_due(row)
+                && let Err(reason) = answer(view, out)
+            {
+                out.unknown(row, Gap::whole(reason));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod proof;

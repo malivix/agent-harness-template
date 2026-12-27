@@ -11,7 +11,7 @@ limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["base", "change", "tests"]
-trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed"
+trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed; an early return, a build tag and a check in a form that it does not know are not seen; the same check added elsewhere in the change counts as moved"
 computes = "Extract (test, normalised assertion text) multisets of changed test files at base and head, pair moved assertions by hash, report the difference plus lost tests and new skips; O(bytes of changed test files)."
 threshold = "0 without a stated reason"
 unknown_when = "no merge base"
@@ -30,11 +30,11 @@ level = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tests", "links", "base"]
-trust = "heuristic: helpers behind traits, fixtures or dynamic dispatch are missed and look like none"
-computes = "For each test span classify assertion kinds in the body and in same-repository helpers to call depth 2 by name; none/weak/strong is the maximum found; O(test bytes + calls)."
+facts = ["tests", "base"]
+trust = "heuristic: helpers behind traits, fixtures or dynamic dispatch are missed and look like none; a function whose name sounds like a check counts as one"
+computes = "For each test span classify assertion kinds in the body and in helpers of the same folder, or of any folder when the file imports them, to call depth 2 by name; O(test bytes + calls)."
 threshold = "new tests of level none = 0"
-unknown_when = "doubtful links"
+unknown_when = "input unread"
 fault = "A new test that calls parse(x) and checks nothing"
 lookalike = "A test whose check sits in helper assert_valid(), or a Rust test returning Result with ?"
 proof = "smoke"
@@ -49,10 +49,10 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["change", "tests", "runs"]
+facts = ["change", "tests", "base"]
 trust = "heuristic: macro or table-driven assertions count once"
 computes = "Count assertion calls in changed test spans and divide by changed tests; same walk as tests-without-check; O(test bytes)."
-threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+threshold = "value beside the one of the same tests at the merge base; no mark until X16 has fixed a step for this row"
 unknown_when = "input unread"
 fault = "A changed test that lost 3 of 4 assertions shows 4 to 1"
 lookalike = "A table-driven test with one assertion over 20 rows must not be called poor"
@@ -72,7 +72,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["change", "tree", "literals", "tests", "base"]
 trust = "heuristic: a real domain constant can stand in both places"
-computes = "In added product conditions look for test-runner names, CI variables, test IDs, and constants equal to a non-trivial literal passed in a test, through a hash join; O(changed bytes + test literals)."
+computes = "In added product code look for test-runner names, and for compared texts with letters and digits that else only a test has, through a join of the literals; O(changed bytes + test literals)."
 threshold = "0 new without a reason"
 unknown_when = "input unread"
 fault = 'if input == "case-7f3" { return 42 } where a test uses "case-7f3"'
@@ -82,17 +82,17 @@ proof = "judged"
 [tests-in-quarantine]
 name = "Tests in quarantine"
 area = "Tests: result, stability and what they check"
-claim = "absence"
+claim = "presence"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tests", "history", "declared"]
-trust = "approximate: line history resets when a line is moved or reformatted"
-computes = "List skip, ignore and flaky markers in test spans and quarantine files, take the entry date from line history and check owner and end date; O(markers x file history)."
-threshold = "each entry has an owner and an end date; none past it"
-unknown_when = "nothing declared; shallow or partial clone"
+facts = ["tests", "declared"]
+trust = "heuristic: a skip under a condition does not count, and the age of a skip is not shown"
+computes = "List the tests with a skip that holds on every machine, and check each against the [[allow]] entries of harness/declared.toml with their last day; O(bytes of test files + skips x entries)."
+threshold = "each such test has an entry whose last day is to come"
+unknown_when = "input unread; harness/declared.toml has a fault"
 fault = "A skip marker with end date 2020-01-01"
 lookalike = "A test skipped only on Windows by a platform condition"
 proof = "smoke"

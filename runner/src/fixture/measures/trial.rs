@@ -82,6 +82,7 @@ impl Trial<'_> {
             Outcome::Found { rows, .. } => rows.as_slice(),
             Outcome::Clear { .. }
             | Outcome::Unchanged { .. }
+            | Outcome::NoneNew { .. }
             | Outcome::Unknown { .. }
             | Outcome::NotHere => &[],
         };

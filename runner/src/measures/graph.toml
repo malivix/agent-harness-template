@@ -11,7 +11,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
 trust = "approximate: exact on the resolved import graph; dynamic imports, re-exports and build tags are missed, and unresolved imports are counted and printed"
-computes = "Distinct neighbours per module on forward and reverse import lists; O(E)."
+computes = "Distinct modules of the project that a module imports; how many need a module stands in reach-of-change; O(E)."
 threshold = "new fan-out in the project's top 5 %"
 unknown_when = "unresolved imports; no merge base"
 fault = "A module that newly imports eight project modules and enters the top 5 %."
@@ -31,8 +31,8 @@ limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
-trust = "approximate: exact on the resolved graph; Go forbids cycles between packages, so only folders count there; type-only imports in TypeScript must be marked"
-computes = "Tarjan on head and base, new = head edges inside a component that were not inside one at the base; O(V+E)."
+trust = "approximate: exact on the resolved graph; imports of types only, also without the word `type`, in functions and in tests do not count, nor do `mod`, `pub use` and names of a module around the file in Rust and `declare module` in TypeScript; Go forbids cycles between packages"
+computes = "Tarjan on head and base over the imports that run when a file is loaded; a group is new when an added import joins modules that were in no common group; O(V+E)."
 threshold = "0 new edges; old cycles may only shrink"
 unknown_when = "unresolved imports; no merge base"
 fault = "Module a imports b, b imports c, and the change lets c import a."
@@ -50,13 +50,51 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
 trust = "approximate, as new-dependency-cycle"
-computes = "Component sizes of the same Tarjan run: max, sum of k^2, relative root form; O(V)."
+computes = "The size of the largest component of the same Tarjan run, 0 without a cycle; O(V)."
 threshold = "must not grow"
 unknown_when = "unresolved imports; no merge base"
 fault = "Two cycles of 3 that already have one link and now get one back, which makes one group of 6."
 lookalike = "A new module outside each cycle."
 proof = "judged"
 limit_test = "one case just beyond the limit and one just inside it"
+
+[forbidden-link]
+name = "Forbidden link or path"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "declared", "base"]
+trust = "approximate: exact for resolved imports against a declared rule; without a rule file it is unknown, not pass"
+computes = "Each file has the first layer whose globs fit, and an import may lead to its own layer or a later one; new = forbidden at the head and not at the base by the rules of the head; a layer without a file and a file without a layer are findings; O(E)."
+threshold = "0 new; 0 files without a layer; each rule must match at least one file"
+unknown_when = "nothing declared; unresolved imports"
+fault = "A domain file that imports the web layer against the rule."
+lookalike = "A test file that imports both, when tests are a layer of their own."
+proof = "planted"
+
+[reach-of-change]
+name = "Reach of a change"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "change", "base"]
+trust = "approximate: modules that can be touched, not modules that are"
+computes = "For each changed module the number of modules that lead to it over any number of imports, from bit sets over the joined graph; O(V x E / 64)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "unresolved imports; no merge base"
+fault = "A changed base module with 200 modules behind it."
+lookalike = "A changed leaf: 0."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
 
 [cheapest-cycle-cut]
 name = "Cheapest cut of a cycle"
@@ -76,25 +114,6 @@ fault = "A cycle of three where one edge has 1 reference and the others 20: name
 lookalike = "No cycle: prints nothing."
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
-
-[forbidden-link]
-name = "Forbidden link or path"
-area = "Architecture, graphs and modularity"
-claim = "presence"
-looks_at = "head"
-scope = "project"
-level = "medium"
-limit = { kind = "new" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "declared", "base"]
-trust = "approximate: exact for resolved imports against a declared rule; without a rule file it is unknown, not pass"
-computes = "Map each file to one layer by glob, test each edge against the allowed pairs, for path rules a search from each source; new = head minus base; a rule that matches no file and a file without a layer are findings; O(E), paths O(V+E) per source."
-threshold = "0 new; 0 files without a layer; each rule must match at least one file"
-unknown_when = "nothing declared; unresolved imports"
-fault = "A domain file that imports the web layer against the rule."
-lookalike = "A test file that imports both, when tests are a layer of their own."
-proof = "planted"
 
 [reach-acd]
 name = "Reach family: propagation cost, CCD, ACD, NCCD, stability"
@@ -244,25 +263,6 @@ threshold = "authors' limits; better the top 5 % of the project"
 unknown_when = "shallow or partial clone; unresolved imports"
 fault = "An interface file with 15 users, 12 of which changed with it three times."
 lookalike = "A file with 15 users that has not changed since."
-proof = "smoke"
-limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
-
-[reach-of-change]
-name = "Reach of a change"
-area = "Architecture, graphs and modularity"
-claim = "value"
-scope = "project"
-level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "change", "base"]
-trust = "approximate: modules that can be touched, not modules that are"
-computes = "Breadth-first search over the reverse edges of the joined graph from the changed modules, count per distance; O(V+E)."
-threshold = "above the project's own 95th percentile and grown by the change; mark only"
-unknown_when = "unresolved imports; no merge base"
-fault = "A changed base module with 200 modules behind it."
-lookalike = "A changed leaf: 0."
 proof = "smoke"
 limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
 

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Answers, UnitName, View};
+use super::{Answers, MeasureId, UnitName, View};
 use crate::engine::Notes;
 use crate::engine::answer::Reason;
 use crate::engine::facts::FileText;
@@ -15,8 +15,9 @@ pub trait Unit: Sync + fmt::Debug {
     /// Its name.
     fn name(&self) -> UnitName;
 
-    /// False for a planned one. Its rows are unknown, and no fact is read for them.
-    fn is_built(&self) -> bool {
+    /// False for a row of its catalog that is only planned. Such a row is unknown, `run` is not
+    /// asked for it, and no fact is read for it.
+    fn builds(&self, _row: MeasureId) -> bool {
         true
     }
 

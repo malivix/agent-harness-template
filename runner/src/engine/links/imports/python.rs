@@ -118,11 +118,16 @@ impl<'a> Python<'a> {
             let mut steps = 1..import.level;
             let base = steps.try_fold(folder, |at, _| self.tables.places.above(at));
             let base = base.map(|base| self.package(base));
-            base.and_then(|base| self.walk(base, path))
+            let below = base.and_then(|base| self.walk(base, path));
+            if below.is_none() {
+                return Ok(Found::Inside);
+            }
+            below
         } else {
             match self.absolute(folder, path) {
                 Target::Ours(module) => Some(module),
                 Target::Outside => return Ok(Found::Outside(import.path)),
+                Target::Inside => return Ok(Found::Inside),
                 Target::Nothing => None,
             }
         };
@@ -131,11 +136,17 @@ impl<'a> Python<'a> {
             work.draw(EDGE_STEPS.saturating_mul(u64::from(import.names.len()) + 1))?;
             found = self.names(record, import, module, files);
         }
-        let is_open = found == Found::Nothing && import.level == 0;
-        Ok(if is_open && self.is_part_needed(folder, path) {
+        if found != Found::Nothing {
+            return Ok(found);
+        }
+        // A folder without a file of its own can be a part of a package from outside.
+        let is_inside = import.level > 0 || module.is_some_and(|module| module.file.is_some());
+        Ok(if import.level == 0 && self.is_part_needed(folder, path) {
             Found::Outside(import.path)
+        } else if is_inside {
+            Found::Inside
         } else {
-            found
+            Found::Nothing
         })
     }
 
@@ -165,7 +176,7 @@ impl<'a> Python<'a> {
         match self.regular_top(folder, first_root, first) {
             // `types.py` in a search folder hides the standard module in some runs and not in
             // others: it depends on how the program was started.
-            Named::One(_) | Named::Several if is_standard => return Target::Nothing,
+            Named::One(_) | Named::Several if is_standard => return Target::Inside,
             Named::One(top) => {
                 return self.rest(top, path).map_or(Target::Nothing, Target::Ours);
             }

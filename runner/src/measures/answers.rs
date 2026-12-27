@@ -5,7 +5,7 @@ use crate::engine::Work;
 use crate::engine::answer::{
     Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides,
 };
-use crate::engine::facts::{FactGroup, FactSet};
+use crate::engine::facts::{FactGroup, FactSet, SourceLanguage};
 
 /// Takes what a unit says about its due rows. What it says about another row is dropped.
 #[derive(Debug)]
@@ -34,6 +34,12 @@ impl<'a> Answers<'a> {
     #[must_use]
     pub fn is_due(&self, row: MeasureId) -> bool {
         self.rows.iter().any(|(due, _)| due.id == row)
+    }
+
+    /// True when the row looks at code in `language`.
+    pub(super) fn reads(&self, row: MeasureId, language: SourceLanguage) -> bool {
+        let mut rows = self.rows.iter();
+        rows.any(|(due, _)| due.id == row && due.reads(language))
     }
 
     /// Says that `examined` more items were looked at. Every row needs it, also with 0.
@@ -89,6 +95,24 @@ impl<'a> Answers<'a> {
     pub fn unknown(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {
             report.answers.gaps.push(gap);
+        }
+    }
+
+    /// Says what could not be judged and hides nothing new, because it was in doubt before the change
+    /// too. The row is then never clear either.
+    pub(super) fn unknown_before(&mut self, row: MeasureId, gap: Gap) {
+        if let Some((_, report)) = self.find(row) {
+            report.answers.old_gaps.push(gap);
+        }
+    }
+
+    /// Says that the unit looked at each gap and each unclear link of the row, on every side. It named
+    /// those that can hide something new with [`Answers::unknown`], and [`Finding::at_base`] counts
+    /// those that can hide the finding at a base. All others are then no doubt about the change, and
+    /// `Answers::unknown_before` names them.
+    pub fn weighed(&mut self, row: MeasureId) {
+        if let Some((_, report)) = self.find(row) {
+            report.answers.is_weighed = true;
         }
     }
 

@@ -5,14 +5,14 @@ name = "New copies, types 1 and 2"
 area = "Copies and dead code"
 claim = "presence"
 looks_at = "head"
-scope = "users"
+scope = "change"
 level = "weak"
 starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "copies", "base"]
-trust = "exact for equal token shapes of the set size after a check of the text behind each hash; whether a copy matters is not known (5 of 17 useful)"
+facts = ["text", "tree", "copies", "base", "change"]
+trust = "exact for what it names: 60 equal token shapes on 5 lines inside of one function, after a check of the text; whether a copy matters is not known (26 of 40 useful). Silent on code outside of functions, tables, and a copy with fewer than 70 % of the names, so on one with all names new"
 computes = "Winnowed rolling hashes of 60-token windows, compare counts at head and base, confirm by tokens, extend to the longest block; O(tokens), O(changed tokens) with an index. Limit the hash bucket and nested templates, finding 81."
 threshold = "0 new without a reason"
 unknown_when = "no merge base; file unread"
@@ -24,17 +24,18 @@ tried = "77"
 [near-copies]
 name = "Near copies, type 3"
 area = "Copies and dead code"
-claim = "value"
-scope = "users"
+claim = "presence"
+looks_at = "head"
+scope = "change"
 level = "weak"
-limit = { kind = "new", from = 0.8 }
+limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "copies", "base"]
-trust = "approximate: exact overlap value for each candidate; the prefix filter loses none at a fixed limit, MinHash would"
-computes = "Bag of tokens per function sorted by rarity, index of the rarest prefix, verify with overlap = |A and B| / max; near linear in practice, O(n^2) at worst, so cap the list of a token."
-threshold = "0.8, list the pair"
-unknown_when = "file unread"
+facts = ["text", "tree", "copies", "base", "change"]
+trust = "approximate: the share of equal words is exact, but only functions that share a run of 60 tokens are compared, so a short copy with many edits is missed. Most of what it names, new-copies names too (50 of 70)"
+computes = "The functions that share a run with one of the change, from the search of new-copies; then |A and B| / max over their words, for the best pair; at least half of the function is new; O(changed tokens x places of a run), at most 33 places."
+threshold = "0 new pairs from 0.8 without a reason"
+unknown_when = "no merge base; file unread"
 fault = "A copy with 3 of 40 lines changed."
 lookalike = "Two short getters with the same shape, under the size limit."
 proof = "smoke"
@@ -42,114 +43,18 @@ proof = "smoke"
 [copy-left-behind]
 name = "Copy left behind"
 area = "Copies and dead code"
-claim = "absence"
+claim = "presence"
 looks_at = "both"
-scope = "project"
+scope = "change"
 level = "weak"
 limit = { kind = "each" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["copies", "text", "base", "change"]
-trust = "approximate: pair exact at the base; whether the other copy needs the change is a question"
-computes = "For each changed block find its equal blocks at the base, report those whose tokens are unchanged at head; O(changed blocks)."
+facts = ["copies", "text", "tree", "base", "change"]
+trust = "approximate: that the old lines still stand there is exact; whether the other copy needs the change is a question (15 of 31 did). Silent when the edited copy moved to another file that Git does not call a rename"
+computes = "For each edit find the copies of its function at the base. Report one where the edit fits with three lines around it, as a patch does, apart from the name of each function, and where these lines still stand at the head; O(changed tokens x places of a run)."
 threshold = "each pair needs a repair or a reason"
 unknown_when = "no merge base; file unread"
 fault = "A bounds check repaired in one of two equal 80-token blocks."
 lookalike = "Both copies changed, or one replaced by a call."
 proof = "smoke"
-
-[copied-code-share]
-name = "Share of copied code"
-area = "Copies and dead code"
-claim = "value"
-scope = "project"
-level = "weak"
-limit = { kind = "trend", values = 20 }
-run = "schedule"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["copies", "tree", "runs"]
-trust = "approximate: exact for one block size; the share changes strongly with it. Finding 67: files with more copies were repaired slightly less"
-computes = "Union of the line ranges in copied blocks / code lines in functions; O(blocks)."
-threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: 3 % or 5 % are conventions)"
-unknown_when = "input unread"
-fault = "A pasted folder doubles the share."
-lookalike = "Copies in generated files are left out."
-proof = "smoke"
-limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
-tried = "67"
-
-[new-information-share]
-name = "New-information share **(variant)**"
-area = "Copies and dead code"
-claim = "value"
-scope = "users"
-level = "weak"
-limit = { kind = "fixed", under = 0.3 }
-run = "ci"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "copies"]
-trust = "heuristic: depends on the coder and the window; boilerplate looks copied"
-computes = "Token suffix array or hash chains of the base, greedy longest match per new function, cost in bits of matches and literals / cost alone; O(|f|) per function after an O(n log n) index."
-threshold = "below 0.30: show the nearest source (start value)"
-unknown_when = "file unread"
-fault = "A new function that is 80 % text of another file: below 0.30."
-lookalike = "A new function with a new algorithm: near 1."
-proof = "smoke"
-limit_test = "one case just beyond the limit and one just inside it"
-
-[naturalness]
-name = "Naturalness (surprise)"
-area = "Information theory"
-claim = "value"
-scope = "users"
-level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200 }
-run = "ci"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "base", "change"]
-trust = "heuristic: rare is not wrong; depends on order n, smoothing and the training files"
-computes = "3-gram counts per file, summed over the project without the file itself, plus a cache of the near files; mean surprise per changed line; O(tokens)."
-threshold = "top 5 % of the change"
-unknown_when = "no merge base; file unread"
-fault = "A changed line with an unusual order of operators in the top 5 %."
-lookalike = "A new import line of a form seen 200 times."
-proof = "smoke"
-limit_test = "200 made changed lines with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 changed lines (value only)"
-
-[compression-distance]
-name = "Compression ratio and distance"
-area = "Information theory"
-claim = "value"
-scope = "project"
-level = "weak"
-limit = { kind = "trend", values = 20 }
-run = "schedule"
-languages = ["any"]
-facts = ["text", "copies", "runs"]
-trust = "heuristic: no compressor among the dependencies, so it needs our own match coder, and values do not compare with zstd or LZMA"
-computes = "C(x) = bits of a greedy longest-match coding over tokens; ratio and NCD from C(x), C(y), C(xy); O(n log n) with a suffix array."
-threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "file unread"
-fault = "Two files where one is the other with new names: low distance on token kinds."
-lookalike = "Two unrelated files: near 1."
-proof = "smoke"
-limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
-
-[test-set-diameter]
-name = "Test set diameter (diversity)"
-area = "Tests: result, stability and what they check"
-claim = "value"
-scope = "project"
-level = "weak"
-limit = { kind = "trend", values = 20 }
-run = "schedule"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tests", "text", "runs"]
-trust = "heuristic: a small window compressor makes NCD exceed its range on short texts"
-computes = "Own LZ compressed length over normalised literals of each test, pairwise NCD, mean of the farthest neighbours; O(n^2 x L), so a fixed sample of at most 500 tests."
-threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "file unread"
-fault = "Ten tests copied with the same input give a diameter near 0"
-lookalike = "Table tests with short but different inputs must not count as equal"
-proof = "smoke"
-limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"

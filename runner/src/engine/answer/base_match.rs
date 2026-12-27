@@ -41,3 +41,14 @@ impl BaseMatch {
         }
     }
 }
+
+/// Whether the finding was there, when the base is known in full.
+impl From<bool> for BaseMatch {
+    fn from(is_there: bool) -> Self {
+        if is_there {
+            Self::There
+        } else {
+            Self::NotThere
+        }
+    }
+}

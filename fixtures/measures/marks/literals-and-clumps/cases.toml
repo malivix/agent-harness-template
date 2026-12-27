@@ -1,0 +1,181 @@
+# A new text that is the value of a constant in another file, and a text that has no constant or stands in a test.
+
+[rust.fault]
+found = ["a.rs:2 = 1"]
+[rust.fault.base]
+"names.rs" = '''
+pub const HEADER: &str = "x-request-token";
+'''
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"names.rs" = '''
+pub const HEADER: &str = "x-request-token";
+'''
+"a.rs" = '''
+fn load() -> u32 {
+    read("x-request-token")
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"names.rs" = '''
+pub const HEADER: &str = "x-request-token";
+'''
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"names.rs" = '''
+pub const HEADER: &str = "x-request-token";
+'''
+"a.rs" = '''
+fn load() -> u32 {
+    read(HEADER) + read("another-long-text") + read("another-long-text")
+}
+'''
+
+[python.fault]
+found = ["a.py:2 = 1"]
+[python.fault.base]
+"names.py" = '''
+HEADER = "x-request-token"
+'''
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"names.py" = '''
+HEADER = "x-request-token"
+'''
+"a.py" = '''
+def load():
+    return read("x-request-token")
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"names.py" = '''
+HEADER = "x-request-token"
+'''
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"tests/test_a.py" = '''
+def test_load():
+    assert load() == "x-request-token"
+'''
+"names.py" = '''
+HEADER = "x-request-token"
+'''
+"a.py" = '''
+def load():
+    return read(HEADER, "another-long-text", "another-long-text")
+'''
+
+[typescript.fault]
+found = ["a.ts:2 = 1"]
+[typescript.fault.base]
+"names.ts" = '''
+export const HEADER = "x-request-token";
+'''
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"names.ts" = '''
+export const HEADER = "x-request-token";
+'''
+"a.ts" = '''
+export function load() {
+  return read("x-request-token");
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"names.ts" = '''
+export const HEADER = "x-request-token";
+'''
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"names.ts" = '''
+export const HEADER = "x-request-token";
+'''
+"a.ts" = '''
+export function load() {
+  return read(HEADER, "another-long-text", "another-long-text");
+}
+'''
+
+[go.fault]
+found = ["a.go:4 = 1"]
+[go.fault.base]
+"names.go" = '''
+package app
+
+const Header = "x-request-token"
+'''
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"names.go" = '''
+package app
+
+const Header = "x-request-token"
+'''
+"a.go" = '''
+package app
+
+func load() int {
+	return read("x-request-token")
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"names.go" = '''
+package app
+
+const Header = "x-request-token"
+'''
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"names.go" = '''
+package app
+
+const Header = "x-request-token"
+'''
+"a.go" = '''
+package app
+
+func load() int {
+	return read(Header, "another-long-text", "another-long-text")
+}
+'''

@@ -1,0 +1,415 @@
+# A function pasted with another name for its list, and the same function moved to another file.
+
+[rust.fault]
+found = ["src/fees.rs:1 load_fees = 15"]
+
+[rust.fault.base]
+"src/goods.rs" = '''
+pub fn load_prices(text: &str, rates: &[u32]) -> Result<Vec<u32>, String> {
+    let mut prices = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some((name, amount)) = line.split_once('=') else {
+            return Err(format!("line {number} has no amount"));
+        };
+        let amount: u32 = amount.trim().parse().map_err(|_| name.to_owned())?;
+        let rate = rates[number];
+        if amount > 0 && !name.is_empty() {
+            prices.push(amount * rate / 100);
+        }
+    }
+    prices.sort_unstable();
+    Ok(prices)
+}
+'''
+
+[rust.fault.files]
+"src/goods.rs" = '''
+pub fn load_prices(text: &str, rates: &[u32]) -> Result<Vec<u32>, String> {
+    let mut prices = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some((name, amount)) = line.split_once('=') else {
+            return Err(format!("line {number} has no amount"));
+        };
+        let amount: u32 = amount.trim().parse().map_err(|_| name.to_owned())?;
+        let rate = rates[number];
+        if amount > 0 && !name.is_empty() {
+            prices.push(amount * rate / 100);
+        }
+    }
+    prices.sort_unstable();
+    Ok(prices)
+}
+'''
+"src/fees.rs" = '''
+pub fn load_fees(text: &str, rates: &[u32]) -> Result<Vec<u32>, String> {
+    let mut fees = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some((name, amount)) = line.split_once('=') else {
+            return Err(format!("line {number} has no amount"));
+        };
+        let amount: u32 = amount.trim().parse().map_err(|_| name.to_owned())?;
+        let rate = rates[number];
+        if amount > 0 && !name.is_empty() {
+            fees.push(amount * rate / 100);
+        }
+    }
+    fees.sort_unstable();
+    Ok(fees)
+}
+'''
+
+[rust.lookalike.base]
+"src/goods.rs" = '''
+pub fn load_prices(text: &str, rates: &[u32]) -> Result<Vec<u32>, String> {
+    let mut prices = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some((name, amount)) = line.split_once('=') else {
+            return Err(format!("line {number} has no amount"));
+        };
+        let amount: u32 = amount.trim().parse().map_err(|_| name.to_owned())?;
+        let rate = rates[number];
+        if amount > 0 && !name.is_empty() {
+            prices.push(amount * rate / 100);
+        }
+    }
+    prices.sort_unstable();
+    Ok(prices)
+}
+'''
+
+[rust.lookalike.files]
+"src/fees.rs" = '''
+pub fn load_prices(text: &str, rates: &[u32]) -> Result<Vec<u32>, String> {
+    let mut prices = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some((name, amount)) = line.split_once('=') else {
+            return Err(format!("line {number} has no amount"));
+        };
+        let amount: u32 = amount.trim().parse().map_err(|_| name.to_owned())?;
+        let rate = rates[number];
+        if amount > 0 && !name.is_empty() {
+            prices.push(amount * rate / 100);
+        }
+    }
+    prices.sort_unstable();
+    Ok(prices)
+}
+'''
+
+[python.fault]
+found = ["src/fees.py:1 load_fees = 14"]
+
+[python.fault.base]
+"src/goods.py" = '''
+def load_prices(text, rates):
+    prices = []
+    for number, line in enumerate(text.splitlines()):
+        name, found, amount = line.partition("=")
+        if not found:
+            raise ValueError(f"line {number} has no amount")
+        amount = int(amount.strip())
+        rate = rates[number]
+        if amount > 0 and name != "":
+            prices.append(amount * rate // 100)
+        elif name.startswith("#"):
+            continue
+    prices.sort(reverse=True)
+    return [price for price in prices if price < 1000]
+'''
+
+[python.fault.files]
+"src/goods.py" = '''
+def load_prices(text, rates):
+    prices = []
+    for number, line in enumerate(text.splitlines()):
+        name, found, amount = line.partition("=")
+        if not found:
+            raise ValueError(f"line {number} has no amount")
+        amount = int(amount.strip())
+        rate = rates[number]
+        if amount > 0 and name != "":
+            prices.append(amount * rate // 100)
+        elif name.startswith("#"):
+            continue
+    prices.sort(reverse=True)
+    return [price for price in prices if price < 1000]
+'''
+"src/fees.py" = '''
+def load_fees(text, rates):
+    fees = []
+    for number, line in enumerate(text.splitlines()):
+        name, found, amount = line.partition("=")
+        if not found:
+            raise ValueError(f"line {number} has no amount")
+        amount = int(amount.strip())
+        rate = rates[number]
+        if amount > 0 and name != "":
+            fees.append(amount * rate // 100)
+        elif name.startswith("#"):
+            continue
+    fees.sort(reverse=True)
+    return [price for price in fees if price < 1000]
+'''
+
+[python.lookalike.base]
+"src/goods.py" = '''
+def load_prices(text, rates):
+    prices = []
+    for number, line in enumerate(text.splitlines()):
+        name, found, amount = line.partition("=")
+        if not found:
+            raise ValueError(f"line {number} has no amount")
+        amount = int(amount.strip())
+        rate = rates[number]
+        if amount > 0 and name != "":
+            prices.append(amount * rate // 100)
+        elif name.startswith("#"):
+            continue
+    prices.sort(reverse=True)
+    return [price for price in prices if price < 1000]
+'''
+
+[python.lookalike.files]
+"src/fees.py" = '''
+def load_prices(text, rates):
+    prices = []
+    for number, line in enumerate(text.splitlines()):
+        name, found, amount = line.partition("=")
+        if not found:
+            raise ValueError(f"line {number} has no amount")
+        amount = int(amount.strip())
+        rate = rates[number]
+        if amount > 0 and name != "":
+            prices.append(amount * rate // 100)
+        elif name.startswith("#"):
+            continue
+    prices.sort(reverse=True)
+    return [price for price in prices if price < 1000]
+'''
+
+[typescript.fault]
+found = ["src/fees.ts:1 loadFees = 16"]
+
+[typescript.fault.base]
+"src/goods.ts" = '''
+export function loadPrices(text: string, rates: number[]): number[] {
+  const prices: number[] = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    const [name, amount] = line.split("=");
+    if (amount === undefined) {
+      throw new Error(`line ${index} has no amount`);
+    }
+    const value = Number.parseInt(amount.trim(), 10);
+    const rate = rates[index];
+    if (value > 0 && name !== "") {
+      prices.push((value * rate) / 100);
+    }
+  }
+  prices.sort((one, two) => one - two);
+  return prices;
+}
+'''
+
+[typescript.fault.files]
+"src/goods.ts" = '''
+export function loadPrices(text: string, rates: number[]): number[] {
+  const prices: number[] = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    const [name, amount] = line.split("=");
+    if (amount === undefined) {
+      throw new Error(`line ${index} has no amount`);
+    }
+    const value = Number.parseInt(amount.trim(), 10);
+    const rate = rates[index];
+    if (value > 0 && name !== "") {
+      prices.push((value * rate) / 100);
+    }
+  }
+  prices.sort((one, two) => one - two);
+  return prices;
+}
+'''
+"src/fees.ts" = '''
+export function loadFees(text: string, rates: number[]): number[] {
+  const fees: number[] = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    const [name, amount] = line.split("=");
+    if (amount === undefined) {
+      throw new Error(`line ${index} has no amount`);
+    }
+    const value = Number.parseInt(amount.trim(), 10);
+    const rate = rates[index];
+    if (value > 0 && name !== "") {
+      fees.push((value * rate) / 100);
+    }
+  }
+  fees.sort((one, two) => one - two);
+  return fees;
+}
+'''
+
+[typescript.lookalike.base]
+"src/goods.ts" = '''
+export function loadPrices(text: string, rates: number[]): number[] {
+  const prices: number[] = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    const [name, amount] = line.split("=");
+    if (amount === undefined) {
+      throw new Error(`line ${index} has no amount`);
+    }
+    const value = Number.parseInt(amount.trim(), 10);
+    const rate = rates[index];
+    if (value > 0 && name !== "") {
+      prices.push((value * rate) / 100);
+    }
+  }
+  prices.sort((one, two) => one - two);
+  return prices;
+}
+'''
+
+[typescript.lookalike.files]
+"src/fees.ts" = '''
+export function loadPrices(text: string, rates: number[]): number[] {
+  const prices: number[] = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    const [name, amount] = line.split("=");
+    if (amount === undefined) {
+      throw new Error(`line ${index} has no amount`);
+    }
+    const value = Number.parseInt(amount.trim(), 10);
+    const rate = rates[index];
+    if (value > 0 && name !== "") {
+      prices.push((value * rate) / 100);
+    }
+  }
+  prices.sort((one, two) => one - two);
+  return prices;
+}
+'''
+
+[go.fault]
+found = ["src/fees.go:3 loadFees = 19"]
+
+[go.fault.base]
+"src/goods.go" = '''
+package shop
+
+func loadPrices(text string, rates []int) ([]int, error) {
+	prices := []int{}
+	for number, line := range strings.Split(text, "\n") {
+		name, amount, found := strings.Cut(line, "=")
+		if !found {
+			return nil, fmt.Errorf("line %d has no amount", number)
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(amount))
+		if err != nil {
+			return nil, err
+		}
+		rate := rates[number]
+		if value > 0 && name != "" {
+			prices = append(prices, value*rate/100)
+		}
+	}
+	sort.Ints(prices)
+	return prices, nil
+}
+'''
+
+[go.fault.files]
+"src/goods.go" = '''
+package shop
+
+func loadPrices(text string, rates []int) ([]int, error) {
+	prices := []int{}
+	for number, line := range strings.Split(text, "\n") {
+		name, amount, found := strings.Cut(line, "=")
+		if !found {
+			return nil, fmt.Errorf("line %d has no amount", number)
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(amount))
+		if err != nil {
+			return nil, err
+		}
+		rate := rates[number]
+		if value > 0 && name != "" {
+			prices = append(prices, value*rate/100)
+		}
+	}
+	sort.Ints(prices)
+	return prices, nil
+}
+'''
+"src/fees.go" = '''
+package shop
+
+func loadFees(text string, rates []int) ([]int, error) {
+	fees := []int{}
+	for number, line := range strings.Split(text, "\n") {
+		name, amount, found := strings.Cut(line, "=")
+		if !found {
+			return nil, fmt.Errorf("line %d has no amount", number)
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(amount))
+		if err != nil {
+			return nil, err
+		}
+		rate := rates[number]
+		if value > 0 && name != "" {
+			fees = append(fees, value*rate/100)
+		}
+	}
+	sort.Ints(fees)
+	return fees, nil
+}
+'''
+
+[go.lookalike.base]
+"src/goods.go" = '''
+package shop
+
+func loadPrices(text string, rates []int) ([]int, error) {
+	prices := []int{}
+	for number, line := range strings.Split(text, "\n") {
+		name, amount, found := strings.Cut(line, "=")
+		if !found {
+			return nil, fmt.Errorf("line %d has no amount", number)
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(amount))
+		if err != nil {
+			return nil, err
+		}
+		rate := rates[number]
+		if value > 0 && name != "" {
+			prices = append(prices, value*rate/100)
+		}
+	}
+	sort.Ints(prices)
+	return prices, nil
+}
+'''
+
+[go.lookalike.files]
+"src/fees.go" = '''
+package shop
+
+func loadPrices(text string, rates []int) ([]int, error) {
+	prices := []int{}
+	for number, line := range strings.Split(text, "\n") {
+		name, amount, found := strings.Cut(line, "=")
+		if !found {
+			return nil, fmt.Errorf("line %d has no amount", number)
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(amount))
+		if err != nil {
+			return nil, err
+		}
+		rate := rates[number]
+		if value > 0 && name != "" {
+			prices = append(prices, value*rate/100)
+		}
+	}
+	sort.Ints(prices)
+	return prices, nil
+}
+'''

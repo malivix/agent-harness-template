@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Waves 1 and 2 are built: the engine reads the files, joins imports, names and calls, and keeps the history. The step `measures` of `harness verify` runs it and only reports. 20 rows have code; every other row says "not built yet". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Waves 1 and 2 are built: the engine reads the files, joins imports, names and calls, and keeps the history. The step `measures` of `harness verify` runs it and only reports. 47 rows have code; every other row says "not built yet". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. On Linux only the store ran, in a container. Windows and a cold file cache were never tried.
 
@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. Every row has its own number and limit. There is no total.
 
-Of the 444 measures in the list, 425 will be built and 19 cannot be measured honestly. One measure is split into an exact and a guessed row, so 426 rows are built: 258 weak, 110 at most medium, 58 at most strong.
+Of the 444 measures in the list, 420 will be built and 24 cannot be measured honestly. One measure is split into an exact and a guessed row, so 421 rows are built: 253 weak, 110 at most medium, 58 at most strong.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -53,6 +53,8 @@ Each row makes one kind of claim:
 | Presence with a finding | found | found, "at least", with the gaps |
 | Absence with a finding | found | unknown; a finding with a doubtful user is dropped |
 | Presence or absence without a finding | clear | **unknown** |
+| The same in a row that weighs its doubts, when no doubt can hide something new | clear | **nothing new**, with the gaps |
+| A finding in such a row | found | found, "at least", with the gaps |
 | Value | exact | "at least" for a sum, else unknown |
 | Value, and the change touches no place that has one | unchanged, with the number of places | unknown |
 | Nothing of this kind in the project | not here | unknown |
@@ -60,6 +62,18 @@ Each row makes one kind of claim:
 A link between two pieces of code is certain, doubtful, outside or missing. A presence row uses only certain links. An absence row counts a doubtful link as a use. So a doubt ends in silence, not in a false alarm.
 
 **New is two claims**: it is here now, and it was not there before. At the merge base the doubt counts the other way round: a doubtful partner means that it was there. If a file that could hold the partner was not read, the row says "here, not known if new". Such a finding never counts as new. A link that leads nowhere can hide the partner too.
+
+**A doubt counts only for what it can change.** One file that nobody can read must not silence a row for the whole project. So a unit can weigh each gap and each unclear link itself (`Answers::weighed`):
+
+- A gap in a text matters to a name only when the name stands in that text. A text that nobody has, such as one that is no UTF-8, can hold every name.
+- An unclear import matters to a circle only when it can stand on the way back, and to a package only when it can mean that package. An import that surely stays inside the project is no doubt about packages.
+- A doubt that stood at the base with the same words is as old as the base, as long as it kept its meaning. It has another one when a name in a manifest, a folder or a check in a helper went away, when `tsconfig.json` or a file that it extends says something else, or when a file came or moved to a name in the import.
+- With several merge bases one and the same base must have the doubt and give it the same meaning. What two bases have only together is no old doubt.
+- A file in a language that the row does not read is no gap for it, and neither is a symlink that the change left alone. A new one, or one with another target, is a new doubt. An unread `tsconfig.json` counts only for the files below its folder.
+
+A doubt that can hide something new makes the row unknown and is named. A doubt that can hide the old partner of one finding makes that finding "not known if new", and no other. When only old doubts are left, the row says **nothing new**: the change brought nothing, and what was unclear before is still unclear. The unit names each of them (`Answers::unknown_before`), because the list of unread files does not have an import without a target. That is not clear, and nothing may read it as a pass. Without a base nobody can weigh, so the strict table holds.
+
+These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`.
 
 **Some findings exist only beside the base**, such as a test that is gone. A row says so with `looks_at = "both"`. It is clear only when the head and every base were read.
 
@@ -194,7 +208,7 @@ trust = "Exact on the import graph. Unknown with an unresolved project import."
 
 A project can lower `level` and change `run` in `harness/measures.toml`, and `limit` for a row with a value. A row that reports findings takes no limit there, because it would change nothing. The copy at the merge base counts.
 
-**A unit** computes a group of rows from one kind of fact. Each row names the facts that it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown, and so is one whose unit met an error and said nothing.
+**A unit** computes a group of rows from one kind of fact. Each row names the facts that it needs. The engine fills in what was read, so a unit cannot claim more. A row that its unit did not answer is unknown, and so is one whose unit met an error and said nothing. A unit can hold rows that have no code yet: `Unit::builds` says which ones have it. The others are unknown, and no fact is read for them.
 
 **Limits**
 
@@ -260,6 +274,8 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 
 **What nobody knows is named.** A finding of a medium or strong row that can be old stands after those that are new, with the words "not known if new". One more line names the first measure without an answer and the first file that was not read. A finding in a file that the change does not touch is never called worse, unless the row compares it with the merge base. A `harness/measures.toml` with a fault gets a line in each run, because its levels do not count then.
 
+**Nothing new.** The summary of the step reads "rows: 20 found, 5 clear, 3 with nothing new, 2 unknown, 127 not built". `profile.json` has the outcome `none new` with each gap, and `profile.md` counts these rows in a column of their own.
+
 **CI** prints the place of the profile too. Its status line gives for `measures` the number of findings that got worse.
 
 **Marks.** The review skill records for each shown line whether it was useful, useless or wrong, and who said so. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. `harness adapter mark` takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
@@ -300,7 +316,7 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 
 - **A second opinion without shared code**: the real parsers of the four languages, the compilers' own indexes, `git log`, and slow versions of each measure that another author writes from the definition.
 - **Brute force** on small random graphs, texts and functions.
-- **Damaged input**: removing, cutting or changing any input never turns found or unknown into clear. Making the base harder to read never makes a finding new.
+- **Damaged input**: removing, cutting or changing any input never turns found or unknown into clear. Making the base harder to read never makes a finding new. In a row that weighs, damage may turn found into unknown or "nothing new", and never into clear.
 - **Damaged store**: each byte of a table flipped, writers killed at each step, two versions of the runner in turn, a kind emptied during a merge.
 - **Lying adapters**: ten ways to give a wrong answer, all of them unknown.
 - **Planted fault and look-alike** for each row and each language that it names. A test runner refuses a row whose fault or limit was never reached.

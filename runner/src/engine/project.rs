@@ -30,7 +30,7 @@ use super::facts::{
 };
 use super::joined::Joined;
 use super::links::{CallLinks, ImportGraph, NameUses, call_links, imports, name_uses};
-use super::{DefUse, FlowGraph, NameTable, ProjectParts, Work, def_use, flow};
+use super::{DefUse, FlowGraph, NameTable, ProjectParts, ProjectSettings, Work, def_use, flow};
 use workers::in_runs;
 
 /// All source files of one side: the head or one merge base.
@@ -105,6 +105,11 @@ impl Project {
     #[must_use]
     pub fn sources(&self) -> &Arc<SourceSet> {
         &self.parts.sources
+    }
+
+    /// What the manifests of this side say about imports.
+    pub(crate) fn settings(&self) -> &ProjectSettings {
+        &self.parts.settings
     }
 
     /// The records of this side, sorted by [`FileId`].

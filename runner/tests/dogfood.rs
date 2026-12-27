@@ -247,7 +247,14 @@ tool = "cargo"
                 fs::write(root.join(format!("harness/{name}.toml")), text).unwrap();
             }
             let vars = fs::read_to_string(root.join("env")).unwrap();
-            let done = Command::new(env!("CARGO_BIN_EXE_harness"))
+            let mut verify = Command::new(env!("CARGO_BIN_EXE_harness"));
+            // In CI these name the pull request of this repository, not of the made project.
+            for (name, _) in std::env::vars_os() {
+                if name.to_string_lossy().starts_with("GITHUB_") {
+                    verify.env_remove(name);
+                }
+            }
+            let done = verify
                 .args(["verify", "fast", "--ci", "--step", "again"])
                 .current_dir(&root)
                 .env_remove("CARGO_PROFILE_DEV_OPT_LEVEL")

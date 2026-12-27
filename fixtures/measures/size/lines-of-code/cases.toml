@@ -1,0 +1,79 @@
+# 80 added lines of code, and 80 added comments.
+
+[rust.fault]
+found = ["src/a.rs = 100"]
+[rust.fault.files]
+"src/a.rs" = "use a; // @1..100@\n"
+[rust.fault.base]
+"src/a.rs" = "use a; // @1..20@\n"
+
+[rust.lookalike]
+[rust.lookalike.files]
+"src/a.rs" = '''
+use a; // @1..20@
+// why @1..80@
+'''
+[rust.lookalike.base]
+"src/a.rs" = "use a; // @1..20@\n"
+
+[python.fault]
+found = ["src/a.py = 100"]
+[python.fault.files]
+"src/a.py" = "a() # @1..100@\n"
+[python.fault.base]
+"src/a.py" = "a() # @1..20@\n"
+
+[python.lookalike]
+[python.lookalike.files]
+"src/a.py" = '''
+a() # @1..20@
+# why @1..80@
+'''
+[python.lookalike.base]
+"src/a.py" = "a() # @1..20@\n"
+
+[typescript.fault]
+found = ["src/a.ts = 100"]
+[typescript.fault.files]
+"src/a.ts" = "a(); // @1..100@\n"
+[typescript.fault.base]
+"src/a.ts" = "a(); // @1..20@\n"
+
+[typescript.lookalike]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+a(); // @1..20@
+// why @1..80@
+'''
+[typescript.lookalike.base]
+"src/a.ts" = "a(); // @1..20@\n"
+
+[go.fault]
+found = ["src/a.go = 100"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..99@
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..19@
+'''
+
+[go.lookalike]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..19@
+// why @1..80@
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..19@
+'''

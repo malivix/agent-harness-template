@@ -15,6 +15,8 @@
 //! ignore the error of [`append`] (report-first, design D-7).
 
 pub mod classify;
+pub mod task;
+pub mod verdicts;
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;

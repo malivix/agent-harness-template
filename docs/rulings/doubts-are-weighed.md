@@ -1,0 +1,5 @@
+- doubts-are-weighed: **Proposed.** A gap or an unclear link counts only for a finding that it can change. A row that weighs its doubts reports what is proven and names the gaps beside it. A doubt that can hide something new makes the row unknown. When all doubts stood at the merge base with the same meaning, the row says "nothing new", which is neither clear nor a pass. Before, one unread file made a row unknown for the whole project.
+  - An old doubt is named by the unit too, so a row with one is never clear. It is old only when one and the same merge base has it and its settings, its files and its helpers still mean the same.
+  - Only a unit that looks at each gap itself may do this, and only with a known merge base. All other rows keep the strict rule.
+  - A new finding still needs proof at every merge base. A doubt about the old partner of one finding no longer touches the others.
+  - A file in a language that a row does not read is no gap for that row. A symlink that the change left alone is none either: its target stands in the list itself or outside of the project.

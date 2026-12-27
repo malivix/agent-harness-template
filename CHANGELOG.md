@@ -7,6 +7,14 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 **Before you upgrade**
 
 - Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
+- Install the new program first. 0.4.0 does not know the step `measures` and the key `reports`, and stops with an error when your `harness/gates.toml` has one of them.
+
+**What is new**
+
+- `harness verify` also computes measures about your change in the new step `measures`. It only reports. An upgrade names the steps that your `harness/gates.toml` lacks and where to copy them from. Nearly all new measures are weak so far: the last lines of a run give only the number of their findings, and `profile.md` in the run folder names them.
+- With the step `measures`, what your change made worse takes at most 8 lines, not 10.
+- A copied-code check that cannot read a file, for example one above 8 MiB, names the file and does not fail the run. Leave such a file out with `[duplicates] skip` in `harness/project.toml`.
+- A line break in a file name cannot start a line of its own in the output of a check.
 
 ## 0.4.0
 

@@ -1,0 +1,3 @@
+/.build/
+/readers/typescript/node_modules/
+__pycache__/

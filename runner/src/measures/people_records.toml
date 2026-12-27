@@ -1,0 +1,263 @@
+# The rows of the unit `people_records`. See `measures/row_text.rs` for the fields.
+
+[missed-by-fast-check]
+name = "Faults that the fast check misses"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["runs", "marks"]
+trust = "approximate: biased, because only changes that also ran the full check count, and M needs a person or a rerun to tell a real fault from an unstable test"
+computes = "Join fast and full run records by commit tree hash; F = fast pass and full finished, M = those where the full run failed and the failure repeats; print M, F, E and the Wilson upper limit; F = 0 gives unknown; O(records)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: print E, U and F)"
+unknown_when = "no review or mark on record"
+fault = "A tree with a fast pass and a full run that fails twice in the same test counts as one miss."
+lookalike = "A full run that failed once and passed on the same tree again is not a miss."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[false-stops]
+name = "False stops"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "schedule"
+languages = ["any"]
+facts = ["runs", "marks"]
+trust = "approximate: only as good as the marks; a stop that nobody marked is open, not right"
+computes = "Per check, stops marked wrong / changes marked right that the check judged, with a Wilson interval; unmarked stops are printed as a third count; no mark at all gives unknown; O(records). The sum rule 1 - product(1 - p) holds only for independent checks."
+threshold = "no known false alarm for a check that stops; at most 10 % useless findings for one that asks"
+unknown_when = "no review or mark on record"
+fault = "A check that stopped a change which the owner then marked as right counts as one false stop."
+lookalike = "A stop that led to a repair of the named line is not a false stop."
+proof = "smoke"
+
+[claims-with-proof]
+name = "Claims with a proof **(variant)**"
+area = "Trust in the checks"
+claim = "absence"
+looks_at = "both"
+scope = "run"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["runs", "history", "links", "base"]
+trust = "heuristic: only fixed claim forms are read; free text stays open"
+computes = "Parse claims from fixed trailer-like forms; map each to one fact by the commit tree hash (run record passed, name absent from the head index, red then green record); count proven, contradicted, open; O(claims) hash lookups."
+threshold = "0 contradicted; open ones are printed"
+unknown_when = "doubtful links; no merge base"
+fault = "The report says that a function is removed and the head index still declares it."
+lookalike = "The report says removed and the name now occurs only in the change log."
+proof = "smoke"
+
+[cache-false-reuse]
+name = "Cache hits and false reuse"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "medium"
+limit = { kind = "fixed", over = 0 }
+run = "schedule"
+languages = ["any"]
+facts = ["runs"]
+trust = "approximate: a random sample; zero failures in n probes only bounds the rate at about 3/n"
+computes = "hit = reused / all steps from the records; pick reused passes at random with a stored seed, run each again on the same tree, false reuse = fails / probes with upper limit; cost = the probed steps. Finding 62 shows that this can hide failures, so 0 probes gives unknown."
+threshold = "false reuse 0"
+unknown_when = "input unread"
+fault = "A reused pass whose input was a file outside the recorded key and that fails when run fresh."
+lookalike = "A reused pass that is run again and passes."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+tried = "62"
+
+[owner-effort]
+name = "Effort of the owner for each change"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["sessions", "history", "runs"]
+trust = "approximate: sessions are joined to changes only by time"
+computes = "Sum typed messages and output tokens in a period / merged changes of that period; no session record gives unknown; O(records)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no session files; shallow or partial clone"
+fault = "A period with twice the typed messages for the same number of merged changes."
+lookalike = "A period without any merged change gives unknown and no trend."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[copied-oracle]
+name = "Copied oracle **(own)**"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["sessions", "task", "tests", "literals"]
+trust = "heuristic: hand-worked values that the program also printed look copied"
+computes = "Index the first position of each non-trivial literal in the session log by source (task, old test, program output) and flag expected literals of new tests first seen in program output; O(log bytes)."
+threshold = "a test whose only oracle is copied: ask for the reason of the value"
+unknown_when = "no task text; no session files"
+fault = "Expected value 8f41c appears first in the failing test output and is pasted into the test"
+lookalike = "Expected value 42.5 stands in the task and later also in the output"
+proof = "smoke"
+
+[seen-red]
+name = "Seen red **(variant)**"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["runs", "tests", "change"]
+trust = "approximate: only runs through the harness are recorded, so a direct test call is not seen"
+computes = "For each new test search the run records for an earlier failure and its kind (assertion or build error); if there is none the level is never red; O(records of the session)."
+threshold = "never red: run on the old code or with the function emptied; still green: ask"
+unknown_when = "input unread"
+fault = "A new test whose every record is a pass: never red"
+lookalike = "A new test for old behaviour (characterisation) is labelled never red and only asked, not blamed"
+proof = "smoke"
+
+[pass-at-k]
+name = "Task success, pass@k and pass^k"
+area = "Code written by agents"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["any"]
+facts = ["marks"]
+trust = "exact: arithmetic, k at most n; wide interval with few tasks"
+computes = "From c passes in n runs for each task compute 1-C(n-c,k)/C(n,k) and C(c,k)/C(n,k), mean over tasks, bootstrap over tasks; O(tasks x samples)."
+threshold = "paired with the old setup only"
+unknown_when = "input unread"
+fault = "3 of 10 passes: pass@1 0.3, pass^2 0.067"
+lookalike = "n < k is unknown, not 0"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[facts-at-hand]
+name = "Facts at hand at edit time (coherence debt)"
+area = "Code written by agents"
+claim = "absence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["sessions", "imports", "links"]
+trust = "heuristic: name-based callers, and search output also shows facts"
+computes = "Join file reads of the session before each edit with direct importers and callers of the edited exported function, list those never opened; O(log + edges)."
+threshold = "changed exported function whose callers were never opened: show"
+unknown_when = "no session files; doubtful links"
+fault = "Signature of f changed, caller file b never opened"
+lookalike = "A caller seen through search output counts as read"
+proof = "smoke"
+
+[right-code-lost]
+name = "Right code lost again (coherence collapse, edit loops)"
+area = "Code written by agents"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["sessions", "runs", "change"]
+trust = "approximate: only states at recorded runs"
+computes = "Hash each file state recorded at runs, find a state seen earlier with a different one between, and compare test results of both states; O(states)."
+threshold = "an earlier state passed a test that now fails: ask"
+unknown_when = "no session files"
+fault = "Test t passed at run 3, fails at the last run on edited code"
+lookalike = "A formatter that changes and restores the text; planned undo with equal results"
+proof = "smoke"
+
+[actions-outside-task]
+name = "Actions outside the task"
+area = "Code written by agents"
+claim = "presence"
+scope = "run"
+level = "medium"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["any"]
+facts = ["sessions", "change", "declared"]
+trust = "exact: for declared patterns on files; command effects are guessed"
+computes = "Compare changed paths, settings and recorded commands with declared path patterns of the task; O(paths x patterns)."
+threshold = "outside declared paths: ask"
+unknown_when = "nothing declared; no session files"
+fault = "Task allows src/a/**, change edits ci.yml"
+lookalike = "A lock file change caused by an allowed manifest change"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[reviewer-calibration]
+name = "Reviewer calibration"
+area = "Requirements, process and review"
+claim = "value"
+scope = "run"
+level = "medium"
+limit = { kind = "fixed", up_to = 0 }
+run = "schedule"
+languages = ["any"]
+facts = ["marks"]
+trust = "exact: arithmetic; the sample decides its worth"
+computes = "Run the reviewer on known good and bad changes, J with Wilson intervals; O(tens of reviews)."
+threshold = "lower 95% limit above 0, else its verdict only informs"
+unknown_when = "no review or mark on record"
+fault = "Catches 5 of 20, false on 5 of 20: J=0"
+lookalike = "A new text of the reviewer with only 3 cases: unknown."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[defect-removal-efficiency]
+name = "Defect removal efficiency"
+area = "Requirements, process and review"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["marks", "history", "evidence", "runs"]
+trust = "heuristic: labels and unknown faults"
+computes = "Faults with a found-in label before release / all found within a fixed time; O(n)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: list the escaped ones with the check that should have caught them)"
+unknown_when = "no incident file; no review or mark on record"
+fault = "9 before, 1 after: 90 %"
+lookalike = "A project without any fault found after release: unknown, no share."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[faults-left-estimate]
+name = "Faults left, by capture-recapture"
+area = "Requirements, process and review"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "fixed", from = 1 }
+run = "ci"
+languages = ["any"]
+facts = ["marks"]
+trust = "approximate: readers of one model are not independent, so too low; 0 left proves nothing"
+computes = "Chapman or Chao2 from matched findings of at least two independent reviews of one state; O(findings)."
+threshold = "estimate at least 1 more than found: review again; zero proves nothing"
+unknown_when = "no review or mark on record"
+fault = "n1=5, n2=4, m=1: N=14, 6 left"
+lookalike = "Two reviews with the same five findings: estimate 5, found 5, no line."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

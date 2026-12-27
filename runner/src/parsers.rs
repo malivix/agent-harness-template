@@ -11,6 +11,7 @@ pub mod clippy;
 pub mod deps_policy;
 pub mod diff_coverage;
 pub mod doctest;
+pub mod facts;
 pub mod fmt;
 pub mod generic;
 mod svelte;
@@ -24,7 +25,14 @@ use crate::record::Finding;
 
 /// The language-neutral parsers a step names with `parser = "..."` (design D-5). Each needs
 /// the step's `measure`.
-pub const GENERIC: &[&str] = &["exit-code", "junit", "sarif", "lines", "test-output"];
+pub const GENERIC: &[&str] = &[
+    "exit-code",
+    "junit",
+    "sarif",
+    "lines",
+    "test-output",
+    "facts",
+];
 
 /// Every program-step parser, keyed by parser name: the step's `parser`, else its step ID. A
 /// program step with no row here is a config error.
@@ -34,6 +42,7 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
     ("sarif", generic::sarif),
     ("lines", generic::lines),
     ("test-output", test_output::parse),
+    ("facts", facts::parse),
     ("svelte-check", |output, _| Ok(svelte::parse(output))),
     ("fmt", fmt::parse),
     ("clippy", clippy::parse),
@@ -50,6 +59,11 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
 pub const EMPTY_FIXES: &[(&str, &str)] = &[
     ("test", test::REPORT_FIX),
     ("test-all", test::REPORT_FIX),
+    (
+        "facts",
+        "the adapter could read no report. Start the tool that writes it in a step before this \
+         one, and check the paths in `reports`",
+    ),
     (
         "junit",
         "write a fresh JUnit file without links. Check the path, test results and suite failure and error counts",
@@ -155,11 +169,13 @@ pub(crate) mod sample {
 
     /// A context for a step in `root` that started now.
     pub(crate) fn context(root: &Path) -> ParseContext<'_> {
+        static NONE: crate::config::gates::ParseSpec = crate::config::gates::ParseSpec::NONE;
         ParseContext {
-            spec: &crate::config::gates::ParseSpec::NONE,
+            spec: &NONE,
             root,
             started: SystemTime::now(),
             merge_base: None,
+            question: None,
         }
     }
 

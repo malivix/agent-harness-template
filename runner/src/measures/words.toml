@@ -1,0 +1,77 @@
+# The rows of the unit `words`. See `measures/row_text.rs` for the fields.
+
+[stale-comment]
+name = "Comment left behind by the code"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "both"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "items", "def-use", "change", "base"]
+trust = "approximate: a parameter in a doc form is read for certain, a name in backticks can mean something else"
+computes = "For each function of a changed file with a partner at the base: the parameters that its comment, or for __init__ that of the class, lists (@param, :param, Args, Parameters) and the names in backticks, on lines that the change left alone; found when the base function had the name and the head has it neither as parameter nor, for one in backticks, in the body or as an item of the file; O(tokens of the changed files)."
+threshold = "0 new"
+unknown_when = "no merge base; a pattern or a rest parameter that can hold the name; a partner that is only guessed, or none while a function with the name is gone; a changed file unread"
+fault = "A renamed parameter whose @param line keeps the old name."
+lookalike = "A name in backticks that the body still uses."
+proof = "judged"
+
+[name-contradicts-code]
+name = "Name contradicts code"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "tree", "change", "base"]
+trust = "heuristic: only written types count, and an own type is never judged"
+computes = "Split the first word; is/has/can with a written result that is surely no yes or no, get with no result and no parameter that can carry one; the later parts of a property and the forms of one function are left out; only new ones; O(functions of the changed files)."
+threshold = "0 new"
+unknown_when = "a changed file unread; no merge base"
+fault = "A new is_valid with the written return type text."
+lookalike = "A Go or TypeScript function is_x that returns a type guard or bool plus error."
+proof = "judged"
+
+[spelling]
+name = "Spelling"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["items", "text", "documents", "word-lists", "change", "base"]
+trust = "approximate: a list of known mistakes misses unknown ones; false alarms are few but not zero; of source files only the comments and names of Rust, Python, TypeScript, JavaScript and Go are read"
+computes = "Split comments, declared names and documents to words, one hash lookup in an own list of known misspellings, new ones only; quotes, code, HTML comments, paths and names that the code uses are left out; O(bytes of the changed files)."
+threshold = "0 new"
+unknown_when = "a changed file or document unread; no merge base"
+fault = "A new comment with recieve."
+lookalike = "The same letters in backticks, or as the name of something outside."
+proof = "smoke"
+
+[unit-missing-in-name]
+name = "Unit missing in a name"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "items", "tree", "types", "change", "base"]
+trust = "heuristic: a word list on names; some are clear from the context"
+computes = "New parameters and fields whose last word is a time (timeout, delay, interval, duration and the like), with a written bare number type, no word for a unit in the name and none in a comment beside it, above it, in the signature or at its type; O(names of the changed files)."
+threshold = "show new ones"
+unknown_when = "a changed file unread; no merge base"
+fault = "A new parameter timeout: u64."
+lookalike = "timeout_ms: u64 or timeout: Duration."
+proof = "smoke"

@@ -1,0 +1,105 @@
+# The rows of the unit `history`. See `measures/row_text.rs` for the fields.
+
+[author-experience]
+name = "Experience of the author"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "runs"]
+trust = "heuristic: agents commit under one name, so experience of a person is not visible; personal data, never show by name"
+computes = "Counts per author and folder with the yearly weight 1/(n+1); O(log entries)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "A first change of an author in a subsystem: SEXP 0."
+lookalike = "The same author under a second address joined by the mailmap."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+off = true
+note = "Off by default: it is about single people."
+
+[ownership-minor-authors]
+name = "Ownership and minor contributors"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "runs"]
+trust = "heuristic: pair work, squash merges and agent commits blur the author"
+computes = "Commits per author and file, top share, authors below 5 %; O(log entries)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "shallow or partial clone"
+fault = "A file with 30 authors of whom 20 have one commit of 500."
+lookalike = "A file with one author: 1 and 0."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+off = true
+note = "Off by default: it is about single people."
+
+[truck-factor]
+name = "Truck factor"
+area = "Git history and people"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "fixed", up_to = 1 }
+run = "schedule"
+languages = ["any"]
+facts = ["history"]
+trust = "heuristic: DOA weights were fitted on few projects; agent commits hide who knows the code"
+computes = "DOA per file and author, greedy removal of the author with most files until over half have none; O(files x authors)."
+threshold = "1: tell the owner"
+unknown_when = "shallow or partial clone"
+fault = "A project where one author made 90 % of the files: 1."
+lookalike = "Two authors who each know every file: 2."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+off = true
+note = "Off by default: it is about single people."
+
+[fix-without-test]
+name = "Fix without a test"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+scope = "project"
+level = "medium"
+starts = "medium"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["history", "change", "files"]
+trust = "heuristic: relies on the commit title and path classes"
+computes = "For each commit of type fix since the merge base, classify each changed path as product, test or other (Rust: also hunks inside cfg(test) spans) and flag product>0 with test=0; O(changed files)."
+threshold = "0 without a reason"
+unknown_when = "shallow or partial clone"
+fault = 'A commit "fix: ..." that edits only src/a.py'
+lookalike = 'A commit "fix: typo" that edits only a README'
+proof = "judged"
+tried = "77"
+
+[change-size]
+name = "Size of a change"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+starts = "weak"
+limit = { kind = "percentile", bad = "above", at = 90, least = 30 }
+run = "verify"
+languages = ["any"]
+facts = ["change", "text"]
+trust = "exact for lines; the percentile needs 30 or more earlier changes, else no verdict"
+computes = "Added and deleted lines, files, folders from the diff against the merge base; code-only by the token pass; percentile over the last 12 months from the history index; O(changed bytes)."
+threshold = "above the project's own 90th percentile of 12 months"
+unknown_when = "file unread"
+fault = "A change of 900 product code lines where the 90th percentile is 300."
+lookalike = "900 lines in a lockfile or a generated file."
+proof = "smoke"
+limit_test = "30 made past changes with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 past changes (value only)"
+tried = "71, 77"

@@ -44,27 +44,19 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         return Ok(CheckOutput::default());
     };
     let tip = verified_head(ctx).unwrap_or("HEAD");
-    let commits = git::commits_to(ctx.root, base, tip)?;
+    let mut commits = git::commits_to(ctx.root, base, tip)?;
+    git::find_updates(ctx.root, base, &mut commits)?;
     let mut output = CheckOutput {
         examined: u64::try_from(commits.len()).unwrap_or(u64::MAX),
         findings: Vec::new(),
         ..CheckOutput::default()
     };
     for commit in &commits {
-        // The files of a merge are empty, so its own edits take their place.
-        let updated = match commit.parents.as_slice() {
-            [_, merged] if git::is_ancestor(ctx.root, merged, base)? => {
-                Some(git::merge_edits(ctx.root, &commit.sha)?)
-            }
-            _ => None,
-        };
-        output.findings.extend(commit_findings(
-            commit,
-            updated.as_deref(),
-            &ctx.policy.commits,
-        ));
+        output
+            .findings
+            .extend(commit_findings(commit, &ctx.policy.commits));
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 /// The pull request head of a CI run, when `verify --ci` checked it against the event file.
@@ -75,15 +67,11 @@ fn verified_head<'a>(ctx: &CheckContext<'a>) -> Option<&'a str> {
     ctx.approval?.head.as_deref().ok()
 }
 
-/// The findings of one commit, each with the short SHA in its message. For a merge of the
-/// default branch, `updated` holds the paths it changed by hand.
-fn commit_findings(
-    commit: &Commit,
-    updated: Option<&[std::path::PathBuf]>,
-    policy: &Commits,
-) -> Vec<Finding> {
+/// The findings of one commit, each with the short SHA in its message.
+pub(crate) fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding> {
     let short: String = commit.sha.chars().take(7).collect();
-    let mut found = if let Some(edits) = updated {
+    let mut found = if let Some(edits) = &commit.updated {
+        // The files of a merge are empty, so its own edits take their place.
         harness_change(&commit.message, edits, policy)
             .into_iter()
             .collect()
@@ -222,12 +210,13 @@ mod tests {
         fixture.write("README.md", "base\n");
         fixture.git_init();
         let base = fixture.commit("chore: start");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 
     fn check(fixture: &Fixture, base: &str) -> CheckOutput {
         run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -561,6 +550,7 @@ mod tests {
     fn no_merge_base_examines_nothing() {
         let (fixture, _) = branch("no_merge_base_examines_nothing");
         let output = run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -594,6 +584,7 @@ mod tests {
             head,
         };
         run(&CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -666,6 +657,7 @@ mod tests {
         };
         let (policy, head) = (with(policy), with(head));
         run(&CheckContext {
+            reading: None,
             project: &head,
             policy: &policy,
             root: fixture.root(),

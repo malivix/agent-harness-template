@@ -1,0 +1,209 @@
+# A function with 12 paths. No test enters it: 12^2 + 12. All lines ran: 12. At the limit: 7 paths
+# with 4 of 18 lines are just beyond it, and 5 paths without any are 30. The line of `def` runs when
+# Python reads the file and does not count.
+
+[any.fault]
+found = ["src/grade.py:1 grade = 156"]
+[any.fault.files]
+"src/grade.py" = '''
+def grade(a):
+    if a == 0:
+        return 0
+    if a == 1:
+        return 1
+    if a == 2:
+        return 2
+    if a == 3:
+        return 3
+    if a == 4:
+        return 4
+    if a == 5:
+        return 5
+    if a == 6:
+        return 6
+    if a == 7:
+        return 7
+    if a == 8:
+        return 8
+    if a == 9:
+        return 9
+    if a == 10:
+        return 10
+    return a
+'''
+"unit.info" = '''
+SF:src/grade.py
+DA:1,1
+DA:2,0
+DA:3,0
+DA:4,0
+DA:5,0
+DA:6,0
+DA:7,0
+DA:8,0
+DA:9,0
+DA:10,0
+DA:11,0
+DA:12,0
+DA:13,0
+DA:14,0
+DA:15,0
+DA:16,0
+DA:17,0
+DA:18,0
+DA:19,0
+DA:20,0
+DA:21,0
+DA:22,0
+DA:23,0
+DA:24,0
+end_of_record
+'''
+[any.fault.base]
+"src/grade.py" = '''
+'''
+
+[any.lookalike]
+found = ["src/grade.py:1 grade = 12"]
+[any.lookalike.files]
+"src/grade.py" = '''
+def grade(a):
+    if a == 0:
+        return 0
+    if a == 1:
+        return 1
+    if a == 2:
+        return 2
+    if a == 3:
+        return 3
+    if a == 4:
+        return 4
+    if a == 5:
+        return 5
+    if a == 6:
+        return 6
+    if a == 7:
+        return 7
+    if a == 8:
+        return 8
+    if a == 9:
+        return 9
+    if a == 10:
+        return 10
+    return a
+'''
+"unit.info" = '''
+SF:src/grade.py
+DA:1,1
+DA:2,1
+DA:3,1
+DA:4,1
+DA:5,1
+DA:6,1
+DA:7,1
+DA:8,1
+DA:9,1
+DA:10,1
+DA:11,1
+DA:12,1
+DA:13,1
+DA:14,1
+DA:15,1
+DA:16,1
+DA:17,1
+DA:18,1
+DA:19,1
+DA:20,1
+DA:21,1
+DA:22,1
+DA:23,1
+DA:24,1
+end_of_record
+'''
+[any.lookalike.base]
+"src/grade.py" = '''
+'''
+
+[any.beyond]
+found = ["src/grade.py:1 grade = 30.05"]
+[any.beyond.files]
+"src/grade.py" = '''
+def grade(a):
+    if a == 0:
+        return 0
+    if a == 1:
+        return 1
+    if a == 2:
+        return 2
+    if a == 3:
+        return 3
+    if a == 4:
+        return 4
+    if a == 5:
+        return 5
+    a += 1
+    a += 1
+    a += 1
+    a += 1
+    a += 1
+    return a
+'''
+"unit.info" = '''
+SF:src/grade.py
+DA:1,1
+DA:2,1
+DA:3,1
+DA:4,1
+DA:5,1
+DA:6,0
+DA:7,0
+DA:8,0
+DA:9,0
+DA:10,0
+DA:11,0
+DA:12,0
+DA:13,0
+DA:14,0
+DA:15,0
+DA:16,0
+DA:17,0
+DA:18,0
+DA:19,0
+end_of_record
+'''
+[any.beyond.base]
+"src/grade.py" = '''
+'''
+
+[any.within]
+found = ["src/grade.py:1 grade = 30"]
+[any.within.files]
+"src/grade.py" = '''
+def grade(a):
+    if a == 0:
+        return 0
+    if a == 1:
+        return 1
+    if a == 2:
+        return 2
+    if a == 3:
+        return 3
+    return a
+'''
+"unit.info" = '''
+SF:src/grade.py
+DA:1,1
+DA:2,0
+DA:3,0
+DA:4,0
+DA:5,0
+DA:6,0
+DA:7,0
+DA:8,0
+DA:9,0
+DA:10,0
+end_of_record
+'''
+[any.within.base]
+"src/grade.py" = '''
+'''

@@ -1,0 +1,349 @@
+# A file of the domain imports the web layer. The look-alike is a file of the tests, a layer of their own, that imports both.
+
+[rust.fault]
+found = ["src/domain.rs:1 = 1"]
+[rust.fault.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod checks;
+mod web;
+mod domain;
+'''
+"src/checks.rs" = '''
+use crate::web::Web;
+pub struct Checks;
+'''
+"src/web.rs" = '''
+use crate::domain::Domain;
+pub struct Web;
+'''
+"src/domain.rs" = '''
+pub struct Domain;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/lib.rs"], ["src/checks.rs"], ["src/web.rs"], ["src/domain.rs"]]
+'''
+[rust.fault.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod checks;
+mod web;
+mod domain;
+'''
+"src/checks.rs" = '''
+use crate::web::Web;
+pub struct Checks;
+'''
+"src/web.rs" = '''
+use crate::domain::Domain;
+pub struct Web;
+'''
+"src/domain.rs" = '''
+use crate::web::Web;
+pub struct Domain;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/lib.rs"], ["src/checks.rs"], ["src/web.rs"], ["src/domain.rs"]]
+'''
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod checks;
+mod web;
+mod domain;
+'''
+"src/checks.rs" = '''
+use crate::web::Web;
+pub struct Checks;
+'''
+"src/web.rs" = '''
+use crate::domain::Domain;
+pub struct Web;
+'''
+"src/domain.rs" = '''
+pub struct Domain;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/lib.rs"], ["src/checks.rs"], ["src/web.rs"], ["src/domain.rs"]]
+'''
+[rust.lookalike.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod checks;
+mod web;
+mod domain;
+'''
+"src/checks.rs" = '''
+use crate::web::Web;
+use crate::domain::Domain;
+pub struct Checks;
+'''
+"src/web.rs" = '''
+use crate::domain::Domain;
+pub struct Web;
+'''
+"src/domain.rs" = '''
+pub struct Domain;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/lib.rs"], ["src/checks.rs"], ["src/web.rs"], ["src/domain.rs"]]
+'''
+
+[python.fault]
+found = ["domain.py:1 = 1"]
+[python.fault.base]
+"checks.py" = '''
+import web
+CHECKS = 1
+'''
+"web.py" = '''
+import domain
+WEB = 1
+'''
+"domain.py" = '''
+DOMAIN = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks.py"], ["web.py"], ["domain.py"]]
+'''
+[python.fault.files]
+"checks.py" = '''
+import web
+CHECKS = 1
+'''
+"web.py" = '''
+import domain
+WEB = 1
+'''
+"domain.py" = '''
+import web
+DOMAIN = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks.py"], ["web.py"], ["domain.py"]]
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"checks.py" = '''
+import web
+CHECKS = 1
+'''
+"web.py" = '''
+import domain
+WEB = 1
+'''
+"domain.py" = '''
+DOMAIN = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks.py"], ["web.py"], ["domain.py"]]
+'''
+[python.lookalike.files]
+"checks.py" = '''
+import web
+import domain
+CHECKS = 1
+'''
+"web.py" = '''
+import domain
+WEB = 1
+'''
+"domain.py" = '''
+DOMAIN = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks.py"], ["web.py"], ["domain.py"]]
+'''
+
+[typescript.fault]
+found = ["src/domain.ts:1 = 1"]
+[typescript.fault.base]
+"src/checks.ts" = '''
+import { web } from "./web";
+export const checks = 1;
+'''
+"src/web.ts" = '''
+import { domain } from "./domain";
+export const web = 1;
+'''
+"src/domain.ts" = '''
+export const domain = 1;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/checks.ts"], ["src/web.ts"], ["src/domain.ts"]]
+'''
+[typescript.fault.files]
+"src/checks.ts" = '''
+import { web } from "./web";
+export const checks = 1;
+'''
+"src/web.ts" = '''
+import { domain } from "./domain";
+export const web = 1;
+'''
+"src/domain.ts" = '''
+import { web } from "./web";
+export const domain = 1;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/checks.ts"], ["src/web.ts"], ["src/domain.ts"]]
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"src/checks.ts" = '''
+import { web } from "./web";
+export const checks = 1;
+'''
+"src/web.ts" = '''
+import { domain } from "./domain";
+export const web = 1;
+'''
+"src/domain.ts" = '''
+export const domain = 1;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/checks.ts"], ["src/web.ts"], ["src/domain.ts"]]
+'''
+[typescript.lookalike.files]
+"src/checks.ts" = '''
+import { web } from "./web";
+import { domain } from "./domain";
+export const checks = 1;
+'''
+"src/web.ts" = '''
+import { domain } from "./domain";
+export const web = 1;
+'''
+"src/domain.ts" = '''
+export const domain = 1;
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["src/checks.ts"], ["src/web.ts"], ["src/domain.ts"]]
+'''
+
+[go.fault]
+found = ["domain/domain.go:2 = 1"]
+[go.fault.base]
+"go.mod" = '''
+module example.com/demo
+'''
+"checks/checks.go" = '''
+package checks
+import _ "example.com/demo/web"
+var Checks = 1
+'''
+"web/web.go" = '''
+package web
+import _ "example.com/demo/domain"
+var Web = 1
+'''
+"domain/domain.go" = '''
+package domain
+var Domain = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks/checks.go"], ["web/web.go"], ["domain/domain.go"]]
+'''
+[go.fault.files]
+"go.mod" = '''
+module example.com/demo
+'''
+"checks/checks.go" = '''
+package checks
+import _ "example.com/demo/web"
+var Checks = 1
+'''
+"web/web.go" = '''
+package web
+import _ "example.com/demo/domain"
+var Web = 1
+'''
+"domain/domain.go" = '''
+package domain
+import _ "example.com/demo/web"
+var Domain = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks/checks.go"], ["web/web.go"], ["domain/domain.go"]]
+'''
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"go.mod" = '''
+module example.com/demo
+'''
+"checks/checks.go" = '''
+package checks
+import _ "example.com/demo/web"
+var Checks = 1
+'''
+"web/web.go" = '''
+package web
+import _ "example.com/demo/domain"
+var Web = 1
+'''
+"domain/domain.go" = '''
+package domain
+var Domain = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks/checks.go"], ["web/web.go"], ["domain/domain.go"]]
+'''
+[go.lookalike.files]
+"go.mod" = '''
+module example.com/demo
+'''
+"checks/checks.go" = '''
+package checks
+import _ "example.com/demo/web"
+import _ "example.com/demo/domain"
+var Checks = 1
+'''
+"web/web.go" = '''
+package web
+import _ "example.com/demo/domain"
+var Web = 1
+'''
+"domain/domain.go" = '''
+package domain
+var Domain = 1
+'''
+"harness/declared.toml" = '''
+[layers]
+order = [["checks/checks.go"], ["web/web.go"], ["domain/domain.go"]]
+'''

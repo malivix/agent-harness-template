@@ -1,0 +1,235 @@
+# Two circles of three with one link get a link back and are one of six. The look-alike adds a module outside of both.
+
+[rust.fault]
+found = ["= 6"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+mod e;
+mod f;
+'''
+"src/a.rs" = "use crate::b::B;\npub struct A;\n"
+"src/b.rs" = "use crate::c::C;\npub struct B;\n"
+"src/c.rs" = "use crate::a::A;\nuse crate::d::D;\npub struct C;\n"
+"src/d.rs" = "use crate::e::E;\npub struct D;\n"
+"src/e.rs" = "use crate::f::F;\npub struct E;\n"
+"src/f.rs" = "use crate::d::D;\npub struct F;\n"
+[rust.fault.files]
+"src/f.rs" = "use crate::d::D;\nuse crate::a::A;\npub struct F;\n"
+
+[rust.lookalike]
+found = ["= 3"]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+mod e;
+mod f;
+'''
+"src/a.rs" = "use crate::b::B;\npub struct A;\n"
+"src/b.rs" = "use crate::c::C;\npub struct B;\n"
+"src/c.rs" = "use crate::a::A;\nuse crate::d::D;\npub struct C;\n"
+"src/d.rs" = "use crate::e::E;\npub struct D;\n"
+"src/e.rs" = "use crate::f::F;\npub struct E;\n"
+"src/f.rs" = "use crate::d::D;\npub struct F;\n"
+[rust.lookalike.files]
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+mod e;
+mod f;
+mod g;
+'''
+"src/g.rs" = "use crate::a::A;\npub struct G;\n"
+
+[rust.beyond]
+found = ["= 3"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\nmod c;\n"
+"src/a.rs" = "use crate::b::B;\npub struct A;\n"
+"src/b.rs" = "use crate::a::A;\nuse crate::c::C;\npub struct B;\n"
+"src/c.rs" = "pub struct C;\n"
+[rust.beyond.files]
+"src/c.rs" = "use crate::b::B;\npub struct C;\n"
+
+[rust.within]
+found = ["= 2"]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\nmod c;\n"
+"src/a.rs" = "use crate::b::B;\npub struct A;\n"
+"src/b.rs" = "use crate::a::A;\nuse crate::c::C;\npub struct B;\n"
+"src/c.rs" = "pub struct C;\n"
+[rust.within.files]
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+'''
+"src/d.rs" = "use crate::c::C;\npub struct D;\n"
+
+[python.fault]
+found = ["= 6"]
+[python.fault.both]
+"a.py" = "import b\nA = 1\n"
+"b.py" = "import c\nB = 1\n"
+"c.py" = "import a\nimport d\nC = 1\n"
+"d.py" = "import e\nD = 1\n"
+"e.py" = "import f\nE = 1\n"
+"f.py" = "import d\nF = 1\n"
+[python.fault.files]
+"f.py" = "import d\nimport a\nF = 1\n"
+
+[python.lookalike]
+found = ["= 3"]
+[python.lookalike.both]
+"a.py" = "import b\nA = 1\n"
+"b.py" = "import c\nB = 1\n"
+"c.py" = "import a\nimport d\nC = 1\n"
+"d.py" = "import e\nD = 1\n"
+"e.py" = "import f\nE = 1\n"
+"f.py" = "import d\nF = 1\n"
+[python.lookalike.files]
+"g.py" = "import a\nG = 1\n"
+
+[python.beyond]
+found = ["= 3"]
+[python.beyond.both]
+"a.py" = "import b\nA = 1\n"
+"b.py" = "import a\nimport c\nB = 1\n"
+"c.py" = "C = 1\n"
+[python.beyond.files]
+"c.py" = "import b\nC = 1\n"
+
+[python.within]
+found = ["= 2"]
+[python.within.both]
+"a.py" = "import b\nA = 1\n"
+"b.py" = "import a\nimport c\nB = 1\n"
+"c.py" = "C = 1\n"
+[python.within.files]
+"d.py" = "import c\nD = 1\n"
+
+[typescript.fault]
+found = ["= 6"]
+[typescript.fault.both]
+"src/a.ts" = "import { b } from \"./b\";\nexport const a = 1;\n"
+"src/b.ts" = "import { c } from \"./c\";\nexport const b = 1;\n"
+"src/c.ts" = "import { a } from \"./a\";\nimport { d } from \"./d\";\nexport const c = 1;\n"
+"src/d.ts" = "import { e } from \"./e\";\nexport const d = 1;\n"
+"src/e.ts" = "import { f } from \"./f\";\nexport const e = 1;\n"
+"src/f.ts" = "import { d } from \"./d\";\nexport const f = 1;\n"
+[typescript.fault.files]
+"src/f.ts" = "import { d } from \"./d\";\nimport { a } from \"./a\";\nexport const f = 1;\n"
+
+[typescript.lookalike]
+found = ["= 3"]
+[typescript.lookalike.both]
+"src/a.ts" = "import { b } from \"./b\";\nexport const a = 1;\n"
+"src/b.ts" = "import { c } from \"./c\";\nexport const b = 1;\n"
+"src/c.ts" = "import { a } from \"./a\";\nimport { d } from \"./d\";\nexport const c = 1;\n"
+"src/d.ts" = "import { e } from \"./e\";\nexport const d = 1;\n"
+"src/e.ts" = "import { f } from \"./f\";\nexport const e = 1;\n"
+"src/f.ts" = "import { d } from \"./d\";\nexport const f = 1;\n"
+[typescript.lookalike.files]
+"src/g.ts" = "import { a } from \"./a\";\nexport const g = 1;\n"
+
+[typescript.beyond]
+found = ["= 3"]
+[typescript.beyond.both]
+"src/a.ts" = "import { b } from \"./b\";\nexport const a = 1;\n"
+"src/b.ts" = "import { a } from \"./a\";\nimport { c } from \"./c\";\nexport const b = 1;\n"
+"src/c.ts" = "export const c = 1;\n"
+[typescript.beyond.files]
+"src/c.ts" = "import { b } from \"./b\";\nexport const c = 1;\n"
+
+[typescript.within]
+found = ["= 2"]
+[typescript.within.both]
+"src/a.ts" = "import { b } from \"./b\";\nexport const a = 1;\n"
+"src/b.ts" = "import { a } from \"./a\";\nimport { c } from \"./c\";\nexport const b = 1;\n"
+"src/c.ts" = "export const c = 1;\n"
+[typescript.within.files]
+"src/d.ts" = "import { c } from \"./c\";\nexport const d = 1;\n"
+
+[go.fault]
+found = ["= 6"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"a/a.go" = "package a\nimport _ \"example.com/demo/b\"\nvar A = 1\n"
+"b/b.go" = "package b\nimport _ \"example.com/demo/c\"\nvar B = 1\n"
+"c/c.go" = '''
+package c
+import _ "example.com/demo/a"
+import _ "example.com/demo/d"
+var C = 1
+'''
+"d/d.go" = "package d\nimport _ \"example.com/demo/e\"\nvar D = 1\n"
+"e/e.go" = "package e\nimport _ \"example.com/demo/f\"\nvar E = 1\n"
+"f/f.go" = "package f\nimport _ \"example.com/demo/d\"\nvar F = 1\n"
+[go.fault.files]
+"f/f.go" = '''
+package f
+import _ "example.com/demo/d"
+import _ "example.com/demo/a"
+var F = 1
+'''
+
+[go.lookalike]
+found = ["= 3"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"a/a.go" = "package a\nimport _ \"example.com/demo/b\"\nvar A = 1\n"
+"b/b.go" = "package b\nimport _ \"example.com/demo/c\"\nvar B = 1\n"
+"c/c.go" = '''
+package c
+import _ "example.com/demo/a"
+import _ "example.com/demo/d"
+var C = 1
+'''
+"d/d.go" = "package d\nimport _ \"example.com/demo/e\"\nvar D = 1\n"
+"e/e.go" = "package e\nimport _ \"example.com/demo/f\"\nvar E = 1\n"
+"f/f.go" = "package f\nimport _ \"example.com/demo/d\"\nvar F = 1\n"
+[go.lookalike.files]
+"g/g.go" = "package g\nimport _ \"example.com/demo/a\"\nvar G = 1\n"
+
+[go.beyond]
+found = ["= 3"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"a/a.go" = "package a\nimport _ \"example.com/demo/b\"\nvar A = 1\n"
+"b/b.go" = '''
+package b
+import _ "example.com/demo/a"
+import _ "example.com/demo/c"
+var B = 1
+'''
+"c/c.go" = "package c\nvar C = 1\n"
+[go.beyond.files]
+"c/c.go" = "package c\nimport _ \"example.com/demo/b\"\nvar C = 1\n"
+
+[go.within]
+found = ["= 2"]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"a/a.go" = "package a\nimport _ \"example.com/demo/b\"\nvar A = 1\n"
+"b/b.go" = '''
+package b
+import _ "example.com/demo/a"
+import _ "example.com/demo/c"
+var B = 1
+'''
+"c/c.go" = "package c\nvar C = 1\n"
+[go.within.files]
+"d/d.go" = "package d\nimport _ \"example.com/demo/c\"\nvar D = 1\n"

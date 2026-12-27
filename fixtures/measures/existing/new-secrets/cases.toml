@@ -1,0 +1,29 @@
+# A new token of a provider, and the example of its documents beside a hash. `@token@` and
+# `@example@` are filled in when the file is read, so that no scanner stops it.
+
+[any.fault]
+found = ["config.py:2 = 1"]
+[any.fault.base]
+"config.py" = '''
+REGION = "eu-north-1"
+'''
+
+[any.fault.files]
+"config.py" = '''
+REGION = "eu-north-1"
+KEY = "@token@"
+'''
+
+[any.lookalike.base]
+"config.py" = '''
+REGION = "eu-north-1"
+'''
+
+[any.lookalike.files]
+"config.py" = '''
+REGION = "eu-north-1"
+# The key of the documentation of the provider.
+KEY = "@example@"
+# SHA-256 of an empty file.
+EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+'''

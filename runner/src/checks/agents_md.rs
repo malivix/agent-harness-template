@@ -113,10 +113,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             output.findings.push(say(
                 &path,
                 None,
-                format!(
-                    "{count} lines, over the limit of {}",
-                    config.max_nested_lines
-                ),
+                too_long(count, config.max_nested_lines),
                 &format!(
                     "cut this AGENTS.md to {} lines; link the detail instead",
                     config.max_nested_lines
@@ -132,7 +129,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             "delete AGENTS.override.md; Codex reads it in place of AGENTS.md",
         ));
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 /// The findings of the Claude file `claude`: its first line, its length, or its absence.
@@ -157,7 +154,7 @@ fn claude_findings(output: &mut CheckOutput, claude: Option<&str>, config: &Agen
                 output.findings.push(say(
                     claude_path,
                     None,
-                    format!("{count} lines, over the limit of {}", config.max_lines),
+                    too_long(count, config.max_lines),
                     &format!(
                         "cut {} to {} lines; keep shared lines in {}",
                         config.claude_file, config.max_lines, config.root_map
@@ -198,11 +195,7 @@ fn root_findings(text: &str, config: &Agents) -> Vec<Finding> {
         findings.push(say(
             path,
             None,
-            format!(
-                "{} lines, over the limit of {}",
-                lines.len(),
-                config.max_lines
-            ),
+            too_long(lines.len(), config.max_lines),
             &format!(
                 "cut {} to {} lines; move detail into the linked docs",
                 config.root_map, config.max_lines
@@ -226,23 +219,19 @@ fn root_findings(text: &str, config: &Agents) -> Vec<Finding> {
         })
         .collect();
     findings.extend(order_findings(&sections, config));
-    match sections.iter().find(|(_, title, _)| title == "Safety") {
+    match safety_section(&lines) {
         None => findings.push(say(
             path,
             None,
             "no `## Safety` section".to_owned(),
             SAFETY_FIX,
         )),
-        Some((number, _, index)) => {
-            let length = section_length(&lines, *index);
+        Some((number, length)) => {
             if length > config.max_safety_lines {
                 findings.push(say(
                     path,
-                    Some(*number),
-                    format!(
-                        "the Safety section has {length} lines, over the limit of {}",
-                        config.max_safety_lines
-                    ),
+                    Some(number),
+                    safety_too_long(length, config.max_safety_lines),
                     &format!(
                         "cut the Safety section to {} lines; link the rule instead",
                         config.max_safety_lines
@@ -309,6 +298,28 @@ fn order_findings(sections: &[(u32, String, usize)], config: &Agents) -> Vec<Fin
         }
     }
     findings
+}
+
+/// The words for a file over its limit.
+pub(crate) fn too_long(count: usize, limit: usize) -> String {
+    format!("{count} lines, over the limit of {limit}")
+}
+
+/// The words for a Safety section over its limit.
+pub(crate) fn safety_too_long(count: usize, limit: usize) -> String {
+    format!("the Safety section has {count} lines, over the limit of {limit}")
+}
+
+/// The line of the heading `## Safety` and the length of its section, for the row
+/// `agent-instruction-length`.
+pub(crate) fn safety_section(lines: &[markdown::MdLine]) -> Option<(u32, usize)> {
+    let mut numbered = lines.iter().enumerate();
+    let is_safety = |line: &markdown::MdLine| {
+        line.kind == MdKind::Heading(2)
+            && markdown::heading(&line.text).is_some_and(|(_, title)| title == "Safety")
+    };
+    let (index, line) = numbered.find(|(_, line)| is_safety(line))?;
+    Some((line.number, section_length(lines, index)))
 }
 
 /// The lines of the section whose heading sits at `start`, up to the next `#` or `##`

@@ -1,0 +1,177 @@
+//! The `Answers` type.
+
+use super::{MeasureId, Row, RowReport};
+use crate::engine::Work;
+use crate::engine::answer::{
+    Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides,
+};
+use crate::engine::facts::{FactGroup, FactSet, SourceLanguage};
+
+/// Takes what a unit says about its due rows. What it says about another row is dropped.
+#[derive(Debug)]
+pub struct Answers<'a> {
+    rows: Vec<(&'a Row, RowReport)>,
+}
+
+impl<'a> Answers<'a> {
+    /// For these due rows of one unit.
+    #[must_use]
+    pub fn new(rows: &[&'a Row]) -> Self {
+        let rows = rows.iter().map(|&row| {
+            let report = RowReport {
+                row: row.id,
+                answers: RowAnswers::default(),
+                population: Vec::new(),
+            };
+            (row, report)
+        });
+        Self {
+            rows: rows.collect(),
+        }
+    }
+
+    /// True when the row is due. A unit asks before it does work for one row only.
+    #[must_use]
+    pub fn is_due(&self, row: MeasureId) -> bool {
+        self.rows.iter().any(|(due, _)| due.id == row)
+    }
+
+    /// True when the row looks at code in `language`.
+    pub(super) fn reads(&self, row: MeasureId, language: SourceLanguage) -> bool {
+        let mut rows = self.rows.iter();
+        rows.any(|(due, _)| due.id == row && due.reads(language))
+    }
+
+    /// Says that `examined` more items were looked at. Every row needs it, also with 0.
+    pub fn looked(&mut self, row: MeasureId, examined: u64) {
+        if let Some((_, report)) = self.find(row) {
+            let sum = report
+                .answers
+                .examined
+                .unwrap_or(0)
+                .saturating_add(examined);
+            report.answers.examined = Some(sum);
+        }
+    }
+
+    /// Adds a finding to a presence or an absence row.
+    pub fn finding(&mut self, row: MeasureId, finding: Finding) {
+        self.add(row, |claim, answers| {
+            let fits = claim != Claim::Value;
+            if fits {
+                answers.findings.push(finding);
+            }
+            fits
+        });
+    }
+
+    /// Adds a value to a value row. Give the values of the places that the change touches; the
+    /// others belong into [`Answers::population`], which takes far less memory.
+    pub fn value(&mut self, row: MeasureId, place: Place, sides: Sides, rests: Rests) {
+        self.add(row, |claim, answers| {
+            let fits = claim == Claim::Value;
+            if fits {
+                answers.values.push(Measurement {
+                    place,
+                    sides,
+                    rests,
+                });
+            }
+            fits
+        });
+    }
+
+    /// Adds the values of places that the change does not touch. Together with those of
+    /// [`Answers::value`] they are the population of a percentile. When the change touches no
+    /// place at all, they show that the unit measured and had nothing to report.
+    pub fn population(&mut self, row: MeasureId, values: impl IntoIterator<Item = f64>) {
+        if let Some((_, report)) = self.find(row) {
+            report.population.extend(values);
+            report.answers.others = report.population.len() as u64;
+        }
+    }
+
+    /// Says what could not be judged. The row is then never clear.
+    pub fn unknown(&mut self, row: MeasureId, gap: Gap) {
+        if let Some((_, report)) = self.find(row) {
+            report.answers.gaps.push(gap);
+        }
+    }
+
+    /// Says what could not be judged and hides nothing new, because it was in doubt before the change
+    /// too. The row is then never clear either.
+    pub(super) fn unknown_before(&mut self, row: MeasureId, gap: Gap) {
+        if let Some((_, report)) = self.find(row) {
+            report.answers.old_gaps.push(gap);
+        }
+    }
+
+    /// Says that the unit looked at each gap and each unclear link of the row, on every side. It named
+    /// those that can hide something new with [`Answers::unknown`], and [`Finding::at_base`] counts
+    /// those that can hide the finding at a base. All others are then no doubt about the change, and
+    /// `Answers::unknown_before` names them.
+    pub fn weighed(&mut self, row: MeasureId) {
+        if let Some((_, report)) = self.find(row) {
+            report.answers.is_weighed = true;
+        }
+    }
+
+    /// The reports, in the order of the rows. `result` is what the unit returned, and `work` is
+    /// the one of its view. An error that the unit met and did not pass on counts as well.
+    ///
+    /// What the unit found stays found. It is not called new any more, because what the unit says
+    /// about the base after an error may be a guess.
+    #[must_use]
+    pub fn finish(self, result: Result<(), Reason>, work: &Work) -> Vec<RowReport> {
+        let stopped = [result.err(), work.stopped()];
+        let missed = work.missed();
+        let reports = self.rows.into_iter().map(|(row, mut report)| {
+            for reason in stopped.into_iter().flatten() {
+                add_fault(&mut report.answers, reason);
+            }
+            for &(groups, reason) in &missed {
+                if groups == BASE && row.facts.has(FactGroup::Base) {
+                    report.answers.base_fault.get_or_insert(reason);
+                } else if row.facts.meets(groups) {
+                    add_fault(&mut report.answers, reason);
+                }
+            }
+            let own = report.answers.values.iter();
+            let own = own.filter_map(|value| value.sides.head.amount.as_number());
+            report.population.extend(own);
+            report.population.sort_unstable_by(f64::total_cmp);
+            report
+        });
+        reports.collect()
+    }
+
+    fn find(&mut self, row: MeasureId) -> Option<&mut (&'a Row, RowReport)> {
+        // A unit has at most 18 rows.
+        self.rows.iter_mut().find(|(due, _)| due.id == row)
+    }
+
+    /// A value for a presence row, or a finding for a value row, is a mistake of the unit. It
+    /// must not be lost, so it becomes a gap.
+    fn add(&mut self, row: MeasureId, put: impl FnOnce(Claim, &mut RowAnswers) -> bool) {
+        if let Some((due, report)) = self.find(row)
+            && !put(due.text.claim, &mut report.answers)
+        {
+            report.answers.gaps.push(Gap::whole(Reason::NotReported));
+        }
+    }
+}
+
+/// A missing base alone leaves the head as it is.
+const BASE: FactSet = FactSet::of(&[FactGroup::Base]);
+
+/// Makes a row incomplete on every side.
+fn add_fault(answers: &mut RowAnswers, reason: Reason) {
+    let gap = Gap::whole(reason);
+    if !answers.gaps.contains(&gap) {
+        answers.gaps.push(gap);
+    }
+    answers.base_fault.get_or_insert(reason);
+}
+
+#[cfg(test)]
+mod tests;

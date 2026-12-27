@@ -1,0 +1,41 @@
+# Five functions lose their annotations. The look-alike has more names than before and all are known.
+
+[any.fault]
+found = ["= 180 of 200 (90 %)"]
+[any.fault.files]
+"types.json" = '''
+{"succeeded": true, "correctCount": 180, "totalCount": 200}
+'''
+"types.base.json" = '''
+{"succeeded": true, "correctCount": 200, "totalCount": 200}
+'''
+
+[any.lookalike]
+found = ["= 210 of 210 (100 %)"]
+[any.lookalike.files]
+"types.json" = '''
+{"succeeded": true, "correctCount": 210, "totalCount": 210}
+'''
+"types.base.json" = '''
+{"succeeded": true, "correctCount": 200, "totalCount": 200}
+'''
+
+[any.beyond]
+found = ["= 199 of 200 (99.5 %)"]
+[any.beyond.files]
+"types.json" = '''
+{"succeeded": true, "correctCount": 199, "totalCount": 200}
+'''
+"types.base.json" = '''
+{"succeeded": true, "correctCount": 200, "totalCount": 200}
+'''
+
+[any.within]
+found = ["= 200 of 200 (100 %)"]
+[any.within.files]
+"types.json" = '''
+{"succeeded": true, "correctCount": 200, "totalCount": 200}
+'''
+"types.base.json" = '''
+{"succeeded": true, "correctCount": 200, "totalCount": 200}
+'''

@@ -1,0 +1,243 @@
+# The rows of the unit `database_rig`. See `measures/row_text.rs` for the fields.
+
+[calls-per-item]
+name = "Calls per item (N+1), SQL or remote"
+area = "Services and API"
+claim = "value"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "tests"]
+trust = "exact: for that entry if both sizes are under the page limit; needs a test with a size parameter"
+computes = "Run the same test with n1 and n2 rows, count statements or remote calls at the driver, slope g; two runs."
+threshold = "g no higher than merge base; 0 for new entries with a batch form"
+unknown_when = "no started system"
+fault = "Loop that loads each order's customer: g=1"
+lookalike = "One query with IN over all IDs: g=0; page limit hit says unknown"
+proof = "rig"
+
+[replication-lag]
+name = "Replication lag and convergence time"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: resolution of the poll"
+computes = "Write a marker, poll all replicas until equal, report maximum and P99; O(polls)."
+threshold = "declared freshness limit"
+unknown_when = "no started system"
+fault = "A replica held back by 30 s"
+lookalike = "A replica removed on purpose from the list"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[queries-off-schema]
+name = "Queries that do not fit the schema"
+area = "Databases"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence", "base"]
+trust = "exact: for literal queries through PREPARE; built SQL is unread and counted"
+computes = "Apply migrations to an empty database of the declared kind, PREPARE each literal query, compare types, head minus base, print readable share; O(queries); without a database only our own name check of tables and columns runs, marked as partial."
+threshold = "0; print C"
+unknown_when = "no started system; SQL built at run time"
+fault = "SELECT emial FROM users"
+lookalike = "A query on a temporary table or view created in the same script"
+proof = "rig"
+note = "The class file says verify. A rig never starts in the local answer, so this runs in CI."
+
+[old-release-new-schema]
+name = "Old release on the new schema"
+area = "Databases"
+claim = "presence"
+looks_at = "both"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "base", "formats"]
+trust = "exact: for what the base tests touch"
+computes = "Start a database, apply head migrations over filled data, run base queries by PREPARE or base tests; O(queries) or one test run."
+threshold = "0"
+unknown_when = "no started system; report absent or cut"
+fault = "Column renamed in one step: base query fails"
+lookalike = "New nullable column"
+proof = "rig"
+
+[planner-q-error]
+name = "q-error of the planner"
+area = "Databases"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "formats", "runs"]
+trust = "exact: for that data; test data does not resemble production"
+computes = "Run EXPLAIN (ANALYZE, FORMAT JSON) for declared queries, max(est/act, act/est) for each node with at least 1 row; one query run each."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: explains a slow query)"
+unknown_when = "no started system; SQL built at run time"
+fault = "Correlated columns: estimated 1, actual 5,000"
+lookalike = "A table without ANALYZE after loading: run it first"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[pages-per-row]
+name = "Pages read per returned row"
+area = "Databases"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "worse", bad = "above" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats"]
+trust = "approximate: depends on fill and layout; repeat after VACUUM"
+computes = "EXPLAIN (ANALYZE, BUFFERS) at two data sizes, (hit+read)/max(1,rows), compare growth with base; two runs."
+threshold = "growth no worse than merge base; aggregates are exempt"
+unknown_when = "no started system; SQL built at run time"
+fault = "Sequential scan for one row: pages grow with the table"
+lookalike = "COUNT(*) over the table is exempt"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[query-time]
+name = "Query time guideline"
+area = "Databases"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", over = 50 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: other hardware and cache"
+computes = "Second run of each declared query on a production-size copy, execution time without planning; one run each."
+threshold = "GitLab: ask above 50 ms warm, optimise above 100 ms; 1 s for background work"
+unknown_when = "no started system; no export given"
+fault = "A 400 ms lookup"
+lookalike = "A background report under 1 s"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[business-rule-under-parallel]
+name = "Business rule under parallel calls"
+area = "Databases"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "declared", "tests"]
+trust = "exact: a break is real; zero is a bound only"
+computes = "w workers start on a barrier and run the declared operation k rounds, check the rule after each; the same run must catch a planted check-then-write fault; O(k w)."
+threshold = "0, and the planted race is found"
+unknown_when = "no started system; nothing declared"
+fault = "Read balance then update without a lock: goes negative"
+lookalike = "UPDATE ... WHERE balance >= x"
+proof = "rig"
+
+[db-lock-order-cycles]
+name = "Lock order cycles and deadlock rate"
+area = "Databases"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats"]
+trust = "approximate: table-level order gives false cycles, row order needs keys"
+computes = "From statement logs of tests take the table or row lock order for each transaction, build edges, Tarjan; production part divides deadlocks by transactions; O(V+E)."
+threshold = "shown; each serialization or deadlock error needs a retry in code"
+unknown_when = "no started system; SQL built at run time"
+fault = "T1 updates a then b, T2 updates b then a"
+lookalike = "Both update rows sorted by key"
+proof = "smoke"
+
+[constraint-coverage]
+name = "Schema constraint coverage"
+area = "Databases"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats"]
+trust = "approximate: CHECK over functions cannot be solved, then unknown"
+computes = "For each new constraint generate one row that fits and one that breaks only it, insert in a transaction and roll back; O(constraints)."
+threshold = "1 for new constraints"
+unknown_when = "no started system"
+fault = "CHECK (qty > 0) written as qty >= 0: the refused row 0 is accepted"
+lookalike = "A row refused by another constraint first: not counted"
+proof = "rig"
+
+[restore-drill]
+name = "Restore drill: RTO and RPO reached"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: for that drill"
+computes = "Restore the newest backup into an empty instance, time it, compare counts and checksums, newest record gives RPO; O(data)."
+threshold = "at most the declared targets; no drill = unknown"
+unknown_when = "no started system; no incident file"
+fault = "Backup lacks one table"
+lookalike = "Rows written after the backup time are expected loss"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[isolation-anomalies]
+name = "Isolation anomalies in a recorded history"
+area = "Messaging and distributed consistency"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: when found; silence proves nothing"
+computes = "Run list-append transactions on the started database, infer ww, wr, rw edges, find forbidden cycles with Tarjan and classify; near linear."
+threshold = "0"
+unknown_when = "no started system"
+fault = "Two transactions each miss the other's append at serializable: G2"
+lookalike = "The same cycle under a declared weaker level"
+proof = "rig"
+
+[query-config-mutants]
+name = "Mutants of queries, configuration and types"
+area = "Mutation"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence"]
+trust = "approximate: equal results may come from thin test data"
+computes = "Intercept statements at the driver by a proxy or test hook, apply join, NULL, limit and grouping operators to changed queries, rerun reaching tests on a started database; O(mutants x tests)."
+threshold = "changed query without any killed mutant: ask"
+unknown_when = "no started system; tool absent"
+fault = "LEFT JOIN to INNER JOIN survives"
+lookalike = "ORDER BY removed where the caller sorts again: equivalent"
+proof = "rig"

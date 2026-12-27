@@ -1,0 +1,230 @@
+# A parameter gets another name and the comment keeps the old one. Beside it a comment whose name
+# the body still uses, and one that changed with the code.
+
+[rust.fault]
+found = ["a.rs:3 rate = 1"]
+[rust.fault.base]
+"a.rs" = '''
+/// Adds the tax.
+///
+/// * `rate` - the share in percent.
+fn add_tax(price: u32, rate: u32) -> u32 {
+    price + price * rate / 100
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+/// Adds the tax.
+///
+/// * `rate` - the share in percent.
+fn add_tax(price: u32, percent: u32) -> u32 {
+    price + price * percent / 100
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+/// Adds the tax by `rate`.
+#[must_use]
+fn add_tax(price: u32, rate: u32) -> u32 {
+    price + price * rate / 100
+}
+
+/// Drops the part above `most`.
+fn cut(price: u32, most: u32) -> u32 {
+    price.min(most)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+/// Adds the tax by `rate`.
+#[must_use]
+fn add_tax(price: u32) -> u32 {
+    let rate = load();
+    price + price * rate / 100
+}
+
+/// Drops the part above `limit`.
+fn cut(price: u32, limit: u32) -> u32 {
+    price.min(limit)
+}
+'''
+
+[python.fault]
+found = ["a.py:6 rate = 1", "a.py:15 most = 1", "a.py:24 account = 1"]
+[python.fault.base]
+"a.py" = '''
+def add_tax(price, rate):
+    """Add the tax.
+
+    Args:
+        price: the price in cents.
+        rate (int): the share in percent.
+    """
+    return price + price * rate // 100
+
+
+def cut(price, most):
+    """Drop a part.
+
+    :param price: the price in cents.
+    :param int most: the highest price.
+    """
+    return min(price, most)
+
+
+def pay(price, account):
+    """
+    Parameters
+    ----------
+    account : str
+        Who pays.
+    """
+    return send(price, account)
+'''
+[python.fault.files]
+"a.py" = '''
+def add_tax(price, percent):
+    """Add the tax.
+
+    Args:
+        price: the price in cents.
+        rate (int): the share in percent.
+    """
+    return price + price * percent // 100
+
+
+def cut(price, limit):
+    """Drop a part.
+
+    :param price: the price in cents.
+    :param int most: the highest price.
+    """
+    return min(price, limit)
+
+
+def pay(price, payer):
+    """
+    Parameters
+    ----------
+    account : str
+        Who pays.
+    """
+    return send(price, payer)
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def add_tax(price, rate):
+    """Add the tax.
+
+    Args:
+        rate: the share in percent.
+
+    Returns:
+        price: the new price.
+    """
+    return price + price * rate // 100
+'''
+[python.lookalike.files]
+"a.py" = '''
+def add_tax(cents, rate):
+    """Add the tax.
+
+    Args:
+        rate: the share in percent.
+
+    Returns:
+        price: the new price.
+    """
+    return cents + cents * rate // 100
+'''
+
+[typescript.fault]
+found = ["a.ts:3 rate = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+/**
+ * Adds the tax.
+ * @param {number} rate the share in percent
+ */
+export function addTax(price: number, rate: number): number {
+  return price + (price * rate) / 100;
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+/**
+ * Adds the tax.
+ * @param {number} rate the share in percent
+ */
+export function addTax(price: number, percent: number): number {
+  return price + (price * percent) / 100;
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+/**
+ * Adds the tax.
+ * @param {number} rate the share in percent
+ */
+export function addTax(price: number, rate: number): number {
+  return price + (price * rate) / 100;
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+/**
+ * Adds the tax.
+ * @param {number} percent the share in percent
+ */
+export function addTax(price: number, percent: number): number {
+  return price + (price * percent) / 100;
+}
+'''
+
+[go.fault]
+found = ["a.go:3 rate = 1"]
+[go.fault.base]
+"a.go" = '''
+package shop
+
+// AddTax adds the share `rate`.
+func AddTax(price int, rate int) int {
+	return price + price*rate/100
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package shop
+
+// AddTax adds the share `rate`.
+func AddTax(price int, percent int) int {
+	return price + price*percent/100
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package shop
+
+// AddTax adds the share `rate`.
+func AddTax(price int, rate int) int {
+	return price + price*rate/100
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package shop
+
+// AddTax adds the share `rate`.
+func AddTax(price int) int {
+	rate := load()
+	return price + price*rate/100
+}
+'''

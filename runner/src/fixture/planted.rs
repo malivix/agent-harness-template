@@ -1,0 +1,144 @@
+//! The planted cases of all rows, built into the runner.
+//!
+//! A case names files that are written, and some of its files are run. So no case ever comes from
+//! the project that is checked: everybody who can add a file to it could write anywhere.
+
+/// The cases of a row, from the folder of its unit.
+macro_rules! cases {
+    ($unit:literal: $($row:literal),+ $(,)?) => {
+        ($unit, &[$(($row, include_str!(concat!(
+            "../../../fixtures/measures/", $unit, "/", $row, "/cases.toml"
+        )))),+])
+    };
+}
+
+/// The rows of a unit, each with its cases.
+type Rows = &'static [(&'static str, &'static str)];
+
+/// Each folder of `fixtures/measures/`. A test names the ones that are missing here.
+const CASES: &[(&str, Rows)] = &[
+    cases!("copies":
+        "copy-left-behind",
+        "near-copies",
+        "new-copies"),
+    cases!("coverage":
+        "branch-coverage",
+        "crap",
+        "error-paths-tested",
+        "function-coverage",
+        "line-coverage"),
+    cases!("dependencies":
+        "dependency-graph-counts",
+        "invented-packages",
+        "undeclared-dependencies",
+        "unused-dependencies"),
+    cases!("existing":
+        "agent-instruction-length",
+        "checks-really-ran",
+        "commit-form",
+        "generated-equal-source",
+        "new-secrets",
+        "protected-files-changed"),
+    cases!("fixtures":
+        "planted-fault-per-check"),
+    cases!("graph":
+        "fan-in-fan-out",
+        "forbidden-link",
+        "largest-cyclic-group",
+        "new-dependency-cycle",
+        "reach-of-change"),
+    cases!("handlers":
+        "lost-cause",
+        "overbroad-handler",
+        "swallowed-errors"),
+    cases!("marks":
+        "atoms-of-confusion",
+        "comment-noise",
+        "commented-code-and-stubs",
+        "literals-and-clumps",
+        "suppressed-warnings",
+        "type-escapes",
+        "unsafe-code",
+        "unsafe-package"),
+    cases!("overlay":
+        "fix-red-green",
+        "old-tests-respected"),
+    cases!("shape":
+        "abc-size",
+        "cognitive-complexity",
+        "cyclomatic-complexity",
+        "cyclomatic-variants",
+        "maintainability-index",
+        "nesting-depth",
+        "npath-acpath",
+        "wmc-nom-fields"),
+    cases!("size":
+        "arguments-and-flags",
+        "file-length",
+        "function-length",
+        "halstead",
+        "lines-of-code",
+        "written-type-complexity"),
+    cases!("test_reports":
+        "broken-properties",
+        "examples-that-run",
+        "generator-discard-share",
+        "generator-label-coverage",
+        "requirement-test-links",
+        "test-pass-gate",
+        "test-time",
+        "threats-with-test"),
+    cases!("tests":
+        "assertions-per-changed-test",
+        "code-knows-test",
+        "tests-in-quarantine",
+        "tests-without-check",
+        "weakened-tests"),
+    cases!("tool_reports":
+        "formatter-differences",
+        "match-exhaustiveness",
+        "type-and-lint-findings",
+        "type-coverage",
+        "useless-operations"),
+    cases!("words":
+        "name-contradicts-code",
+        "spelling",
+        "stale-comment",
+        "unit-missing-in-name"),
+];
+
+/// The text of the cases of `row`.
+pub(crate) fn planted(unit: &str, row: &str) -> Option<&'static str> {
+    let (_, rows) = CASES.iter().find(|(name, _)| *name == unit)?;
+    let (_, text) = rows.iter().find(|(name, _)| *name == row)?;
+    Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn the_runner_has_each_case_of_the_repository() {
+        let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/measures");
+        let names = |folder: &Path| -> Vec<String> {
+            let entries = std::fs::read_dir(folder).unwrap().map(Result::unwrap);
+            let folders = entries.filter(|entry| entry.path().is_dir());
+            let names = folders.map(|entry| entry.file_name().into_string().unwrap());
+            names.collect()
+        };
+        let mut count = 0;
+        for unit in names(&cases) {
+            for row in names(&cases.join(&unit)) {
+                let path = cases.join(&unit).join(&row).join("cases.toml");
+                let text = std::fs::read_to_string(&path).unwrap();
+                assert_eq!(planted(&unit, &row), Some(&*text), "{unit}/{row}");
+                count += 1;
+            }
+        }
+        let built_in: usize = CASES.iter().map(|(_, rows)| rows.len()).sum();
+        assert_eq!(count, built_in);
+    }
+}

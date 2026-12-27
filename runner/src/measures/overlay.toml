@@ -1,0 +1,40 @@
+# The rows of the unit `overlay`. See `measures/row_text.rs` for the fields.
+
+[fix-red-green]
+name = "Fix test red before, green after"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+# The adapter reads the base and the commits itself.
+facts = ["evidence"]
+trust = "approximate: a compile error on the old tree is unknown, not red; the failure may have another cause than the bug"
+computes = "For a commit of type fix: check out the merge base in a throwaway folder, overlay only the changed test files, run the changed tests, require fail there and pass on head; O(one base build + changed tests)."
+threshold = "proven for each change of type fix"
+unknown_when = "a side does not build; a test calls a new name, was skipped, was not built or is not steady; a changed file has helpers alone; TypeScript; shallow or partial clone"
+fault = "A fix with a new test that also passes on the old code: not proven"
+lookalike = "A fix whose new test needs a new function: unknown (old tree does not build), not a fault"
+proof = "rig"
+tried = "74"
+
+[old-tests-respected]
+name = "Old tests respected"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+# The adapter reads the base and the commits itself.
+facts = ["evidence"]
+trust = "approximate: a wanted behaviour or API change also breaks old tests; no build means unknown"
+computes = "Overlay the base version of each changed or deleted test file on the head tree in a throwaway folder, run it, list tests that passed on base and fail on head; O(one build + those tests)."
+threshold = "each one is named in the task or answered; a wanted change of behaviour may break an old test"
+unknown_when = "a side does not build; an old test does not pass on its own code or lacks a name; TypeScript; no merge base"
+fault = "The change edits the expected value of an old test from 3 to 4 and the code now returns 4"
+lookalike = "An old test that only got a new name: its old text still passes"
+proof = "rig"

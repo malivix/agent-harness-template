@@ -100,6 +100,8 @@ struct State {
     edited: bool,
     /// True when a step started since `edited` was looked at.
     ran: bool,
+    /// The steps that did not run, because their pass holds.
+    reused: BTreeSet<String>,
     /// The ignored files after the last steps that ended. `None` in it says that they cannot be
     /// read.
     ignored: OnceCell<Option<ignored::Files>>,
@@ -231,8 +233,18 @@ impl<'a> Reuse<'a> {
             // A later step that overlaps sees already what this one reads now.
             let key = key.map_or_else(|| self.never(&state), str::to_owned);
             state.outputs.reads(&step.id, key);
+        } else {
+            state.reused.insert(step.id.clone());
         }
         pass
+    }
+
+    /// True for an ignored file as the steps left it whose passes this run reuses: they would
+    /// write the same again. `path` starts at the root.
+    pub(super) fn vouches_for(&self, path: &Path) -> bool {
+        let state = self.state();
+        let mut writers = state.outputs.writers(path).peekable();
+        writers.peek().is_some() && writers.all(|step| state.reused.contains(step))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

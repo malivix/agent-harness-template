@@ -13,14 +13,14 @@ const IN_TEST: &str = "escape in a test";
 
 /// The comments that turn type checking off. One that names its rule, `type: ignore[arg]`, is none.
 #[rustfmt::skip]
-const ESCAPES: &[&str] = &[
+pub(crate) const ESCAPES: &[&str] = &[
     "type: ignore", "type:ignore", "pyright: ignore", "mypy: ignore-errors", "@ts-ignore",
     "@ts-expect-error", "@ts-nocheck",
 ];
 
 /// The comments that turn all rules off, when no rule follows.
 #[rustfmt::skip]
-const BLANKETS: &[&str] = &[
+pub(crate) const BLANKETS: &[&str] = &[
     "noqa", "ruff: noqa", "flake8: noqa", "pylint: disable", "nosec", "nolint", "eslint-disable",
     "eslint-disable-line", "eslint-disable-next-line", "oxlint-disable", "oxlint-disable-next-line",
 ];
@@ -72,7 +72,8 @@ pub(super) fn found(files: &[Changed]) -> Vec<Found> {
             } else {
                 String::new()
             };
-            Found::one(measure, &format!("{path}:{line} `{text}`{more}"))
+            let place = format!("{path}:{line} `{text}`{more}");
+            Found::one(measure, &place).in_source(path.as_ref())
         });
     rows.collect()
 }

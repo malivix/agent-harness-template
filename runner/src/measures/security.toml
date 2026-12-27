@@ -1,0 +1,152 @@
+# The rows of the unit `security`. See `measures/row_text.rs` for the fields.
+
+[superlinear-regex]
+name = "Super-linear regular expressions"
+area = "Performance"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript"]
+facts = ["literals", "links", "base"]
+trust = "approximate: backreferences and lookaround give unknown; Rust regex and Go regexp are linear by design"
+computes = "Parse each new constant pattern into an NFA, search a state with two different loops on one word (product automaton) and joined loops, build an attack string, confirm by a timed run where the language runtime exists; O(m^2) and O(m^3)."
+threshold = "new pattern on outside input, confirmed by the run = 0"
+unknown_when = "doubtful links"
+fault = "(a+)+$ on outside input"
+lookalike = "(ab)+$ or a+b+$, which are linear"
+proof = "judged"
+
+[dangerous-calls]
+name = "Dangerous call list"
+area = "Security"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "imports", "text", "base"]
+trust = "approximate: aliases by assignment are missed"
+computes = "Rule table of calls resolved through imports (eval, shell=True, unsafe deserialisation, disabled certificate check), (rule, file, normalised line) head minus base; O(bytes)."
+threshold = "0 new without a reason"
+unknown_when = "doubtful links; unresolved imports"
+fault = "subprocess.run(cmd, shell=True)"
+lookalike = "A method of ours named eval; the text in a comment"
+proof = "judged"
+
+[crypto-misuse]
+name = "Wrong use of cryptography"
+area = "Security"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "go", "typescript", "rust"]
+facts = ["links", "imports", "literals", "def-use", "base"]
+trust = "approximate: values from other files are unknown"
+computes = "Match crypto calls by import, follow key, salt, IV, rounds and seed arguments back within function and module constants; O(changed files)."
+threshold = "0 new"
+unknown_when = "doubtful links; unresolved imports"
+fault = 'AES.new(b"0123456789abcdef", AES.MODE_ECB)'
+lookalike = "random.seed(1) in a test; a key from the environment"
+proof = "judged"
+
+[taint-flow]
+name = "New flow from input to a dangerous call (taint)"
+area = "Security"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["python", "typescript", "go"]
+facts = ["def-use", "links", "tree", "declared", "base"]
+trust = "heuristic: no aliasing, fields merged, dynamic calls missed"
+computes = "Function summaries (parameter to return or sink) by local def-use, joined over name-resolved calls to a fixpoint, sources and sinks from a table, head minus base with seen share; O(E x P^2)."
+threshold = "0 new unanswered"
+unknown_when = "nothing declared; doubtful links"
+fault = 'request.args["q"] put into an f-string for cursor.execute'
+lookalike = "The value bound as a parameter; passed through int()"
+proof = "smoke"
+
+[personal-data-flows]
+name = "New personal-data flows"
+area = "Privacy"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["python", "typescript", "go"]
+facts = ["def-use", "links", "declared", "base"]
+trust = "heuristic: field names such as name and address are vague"
+computes = "Same summaries as taint-flow with sources = declared or named personal fields and sinks = log, analytics, outside calls, minus base and allowed pairs; the marker part is secret-marker-in-logs; O(E x P^2)."
+threshold = "marker 0; each new pair answered"
+unknown_when = "nothing declared; doubtful links"
+fault = "log.info(user.email)"
+lookalike = "log.info(file.name)"
+proof = "smoke"
+
+[split-effect]
+name = "Split effect **(variant)**"
+area = "Messaging and distributed consistency"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript", "go", "rust"]
+facts = ["links", "tree", "def-use", "formats", "base"]
+trust = "heuristic: name-based calls and unknown transaction borders; frameworks that commit by themselves are missed"
+computes = "Mark functions with commit and outside effects from a call table, spread marks up the name-based call graph, report entries with both and neither outbox insert nor idempotency key; O(V+E)."
+threshold = "0 new unanswered"
+unknown_when = "doubtful links; SQL built at run time"
+fault = "db.commit() then send_mail() in one handler"
+lookalike = "Insert into the outbox table in the same transaction, a worker sends"
+proof = "smoke"
+
+[iso-5055-weaknesses]
+name = "ISO/IEC 5055 weakness counts"
+area = "Quality models"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "new", over = 0 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "literals", "def-use", "base"]
+trust = "heuristic: covers a small part of the list, no conformance claim"
+computes = "Group findings of our static rules that carry a CWE number by the four characteristics, new ones only, and print rules covered / rules of the standard; O(findings)."
+threshold = "0 new for the chosen rules"
+unknown_when = "doubtful links; part of the file unread"
+fault = "New eval on input under security"
+lookalike = "A characteristic with no covered rule says unknown, not 0"
+proof = "smoke"
+
+[test-data-leakage]
+name = "Leakage of test data"
+area = "Data quality and machine learning"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python"]
+facts = ["def-use", "links", "evidence", "base"]
+trust = "heuristic: pipelines spread over files are missed; row and time parts need data"
+computes = "In each script or notebook order fit, fit_transform and select calls against the split by def-use, report fits on data before the split; duplicate rows by hashing if data is given; O(nodes + N)."
+threshold = "0"
+unknown_when = "no data given; doubtful links"
+fault = "scaler.fit(X) then train_test_split(X)"
+lookalike = "Pipeline with cross_val_score; scaler.fit(X_train)"
+proof = "smoke"

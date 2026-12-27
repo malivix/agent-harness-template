@@ -1,0 +1,158 @@
+# The rows of the unit `marks`. See `measures/row_text.rs` for the fields.
+
+[commented-code-and-stubs]
+name = "Commented-out code and unfinished markers"
+area = "Copies and dead code"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: stubs by known names are close to exact; code in comments is a guess from token shape"
+computes = "New comment runs whose tokens look like statements (end marks, brackets, assignments in 2 or more lines); new TODO without an issue; new todo!, unimplemented!, NotImplementedError outside of a class, panic and throw with that text; O(tokens)."
+threshold = "0 new stubs"
+unknown_when = "no merge base; file unread"
+fault = "A new product function whose body is only NotImplementedError."
+lookalike = "An abstract method that raises NotImplementedError, or an example in a doc comment."
+proof = "judged"
+
+[atoms-of-confusion]
+name = "Atoms of confusion"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: patterns are exact as syntax; that they confuse was shown for C and only in part for others"
+computes = "A ternary directly inside of another one, and && beside || without brackets, new against base; O(tokens)."
+threshold = "0 new against the merge base, for the patterns proven in the language"
+unknown_when = "no merge base; file unread"
+fault = "A new nested ternary in TypeScript."
+lookalike = "A ternary in a call argument beside another one, not nested."
+proof = "smoke"
+
+[comment-noise]
+name = "Comment noise"
+area = "Naming, readability and documents"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base", "word-lists"]
+trust = "heuristic: word overlap"
+computes = "New single comments of 2 to 8 words that all stand in the next line too, where a sign such as += counts as its word; O(tokens)."
+threshold = "show new ones"
+unknown_when = "no merge base; file unread"
+fault = "// increment counter above counter += 1."
+lookalike = "A comment that says why the counter starts at 1."
+proof = "smoke"
+
+[type-escapes]
+name = "Type escapes"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+starts = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: written forms are exact; an alias of any and any from a library are missed; few new ones were useful (77)"
+computes = "New comments that turn type checking off, any, as unknown as, cast, transmute and *_unchecked calls outside of tests and without a reason; moved ones paired by their text; O(tokens)."
+threshold = "0 new without a reason"
+unknown_when = "no merge base; file unread"
+fault = "A new as any in a changed function."
+lookalike = "The word any in a comment or a string."
+proof = "smoke"
+tried = "77"
+
+[suppressed-warnings]
+name = "Suppressed warnings"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+starts = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: new marks are exact; a mark without effect needs one more linter run and is not found"
+computes = "New comments and attributes that turn all rules off without a rule name and a reason; moved ones paired; O(tokens)."
+threshold = "0 new without rule name and reason"
+unknown_when = "no merge base; file unread"
+fault = "A new noqa without a rule."
+lookalike = "A moved line with its old mark."
+proof = "judged"
+tried = "77"
+
+[unsafe-code]
+name = "Unsafe code"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+starts = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust"]
+facts = ["text", "tree", "settings", "base"]
+trust = "approximate: the keyword is exact in source; macros and dependencies need the compiler or their sources"
+computes = "New unsafe keywords and attributes outside the crates that harness/architecture.toml marks at the merge base; O(tokens)."
+threshold = "0 new outside marked crates"
+unknown_when = "no merge base; file unread; no harness/architecture.toml"
+fault = "A new unsafe block in an unmarked crate."
+lookalike = "The word unsafe in a string or a lint name."
+proof = "judged"
+
+[unsafe-package]
+name = "Use of the package unsafe"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: uses in the source are exact; packages outside of the project need their sources"
+computes = "New uses of the package unsafe under each name that a file gives it; O(tokens)."
+threshold = "0 new"
+unknown_when = "no merge base; file unread"
+fault = "A new unsafe.Sizeof in a changed function."
+lookalike = "The words unsafe.Pointer in a string or a comment."
+proof = "judged"
+
+[literals-and-clumps]
+name = "Repeated literals and data clumps"
+area = "Copies and dead code"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["literals", "tree", "text", "items", "base"]
+trust = "heuristic: equal text need not be one idea"
+computes = "New texts of 12 or more letters outside of tests that equal the one constant of the product with that text; groups of parameters are not looked for; O(tokens)."
+threshold = "new literal equal to a named constant that exists: medium"
+unknown_when = "no merge base"
+fault = "A new literal equal to an existing named constant, in a third file."
+lookalike = "The same word in three log messages."
+proof = "smoke"

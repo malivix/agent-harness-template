@@ -453,6 +453,8 @@ mod tests {
         let record = StepRecord {
             step: "fmt".to_owned(),
             examined: 3,
+            expected: None,
+            unread: Vec::new(),
             state: StepState::Fail,
             findings: vec![Finding {
                 qm: "QM-01".to_owned(),

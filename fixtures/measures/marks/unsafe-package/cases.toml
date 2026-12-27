@@ -1,0 +1,42 @@
+# A use of the package unsafe of Go, and its name in a comment and a string.
+
+[go.fault]
+found = ["a.go:6 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+import "unsafe"
+
+func load(path string) int {
+	return int(unsafe.Sizeof(path))
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+// load is not unsafe.Pointer work.
+func load(path string) int {
+	show("unsafe.Pointer")
+	return read(path)
+}
+'''

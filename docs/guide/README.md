@@ -97,7 +97,7 @@ flowchart LR
 | Need | Command or rule |
 | --- | --- |
 | Start a change | `harness workon feat/<name>`. At a multi-repo root, put `<repo>` first. Without Git, work in place. |
-| Check the change | `harness verify`. Its last lines give the result, the time against the 60 s target, the slowest step and what only CI runs. |
+| Check the change | `harness verify`. Its last lines give the result, the time against the 60 s target, the slowest step and what only CI runs. After a pass, at most 8 lines, or 10 without the step `measures`, say [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |

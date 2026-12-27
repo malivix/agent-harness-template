@@ -1,0 +1,8 @@
+# What was shown for each row. The level that counts is the lower one of catalog and proof, and a
+# row without an entry is weak. An entry looks like this:
+#
+# [new-dependency-cycle]
+# level = "medium"
+# experiment = "X7"
+# shown = "10 of 10 found, 0 of 20 false"
+# date = "2030-01-31"

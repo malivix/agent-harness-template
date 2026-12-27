@@ -1,0 +1,1 @@
+- rooms-of-killed-runs: **Proposed.** Each room of an adapter has a file beside it that its run keeps locked. A new run removes a room when that lock is open and older than one day. The lock alone is not enough: a run in a container may not see the lock of one outside.

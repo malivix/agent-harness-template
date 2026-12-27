@@ -67,6 +67,9 @@ pub(super) fn finish_check(
         text.push_str(&crate::commands::problem_line(id, finding));
         text.push('\n');
     }
+    for line in crate::verify::render::unread_lines(&output) {
+        text.extend(["not read, ", &line, "\n"]);
+    }
     write_log(log, &text)?;
     Ok(Ending::Checked(output))
 }

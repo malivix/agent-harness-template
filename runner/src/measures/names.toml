@@ -1,0 +1,211 @@
+# The rows of the unit `names`. See `measures/row_text.rs` for the fields.
+
+[definitions-to-open]
+name = "Definitions to open **(variant)**"
+area = "Data flow in a function"
+claim = "value"
+scope = "users"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "text", "tree", "items", "base"]
+trust = "heuristic: names are joined by name and import; doubtful names count once and are printed as a share"
+computes = "Sum the stored token counts of the function, of signatures and types it names, and of the bodies of callees that write state or can fail; O(names in f)."
+threshold = "changed function in the project's top 5 % and grown"
+unknown_when = "doubtful links; no merge base"
+fault = "A changed function that now names 25 project types from 14 files."
+lookalike = "A function that calls 25 functions of the standard library."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+
+[visibility-wider-than-use]
+name = "Visibility wider than use"
+area = "Architecture, graphs and modularity"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "links", "imports", "base"]
+trust = "heuristic: a use by reflection, macro or an outside package is not seen; an item with a common name is doubtful and counts as used"
+computes = "For each new visible item look for its name in files outside its module that can import it; none = finding, entry points and published roots left out; O(tokens)."
+threshold = "0 new outside a published interface"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A new exported helper that only its own file calls."
+lookalike = "A new exported item of the published package root."
+proof = "smoke"
+
+[breaking-interface-change]
+name = "Interface change and breaking change"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "both"
+scope = "users"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "tree", "types", "base"]
+trust = "approximate: signatures as written; inferred types, trait bounds, re-exports and default types need a compiler tool, so an added-only result is not proof of no break"
+computes = "Sorted merge of (path, kind, normalised signature) of base and head; removed, or changed without a compatible form = break; allowed when the version or a trailer declares it; O(items log items)."
+threshold = "0 undeclared breaks"
+unknown_when = "no merge base"
+fault = "A public function that loses a parameter in a published package."
+lookalike = "A new optional last parameter in Python or TypeScript."
+proof = "judged"
+
+[doors-opened-unused]
+name = "Doors opened and not used **(variant)**"
+area = "Architecture, graphs and modularity"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "imports", "links", "base"]
+trust = "heuristic, as visibility-wider-than-use"
+computes = "For each item made more visible count modules that may use it now minus before, and new real uses outside; O(new public items x depth)."
+threshold = "item with 0 new outside users: use the narrower visibility"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A function made public in the root with no new outside user."
+lookalike = "A function made visible to the one sibling that now calls it."
+proof = "smoke"
+
+[half-finished-move]
+name = "Half-finished move **(own)**"
+area = "Architecture, graphs and modularity"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "history", "base"]
+trust = "heuristic: a pair is guessed from call replacements on the same lines and can be wrong"
+computes = "In each commit pair removed and added callee names in the same hunk, 3 or more places make a pair; counters of both names per commit; report a change that adds a call of old; O(changed calls) per commit."
+threshold = "0 new calls of the old way"
+unknown_when = "shallow or partial clone; doubtful links"
+fault = "A new call of the old logger while 70 % of the calls use the new one."
+lookalike = "A replacement that happened in one place only."
+proof = "smoke"
+
+[unused-code]
+name = "Unused code"
+area = "Copies and dead code"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "links", "imports", "settings", "base"]
+trust = "heuristic by names: an item is reported only when its name occurs nowhere else, so it misses many and still fails on reflection, macros and frameworks; compilers are exact inside one unit"
+computes = "Mark from entry points, public roots, tests and configured names over the name graph; unmarked and new = finding, reached only from tests listed apart; O(V+E)."
+threshold = "0 new"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A new private function whose name occurs once."
+lookalike = "A handler that is registered by a decorator or attribute."
+proof = "judged"
+
+[orphans-of-change]
+name = "Orphans made by this change **(own)**"
+area = "Copies and dead code"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "items", "imports", "base", "change"]
+trust = "heuristic by names: a common name keeps an orphan alive (missed), reflection gives a false alarm"
+computes = "Start from the references that the change removed, items whose users fell to 0 go on a work list, repeat for what they alone used; O(removed references)."
+threshold = "0"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A change that drops the only call of a helper and leaves the helper."
+lookalike = "The last call moved to another file."
+proof = "smoke"
+
+[repair-by-removal]
+name = "Repair by removal"
+area = "Copies and dead code"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["links", "items", "settings", "base", "evidence"]
+trust = "heuristic: a rename is told by body hash, else it looks like a removal"
+computes = "Names declared at the base and not at head, minus renames and moves by body hash; finding if some file still names it or its tests went too; O(changed tokens)."
+threshold = "0 without a reason"
+unknown_when = "report absent or cut; doubtful links"
+fault = "A failing feature is removed with its test, while a document still names its command."
+lookalike = "A function renamed with all its users."
+proof = "smoke"
+tried = "77"
+
+[claims-without-change]
+name = "Claims without a change **(variant)**"
+area = "Git history and people"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["history", "change", "links", "base"]
+trust = "heuristic: verbs and names by pattern; says that the name is missing in the diff, not that the claim is false"
+computes = "Code words and paths of the message that exist in base or head; those after a claim verb that occur in no added or removed line and no changed function; O(message + diff)."
+threshold = "0 missing, or a reason"
+unknown_when = "doubtful links; no merge base"
+fault = "Message says removed parse_date and no line of the diff holds it."
+lookalike = "A message that names a function as the reason: used by parse_date."
+proof = "smoke"
+
+[dead-document-references]
+name = "Dead paths and links in documents"
+area = "Naming, readability and documents"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["documents", "files", "base"]
+trust = "exact: for relative links and paths; names are the row stale-names-in-documents"
+computes = "Relative paths and links in documents, tested against the file list of each side; O(document words)."
+threshold = "0 new"
+unknown_when = "file unread; no merge base"
+fault = "A document that links to a file which the change moved."
+lookalike = "A path inside a code example with a placeholder such as <name>."
+proof = "planted"
+
+[stale-names-in-documents]
+name = "Stale names in documents (second half of the row above)"
+area = "Naming, readability and documents"
+claim = "absence"
+looks_at = "both"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["documents", "links", "base"]
+trust = "heuristic: a code word can be an example or a name from outside"
+computes = "Code words in documents that the base index has and the head index has not; O(document words)."
+threshold = "0 new"
+unknown_when = "doubtful links; no merge base"
+fault = "A document that names a function which the change renamed."
+lookalike = "A change log entry that names the removed function."
+proof = "judged"

@@ -1,0 +1,480 @@
+# A sixth open block, and a chain of ten branches that is one block deep.
+
+[rust.fault]
+found = ["src/a.rs:1 run = 6"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    if ready {
+                        if ready {
+                            work();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    if ready {
+                        work();
+                    }
+                }
+            }
+        }
+    }
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 1"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn run() {
+    if a0 { work();
+    } else if a@1..9@ { work();
+    }
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn run() {
+    if a0 { work();
+    } else if a1 { work();
+    }
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 6"]
+[rust.beyond.files]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    if ready {
+                        if ready {
+                            work();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    if ready {
+                        work();
+                    }
+                }
+            }
+        }
+    }
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 run = 5"]
+[rust.within.files]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    if ready {
+                        work();
+                    }
+                }
+            }
+        }
+    }
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+fn run() {
+    if ready {
+        if ready {
+            if ready {
+                if ready {
+                    work();
+                }
+            }
+        }
+    }
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 run = 6"]
+[python.fault.files]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    if ready:
+                        if ready:
+                            work()
+'''
+[python.fault.base]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    if ready:
+                        work()
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 run = 1"]
+[python.lookalike.files]
+"src/a.py" = '''
+def run():
+    if a0: work()
+    elif a@1..9@: work()
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def run():
+    if a0: work()
+    elif a1: work()
+'''
+
+[python.beyond]
+found = ["src/a.py:1 run = 6"]
+[python.beyond.files]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    if ready:
+                        if ready:
+                            work()
+'''
+[python.beyond.base]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    if ready:
+                        work()
+'''
+
+[python.within]
+found = ["src/a.py:1 run = 5"]
+[python.within.files]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    if ready:
+                        work()
+'''
+[python.within.base]
+"src/a.py" = '''
+def run():
+    if ready:
+        if ready:
+            if ready:
+                if ready:
+                    work()
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 6"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          if (ready) {
+            if (ready) {
+              work();
+            }
+          }
+        }
+      }
+    }
+  }
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          if (ready) {
+            work();
+          }
+        }
+      }
+    }
+  }
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 1"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function run() {
+  if (a0) { work();
+  } else if (a@1..9@) { work();
+  }
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function run() {
+  if (a0) { work();
+  } else if (a1) { work();
+  }
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 6"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          if (ready) {
+            if (ready) {
+              work();
+            }
+          }
+        }
+      }
+    }
+  }
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          if (ready) {
+            work();
+          }
+        }
+      }
+    }
+  }
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 run = 5"]
+[typescript.within.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          if (ready) {
+            work();
+          }
+        }
+      }
+    }
+  }
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        if (ready) {
+          work();
+        }
+      }
+    }
+  }
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 run = 6"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					if ready {
+						if ready {
+							work()
+						}
+					}
+				}
+			}
+		}
+	}
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					if ready {
+						work()
+					}
+				}
+			}
+		}
+	}
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 run = 1"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if a0 { work()
+	} else if a@1..9@ { work()
+	}
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if a0 { work()
+	} else if a1 { work()
+	}
+}
+'''
+
+[go.beyond]
+found = ["src/a.go:3 run = 6"]
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					if ready {
+						if ready {
+							work()
+						}
+					}
+				}
+			}
+		}
+	}
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					if ready {
+						work()
+					}
+				}
+			}
+		}
+	}
+}
+'''
+
+[go.within]
+found = ["src/a.go:3 run = 5"]
+[go.within.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					if ready {
+						work()
+					}
+				}
+			}
+		}
+	}
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready {
+		if ready {
+			if ready {
+				if ready {
+					work()
+				}
+			}
+		}
+	}
+}
+'''

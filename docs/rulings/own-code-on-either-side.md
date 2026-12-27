@@ -1,0 +1,2 @@
+- own-code-on-either-side: **Proposed.** A file is own code for a change when it is own code before or after it. A file that loses its mark "generated" or leaves a vendored folder is judged from that change on, and what stood in it before counts as old.
+  - Before, such a file stayed generated for the whole change, so a new fault in it was silent.

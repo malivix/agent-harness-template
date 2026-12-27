@@ -1,0 +1,178 @@
+# Product code compares with a value of a test. In the look-alike it compares with a known status.
+
+[rust.fault]
+found = ['src/lib.rs:2 = 1']
+[rust.fault.base]
+"src/lib.rs" = '''
+pub fn total(input: &str) -> usize {
+    input.len()
+}
+'''
+[rust.fault.files]
+"src/lib.rs" = '''
+pub fn total(input: &str) -> usize {
+    if input == "case-7f3" {
+        return 42;
+    }
+    input.len()
+}
+'''
+"tests/cart.rs" = '''
+#[test]
+fn adds() {
+    assert_eq!(total("case-7f3"), 42);
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub fn is_gone(status: u16) -> bool {
+    status > 1
+}
+'''
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub fn is_gone(status: u16) -> bool {
+    status == 404
+}
+'''
+"tests/cart.rs" = '''
+#[test]
+fn adds() {
+    assert!(is_gone(404));
+}
+'''
+
+[python.fault]
+found = ['cart.py:2 = 1']
+[python.fault.base]
+"cart.py" = '''
+def total(name):
+    return len(name)
+'''
+[python.fault.files]
+"cart.py" = '''
+def total(name):
+    if name == 'case-7f3':
+        return 42
+    return len(name)
+'''
+"tests/test_cart.py" = '''
+def test_total():
+    assert total("case-7f3") == 42
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"cart.py" = '''
+def is_gone(status):
+    return status > 1
+'''
+[python.lookalike.files]
+"cart.py" = '''
+def is_gone(status):
+    return status == 404
+'''
+"tests/test_cart.py" = '''
+def test_gone():
+    assert is_gone(404)
+'''
+
+[typescript.fault]
+found = ['cart.ts:2 = 1']
+[typescript.fault.base]
+"cart.ts" = '''
+export function total(name: string) {
+  return name.length;
+}
+'''
+[typescript.fault.files]
+"cart.ts" = '''
+export function total(name: string) {
+  if (name === "case-7f3") return 42;
+  return name.length;
+}
+'''
+"tests/cart.test.ts" = '''
+test("adds", () => {
+  expect(total("case-7f3")).toBe(42);
+});
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"cart.ts" = '''
+export const gone = (status: number) => status > 1;
+'''
+[typescript.lookalike.files]
+"cart.ts" = '''
+export const gone = (status: number) => status === 404;
+'''
+"tests/cart.test.ts" = '''
+test("gone", () => {
+  expect(gone(404)).toBe(true);
+});
+'''
+
+[go.fault]
+found = ['cart.go:4 = 1']
+[go.fault.base]
+"cart.go" = '''
+package cart
+
+func Total(name string) int {
+	return len(name)
+}
+'''
+[go.fault.files]
+"cart.go" = '''
+package cart
+
+func Total(name string) int {
+	if name == "case-7f3" {
+		return 42
+	}
+	return len(name)
+}
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if Total("case-7f3") != 42 {
+		t.Fatal("total")
+	}
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"cart.go" = '''
+package cart
+
+func Gone(status int) bool {
+	return status > 1
+}
+'''
+[go.lookalike.files]
+"cart.go" = '''
+package cart
+
+func Gone(status int) bool {
+	return status == 404
+}
+'''
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if !Gone(404) {
+		t.Fatal("gone")
+	}
+}
+'''

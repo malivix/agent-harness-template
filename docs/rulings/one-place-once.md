@@ -1,0 +1,1 @@
+- one-place-once: **Proposed.** `profile.md` names each function or file once and lists below it what each measure found there. Equal findings of one measure are one line with all line numbers. Areas and values with nothing to say are only counted, and `profile.json` keeps everything.

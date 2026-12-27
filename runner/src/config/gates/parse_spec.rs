@@ -10,6 +10,9 @@ pub struct ParseSpec {
     pub measure: Option<String>,
     /// A configured `JUnit` or SARIF path, or the absolute path bound to one test invocation.
     pub report: Option<String>,
+    /// The reports that the parser `facts` hands to its adapter. A row gets those in a form that it
+    /// can read.
+    pub reports: Vec<String>,
     /// The nextest output requested by `{nextest-junit}`, before binding the run directory.
     pub nextest: Option<super::NextestReport>,
     /// The regex of the `lines` parser, with the named groups `msg` and, optionally, `path`
@@ -23,6 +26,7 @@ impl ParseSpec {
         parser: None,
         measure: None,
         report: None,
+        reports: Vec::new(),
         nextest: None,
         pattern: None,
     };
@@ -31,5 +35,11 @@ impl ParseSpec {
     #[must_use]
     pub fn parser_of<'a>(&'a self, id: &'a str) -> &'a str {
         self.parser.as_deref().unwrap_or(id)
+    }
+
+    /// True for the step `id` when it asks an adapter.
+    #[must_use]
+    pub fn asks_adapter(&self, id: &str) -> bool {
+        self.parser_of(id) == "facts"
     }
 }

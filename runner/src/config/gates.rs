@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use toml::Spanned;
 
+use crate::adapters::{ADAPTERS, Adapter};
 use crate::checks::{self, CheckEntry};
 
 mod scope;
@@ -111,6 +112,8 @@ struct RawStep {
     parser: Option<String>,
     measure: Option<String>,
     report: Option<String>,
+    #[serde(default)]
+    reports: Vec<String>,
     pattern: Option<String>,
     dir: Option<String>,
     #[serde(default)]
@@ -345,6 +348,45 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
     }
 }
 
+/// The adapter that a step with the parser `facts` asks: its last argument.
+pub(crate) fn adapter_of(action: &Action) -> Option<&'static dyn Adapter> {
+    let Action::Program { args, .. } = action else {
+        return None;
+    };
+    let mut all = ADAPTERS.iter().copied();
+    all.find(|adapter| args.last().is_some_and(|last| last == adapter.name()))
+}
+
+/// An adapter goes with the parser `facts`, and `reports` with an adapter that reads some.
+fn check_facts(id: &str, name: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
+    let has_reports = !parse.reports.is_empty();
+    if name != "facts" {
+        return if has_reports {
+            Err(format!(
+                "step `{id}`: `reports` goes with the parser `facts`"
+            ))
+        } else {
+            Ok(())
+        };
+    }
+    let Some(adapter) = adapter_of(action) else {
+        return Err(format!(
+            "step `{id}`: the last argument of a step with the parser `facts` is the name of its \
+             adapter, such as `args = [\"adapter\", \"tool_reports\"]`"
+        ));
+    };
+    let asked = adapter.name();
+    match (adapter.reads_reports(), has_reports) {
+        (true, false) => Err(format!(
+            "step `{id}`: the adapter `{asked}` needs `reports`, the paths of the reports"
+        )),
+        (false, true) => Err(format!(
+            "step `{id}`: the adapter `{asked}` reads no report; delete `reports`"
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
 /// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
 /// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
@@ -364,6 +406,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
     let any = parse.parser.is_some()
         || parse.measure.is_some()
         || parse.report.is_some()
+        || !parse.reports.is_empty()
         || parse.pattern.is_some();
     if !any {
         return Ok(());
@@ -399,6 +442,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
             "step `{id}`: `report` goes with the `junit` and `sarif` parsers only"
         ));
     }
+    check_facts(id, name, parse, action)?;
     if name == "junit" && parse.report.is_none() && junit_paths == 0 {
         return Err(format!(
             "step `{id}`: parser `junit` needs `report`, the path of the JUnit XML file"
@@ -457,6 +501,7 @@ fn check_step(
         parser: raw.parser.take(),
         measure: raw.measure.take(),
         report: raw.report.take(),
+        reports: std::mem::take(&mut raw.reports),
         pattern: raw.pattern.take(),
     };
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
@@ -486,6 +531,12 @@ fn check_step(
         .and_then(|()| check_passthrough(&id, &env_passthrough))
         .and_then(|()| check_globs(&id, &raw.when_changed))
         .map_err(|message| (line, message))?;
+    // What an adapter reads is no input that a key could hold.
+    let reuse = if raw.reuse == Some(false) || parse.asks_adapter(&id) {
+        PassReuse::Never
+    } else {
+        PassReuse::Allowed
+    };
     Ok(Step {
         id,
         action,
@@ -505,11 +556,7 @@ fn check_step(
         } else {
             PreCommit::Skip
         },
-        reuse: if raw.reuse == Some(false) {
-            PassReuse::Never
-        } else {
-            PassReuse::Allowed
-        },
+        reuse,
         overlap: if raw.parallel == Some(true) {
             Overlap::Allowed
         } else {
@@ -547,6 +594,21 @@ fn check_tier(
                 format!(
                     "step id `{}` appears twice in its tier; rename one",
                     step.id
+                ),
+            ));
+        }
+        let asks = |own: &Step| {
+            let adapter = adapter_of(&own.action).filter(|_| own.parse.asks_adapter(&own.id));
+            adapter.map(Adapter::name)
+        };
+        if let Some(adapter) = asks(&step)
+            && let Some(other) = steps.iter().find(|other| asks(other) == Some(adapter))
+        {
+            return Err((
+                line,
+                format!(
+                    "the steps `{}` and `{}` ask the same adapter; give one of them all reports",
+                    other.id, step.id
                 ),
             ));
         }
@@ -626,6 +688,31 @@ mod tests {
             message.contains("only a fast step takes `pre_commit`"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_step_that_asks_an_adapter_names_reports_only_when_it_reads_them() {
+        let ask = |adapter: &str, more: &str| {
+            parse(&format!(
+                "[[fast]]\nid = \"{adapter}\"\nprogram = \"harness\"\nargs = [\"adapter\", \
+                 \"{adapter}\"]\nparser = \"facts\"\nmeasure = \"QM-01\"\ntimeout_s = 9\n{more}"
+            ))
+        };
+        let reports = "reports = [\"out/lcov.info\"]\n";
+        for (adapter, more) in [("overlay", ""), ("coverage", reports)] {
+            let file = ask(adapter, more).unwrap();
+            // An old pass would say nothing about this change.
+            assert_eq!(file.fast[0].reuse, PassReuse::Never, "{adapter}");
+        }
+        assert!(config_message(ask("coverage", "")).contains("needs `reports`"));
+        assert!(config_message(ask("overlay", reports)).contains("reads no report"));
+        assert!(config_message(ask("no-such-adapter", "")).contains("the name of its adapter"));
+        let other = format!("{PROGRAM}parser = \"exit-code\"\nmeasure = \"QM-01\"\n{reports}");
+        assert!(config_message(parse(&other)).contains("goes with the parser `facts`"));
+        let step = "[[fast]]\nid = \"b\"\nprogram = \"harness\"\nargs = [\"adapter\", \"overlay\"]\n\
+                    parser = \"facts\"\nmeasure = \"QM-01\"\ntimeout_s = 9\n";
+        let twice = format!("{step}{}", step.replace("\"b\"", "\"c\""));
+        assert!(config_message(parse(&twice)).contains("ask the same adapter"));
     }
 
     /// Without the key a step runs alone, so an older project keeps its order.

@@ -1,0 +1,151 @@
+# The rows of the unit `runtime_checkers`. See `measures/row_text.rs` for the fields.
+
+[memory-ub-findings]
+name = "Memory and undefined behaviour findings"
+area = "Runtime checkers and concurrency"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "go"]
+facts = ["evidence", "base"]
+trust = "exact: for executed paths; unsupported foreign calls make a test unknown"
+computes = "Run tests under Miri or a sanitizer, key findings by (kind, normalised stack function names), subtract the base, print tests run under the checker / tests; Miri is hundreds to thousands of times slower."
+threshold = "N = 0 when a changed function is on the stack; no run is unknown"
+unknown_when = "report absent or cut; no merge base"
+fault = "Out-of-bounds read in an unsafe block"
+lookalike = "A finding in a dependency also on base"
+proof = "rig"
+
+[data-races]
+name = "Data races"
+area = "Runtime checkers and concurrency"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["go", "rust"]
+facts = ["evidence", "base"]
+trust = "exact: for the seen order; silence proves nothing"
+computes = "Run go test -race (Rust: ThreadSanitizer on nightly), key by both access functions, subtract the base; O(1) for each access."
+threshold = "0 when a changed function is on the stack"
+unknown_when = "report absent or cut; no merge base"
+fault = "Two goroutines increment a counter without a lock"
+lookalike = "The same with an atomic counter"
+proof = "rig"
+
+[lock-order-cycles]
+name = "Lock order cycles"
+area = "Runtime checkers and concurrency"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "links"]
+trust = "approximate: only recorded orders; a static name-based version cannot tell lock instances apart"
+computes = "Record (thread, held set, new lock) through a wrapper or the race tool in tests, build edges and find strongly connected parts with Tarjan, drop cycles from one thread or under a common outer lock; O(V+E)."
+threshold = "new = 0 or a reason"
+unknown_when = "doubtful links"
+fault = "f locks A then B, g locks B then A"
+lookalike = "Two instances of one struct locked in address order"
+proof = "rig"
+
+[event-loop-slow-steps]
+name = "Slow steps of an event loop"
+area = "Runtime checkers and concurrency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["python", "typescript", "rust"]
+facts = ["evidence"]
+trust = "approximate: depends on the machine; a slow CI host adds steps"
+computes = "Turn on the slow-callback report of asyncio, event-loop delay histogram of Node or tokio-metrics during tests, count steps above T; O(1) for each step."
+threshold = "declared; tokio-metrics counts from 50 us"
+unknown_when = "report absent or cut"
+fault = "time.sleep(1) inside async def"
+lookalike = "A step slow only because the host was paused: repeat twice"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[sync-pair-coverage]
+name = "Synchronisation-pair coverage"
+area = "Runtime checkers and concurrency"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "go"]
+facts = ["evidence", "runs"]
+trust = "approximate: possible pairs are guessed from code, so the share is a lower bound"
+computes = "Remember the last critical section of each lock in a wrapper and mark (previous, current) pairs of different threads; O(1) for each lock use."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: changed locked block never paired: show)"
+unknown_when = "input unread"
+fault = "Block B never runs right after block A on another thread"
+lookalike = "Two blocks used by one thread only"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[schedules-explored]
+name = "Schedules explored and bug depth"
+area = "Runtime checkers and concurrency"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed" }
+run = "ci"
+languages = ["rust"]
+facts = ["tests", "evidence"]
+trust = "exact: within the bound and the tool's memory model"
+computes = "Run loom or shuttle tests of declared synchronisation code, read number of schedules and bound, print level; exponential, bounded by 2 preemptions."
+threshold = "own synchronisation code: all orders to 2 preemptions"
+unknown_when = "report absent or cut"
+fault = "Load then store on an atomic counter by two threads loses an update"
+lookalike = "fetch_add by two threads"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[lock-contention]
+name = "Lock contention"
+area = "Runtime checkers and concurrency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["go", "rust"]
+facts = ["evidence"]
+trust = "approximate: noise of the machine, sampled profile"
+computes = "Read the Go mutex profile or a lock wrapper's wait sums and divide by threads x wall time; O(1) for each slow lock."
+threshold = "paired with the base on a dedicated machine"
+unknown_when = "input unread"
+fault = "A global lock held for 10 ms by 8 workers"
+lookalike = "Many short uncontended locks"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[runtime-monitor]
+name = "Verdict of a runtime monitor"
+area = "Runtime checkers and concurrency"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "declared"]
+trust = "exact: given the log and the rule"
+computes = "Compile each declared rule to a small state machine, feed it logged test events, print broken, fulfilled or not yet known; O(events x rules)."
+threshold = "broken = 0; not yet known is printed"
+unknown_when = "nothing declared"
+fault = "Event send after close"
+lookalike = "A stream that ended before close: not yet known, not broken"
+proof = "rig"

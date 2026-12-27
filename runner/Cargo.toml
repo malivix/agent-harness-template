@@ -21,6 +21,11 @@ path = "src/main.rs"
 name = "step-probe"
 path = "src/bin/step-probe.rs"
 
+# It compares itself with answers that were written by hand.
+[[example]]
+name = "engine_dump"
+test = true
+
 [dependencies]
 cargo_metadata = "=0.23.1"
 globset = "=0.4.21"
@@ -38,6 +43,10 @@ inherits = "release"
 opt-level = 0
 
 [profile.dev]
+# The tests run the runner thousands of times. Without the optimizer they take 1.6 times the user
+# time, and a build after an edit is no faster. Only the first build takes longer. All checks of a
+# debug build stay on.
+opt-level = 1
 debug = "line-tables-only"
 
 [profile.dev.package."*"]

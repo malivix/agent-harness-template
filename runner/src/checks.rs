@@ -16,6 +16,7 @@ pub mod duplicates;
 pub mod generated_drift;
 mod inventory_checkout;
 pub mod links;
+pub mod measures;
 pub mod members;
 pub mod protected_diff;
 pub mod secrets;
@@ -40,8 +41,17 @@ pub use check_entry::CheckEntry;
 mod program_output;
 pub use program_output::ProgramOutput;
 
+mod project_facts;
+pub use project_facts::ProjectFacts;
+
+mod reading_cell;
+pub use reading_cell::ReadingCell;
+
+mod shared_reading;
+pub use shared_reading::SharedReading;
+
 mod parse_context;
-pub use parse_context::ParseContext;
+pub use parse_context::{ParseContext, Question};
 
 /// What a check reads.
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +79,9 @@ pub struct CheckContext<'a> {
     /// The copy of `harness/project.toml` whose trust-bearing keys judge the change: the
     /// merge base's copy, as [`Project::load_trusted`] picks it. The core checks read it.
     pub policy: &'a Project,
+    /// What the measure engine read. The first check that needs it fills it, and the whole run
+    /// shares it. `None` where a check runs alone and the engine is not wanted.
+    pub reading: Option<&'a ReadingCell>,
 }
 
 /// An in-process check.
@@ -135,6 +148,12 @@ pub const CHECKS: &[CheckEntry] = &[
         run: |ctx, _| protected_diff::run(ctx),
         harness: false,
         needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "measures",
+        run: |ctx, _| measures::run(ctx),
+        harness: false,
+        needs_merge_base: false,
     },
 ];
 

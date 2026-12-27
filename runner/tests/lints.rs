@@ -94,6 +94,7 @@ mod tests {
             root: &folder,
             started: SystemTime::now(),
             merge_base: None,
+            question: None,
         };
         (
             clippy::parse(&program_output, &context).unwrap(),

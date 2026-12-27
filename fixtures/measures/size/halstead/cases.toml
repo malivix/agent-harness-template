@@ -1,0 +1,125 @@
+# Volume: N x log2(n). 30 new names raise it; the new name of a local leaves it as it was.
+
+[rust.fault]
+found = ["src/a.rs:1 sum = 382.9"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn sum() {
+    let all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 + a21 + a22 + a23 + a24 + a25 + a26 + a27 + a28 + a29;
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn sum() {
+    let all = 1 + a0;
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 sum = 116.7"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn sum() {
+    let all = 1 + b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7;
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn sum() {
+    let all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7;
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 sum = 359.4"]
+[python.fault.files]
+"src/a.py" = '''
+def sum():
+    all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 + a21 + a22 + a23 + a24 + a25 + a26 + a27 + a28 + a29
+'''
+[python.fault.base]
+"src/a.py" = '''
+def sum():
+    all = 1 + a0
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 sum = 98.1"]
+[python.lookalike.files]
+"src/a.py" = '''
+def sum():
+    all = 1 + b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def sum():
+    all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 sum = 382.9"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function sum() {
+  const all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 + a21 + a22 + a23 + a24 + a25 + a26 + a27 + a28 + a29;
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function sum() {
+  const all = 1 + a0;
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 sum = 116.7"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function sum() {
+  const all = 1 + b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7;
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function sum() {
+  const all = 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7;
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 sum = 367.2"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func sum() {
+	all := 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 + a21 + a22 + a23 + a24 + a25 + a26 + a27 + a28 + a29
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func sum() {
+	all := 1 + a0
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 sum = 104.2"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func sum() {
+	all := 1 + b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func sum() {
+	all := 1 + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7
+}
+'''

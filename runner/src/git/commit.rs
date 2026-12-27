@@ -13,4 +13,6 @@ pub struct Commit {
     pub message: String,
     /// The paths the commit changed against its first parent. Empty for a merge.
     pub files: Vec<PathBuf>,
+    /// For a merge of the default branch, the paths it changed by hand.
+    pub updated: Option<Vec<PathBuf>>,
 }

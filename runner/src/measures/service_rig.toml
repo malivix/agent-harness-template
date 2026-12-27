@@ -1,0 +1,336 @@
+# The rows of the unit `service_rig`. See `measures/row_text.rs` for the fields.
+
+[latency-percentile]
+name = "Latency percentile"
+area = "Performance"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: machine noise; local values do not transfer to production"
+computes = "Open-arrival load at a declared rate, latency from due time into a log-linear histogram, order-statistic interval, refuse P95 below 59 and P99 below 299 samples; O(1) for each request."
+threshold = "declared limit, or paired interval above the base"
+unknown_when = "no started system"
+fault = "A 200 ms sleep on 10 % of requests raises P95"
+lookalike = "A stall of the load generator itself: run is unknown"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[throughput]
+name = "Throughput"
+area = "Performance"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: machine noise"
+computes = "Finished valid answers / time in the same run, only if the latency limit held; O(1) for each request."
+threshold = "declared limit, or paired interval below the base"
+unknown_when = "no started system"
+fault = "A global lock halves answers per second"
+lookalike = "Fast error answers must not count as finished"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[littles-law-check]
+name = "Little's law check"
+area = "Performance"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "fixed", under = 0.9, over = 1.1 }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: arithmetic; only meaningful in a steady state"
+computes = "From one load run compare mean inside N with X x R over the same window; three counters."
+threshold = "outside 0.9 to 1.1: the measurement is unknown"
+unknown_when = "no started system"
+fault = "A latency timer that starts after queueing: ratio 1.6"
+lookalike = "A ramp-up phase: excluded, else unknown"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[answers-off-contract]
+name = "Answers that do not match the contract"
+area = "Services and API"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats"]
+trust = "exact: for each tried request"
+computes = "Generate requests from the schema, send them to the started service, validate status, header and body against the schema, minus base; O(requests)."
+threshold = "0 new"
+unknown_when = "no started system"
+fault = 'Body has "id" as text where the schema says integer'
+lookalike = "An undocumented 5xx from a stopped test database: run is unknown"
+proof = "rig"
+
+[wrong-success-answers]
+name = "Wrong success and wrong error answers"
+area = "Services and API"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "heuristic: whether a fault is the client's is known only for schema violations"
+computes = "Classify recorded test answers: 2xx with an error body, 5xx on requests the schema rejects, 201 on GET, code outside 100-599, minus base; O(answers)."
+threshold = "0 new"
+unknown_when = "no started system"
+fault = '200 with {"error":"db down"}'
+lookalike = '200 with an empty field "errors": []'
+proof = "smoke"
+
+[operation-coverage]
+name = "Schema operation coverage"
+area = "Services and API"
+claim = "absence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["any"]
+facts = ["formats", "evidence"]
+trust = "exact: for recorded requests"
+computes = "Match recorded test requests to schema operations by path template, list changed ones never called; O(requests)."
+threshold = "name changed operations that no test calls"
+unknown_when = "input unread"
+fault = "Changed PUT /orders never called"
+lookalike = "A call through a gateway prefix that must be stripped"
+proof = "smoke"
+
+[cross-service-rule]
+name = "A rule across services"
+area = "Services and API"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: at the time of reading; too short a wait gives false alarms"
+computes = "After each injected failure and a settle time run one declared query for each store and compare sums; O(rules x runs)."
+threshold = "0"
+unknown_when = "no started system; nothing declared"
+fault = "Order paid, no payment record after the crash"
+lookalike = "A message still in the queue: wait, then judge"
+proof = "rig"
+tried = "70"
+
+[dependency-fault-coverage]
+name = "Dependency fault coverage"
+area = "Resilience, observability and operations"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "tests", "declared"]
+trust = "exact: for listed pairs"
+computes = "A proxy or client hook injects one of timeout, refuse, 5xx, bad body for each link and run, a pair counts if injected, reached and asserted; O(links x faults) test runs."
+threshold = "1 for new or changed links"
+unknown_when = "no started system; nothing declared"
+fault = "Link to payments never tested with a timeout"
+lookalike = "A link removed in this change"
+proof = "rig"
+tried = "70"
+
+[optional-became-critical]
+name = "Optional helper became critical"
+area = "Resilience, observability and operations"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared", "links"]
+trust = "exact: when run; the static form is heuristic"
+computes = "Block each dependency declared optional, call the critical entries, list failures, minus base; O(entries x optional)."
+threshold = "0 new"
+unknown_when = "no started system; nothing declared"
+fault = "Recommendations down gives 500 on checkout"
+lookalike = "A slower answer with an empty list"
+proof = "rig"
+
+[goodput-under-overload]
+name = "Goodput under overload and return"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: machine noise"
+computes = "Open load at 1x, 2x, 1x, count valid answers in time, time until normal after step down; one run."
+threshold = "no worse than merge base; recovery must happen without a restart"
+unknown_when = "no started system"
+fault = "Unbounded queue: goodput stays 0 after the step"
+lookalike = "Shed requests with 429 at stable goodput"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[resource-saturation]
+name = "Resource use and saturation"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: sampling hides bursts"
+computes = "Read busy time and wait length of each resource and pool during the load run; O(samples)."
+threshold = "declared target for the scarcest resource; without one, use above 70 % or any waiting is shown (Gregg)"
+unknown_when = "no started system"
+fault = "Pool of 10 with 40 waiting"
+lookalike = "High processor use of a batch job without waiting"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[fault-visibility]
+name = "Fault visibility"
+area = "Resilience, observability and operations"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "approximate: short tests need shortened windows"
+computes = "In the runs of dependency-fault-coverage evaluate alert rules on the scraped series and check that a named alert fires; O(runs)."
+threshold = "1 for critical links"
+unknown_when = "no started system; nothing declared"
+fault = "Dependency down, only a log line"
+lookalike = "A fault fully hidden by a retry within the SLO"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[denial-coverage]
+name = "Denial coverage"
+area = "Security"
+claim = "absence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats", "declared"]
+trust = "exact: for sent pairs"
+computes = "For each operation and role of the declared matrix send a request with a wrong role and with a foreign object, check refusal and unchanged state; O(operations x roles)."
+threshold = "V=0; DC=1 for changed operations"
+unknown_when = "no started system; nothing declared"
+fault = "User A reads /orders/7 of user B: 200"
+lookalike = "404 instead of 403 counts as refused"
+proof = "rig"
+
+[fan-out-tail]
+name = "Fan-out tail"
+area = "Performance"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: assumes independence, while slow calls usually come together"
+computes = "Largest number of overlapping child client spans of each entry gives w, measured slow share q, print 1-(1-q)^w; O(spans log spans)."
+threshold = "no worse than merge base; shown"
+unknown_when = "input unread"
+fault = "An entry that waits for 50 parallel calls"
+lookalike = "50 calls in sequence are not a fan-out"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[undeclared-service-links]
+name = "Undeclared service links"
+area = "Services and API"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "links", "formats", "declared"]
+trust = "approximate: traces show only what the run touched"
+computes = "Set differences of links from traces, code and declarations, extractor recall against traces; O(links)."
+threshold = "0 new undeclared links; print the recall next to it"
+unknown_when = "nothing declared; doubtful links"
+fault = "A calls C in a trace, C not declared"
+lookalike = "A telemetry exporter marked as expected"
+proof = "rig"
+
+[broken-traces]
+name = "Broken traces"
+area = "Resilience, observability and operations"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: sampling and lost exports look broken; use full sampling"
+computes = "Hash join of parent IDs over spans collected in the integration test, share of missing parents for each link; O(spans)."
+threshold = "0 on new links in the integration test"
+unknown_when = "input unread"
+fault = "A queue consumer starts without the parent context"
+lookalike = "A root span"
+proof = "rig"
+
+[erasure-completeness]
+name = "Erasure completeness"
+area = "Privacy"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: for declared stores; an undeclared one is missed"
+computes = "Plant a person with unique markers through the public way, erase, search every declared store for raw and hashed markers; one integration test."
+threshold = "0 outside declared exceptions"
+unknown_when = "no started system; nothing declared"
+fault = "Marker left in the search index"
+lookalike = "A legal invoice declared as exception"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[linearizability]
+name = "Linearizability of a history"
+area = "Messaging and distributed consistency"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: for yes and no on this history"
+computes = "Wing-Gong-Lowe search with memory for each key over short recorded histories, time limit gives unknown; exponential at worst."
+threshold = "yes; unknown is no pass"
+unknown_when = "input unread"
+fault = "A read returns the old value after a finished write"
+lookalike = "A read that overlaps the write and returns the old value"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"

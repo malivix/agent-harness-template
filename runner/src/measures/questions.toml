@@ -1,0 +1,152 @@
+# The rows of the unit `questions`. See `measures/row_text.rs` for the fields.
+
+[design-questions]
+name = "Design questions for the reviewer"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "imports", "links", "items"]
+trust = "heuristic: a judgment; findings 66 and 74 show that a model misses most faults and must not stop a change"
+computes = "The skill review-change asks at most 3 yes or no questions per change, only where the engine has evidence for one; no extra call. An answer without file and line counts as cannot tell."
+threshold = "each 'no' with evidence needs a repair or a reason"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A new layer that hides nothing: no, with the file."
+lookalike = "A new layer that hides a file format from its callers: yes."
+proof = "smoke"
+tried = "80, 84"
+
+[hidden-state]
+name = "Hidden state"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "def-use", "change", "evidence"]
+trust = "heuristic: the engine only names units with changeable state; the proof is a test that someone writes"
+computes = "List changed units that write a module variable, static or captured value; question: do two uses at once or in turn give the result of one use alone? Yes or no with the run test; O(tokens) for the list. Finding 69: no check saw hidden state."
+threshold = "each yes is answered"
+unknown_when = "report absent or cut; part of the file unread"
+fault = "A parser that keeps the last input in a module variable."
+lookalike = "A module variable that is filled once with constants."
+proof = "smoke"
+tried = "69"
+
+[unasked-surface]
+name = "Unasked surface **(variant)**"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "both"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "base", "settings", "formats", "task", "change"]
+trust = "heuristic: implied is a judgment; without the task text it is unknown"
+computes = "Set difference of public surface head minus base (names, commands, routes, settings, tables, dependencies), drop those whose words are in the task, ask one yes or no with the task sentence for the rest; O(surface), then one call."
+threshold = "each item is answered or removed"
+unknown_when = "no task text; SQL built at run time"
+fault = "A new admin route in a change that was asked to fix a date format."
+lookalike = "A new private helper for the asked fix."
+proof = "smoke"
+
+[unasked-decisions]
+name = "Unasked decisions **(own)**"
+area = "Code written by agents"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["task", "change", "evidence"]
+trust = "heuristic: a judgment; finding 79 found 43 to 52 % worth reading"
+computes = "Question for each new branch, limit, default, order or rounding whose reversal fails no test: is it named in the task or a rule, yes or no, quote the sentence; one model call."
+threshold = "each one is answered: wanted, or removed"
+unknown_when = "no task text; tool absent"
+fault = "New silent limit of 100 rows, not in the task"
+lookalike = "A constant that repeats a value of the task"
+proof = "smoke"
+tried = "79"
+
+[normal-form]
+name = "Normal form"
+area = "Databases"
+claim = "presence"
+looks_at = "both"
+scope = "run"
+level = "weak"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["formats", "declared", "base"]
+trust = "heuristic: dependencies live in people's heads; mining them needs data"
+computes = "Question for each new column: is this fact already stored elsewhere, yes or no, name table and column; declared dependencies allow a 3NF test by attribute closure, exponential in key size."
+threshold = "ask for each new duplicated fact; no share"
+unknown_when = "nothing declared"
+fault = "customer_city added to orders beside customer_id"
+lookalike = "price_at_purchase copied on purpose as history"
+proof = "smoke"
+
+[ssvc]
+name = "SSVC decision"
+area = "Security"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "heuristic: two of four answers are a person's"
+computes = "Questions: is it exploited now, can it be automated, is impact total, does it hit what users need, each yes or no with evidence; then the CISA table; O(1)."
+threshold = "Act = at once"
+unknown_when = "index missing or old; nothing declared"
+fault = "Exploited, automatable, on a public service: Act"
+lookalike = "Hole in a build-only tool: Track"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[owasp-risk-rating]
+name = "OWASP Risk Rating"
+area = "Security"
+claim = "presence"
+scope = "run"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["any"]
+facts = ["change", "declared"]
+trust = "heuristic: a judgment"
+computes = "Sixteen scores by a person replaced by one question: does this change open a way for an outsider to read or change others' data, yes or no, name the path; O(1)."
+threshold = "each yes is answered"
+unknown_when = "nothing declared"
+fault = "New upload path that serves files of other users"
+lookalike = "An internal rename"
+proof = "smoke"
+
+[ml-test-score]
+name = "ML Test Score"
+area = "Data quality and machine learning"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["python"]
+facts = ["declared", "base"]
+trust = "heuristic: self-assessment"
+computes = "28 yes or no questions with evidence, points for each section, print sections and missing items; O(28)."
+threshold = "no section worse than before"
+unknown_when = "nothing declared"
+fault = "No test that the model can be rolled back"
+lookalike = "A question that does not apply is said so"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

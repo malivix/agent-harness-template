@@ -618,4 +618,186 @@ timeout_s = 30
         assert!(shown[0].contains(": not measured, "), "{text}");
         assert!(!text.contains("medium"), "{text}");
     }
+
+    /// One more step of `[[fast]]`, with the row of its measure.
+    fn add_step(root: &Path, step: &str, qm: &str, stage: &str) {
+        let add = |path: &str, text: &str| {
+            let old = std::fs::read_to_string(root.join(path)).unwrap();
+            write(root, path, &format!("{old}{text}"));
+        };
+        add("harness/gates.toml", &format!("[[fast]]\n{step}\n"));
+        let id = step.split('"').nth(1).unwrap();
+        add(
+            "harness/quality.toml",
+            &format!(
+                "[[row]]\nqm = \"{qm}\"\nstep = \"{id}\"\ntier = \"fast\"\nmode = \"{stage}\"\n\
+                 stage = \"{stage}\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"sh\"\n"
+            ),
+        );
+    }
+
+    /// Makes what stands in the checkout the state of `main`, and starts the branch from it.
+    fn settle(root: &Path) {
+        git(root, &["add", "-A"]);
+        git(root, &["commit", "-q", "-m", "chore: settle"]);
+        git(root, &["branch", "-q", "-f", "main"]);
+        write(root, "src/a.txt", "three\n");
+        git(root, &["commit", "-q", "-a", "-m", "feat: next"]);
+    }
+
+    /// The lines of the list, without its title.
+    fn listed(text: &str) -> Vec<&str> {
+        let lines = text.lines().skip_while(|line| !line.starts_with(WORSE));
+        let own = lines.skip(1).take_while(|line| line.starts_with("  "));
+        own.collect()
+    }
+
+    const VET: &str = "id = \"vet\"\nprogram = \"sh\"\nargs = [\"vet.sh\"]\nparser = \"lines\"\n\
+                       pattern = \"^(?P<path>[^:]+):(?P<line>[0-9]+): (?P<msg>.+)$\"\n\
+                       measure = \"QM-02\"\nreport_only = true\ntimeout_s = 30";
+
+    /// A tool that looks at the whole repository, or that broke, says nothing about the change.
+    #[test]
+    fn a_report_step_keeps_its_row_and_stays_out_of_the_list() {
+        let root = project();
+        add_step(&root, VET, "QM-02", "report");
+        let old = "for n in 1 2 3 4 5; do echo \"src/a.txt:$n: weak part $n\"; done; exit 1\n";
+        write(&root, "vet.sh", old);
+        settle(&root);
+        write(&root, "src/a.ts", "export const a = b as any;\n");
+        let (code, text, _) = verify(&root, &["--rerun"]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("REPORT    vet: 5 findings, "), "{text}");
+        assert!(text.contains("src/a.txt:3: vet: weak part 3"), "{text}");
+        assert!(text.contains("vet.log"), "{text}");
+        let new = ["  weak   new type escape: src/a.ts:1 `any`"];
+        assert_eq!(listed(&text), new, "{text}");
+
+        write(&root, "vet.sh", "echo cannot reach the service; exit 1\n");
+        let (broken_code, broken, _) = verify(&root, &["--rerun"]);
+        assert_eq!(broken_code, Some(0), "{broken}");
+        let row = "REPORT    vet: DID NOT FINISH, so it checked nothing";
+        assert!(
+            broken.contains(row) && broken.contains("vet.log"),
+            "{broken}"
+        );
+        assert_eq!(listed(&broken), new, "{broken}");
+    }
+
+    #[test]
+    fn a_secret_that_a_trailer_excuses_keeps_its_row() {
+        let root = project();
+        add_step(
+            &root,
+            "id = \"secrets\"\ncheck = \"secrets\"",
+            "QM-214",
+            "gate",
+        );
+        let quality = std::fs::read_to_string(root.join("harness/quality.toml")).unwrap();
+        let row = quality.rsplit("[[row]]").next().unwrap();
+        let row = row
+            .replace("QM-214", "QM-214.disclosed")
+            .replace("\"gate\"", "\"report\"");
+        let quality = format!("{quality}[[row]]{row}");
+        write(&root, "harness/quality.toml", &quality);
+        settle(&root);
+        write(&root, "src/k.py", "KEY = \"\"\n");
+        git(&root, &["add", "-A"]);
+        let why = "feat: key\n\nNot-a-secret: src/k.py a made-up value for the parser of the demo";
+        git(&root, &["commit", "-q", "-m", why]);
+        // In two parts, so that this file holds no such text. No commit gets it.
+        let key = format!("KEY = \"AKIA{}\"\n", "Q3ZT7WLM2XKD5VBN");
+        write(&root, "src/k.py", &key);
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("src/k.py:1: secrets: new secret"), "{text}");
+        assert!(text.contains("trailer calls this a false alarm"), "{text}");
+        assert!(listed(&text).is_empty(), "{text}");
+    }
+
+    /// The list has the copy. Only the row knows that a file was not compared.
+    #[test]
+    fn a_copy_in_the_list_does_not_hide_an_unread_file() {
+        let root = project();
+        add_step(
+            &root,
+            "id = \"duplicates\"\ncheck = \"duplicates\"",
+            "QM-22",
+            "report",
+        );
+        settle(&root);
+        let body = "\
+fn load(root: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(root.join(\"names.txt\")).unwrap_or_default();
+    let mut names = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        names.push(line.to_ascii_lowercase());
+    }
+    names.sort();
+    names
+}
+";
+        write(&root, "src/one.rs", body);
+        write(&root, "src/two.rs", body);
+        let (_, whole, _) = verify(&root, &[]);
+        let copies = |text: &str| text.matches("new copy: ").count();
+        assert_eq!(copies(&whole), 1, "{whole}");
+        assert!(!whole.contains("duplicates: "), "said twice: {whole}");
+
+        write(&root, "src/big.py", &"#".repeat(9 << 20));
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        assert_eq!(copies(&text), 1, "{text}");
+        assert!(!text.contains(": duplicates: "), "said twice: {text}");
+        assert!(text.contains("REPORT    duplicates: "), "{text}");
+        assert!(text.contains("too large: src/big.py"), "{text}");
+        assert!(text.contains("duplicates.log"), "{text}");
+    }
+
+    /// The step only reports, so a project whose one source file has no readable text stays green.
+    #[test]
+    fn a_project_without_a_readable_source_file_stays_green() {
+        type Make = fn(&Path);
+        let cases: [(&str, Make); 4] = [
+            ("not readable as text: src/a.py", |root| {
+                std::fs::write(root.join("src/a.py"), b"NAME = 'caf\xe9'\n").unwrap();
+            }),
+            ("too large: src/a.py", |root| {
+                write(root, "src/a.py", &"#".repeat(9 << 20));
+            }),
+            ("Git hides edits of this file: src/a.py", |root| {
+                write(root, "src/a.py", "A = 1\n");
+            }),
+            // Its target is no code of this project, and the change left it alone.
+            ("", |root| {
+                std::os::unix::fs::symlink("a.txt", root.join("src/a.py")).unwrap();
+            }),
+        ];
+        for (named, make) in cases {
+            let root = project();
+            let gates = std::fs::read_to_string(root.join("harness/gates.toml")).unwrap();
+            let step = "[[fast]]\nid = \"measures\"\ncheck = \"measures\"\nreport_only = true\n";
+            write(&root, "harness/gates.toml", &format!("{gates}{step}"));
+            make(&root);
+            settle(&root);
+            if named.starts_with("Git hides") {
+                git(&root, &["update-index", "--skip-worktree", "src/a.py"]);
+                std::fs::remove_file(root.join("src/a.py")).unwrap();
+            }
+            write(&root, "notes.md", "# Notes\n\nA note.\n");
+            let (code, text, _) = verify(&root, &[]);
+            assert_eq!(code, Some(0), "{named}: {text}");
+            assert!(text.contains(named), "{named}: {text}");
+            assert_eq!(
+                text.contains("REPORT    measures"),
+                !named.is_empty(),
+                "{text}"
+            );
+            assert!(!text.contains("[duplicates] skip"), "{named}: {text}");
+        }
+    }
 }

@@ -1,0 +1,343 @@
+# The rows of the unit `operations`. See `measures/row_text.rs` for the fields.
+
+[laplace-trend]
+name = "Laplace trend test"
+area = "Reliability growth"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", under = -1.96, over = 1.96 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: arithmetic; assumes constant use over calendar time"
+computes = "Read failure times and observation time from a project-supplied incident file, compute z, silent below r=10; O(r)."
+threshold = "|z| above 1.96 and r at least 10"
+unknown_when = "no incident file; nothing declared"
+fault = "Gaps between failures get shorter: z above 1.96"
+lookalike = "A burst of reports of one fault: group first"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[exponential-growth-models]
+name = "Exponential growth models (Jelinski-Moranda, Goel-Okumoto, basic Musa)"
+area = "Reliability growth"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared", "runs"]
+trust = "approximate: assumes perfect repairs, equal faults and no new code"
+computes = "One-dimensional root search for b by maximum likelihood, then a; no finite root gives unknown; O(r x steps)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no incident file; nothing declared"
+fault = "40 failures with growing gaps: few left"
+lookalike = "Constant rate: no finite estimate, say unknown"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[log-power-growth-models]
+name = "Logarithmic and power growth models (Musa-Okumoto, Duane, Crow-AMSAA)"
+area = "Reliability growth"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared", "runs"]
+trust = "approximate: needs exposure time, not dates"
+computes = "Crow-AMSAA closed form beta=r/sum ln(T/t_i), Musa-Okumoto by root search; O(r)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no incident file; nothing declared"
+fault = "Growing gaps give beta below 1"
+lookalike = "Constant gaps give beta near 1"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[forecast-quality]
+name = "Quality of a reliability forecast (u-plot)"
+area = "Reliability growth"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: arithmetic; low power below 20 failures"
+computes = "Refit the model before each failure i, u_i=F_i(t_i), largest distance to the diagonal, compare with the 5 % value; O(r^2)."
+threshold = "model refused if D is above the 5 % value"
+unknown_when = "no incident file"
+fault = "A model that always predicts too long gaps"
+lookalike = "A small sample inside the limit is not a proof of fit"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[consumer-lag-slope]
+name = "Consumer lag and its slope"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", over = 0 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "approximate: a quiet topic looks late if event time stands still"
+computes = "Median of pairwise slopes of lag time over the window from exported metrics; O(n^2) or O(n log n)."
+threshold = "slope <= 0 over the project's own window"
+unknown_when = "no export given"
+fault = "Lag grows 1 s every 10 s"
+lookalike = "A nightly batch peak that drains"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[dead-letter-share]
+name = "Dead-letter share"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: arithmetic with interval"
+computes = "Divide counters for each handler version; O(1)."
+threshold = "no worse than the previous release"
+unknown_when = "no export given"
+fault = "New version sends 5 % aside, old 0.1 %"
+lookalike = "3 of 10 messages in a tiny sample: undecided"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[bounded-staleness]
+name = "Bounded staleness (PBS)"
+area = "Messaging and distributed consistency"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["formats", "declared", "evidence"]
+trust = "approximate: assumes random replicas without repair; the time part without measured delays is unknown"
+computes = "Closed form for k versions from N,R,W; Monte Carlo over measured delays for time; O(samples)."
+threshold = "the project's own freshness promise"
+unknown_when = "no export given; nothing declared"
+fault = "N=3, R=W=1: 0.33 for the last version"
+lookalike = "R=W=2: 1"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[cache-hit-ratio]
+name = "Cache hit ratio"
+area = "Databases"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "exact: arithmetic without a judgement"
+computes = "hits/(hits+misses) from counters over a window; O(1)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: common 99% rules have no source we found)"
+unknown_when = "no started system; no export given"
+fault = "A changed key makes every read miss"
+lookalike = "A cold start"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[availability-mttr]
+name = "Availability, MTTF, MTBF, MTTR"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: arithmetic; depends on what people log"
+computes = "Sums of up and down time over the project's incident file with exposure; O(incidents)."
+threshold = "the SLO, in user requests rather than minutes"
+unknown_when = "no incident file"
+fault = "Two outages of 1 h in 30 days: 99.72 %"
+lookalike = "Planned maintenance if declared"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[alert-precision-recall]
+name = "Alert precision, recall, detection and reset time"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "trend", values = 20 }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "formats", "runs"]
+trust = "exact: for made series; precision and recall need real history"
+computes = "Replay rules with the monitoring tool's own rule test on recorded or made series, match alerts to events by time; O(samples)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no export given; no incident file"
+fault = "Rule with > 5 never fires on a made series at 4 % that breaks the SLO"
+lookalike = 'One spike shorter than the "for" time'
+proof = "planted"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[error-budget-burn]
+name = "Error budget burn rate"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "strong"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: arithmetic"
+computes = "Two windows of bad/total divided by 1-SLO; O(1)."
+threshold = "14.4, 6 and 1 for 99.9% and 30 days; recompute for other targets"
+unknown_when = "no export given; nothing declared"
+fault = "2 % errors at SLO 99.9 %: rate 20"
+lookalike = "A single failure among 10 requests: print the count"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[lead-time-frequency]
+name = "Change lead time and deployment frequency (DORA)"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["history", "evidence", "runs"]
+trust = "approximate: squash and rebase change commit times"
+computes = "Join commits with deployment records (tags or forge deployments), median and P90 of deploy minus commit time; O(commits)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no incident file; forge not reachable"
+fault = "A commit deployed after 20 days"
+lookalike = "A revert commit"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[change-fail-rate]
+name = "Change fail rate and deployment rework rate (DORA)"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "approximate: only as good as the links"
+computes = "Incidents linked to a deployment / deployments, with Wilson interval; O(n)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no incident file; forge not reachable"
+fault = "Deployment followed by a linked rollback"
+lookalike = "A failed pipeline that never deployed"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[failed-deploy-recovery]
+name = "Failed deployment recovery time (DORA)"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "approximate: same link problem"
+computes = "Median of restore time minus failed deploy time; O(n log n)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no incident file; forge not reachable"
+fault = "Restored after 6 h"
+lookalike = "An outage of the provider"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[apdex]
+name = "Apdex"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared", "runs"]
+trust = "exact: arithmetic"
+computes = "(satisfied+tolerating/2)/all with declared T; O(1)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: T must be printed)"
+unknown_when = "no export given; nothing declared"
+fault = "Half of the answers above 4T"
+lookalike = "A changed T changes the value with no change of speed"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[canary-evidence]
+name = "Canary comparison that may be watched"
+area = "Resilience, observability and operations"
+claim = "value"
+scope = "evidence"
+level = "strong"
+limit = { kind = "fixed" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "exact: arithmetic; assumes failures independent and equal traffic mix"
+computes = "Update a beta-binomial evidence factor with log-gamma for each failure given traffic share q; O(1) for each event."
+threshold = "B>=20 (u=5%)"
+unknown_when = "no export given; nothing declared"
+fault = "20 failures new, 2 old at q=0.5: B above 20"
+lookalike = "5 against 4"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[ci-wait-time]
+name = "CI wait and queue time"
+area = "Build and CI"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: with timestamps; first push guessed from the run list"
+computes = "From run records of the forge take push to required check done, P50 and P95; O(runs)."
+threshold = "owner's target; 10 min is the limit people accept in surveys"
+unknown_when = "forge not reachable"
+fault = "P95 of 40 min"
+lookalike = "A rerun counts from the first push"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[broken-main-time]
+name = "Time with a broken main branch"
+area = "Build and CI"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["evidence", "runs"]
+trust = "approximate: no run between commits hides time"
+computes = "Sort required results of main, sum first green minus first red for each red stretch; O(runs)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "forge not reachable"
+fault = "Main red for 9 h"
+lookalike = "A failed optional job"
+proof = "planted"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"

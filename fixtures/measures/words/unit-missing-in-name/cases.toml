@@ -1,0 +1,177 @@
+# A time as a bare number. Beside it one with the unit in its name, in its type or in its comment.
+
+[rust.fault]
+found = ["a.rs:3 timeout = 1", "a.rs:6 delay = 1"]
+[rust.fault.base]
+"a.rs" = '''
+struct Client {
+    name: String,
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+struct Client {
+    name: String,
+    timeout: u64,
+}
+
+fn wait(delay: u32) {
+    sleep(delay);
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+struct Client {
+    name: String,
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+struct Client {
+    name: String,
+    timeout_ms: u64,
+    delay: Duration,
+    /// In seconds.
+    interval: u64,
+    timeout_count: u32,
+}
+
+/// Waits for `delay` milliseconds.
+fn wait(delay: u32) {
+    sleep(delay);
+}
+'''
+
+[python.fault]
+found = ["a.py:5 timeout = 1"]
+[python.fault.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+[python.fault.files]
+"a.py" = '''
+def load():
+    return 1
+
+
+def wait(timeout: float):
+    return sleep(timeout)
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+[python.lookalike.files]
+"a.py" = '''
+def load():
+    return 1
+
+
+def wait(timeout: float, delay: timedelta, interval):
+    """Wait.
+
+    Args:
+        timeout: how many seconds.
+    """
+    return sleep(timeout)
+
+
+def hold(timeout_seconds: float):
+    return sleep(timeout_seconds)
+'''
+
+[typescript.fault]
+found = ["a.ts:3 timeout = 1", "a.ts:6 delay = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+interface Options {
+  name: string;
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+interface Options {
+  name: string;
+  timeout: number;
+}
+
+export function wait(delay: number): void {
+  sleep(delay);
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+interface Options {
+  name: string;
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+interface Options {
+  name: string;
+  timeout: number; // in ms
+  delayMs: number;
+}
+
+/** @param delay the time in milliseconds */
+export function wait(delay: number): void {
+  sleep(delay);
+}
+'''
+
+[go.fault]
+found = ["a.go:5 Timeout = 1", "a.go:8 delay = 1"]
+[go.fault.base]
+"a.go" = '''
+package shop
+
+type Client struct {
+	Name string
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package shop
+
+type Client struct {
+	Name string
+	Timeout int
+}
+
+func wait(delay int64) {
+	sleep(delay)
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package shop
+
+type Client struct {
+	Name string
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package shop
+
+type Client struct {
+	Name string
+	TimeoutMs int
+	Delay time.Duration
+}
+
+// wait sleeps for delay seconds.
+func wait(delay int64) {
+	sleep(delay)
+}
+'''

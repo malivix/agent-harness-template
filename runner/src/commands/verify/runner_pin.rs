@@ -96,7 +96,7 @@ mod tests {
         fixture.write(crate::config::project::FILE, pinned);
         fixture.git_init();
         fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         fixture.write(
             crate::config::project::FILE,
             "version = 1\n[workspace]\nvcs = \"git\"\ndefault_branch = \"main\"\n\

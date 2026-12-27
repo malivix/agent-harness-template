@@ -1,0 +1,148 @@
+# The rows of the unit `builds`. See `measures/row_text.rs` for the fields.
+
+[shipped-size]
+name = "Size of the shipped program"
+area = "Performance"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["rust", "go", "typescript"]
+facts = ["evidence", "declared"]
+trust = "exact: for the same compiler and flags"
+computes = "Stat the stripped release file or package at base and head with the same tools and compare with the budget; O(1) after two builds."
+threshold = "the project's own budget"
+unknown_when = "nothing declared"
+fault = "A new embedded 5 MB table"
+lookalike = "A longer path name in debug data of an unstripped file"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[reproducible-build]
+name = "Reproducible build"
+area = "Supply chain and dependencies"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence"]
+trust = "exact: for the varied conditions"
+computes = "Build twice in different paths, times and users, compare SHA-256; two full builds."
+threshold = "no worse than before; 1 once reached"
+unknown_when = "input unread"
+fault = "Build time stored in the binary"
+lookalike = "Files packed in the same order with fixed dates"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[undeclared-build-inputs]
+name = "Undeclared and needless build inputs"
+area = "Build and CI"
+claim = "absence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence", "declared"]
+trust = "approximate: no permitted tracer on macOS and Windows"
+computes = "Trace opened files of a build step (strace on Linux; elsewhere remove undeclared files in a copy and rebuild), compare with declared inputs; O(opens)."
+threshold = "0 missing"
+unknown_when = "nothing declared"
+fault = "Step reads version.txt, not listed"
+lookalike = "System headers outside the repository, declared as toolchain"
+proof = "rig"
+
+[builds-per-target]
+name = "Builds for each target and option"
+area = "Build and CI"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["rust", "go", "typescript"]
+facts = ["formats", "declared"]
+trust = "exact: for the pairs run; missing toolchain is unknown"
+computes = "Compiler check for each declared (target, options) pair, options each alone, none and all; one check each."
+threshold = "0"
+unknown_when = "nothing declared"
+fault = "use of std::os::unix without cfg"
+lookalike = "A feature declared for Linux only"
+proof = "rig"
+
+[script-size]
+name = "Shipped script size"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "evidence"
+level = "medium"
+limit = { kind = "declared" }
+run = "ci"
+languages = ["typescript"]
+facts = ["evidence", "base"]
+trust = "exact: for the same bundler; compressed size needs a tool or crate"
+computes = "Build both ends, raw bytes from the file, compressed by one fixed tool, for each entry page; O(bytes)."
+threshold = "no worse than base + declared allowance"
+unknown_when = "no merge base"
+fault = "Whole lodash added to one page"
+lookalike = "Hash in the file name changed"
+proof = "rig"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[setup-idempotence]
+name = "Idempotence of a setup run"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["formats", "evidence"]
+trust = "exact: for that image"
+computes = "Run the setup twice in a fresh container, count changes reported by run 2; two runs."
+threshold = "0"
+unknown_when = "input unread"
+fault = "echo x >> file on each run"
+lookalike = "A task that reports changed for a harmless restart, if declared"
+proof = "rig"
+
+[infrastructure-drift]
+name = "Drift from declared infrastructure"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["any"]
+facts = ["formats", "evidence"]
+trust = "approximate: unmanaged ones only where the provider lists them"
+computes = "Run plan with refresh in read-only mode, count changed and unmanaged resources; network."
+threshold = "0, or a ticket"
+unknown_when = "no access given"
+fault = "Port opened by hand"
+lookalike = "A counter field changed by the provider"
+proof = "rig"
+
+[destroyed-stateful-parts]
+name = "Destroyed or replaced stateful parts"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "ci"
+languages = ["any"]
+facts = ["evidence"]
+trust = "exact: for the plan and the list of kinds"
+computes = "Read the plan as JSON (terraform show -json), list delete and replace actions on stateful kinds; O(resources)."
+threshold = "0 without the owner's explicit yes"
+unknown_when = "input unread"
+fault = "Renamed database resource: replace"
+lookalike = "Replaced stateless instance; moved block"
+proof = "rig"

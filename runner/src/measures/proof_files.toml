@@ -1,0 +1,39 @@
+# The rows of the unit `proof_files`. See `measures/row_text.rs` for the fields.
+
+[honest-proof]
+name = "Honest proof"
+area = "Formal methods"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust"]
+facts = ["text", "base", "evidence"]
+trust = "exact: for the token list; axioms brought in by libraries need the prover's own list"
+computes = "Token search for assume, axiom, sorry, admit, trusted and ignored proofs at head minus base, comments and strings skipped, joined with the list of proofs that ran if present; O(bytes)."
+threshold = "D = 0 or an owner entry"
+unknown_when = "no proof files; report absent or cut"
+fault = "New sorry in a lemma"
+lookalike = "The word sorry in a comment"
+proof = "planted"
+
+[proof-code-ratio]
+name = "Proof-to-code ratio and share of proven functions"
+area = "Formal methods"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust"]
+facts = ["text", "tree", "runs"]
+trust = "heuristic: a proof that names a function need not prove much"
+computes = "Count lines in proof spans and product lines, and functions named by a proof; O(bytes)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "no proof files"
+fault = "A core module with no proof shows 0"
+lookalike = 'A comment that says "proof"'
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"

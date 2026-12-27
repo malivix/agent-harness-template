@@ -1,0 +1,173 @@
+# The rows of the unit `contracts`. See `measures/row_text.rs` for the fields.
+
+[breaking-contract]
+name = "Breaking contract changes"
+area = "Services and API"
+claim = "presence"
+looks_at = "both"
+scope = "users"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "approximate: exact for listed rules, but composed schemas (oneOf, not) give unknown; YAML needs an own reader"
+computes = "Parse both versions of OpenAPI, protobuf or GraphQL, walk by key, apply a rule table with direction (request may loosen, response may tighten); linear; Rust public API by an adapter for cargo-semver-checks."
+threshold = "0"
+unknown_when = "no merge base"
+fault = "A response field removed; a request field made required"
+lookalike = "A new optional request field; paths reordered"
+proof = "judged"
+
+[rest-design-rules]
+name = "REST design rule violations"
+area = "Services and API"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "heuristic: word lists for verbs in English"
+computes = "Rule table over each new operation (verb in path, GET with body, missing 4xx); O(operations)."
+threshold = "no new violation on new endpoints; old ones stay, since a repair is a breaking change"
+unknown_when = "no merge base"
+fault = "New GET /createUser"
+lookalike = "/orders/{id}/checkout as a noun; an old path unchanged"
+proof = "smoke"
+
+[code-spec-drift]
+name = "Code and specification drift"
+area = "Services and API"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "base"]
+trust = "approximate: prefixes set at run time and generated routes are missed; unknown framework says unknown"
+computes = "Extract (method, normalised path) with a rule for each framework and joined router prefixes, set differences with the specification; O(files)."
+threshold = "no worse than merge base"
+unknown_when = "input unread"
+fault = "Route DELETE /users/{id} in code, not in the file"
+lookalike = "/users/:id against /users/{userId}"
+proof = "judged"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[richardson-level]
+name = "Richardson maturity"
+area = "Services and API"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["any"]
+facts = ["formats", "runs"]
+trust = "heuristic: meaning of links cannot be judged"
+computes = "Checklist: more than one path, more than one correct verb, links in responses; O(operations)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "input unread"
+fault = "One POST /api for everything: level 0"
+lookalike = "A plain resource API without links: level 2, no fault"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[message-schema-compatibility]
+name = "Message schema compatibility level"
+area = "Messaging and distributed consistency"
+claim = "presence"
+scope = "users"
+level = "strong"
+limit = { kind = "declared" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared", "history"]
+trust = "exact: for Avro and protobuf rules; JSON Schema approximate"
+computes = "For Avro, protobuf and JSON Schema resolve reader against writer for each pair of kept versions, highest level that holds; O(versions x fields)."
+threshold = "declared level kept; stored messages need the transitive form"
+unknown_when = "nothing declared; shallow or partial clone"
+fault = "New Avro field without default: not backward"
+lookalike = "New field with default"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[entries-with-signals]
+name = "Entry points with signals"
+area = "Resilience, observability and operations"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "links", "base"]
+trust = "heuristic: instrumentation from outside the code is unseen"
+computes = "For each route check in handler and middleware chain for a metric, a log and a trace call or a known auto-instrumentation; O(routes)."
+threshold = "no worse than merge base"
+unknown_when = "doubtful links"
+fault = "A route outside the instrumented router"
+lookalike = "A framework-wide middleware covers all"
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[attack-surface]
+name = "Attack surface metric"
+area = "Security"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "schedule"
+languages = ["any"]
+facts = ["formats", "links", "declared"]
+trust = "heuristic: the values are a table of guesses"
+computes = "List entry methods, channels and data items with declared privilege and access values, three separate sums; O(V+E)."
+threshold = "show the change"
+unknown_when = "nothing declared; doubtful links"
+fault = "A new open port"
+lookalike = "A new private helper"
+proof = "smoke"
+
+[entry-without-access-rule]
+name = "New entry point without an access decision"
+area = "Security"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript", "go"]
+facts = ["formats", "links", "declared", "base"]
+trust = "heuristic: guards by name, gateway rules unseen; unknown framework says unknown"
+computes = "New routes minus those with a known guard decorator, middleware on the router chain, or a public marker; O(routes)."
+threshold = "0"
+unknown_when = "nothing declared; doubtful links"
+fault = 'New @app.post("/admin/purge") without a dependency on the user'
+lookalike = "A route under a router with a guard; /health marked public"
+proof = "smoke"
+
+[stale-fakes]
+name = "Stale fakes **(variant)**"
+area = "Services and API"
+claim = "presence"
+looks_at = "head"
+scope = "users"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript", "go"]
+facts = ["tests", "literals", "formats", "base"]
+trust = "approximate: only literal answers; built or loaded ones are counted as untied"
+computes = "Take literal answers of known mock libraries, match method and path to an operation, validate with a schema checker of our own; O(fakes x schema)."
+threshold = "0 new; none may become stale through a contract change"
+unknown_when = "input unread"
+fault = 'Mock returns "name", schema has renamed it to "full_name"'
+lookalike = "A mock of an error answer that the schema allows"
+proof = "judged"

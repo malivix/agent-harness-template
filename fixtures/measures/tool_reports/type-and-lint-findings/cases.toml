@@ -1,0 +1,51 @@
+# A new finding of the compiler. The look-alike holds one that was there before, five lines higher.
+
+[any.fault]
+found = ["src/order.rs:12 E0308 = 1"]
+[any.fault.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "rustc", "rules": []}},
+  "artifacts": [{"location": {"uri": "src/order.rs"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "E0308", "message": {"text": "mismatched types"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/order.rs"}, "region": {"startLine": 12}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "rustc", "rules": []}},
+  "artifacts": [{"location": {"uri": "src/order.rs"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''
+
+[any.lookalike]
+found = ["src/order.rs:17 E0308 = 1"]
+[any.lookalike.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "rustc", "rules": []}},
+  "artifacts": [{"location": {"uri": "src/order.rs"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "E0308", "message": {"text": "mismatched types"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/order.rs"}, "region": {"startLine": 17}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "rustc", "rules": []}},
+  "artifacts": [{"location": {"uri": "src/order.rs"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "E0308", "message": {"text": "mismatched types"},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/order.rs"}, "region": {"startLine": 12}}}]}
+  ]
+}]}
+'''

@@ -1,0 +1,31 @@
+# A test that expects 5 from 2 + 2. In the look-alike a test expects an error and gets it, and an
+# ignored one is not a failed one.
+
+[any.fault]
+found = ["shop::adds_two_and_two = 1"]
+[any.fault.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="1" errors="0" skipped="0">
+  <testcase classname="shop" name="adds_two_and_two" time="0.01"><failure message="assertion failed">left: 4, right: 5</failure></testcase>
+  <testcase classname="shop" name="adds_nothing" time="0.01"/>
+</testsuite></testsuites>
+'''
+"junit.base.xml" = '''
+<testsuites><testsuite name="shop" tests="1" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="adds_nothing" time="0.01"/>
+</testsuite></testsuites>
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="1">
+  <testcase classname="shop" name="refuses_a_letter" time="0.01"/>
+  <testcase classname="shop" name="adds_a_million" time="0"><skipped/></testcase>
+</testsuite></testsuites>
+'''
+"junit.base.xml" = '''
+<testsuites><testsuite name="shop" tests="1" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="adds_nothing" time="0.01"/>
+</testsuite></testsuites>
+'''

@@ -1,0 +1,1 @@
+- second-readers: `tools/engine-oracle` reads source with the real parser of each language and prints what the measure engine must also find. It is a development tool: the runner does not build, ship or start it. It brings the parsers `syn`, `proc-macro2` and `quote` for Rust and `typescript` for TypeScript, each pinned. The owner accepted these four dependencies on 2026-12-27.

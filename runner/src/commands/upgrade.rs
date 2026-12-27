@@ -14,6 +14,7 @@ mod add_packs;
 mod policy_notice;
 mod sections;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::Report;
@@ -155,6 +156,7 @@ fn run_with(
         let text = projected.map_or_else(|| crate::config::read(&project_file), Ok)?;
         let (settings, _, _) = crate::sync::render_settings(root, &text, None)?;
         lines.extend(defaults.iter().map(SeedChange::preview));
+        lines.extend(new_steps(root, &defaults));
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(hooks_notice(root, source, &lock));
         lines.extend(notice);
@@ -177,9 +179,11 @@ fn run_with(
     }
     copies?;
     lines.extend(upgrade::apply(root, &plan, &mut lock)?);
+    let steps = new_steps(root, &defaults);
     for change in defaults {
         lines.extend(change.apply(root, &mut lock)?);
     }
+    lines.extend(steps);
     instructions.apply(root)?;
     lock.template_version.clone_from(&source.version);
     let held = sync_upgrade(root, &mut lock, &mut lines)?;
@@ -722,6 +726,45 @@ impl SeedChange<'_> {
         lock.set(self.entry);
         Ok(line)
     }
+}
+
+const GATES: &str = "harness/gates.toml";
+const QUALITY: &str = "harness/quality.toml";
+
+/// Names the steps that the packs give now and the project does not have. Without this line nobody
+/// sees that a new check waits in the copy.
+fn new_steps(root: &Path, defaults: &[SeedChange<'_>]) -> Option<String> {
+    let mut changes = defaults.iter();
+    let gates = changes.find(|change| change.entry.path == GATES)?;
+    let (copy, offered) = gates.copy.as_ref()?;
+    let own = step_ids(&std::fs::read_to_string(root.join(GATES)).ok()?)?;
+    let new: Vec<String> = step_ids(offered)?.difference(&own).cloned().collect();
+    if new.is_empty() {
+        return None;
+    }
+    let rows = rows_copy(defaults, &new);
+    let rows = rows.map_or_else(String::new, |file| format!(", and its rows from {file}"));
+    Some(format!(
+        "upgrade: your gates do not have the steps {}; to turn one on, copy it from {copy}{rows}",
+        new.join(", ")
+    ))
+}
+
+/// The copy of the quality file, when this upgrade writes one with a row of a step in `steps`.
+fn rows_copy<'a>(defaults: &'a [SeedChange<'_>], steps: &[String]) -> Option<&'a str> {
+    let mut changes = defaults.iter();
+    let quality = changes.find(|change| change.entry.path == QUALITY)?;
+    let (copy, offered) = quality.copy.as_ref()?;
+    let file = crate::config::quality::QualityFile::from_toml(offered).ok()?;
+    let has_row = file.rows.iter().any(|row| steps.contains(&row.step));
+    has_row.then_some(copy.as_str())
+}
+
+/// The IDs of all steps in the text of a gates file. `None` when it is no such file.
+fn step_ids(text: &str) -> Option<BTreeSet<String>> {
+    let file = crate::config::gates::GatesFile::from_toml(text).ok()?;
+    let steps = file.fast.into_iter().chain(file.full).chain(file.scheduled);
+    Some(steps.map(|step| step.id).collect())
 }
 
 /// Compare pack defaults with the lock, including updates at the same version.

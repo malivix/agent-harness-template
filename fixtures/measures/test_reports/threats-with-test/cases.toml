@@ -1,0 +1,63 @@
+# A boundary whose test does not exist. In the look-alike the test and its entry have the same new name.
+
+[any.fault]
+found = ["webhook = 1"]
+[any.fault.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="refuses_a_bad_signature" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"harness/declared.toml" = '''
+[[table]]
+name = "threats"
+columns = { boundary = ["webhook"] }
+rows = [{ boundary = "webhook", then = "shop::refuses_an_old_signature" }]
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="webhook_refuses" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"harness/declared.toml" = '''
+[[table]]
+name = "threats"
+columns = { boundary = ["webhook"] }
+rows = [{ boundary = "webhook", then = "shop::webhook_refuses" }]
+'''
+
+[any.beyond]
+found = ["webhook = 1"]
+[any.beyond.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="1" errors="0" skipped="0">
+  <testcase classname="shop" name="webhook_refuses" time="0.01"><failure message="assertion failed">left: 4, right: 5</failure></testcase>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"harness/declared.toml" = '''
+[[table]]
+name = "threats"
+columns = { boundary = ["webhook"] }
+rows = [{ boundary = "webhook", then = "shop::webhook_refuses" }]
+'''
+
+[any.within]
+[any.within.files]
+"junit.xml" = '''
+<testsuites><testsuite name="shop" tests="2" failures="0" errors="0" skipped="0">
+  <testcase classname="shop" name="webhook_refuses" time="0.01"/>
+  <testcase classname="shop" name="adds" time="0.01"/>
+</testsuite></testsuites>
+'''
+"harness/declared.toml" = '''
+[[table]]
+name = "threats"
+columns = { boundary = ["webhook"] }
+rows = [{ boundary = "webhook", then = "shop::webhook_refuses" }]
+'''

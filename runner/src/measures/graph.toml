@@ -1,0 +1,286 @@
+# The rows of the unit `graph`. See `measures/row_text.rs` for the fields.
+
+[fan-in-fan-out]
+name = "Fan-in and fan-out (Ca, Ce)"
+area = "Coupling"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate: exact on the resolved import graph; dynamic imports, re-exports and build tags are missed, and unresolved imports are counted and printed"
+computes = "Distinct modules of the project that a module imports; how many need a module stands in reach-of-change; O(E)."
+threshold = "new fan-out in the project's top 5 %"
+unknown_when = "unresolved imports; no merge base"
+fault = "A module that newly imports eight project modules and enters the top 5 %."
+lookalike = "Eight new imports of outside packages."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
+tried = "67"
+
+[new-dependency-cycle]
+name = "New dependency cycle"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "head"
+scope = "project"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate: exact on the resolved graph; imports of types only, also without the word `type`, in functions and in tests do not count, nor do `mod`, `pub use` and names of a module around the file in Rust and `declare module` in TypeScript; a computed import that runs at load is a doubt, and one in a function without a name, in the default value of a parameter or under another name is missed; Go forbids cycles between packages"
+computes = "Tarjan on head and base over the imports that run when a file is loaded; a group is new when an added import joins modules that were in no common group; O(V+E)."
+threshold = "0 new edges; old cycles may only shrink"
+unknown_when = "unresolved imports; no merge base"
+fault = "Module a imports b, b imports c, and the change lets c import a."
+lookalike = "A new edge in a diamond without a way back, or a cyclic group that only moved to new paths."
+proof = "judged"
+
+[largest-cyclic-group]
+name = "Largest cyclic group and cyclicity"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "medium"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate, as new-dependency-cycle; a computed import is missed"
+computes = "The size of the largest component of the same Tarjan run, 0 without a cycle; O(V)."
+threshold = "must not grow"
+unknown_when = "unresolved imports; no merge base"
+fault = "Two cycles of 3 that already have one link and now get one back, which makes one group of 6."
+lookalike = "A new module outside each cycle."
+proof = "judged"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[forbidden-link]
+name = "Forbidden link or path"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "declared", "base"]
+trust = "approximate: exact for resolved imports against a declared rule; without a rule file it is unknown, not pass"
+computes = "Each file has the first layer whose globs fit, and an import may lead to its own layer or a later one; new = forbidden at the head and not at the base by the rules of the head; a layer without a file and a file without a layer are findings; O(E)."
+threshold = "0 new; 0 files without a layer; each rule must match at least one file"
+unknown_when = "nothing declared; unresolved imports"
+fault = "A domain file that imports the web layer against the rule."
+lookalike = "A test file that imports both, when tests are a layer of their own."
+proof = "planted"
+
+[reach-of-change]
+name = "Reach of a change"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "change", "base"]
+trust = "approximate: modules that can be touched, not modules that are"
+computes = "For each changed module the number of modules that lead to it over any number of imports, from bit sets over the joined graph; O(V x E / 64)."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "unresolved imports; no merge base"
+fault = "A changed base module with 200 modules behind it."
+lookalike = "A changed leaf: 0."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
+
+[cheapest-cycle-cut]
+name = "Cheapest cut of a cycle"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "links", "base"]
+trust = "heuristic: greedy, not the smallest set, and the weight is a count of references"
+computes = "Eades-Lin-Smyth order inside the component, cut = edges against the order with their reference counts; O(V+E)."
+threshold = "worse than at the merge base; mark only"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A cycle of three where one edge has 1 reference and the others 20: names that edge."
+lookalike = "No cycle: prints nothing."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[reach-acd]
+name = "Reach family: propagation cost, CCD, ACD, NCCD, stability"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate, as the import graph"
+computes = "Join cycles, union bit sets in reverse topological order, ACD = CCD/N with self counted; print only the change in modules; O(N x E / 64)."
+threshold = "worse than at the merge base; mark only (list: show the change of ACD in modules)"
+unknown_when = "unresolved imports; no merge base"
+fault = "A leaf used by all that now imports a package with 50 modules."
+lookalike = "A new module that imports one leaf."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[instability-distance]
+name = "Instability, abstractness, distance"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "types", "base"]
+trust = "approximate: what is abstract differs per language (trait, interface, Protocol, ABC); undefined without links"
+computes = "I, A and D per package from distinct outside links; hint for a new edge from lower to higher I; O(E)."
+threshold = "no new link from a stable to a less stable package: hint"
+unknown_when = "unresolved imports; no merge base"
+fault = "A package with 30 users that now imports a package with none."
+lookalike = "A package with no users that imports a stable one."
+proof = "smoke"
+
+[modularity-turbomq]
+name = "Modularity Q and TurboMQ"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "below" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate: folders are taken as the groups; no search for a better grouping"
+computes = "Inside and crossing edges per folder in one pass, then both formulas; report folders whose inside share fell; O(E)."
+threshold = "per folder: share of inside links must not fall"
+unknown_when = "unresolved imports; no merge base"
+fault = "A folder whose five new links all go outside."
+lookalike = "A renamed folder with the same links."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[decoupling-m-score]
+name = "Decoupling Level and M-score"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "runs"]
+trust = "approximate: layering is a form of our own reading of the paper, so not comparable with the vendor tool"
+computes = "Condense, layer by longest path, split layers to modules without mutual links, apply the M-score formula; O(V+E)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "unresolved imports"
+fault = "All files of two modules linked to each other: falls."
+lookalike = "Comments added: equal."
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[potential-links]
+name = "Potential links (hiding strength)"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "worse", bad = "above" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["items", "imports", "base"]
+trust = "approximate: Python visibility is a convention (underscore, __all__)"
+computes = "Items and public items per module, s = sum n_i(n_i-1) + sum n_i x (P - p_i), share = s/(n^2-n); O(items)."
+threshold = "the change must not raise the share"
+unknown_when = "unresolved imports; no merge base"
+fault = "Ten private helpers made public."
+lookalike = "Ten new private helpers."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[centrality-k-core]
+name = "Hubs, centrality, k-core"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate, as the import graph; PageRank stops at a fixed tolerance, betweenness is exact up to 5,000 modules and else sampled with a fixed seed"
+computes = "PageRank 50 passes O(E), k-core by bucket peeling O(E), Brandes O(V x E) or sampled."
+threshold = "above the project's own 95th percentile and grown by the change; mark only"
+unknown_when = "unresolved imports"
+fault = "A module that becomes the only link between two halves of the graph."
+lookalike = "A leaf with one import."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
+
+[architecture-smells]
+name = "Architecture smells per system"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "base"]
+trust = "approximate, as its parts"
+computes = "No value of its own: a list of new-dependency-cycle, fan-in-fan-out, instability-distance and lines-of-code side by side; O(1) after them. Merged into ['new-dependency-cycle', 'fan-in-fan-out', 'instability-distance', 'lines-of-code']; it keeps its own line and limit."
+threshold = "0 new per kind"
+unknown_when = "unresolved imports; no merge base"
+fault = "A new cycle is listed under cycles."
+lookalike = "A module that is only large is listed under size and not as a hub."
+proof = "smoke"
+
+[unstable-interface-crossing]
+name = "Unstable interface and crossing"
+area = "Architecture, graphs and modularity"
+claim = "value"
+scope = "project"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 30 }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "history"]
+trust = "approximate: co-change and import graph with their limits; needs history, below 50 commits unknown"
+computes = "For each file join its users and needs with the pair counts, apply the limits; O(E) lookups."
+threshold = "authors' limits; better the top 5 % of the project"
+unknown_when = "shallow or partial clone; unresolved imports"
+fault = "An interface file with 15 users, 12 of which changed with it three times."
+lookalike = "A file with 15 users that has not changed since."
+proof = "smoke"
+limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
+
+[ways-to-do-one-job]
+name = "Number of ways to do one job **(own)**"
+area = "Architecture, graphs and modularity"
+claim = "presence"
+looks_at = "both"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["imports", "links", "base", "word-lists"]
+trust = "heuristic: as good as the table from library to job, which must ship per language and may be extended by the project"
+computes = "Count call sites or imports per (job, way) at base and head; W = 2^H; report a way with share 0 at the base when one way has 80 %; O(imports)."
+threshold = "no new way while one covers 80 % or more"
+unknown_when = "doubtful links; unresolved imports"
+fault = "A second HTTP client library in a project that uses one everywhere."
+lookalike = "The first HTTP client in a project that had none."
+proof = "judged"

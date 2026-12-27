@@ -1,0 +1,286 @@
+# The rows of the list that are not built, each with its reason.
+
+[functional-size-cosmic]
+name = "Functional size: COSMIC and function points"
+area = "Size and complexity"
+reason = "Not computed. No honest computation: a count of routes, storage calls and responses can be made in O(V+E) but it is not CFP and must not carry the name; reopen only if a project declares its processes and data groups in a file."
+
+[learned-readability]
+name = "Learned readability"
+area = "Naming, readability and documents"
+reason = "Not computed. The features are one O(tokens) pass, but a value without verified weights would be invented; reopen if someone supplies the published weights and a labelled set to test them."
+
+[team-code-fit]
+name = "Fit of team and code"
+area = "Git history and people"
+reason = "Not computed. The sparse product is O(nnz), but no honest input exists for real contact; reopen only if an owner supplies such data, which is personal data."
+
+[assertion-state-coverage]
+name = "State coverage of assertions"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. No taint runtime exists for Rust and Go, and a homemade one for Python/JS loses tags at native code, so the share would be wrong without a sign. emptied-functions answers the same question honestly."
+
+[checked-coverage]
+name = "Checked coverage"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. No usable dynamic slicer for the four languages; emptied-functions gives the cheap equivalent."
+
+[object-code-branch-coverage]
+name = "Object-code against source-code branch coverage"
+area = "Tests: coverage and input space"
+reason = "Not computed. No portable tracer for three systems, no meaning for Python and TypeScript."
+
+[boundary-distance]
+name = "Boundary coverage distance"
+area = "Tests: coverage and input space"
+reason = "Not computed. A number under this name would be invented. Print the smallest recorded distance beside boundary-coverage instead."
+
+[input-space-explored]
+name = "Share of the input space explored"
+area = "Formal methods"
+reason = "Not computed. Usual tools export no path conditions for counting. Exception: a finite domain of at most 2^20 values can be enumerated by a test, which is then symbolic-paths-closed."
+
+[worst-case-time]
+name = "Worst-case execution time"
+area = "Performance"
+reason = "Not computed. A measured maximum is only a lower bound. Needs a commercial tool and a simple processor."
+
+[carbon-intensity]
+name = "Software carbon intensity"
+area = "Performance"
+reason = "Not computed. Needs production energy, region and hardware data. Without them any number is invented."
+
+[task-time-horizon]
+name = "Task time horizon"
+area = "Code written by agents"
+reason = "Not computed. No project has a large task set with human times; it rates a model, not code."
+
+[toil-share]
+name = "Toil share"
+area = "Resilience, observability and operations"
+reason = "Not computed. No file holds this; asking people is the owner's process."
+
+[cwe-top25-score]
+name = "CWE Top 25 score"
+area = "Security"
+reason = "Not computed. It has no value for a project. Use the list once to pick rules."
+
+[ansible-metrics]
+name = "46 Ansible code metrics"
+area = "Configuration and infrastructure as code"
+reason = "Not computed. The counts without the model judge nothing; useful single rules belong to infrastructure-rules."
+
+[system-usability-scale]
+name = "System Usability Scale"
+area = "User interface, accessibility and web"
+reason = "Not computed. Needs people. A model that answers as users would be invented data."
+
+[cocomo-effort]
+name = "Effort estimate (COCOMO)"
+area = "Requirements, process and review"
+reason = "Not computed. Says nothing about quality and the constants do not fit code written by agents."
+
+[cmmi-level]
+name = "CMMI maturity"
+area = "Requirements, process and review"
+reason = "Not computed. Not a property of a repository."
+
+[iso-25023-measures]
+name = "ISO/IEC 25023 quality measures"
+area = "Quality models"
+reason = "Not computed. The countable ones are rows elsewhere (coupling, complexity, access rules); as a set there is no value."
+
+[technical-debt-ratio]
+name = "Technical debt ratio (SQALE)"
+area = "Quality models"
+reason = "Not computed. A single total from guesses, which the owner excluded and finding 69 refutes."
+
+[copied-code-share]
+name = "Share of copied code"
+area = "Copies and dead code"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). `new-copies` and `near-copies` name each copy that a change adds; reopen when scheduled rows run."
+
+[new-information-share]
+name = "New-information share **(variant)**"
+area = "Copies and dead code"
+reason = "Not computed. In a trial over 180 commits of three projects 71 of 97 values below 0.3 were generated data or moved code, and 12 of the other 26 stood in changes that `new-copies` marks. A value cannot name the source, so nobody could act on it."
+
+[naturalness]
+name = "Naturalness (surprise)"
+area = "Information theory"
+reason = "Not computed. In a trial over 180 commits of three projects none of 30 lines read from the top 5 % had a fault: they held names that were new."
+
+[compression-distance]
+name = "Compression ratio and distance"
+area = "Information theory"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend. No compressor is among the dependencies, so the number would compare with no other tool, and `near-copies` names the pairs."
+
+[test-set-diameter]
+name = "Test set diameter (diversity)"
+area = "Tests: result, stability and what they check"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend. On texts as short as a test the distance leaves its range, so equal tests and short tests look alike."
+
+[token-entropy]
+name = "Token entropy"
+area = "Information theory"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). The value has no meaning for quality."
+
+[comment-density]
+name = "Comment density and public items with text"
+area = "Naming, readability and documents"
+reason = "Not computed. The share of comments fell in 367 and rose in 246 of 695 real commits, so a change of it says nothing. New public items without text matter for a published package only, no fact says what is published, and the linters of the languages report them."
+
+[module-depth]
+name = "Module depth"
+area = "Architecture, graphs and modularity"
+reason = "Not computed. It runs on a schedule, which no command starts. As a check of a change it fell in 14 to 54 of 100 real commits, and long bad code looks deep."
+
+[cognitive-functional-size]
+name = "Cognitive functional size"
+area = "Size and complexity"
+reason = "Not computed. The published weights differ between papers, so the number would be our own choice, and the length and the branches of a function already say what it says."
+
+[erosion-and-verbosity]
+name = "Structural erosion and verbosity"
+area = "Size and complexity"
+reason = "Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). It needs a value of each past commit, and none are kept."
+
+[relocation-check]
+name = "Relocation check"
+area = "Size and complexity"
+reason = "Not computed. On 700 real commits the share above 10 fell without a fall of the sum in 158, mostly because new small functions came. In 14 the large functions lost branches themselves, and in 8 of these a part moved into a new helper, which is the split that a reader wants."
+
+[risk-profile-dmm]
+name = "Risk profile and delta maintainability"
+area = "Size and complexity"
+reason = "Not computed. The share of lines in long functions rose in 264 of 700 real commits and the delta was below 0.5 in 347, so it marks every second commit and names no place. function-length names the function."
+
+[change-entropy-hcm]
+name = "Entropy of changes (HCM)"
+area = "Information theory"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. On ten public projects 34 to 84 % of the last 400 commits touch a file above the 95th percentile, and each touch raises the value, so it would mark normal work. Reopen when a person asks for a list of the busiest files."
+
+[relative-churn]
+name = "Relative churn"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. The count of changes of a file, its main part, marks 41 to 83 % of the last 400 commits on ten public projects. Reopen when a person asks for a list of the busiest files."
+
+[recent-changes-half-life]
+name = "Recent changes with half-life (hotspot)"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. On ten public projects 51 to 85 % of the last 400 commits touch a file above the 95th percentile, and each touch raises the value, so it would mark normal work. It is an order for repairs and no verdict on a change (finding 67). Reopen when a command lists where to repair first."
+
+[age-and-earlier-changes]
+name = "Time since last change, number of earlier changes, authors"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. The number of earlier changes marks 41 to 83 % of the last 400 commits on ten public projects. Reopen when a person asks for a list of the busiest files."
+
+[defect-density]
+name = "Defect density"
+area = "Requirements, process and review"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. The number of earlier fixes marks 0 to 35 % of the last 400 commits on ten public projects, and on the projects that name no fixes it marks nothing. Reopen when a project types its fixes and asks for the list."
+
+[repair-share-of-file]
+name = "Share of repairs in the history of a file"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. It would mark 24 % of the commits in one public project, 1 to 7 % in three and none in six, because few projects type their commits. Reopen when a command lists where to repair first."
+
+[change-spread]
+name = "Spread of one change"
+area = "Git history and people"
+reason = "Proposed. Not computed. The 90th percentile is 0.87 to 1.00 on public projects, and two files with equal shares already give 1, so the value says nothing about a change. Reopen with a measure that knows how many files a change of its kind needs."
+
+[line-survival]
+name = "Survival of lines"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). Reopen when a command starts scheduled rows and the store keeps the diffs of a year."
+
+[needed-repair-soon]
+name = "Changes that needed repair soon"
+area = "Git history and people"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). Reopen when a command starts scheduled rows and the store keeps the diffs of a year."
+
+[requirement-volatility]
+name = "Requirement volatility"
+area = "Requirements, process and review"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts, and only shows a trend, which never marks (X16). Reopen when a project writes requirements with IDs and a command starts scheduled rows."
+
+[word-cohesion-c3]
+name = "Similarity of words inside a class or file (C3)"
+area = "Cohesion and object orientation"
+reason = "Proposed. Not computed. By words another file is nearer for 44 %, 57 % and 61 % of the functions of three public projects, so the hint would be noise. Reopen with a measure that finds a planted function far more often than a normal one."
+
+[name-length-and-words]
+name = "Name length, full words, dictionary"
+area = "Naming, readability and documents"
+reason = "Proposed. Not computed. Of 30 functions with the lowest share of dictionary words in three public projects none had a poor name: the unknown words were ones such as kwargs, dtype and init. Reopen with a word list that is made from code."
+
+[one-concept-one-word]
+name = "One concept, one word"
+area = "Naming, readability and documents"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts, and it needs a list of word families that no project has declared. Reopen when a project declares its words."
+
+[reading-ease-fog]
+name = "Reading ease (Flesch) and Gunning Fog"
+area = "Naming, readability and documents"
+reason = "Proposed. Not computed. It runs on a schedule, which no command starts. The formulas count syllables by rule, for English only, and names from code distort them. Reopen when a command starts scheduled rows."
+
+[requirement-smells]
+name = "Requirement smells"
+area = "Requirements, process and review"
+reason = "Proposed. Not computed. A made project cannot hold the text of a task, so nothing can prove the row. Reopen when a fixture can hold one."
+
+[co-change-coupling]
+name = "Co-change coupling"
+area = "Coupling"
+reason = "Proposed. Not computed. It speaks on 1.7 to 3.6 % of the commits of four public projects, but of 70 findings read by hand about 10 named a partner that was plausibly forgotten, and the named partner changed in the next 10 commits no more often than in the 10 before. The engine also reads only the commits of the change. Reopen with a measure that tells a forgotten partner from a habit."
+
+[undone-fix]
+name = "Undone fix (dead end in its simple form) **(own)**"
+area = "Git history and people"
+reason = "Proposed. Not computed. Of 43 findings on ten public projects, all read by hand, about 20 were a fix that was undone, and 8 more were commits that call themselves a revert and know it. The engine also reads only the commits of the change, and not the lines of a past fix. Reopen when the store keeps the lines that the fixes of a year removed."
+
+[tests-reaching-change]
+name = "Tests that a change reaches"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. It needs a map from each test to the files it runs. The usual coverage reports of Rust, Go and TypeScript hold one sum for all tests, so the map costs one run for each test. Two earlier trials of such a selection (73 and 75) were dropped as well."
+
+[single-witness-branch]
+name = "Single-witness branch **(own)**"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. It needs the set of tests for each branch. LCOV and Go profiles hold sums, and Go and stable Rust write no branches at all."
+
+[outcomes-no-test-names]
+name = "Outcomes that no test names **(variant)**"
+area = "Exhaustiveness: is every path clear?"
+reason = "Proposed. Whether an error ending ran is what error-paths-tested says. What would be left is a guess about what a test checks, and 27 of 80 entries of a close form were useful (76)."
+
+[assertions-that-ran]
+name = "Assertions in code that ran"
+area = "Runtime checkers and concurrency"
+reason = "Proposed. Each finding is a line that line-coverage lists already, because a new assertion that no test reaches is a new line that never ran."
+
+[changed-behavior]
+name = "Changed behavior"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. Nobody can take the inputs out of tests in four languages and call the code with them without a program made for the project. What the tests of the project show is the row old-tests-respected."
+
+[tests-from-task-alone]
+name = "Tests written from the task alone"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. It needs a paid agent for each change, and 10 of 28 good changes failed such tests (74)."
+
+[flaky-against-base]
+name = "Flaky failures, told apart by the base"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. It has something to say only when a test has failed, and then the run is red anyway. A test that fails 1 time in 3 shows no failure in 3 runs of the merge base in 30 of 100 cases, and then the row would call an old weakness new."
+
+[test-order-dependence]
+name = "Order dependence of tests"
+area = "Tests: result, stability and what they check"
+reason = "Proposed. cargo-nextest starts a process for each test and hides it, and the usual runners of Rust and Python take no order without another tool. The cost is at least four whole suites."
+
+[cleared-warning-proof]
+name = "A cleared warning is a repaired fault"
+area = "Language and type safety"
+reason = "Proposed. It needs the warnings of the merge base and a test for each. Nothing keeps those warnings yet, and most warnings are about style, for which there is no test."

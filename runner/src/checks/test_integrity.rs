@@ -69,7 +69,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             QM_DISCLOSED.clone_into(&mut found.qm);
         }
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 /// True when a change weakens a test, by its [`git::whole_file_diff`].

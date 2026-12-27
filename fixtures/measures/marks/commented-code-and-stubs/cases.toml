@@ -1,0 +1,175 @@
+# A function that is not written, open work without an issue and code in a comment. Beside it an
+# abstract method, work with an issue and an example in the text of a function.
+
+[rust.fault]
+found = ["a.rs:2 = 1", "a.rs:5 = 1", "a.rs:7 = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    todo!()
+}
+
+// TODO: read the size
+fn size() -> u32 {
+    // let size = read("a");
+    // return size;
+    1
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+/// Loads it.
+///
+/// ```
+/// let size = load("a");
+/// assert_eq!(size, 1);
+/// ```
+fn load(path: &str) -> u32 {
+    // TODO(#12): read the size
+    // The first file is the oldest; it has no sum.
+    read(path)
+}
+'''
+
+[python.fault]
+found = ["a.py:2 = 1", "a.py:5 = 1", "a.py:7 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+def load(path):
+    raise NotImplementedError
+
+
+# TODO: read the size
+def size():
+    # size = read("a")
+    # return size
+    return 1
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+class Store:
+    def load(self, path):
+        raise NotImplementedError
+
+    def size(self):
+        # TODO(#12): read the size
+        # The first file is the oldest.
+        return 1
+'''
+
+[typescript.fault]
+found = ["a.ts:2 = 1", "a.ts:5 = 1", "a.ts:7 = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function load(path: string): number {
+  throw new Error("Not implemented");
+}
+
+// TODO: read the size
+export function size(): number {
+  // const size = read("a");
+  // return size;
+  return 1;
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+/**
+ * Loads it.
+ * const size = load("a");
+ * show(size);
+ */
+export function load(path: string): number {
+  // TODO(#12): read the size
+  return read(path);
+}
+'''
+
+[go.fault]
+found = ["a.go:4 = 1", "a.go:7 = 1", "a.go:9 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	panic("not implemented")
+}
+
+// TODO: read the size
+func size() int {
+	// size := read("a")
+	// return size;
+	return 1
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+// TODO(#12): read the size
+func load(path string) int {
+	// The first file is the oldest.
+	if path == "" {
+		panic("no path")
+	}
+	return read(path)
+}
+'''

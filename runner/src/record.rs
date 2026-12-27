@@ -32,6 +32,8 @@ mod tests {
         StepRecord {
             step: "layers".to_owned(),
             examined: 28,
+            expected: Some(29),
+            unread: vec![PathBuf::from("crates/broken/Cargo.toml")],
             state: StepState::Fail,
             findings: vec![Finding {
                 qm: "QM-31".to_owned(),
@@ -56,7 +58,12 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&record().to_json().unwrap()).unwrap();
         let mut keys: Vec<&String> = value.as_object().unwrap().keys().collect();
         keys.sort();
-        assert_eq!(keys, ["examined", "findings", "state", "step"]);
+        assert_eq!(
+            keys,
+            [
+                "examined", "expected", "findings", "state", "step", "unread"
+            ]
+        );
         assert_eq!(value["state"], "fail");
         let finding = value["findings"][0].as_object().unwrap();
         let mut finding_keys: Vec<&String> = finding.keys().collect();
@@ -64,6 +71,18 @@ mod tests {
         assert_eq!(
             finding_keys,
             ["fix", "limit", "line", "message", "path", "qm", "value"]
+        );
+    }
+
+    #[test]
+    fn a_record_of_an_older_run_says_nothing_about_what_was_left_out() {
+        let text = r#"{"step":"fmt","examined":1,"state":"ok","findings":[]}"#;
+        let old = StepRecord::from_json(text).unwrap();
+        assert_eq!((old.expected, old.unread.len()), (None, 0));
+        let json: serde_json::Value = serde_json::from_str(&old.to_json().unwrap()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::from_str::<serde_json::Value>(text).unwrap()
         );
     }
 

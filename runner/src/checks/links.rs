@@ -124,7 +124,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             output.findings.extend(reader.line_findings(&line)?);
         }
     }
-    Ok(output)
+    Ok(output.whole())
 }
 
 fn say(path: &Path, line: Option<u32>, message: String, fix: &str) -> Finding {
@@ -514,6 +514,7 @@ mod tests {
         fixture.write(".git", "gitdir: nowhere/at/all\n");
         fixture.write("AGENTS.md", "# Map\n");
         let context = CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),

@@ -1,0 +1,101 @@
+# A step that read 3 of 40 files, and one that read all of its files.
+
+[any.fault]
+open = [
+    "src/a04.py = a part was not read",
+    "src/a05.py = a part was not read",
+    "src/a06.py = a part was not read",
+    "src/a07.py = a part was not read",
+    "src/a08.py = a part was not read",
+    "src/a09.py = a part was not read",
+    "src/a10.py = a part was not read",
+    "src/a11.py = a part was not read",
+    "src/a12.py = a part was not read",
+    "src/a13.py = a part was not read",
+    "src/a14.py = a part was not read",
+    "src/a15.py = a part was not read",
+    "src/a16.py = a part was not read",
+    "src/a17.py = a part was not read",
+    "src/a18.py = a part was not read",
+    "src/a19.py = a part was not read",
+    "src/a20.py = a part was not read",
+    "src/a21.py = a part was not read",
+    "src/a22.py = a part was not read",
+    "src/a23.py = a part was not read",
+    "src/a24.py = a part was not read",
+    "src/a25.py = a part was not read",
+    "src/a26.py = a part was not read",
+    "src/a27.py = a part was not read",
+    "src/a28.py = a part was not read",
+    "src/a29.py = a part was not read",
+    "src/a30.py = a part was not read",
+    "src/a31.py = a part was not read",
+    "src/a32.py = a part was not read",
+    "src/a33.py = a part was not read",
+    "src/a34.py = a part was not read",
+    "src/a35.py = a part was not read",
+    "src/a36.py = a part was not read",
+    "src/a37.py = a part was not read",
+    "src/a38.py = a part was not read",
+    "src/a39.py = a part was not read",
+    "src/a40.py = a part was not read",
+]
+
+[[any.fault.steps]]
+step = "lint"
+examined = 3
+expected = 40
+state = "ok"
+findings = []
+unread = [
+    "src/a04.py",
+    "src/a05.py",
+    "src/a06.py",
+    "src/a07.py",
+    "src/a08.py",
+    "src/a09.py",
+    "src/a10.py",
+    "src/a11.py",
+    "src/a12.py",
+    "src/a13.py",
+    "src/a14.py",
+    "src/a15.py",
+    "src/a16.py",
+    "src/a17.py",
+    "src/a18.py",
+    "src/a19.py",
+    "src/a20.py",
+    "src/a21.py",
+    "src/a22.py",
+    "src/a23.py",
+    "src/a24.py",
+    "src/a25.py",
+    "src/a26.py",
+    "src/a27.py",
+    "src/a28.py",
+    "src/a29.py",
+    "src/a30.py",
+    "src/a31.py",
+    "src/a32.py",
+    "src/a33.py",
+    "src/a34.py",
+    "src/a35.py",
+    "src/a36.py",
+    "src/a37.py",
+    "src/a38.py",
+    "src/a39.py",
+    "src/a40.py",
+]
+
+[any.fault.files]
+"src/a01.py" = "A = 1\n"
+
+[[any.lookalike.steps]]
+step = "lint"
+examined = 37
+expected = 37
+state = "ok"
+findings = []
+
+[any.lookalike.files]
+"src/a01.py" = "A = 1\n"

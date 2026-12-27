@@ -1,0 +1,247 @@
+# An import of a package that no manifest and no lock has. The look-alikes are another name of a declared package, a part of one, and an import that the code can do without.
+
+[python.fault]
+found = ["app.py:2 = 1"]
+[python.fault.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import json
+'''
+[python.fault.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import json
+import fastjsonx
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import json
+'''
+[python.lookalike.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"uv.lock" = '''
+version = 1
+
+[[package]]
+name = "pyyaml"
+version = "6.0.2"
+source = { registry = "https://pypi.org/simple" }
+'''
+"app.py" = '''
+import json
+import yaml
+
+try:
+    import fastjsonx
+except ImportError:
+    fastjsonx = None
+'''
+
+[typescript.fault]
+found = ["app.ts:2 = 1"]
+[typescript.fault.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react@19.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react@19.0.0: {}
+'''
+"app.ts" = '''
+import fs from "node:fs";
+'''
+[typescript.fault.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react@19.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react@19.0.0: {}
+'''
+"app.ts" = '''
+import fs from "node:fs";
+import { parse } from "fast-jsonx";
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react@19.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react@19.0.0: {}
+'''
+"app.ts" = '''
+import fs from "node:fs";
+'''
+[typescript.lookalike.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"pnpm-lock.yaml" = '''
+lockfileVersion: '9.0'
+
+packages:
+
+  react@19.0.0:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  react@19.0.0: {}
+'''
+"app.ts" = '''
+import fs from "node:fs";
+import path from "path";
+import { jsx } from "react/jsx-runtime";
+'''
+
+[go.fault]
+found = ["app.go:4 = 1"]
+[go.fault.base]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "fmt"
+'''
+[go.fault.files]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "fmt"
+import _ "github.com/fast/jsonx"
+'''
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "fmt"
+'''
+[go.lookalike.files]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "fmt"
+import _ "github.com/spf13/cobra/doc"
+'''

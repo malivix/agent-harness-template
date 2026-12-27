@@ -16,16 +16,25 @@ mod commit;
 pub use commit::Commit;
 
 mod ignore_rule;
+pub mod partial;
 pub(crate) mod staged;
 pub mod worktree;
 pub use ignore_rule::IgnoreRule;
 
 /// The null device. A hooks path there holds no hook.
-const NULL_DEVICE: &str = "/dev/null";
+pub(crate) const NULL_DEVICE: &str = "/dev/null";
 
-/// Variables that would point git at another repository than the one at the root, or at
-/// attributes from another tree than the checkout's own.
-const REPO_VARIABLES: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_ATTR_SOURCE"];
+/// Variables that would point git at another repository than the one at the root, at attributes
+/// from another tree than the checkout's own, or at another form of a diff.
+const REPO_VARIABLES: &[&str] = &[
+    "GIT_DIR",
+    "GIT_COMMON_DIR",
+    "GIT_WORK_TREE",
+    "GIT_ATTR_SOURCE",
+    "GIT_SHALLOW_FILE",
+    "GIT_DIFF_OPTS",
+    "GIT_EXTERNAL_DIFF",
+];
 
 /// Whether a git call keeps the caller's `GIT_INDEX_FILE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +80,9 @@ fn plain_command(root: &Path, index: Index) -> Command {
 /// The git command every helper runs. In tests its env is the scoped fixture env instead, so
 /// no outer `GIT_*` variable reaches a fixture repository.
 ///
+/// The files are those at `root`. `core.worktree` in the repository's config can name another
+/// folder, and git would then compare the files there.
+///
 /// Replace objects are off for every call. A `git replace` keeps the SHA of a commit and
 /// shows another tree, so with them on a SHA no longer names its content.
 ///
@@ -86,7 +98,14 @@ fn command(root: &Path, index: Index) -> Command {
     };
     #[cfg(not(test))]
     let mut command = plain_command(root, index);
+    // Below the top of a checkout, and beside an empty `.git`, git takes a repository further up.
+    let own = root.join(".git");
+    if own.is_file() || own.join("HEAD").is_file() {
+        command.env("GIT_WORK_TREE", ".");
+    }
     command.env("GIT_NO_REPLACE_OBJECTS", "1");
+    // Grafts change the parents of a commit in the same way. No file can stand below a device.
+    command.env("GIT_GRAFT_FILE", format!("{NULL_DEVICE}/none"));
     command.args(["-c", "core.fsmonitor=false"]);
     command.args(["-c", &format!("core.hooksPath={NULL_DEVICE}")]);
     for event in [
@@ -333,6 +352,26 @@ pub(crate) fn merge_edits(root: &Path, sha: &str) -> Result<Vec<PathBuf>, Harnes
     Ok(paths(&text).collect())
 }
 
+/// Fills [`Commit::updated`] of each commit that merges only what `base` holds.
+///
+/// # Errors
+///
+/// Returns the error of git.
+pub(crate) fn find_updates(
+    root: &Path,
+    base: &str,
+    commits: &mut [Commit],
+) -> Result<(), HarnessError> {
+    for commit in commits {
+        if let [_, merged] = commit.parents.as_slice()
+            && is_ancestor(root, merged, base)?
+        {
+            commit.updated = Some(merge_edits(root, &commit.sha)?);
+        }
+    }
+    Ok(())
+}
+
 /// Splits NUL-separated git output into paths.
 pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
     text.split('\0')
@@ -497,7 +536,7 @@ pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
 }
 
 /// The path that git prints as `bytes`. A name can be any bytes.
-fn path_of(bytes: &[u8]) -> PathBuf {
+pub(crate) fn path_of(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
 }
@@ -554,6 +593,17 @@ pub fn empty_tree(root: &Path) -> Result<&'static str, HarnessError> {
 #[must_use]
 pub fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// True when the repository holds the object `id`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for an
+/// `id` that starts with `-`.
+pub fn has_object(root: &Path, id: &str) -> Result<bool, HarnessError> {
+    reject_option(id)?;
+    Ok(run(root, &["cat-file", "-e", id])?.status.success())
 }
 
 /// The branch `HEAD` is on, or `None` for a detached `HEAD`. jj always detaches it, so in a jj
@@ -772,6 +822,21 @@ fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
     Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
 }
 
+/// The Git folder of the checkout at `root` and the one that all its worktrees share, without a
+/// start of Git. `None` when no `.git` stands at `root`.
+pub(crate) fn folders(root: &Path) -> Option<(PathBuf, PathBuf)> {
+    let at = root.join(".git");
+    if at.is_dir() {
+        return Some((at.clone(), at));
+    }
+    let text = std::fs::read_to_string(&at).ok()?;
+    let own = root.join(text.strip_prefix("gitdir: ")?.trim_end());
+    let shared = std::fs::read_to_string(own.join("commondir"));
+    // A submodule has no such file: its folder is its own.
+    let shared = shared.map_or_else(|_| own.clone(), |name| own.join(name.trim_end()));
+    Some((own, shared))
+}
+
 /// The Git folder of the one checkout at `root`.
 pub(crate) fn own_dir(root: &Path) -> Result<PathBuf, HarnessError> {
     let text = run_ok(root, &["rev-parse", "--absolute-git-dir"])?;
@@ -905,6 +970,13 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
         .collect())
 }
 
+/// The harness files that [`show`] read at a full commit ID: checkout, commit, path and answer.
+type KeptFiles = Vec<(PathBuf, String, String, Option<String>)>;
+
+/// Several checks ask for the same few files of the merge base. A full commit ID always names the
+/// same text, a branch does not. An error is never kept.
+static KEPT_FILES: std::sync::Mutex<KeptFiles> = std::sync::Mutex::new(Vec::new());
+
 /// The text of `path` at `rev`, or `None` when `rev` has no such path.
 ///
 /// Bytes that are not UTF-8 are replaced.
@@ -914,21 +986,53 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
 /// Returns [`HarnessError::Environment`] when git cannot run or `rev` names no commit, and
 /// [`HarnessError::Usage`] for a `rev` that starts with `-`.
 pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
+    if !is_object_id(rev) || !path.starts_with("harness/") {
+        return read_at(root, rev, path);
+    }
+    // The lock is not held during the read, so two checks at once can both ask Git.
+    let is_same = |(at, commit, file, _): &&(PathBuf, String, String, Option<String>)| {
+        at == root && commit == rev && file == path
+    };
+    if let Some((.., text)) = kept_files().iter().find(is_same) {
+        return Ok(text.clone());
+    }
+    let text = read_at(root, rev, path)?;
+    kept_files().push((
+        root.to_owned(),
+        rev.to_owned(),
+        path.to_owned(),
+        text.clone(),
+    ));
+    Ok(text)
+}
+
+/// The list is only added to, so it is whole even after a panic of another thread.
+fn kept_files() -> std::sync::MutexGuard<'static, KeptFiles> {
+    KEPT_FILES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// [`show`] by Git.
+fn read_at(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
     reject_option(rev)?;
     let object = format!("{rev}^{{commit}}:{path}");
     // Read first: a present file needs no other call.
     let read = ["cat-file", "blob", &object];
     let output = run(root, &read)?;
     if !output.status.success() {
-        if resolve(root, rev)?.is_none() {
+        // One call says both that the commit is there and that the path is not.
+        let commit = format!("{rev}^{{commit}}");
+        let list = ["ls-tree", "--full-tree", "--name-only", &commit, "--", path];
+        let listed = run(root, &list)?;
+        if listed.status.success() && listed.stdout.is_empty() {
+            return Ok(None);
+        }
+        if !listed.status.success() && resolve(root, rev)?.is_none() {
             return Err(environment(format!(
                 "`{rev}` names no commit in {}",
                 root.display()
             )));
-        }
-        // Not by `resolve_all`: a line break in a name would end its question.
-        if !run(root, &["cat-file", "-e", &object])?.status.success() {
-            return Ok(None);
         }
     }
     output_text(root, &read, &output).map(Some)
@@ -1190,6 +1294,7 @@ fn parse_history(text: &str) -> Result<Vec<Commit>, HarnessError> {
             parents,
             message: message.to_owned(),
             files,
+            updated: None,
         });
     }
     Ok(found)

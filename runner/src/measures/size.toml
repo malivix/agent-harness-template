@@ -1,0 +1,115 @@
+# The rows of the unit `size`. See `measures/row_text.rs` for the fields.
+
+[function-length]
+name = "Function length"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, over = 50, grown = true, step = 2 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: spans come from a token reader (finding 81: 2 of 717,657 differed); macros hide code. Of the long functions that grew by 1 or 2 lines in 700 public commits, 14 % got a new branch; by 3 lines, 40 %. So a step of 2 stays silent, also when many changes take it"
+computes = "For each function count the lines with a token, without those that only pass on an error; pair functions with the base by path and name, then by body; O(tokens)."
+threshold = "over 50 lines, above the project's own 95th percentile, and new or more than 2 lines longer; lines that only pass on an error are left out"
+unknown_when = "no merge base; file unread"
+fault = "A 90-line function that grows to 130."
+lookalike = "The same 90-line function moved to another file."
+proof = "smoke"
+limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
+tried = "77"
+
+[arguments-and-flags]
+name = "Arguments and flags of a function"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "above", over = 5 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "types", "base"]
+trust = "approximate: an object of options is one parameter; bool parameters and bool fields are not counted apart, because a row has one value"
+computes = "Count parameters without the receiver. A test is left out: its parameters are often fixtures that a tool fills in; O(functions)."
+threshold = "over 5 and more than at the merge base"
+unknown_when = "input unread"
+fault = "A function that gains a sixth parameter that is a bool."
+lookalike = "A method with five parameters plus self."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[file-length]
+name = "File length"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "new", over = 500 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "base"]
+trust = "exact. Growth of a file that was long before is not marked: in seven projects 22 to 69 of 100 commits had some"
+computes = "Same count as lines-of-code, taken per file; only the limit differs; O(1) per file."
+threshold = "over 500 and not over it at the merge base"
+unknown_when = "no merge base; file unread"
+fault = "A file that grows from 480 to 620 code lines and is in the top 10 %."
+lookalike = "A file of 620 code lines that shrinks to 610."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[written-type-complexity]
+name = "Complexity of a written type"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "worse", bad = "above", over = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "base"]
+trust = "approximate: aliases are not opened, and a local variable is not looked at; the limit is our own choice"
+computes = "For the types of parameters, results and fields sum the bracket depth over the names, and of `{ a: A; b: B }` take the largest part; the largest one counts for its function or type; our numbers are not those of Clippy; O(length)."
+threshold = "over 20 and more than at the merge base"
+unknown_when = "no merge base; file unread"
+fault = "A field typed as a map of a list of a map of a tuple of callbacks."
+lookalike = "A named alias for that type, used many times."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[lines-of-code]
+name = "Lines of code"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "base"]
+trust = "exact. file-length and function-length mark instead"
+computes = "One lexer pass: a line counts if a token that is no comment touches it, so a string of several lines counts all its lines; O(bytes). Logical lines are not shown, because a row has one value. Finding 67: size predicts repairs of a file, 71: it does not rank changes."
+threshold = "none: it shows the value and its change"
+unknown_when = "file unread"
+fault = "A file above the project's 95th percentile that grows by 80 code lines."
+lookalike = "80 added comment lines in the same file."
+proof = "smoke"
+tried = "67, 71"
+
+[halstead]
+name = "Halstead measures"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "heuristic: operator and operand classes are our own table, so no value compares with another tool; T and B have no trustworthy basis. function-length marks instead (rank correlation 0.48 to 0.95)"
+computes = "Volume V = N x log2(n) from the kept counts of tokens and different tokens; D, E and B are not shown, because a row has one value; O(1) per function."
+threshold = "none: it shows the value and its change"
+unknown_when = "file unread"
+fault = "An expression with 30 new distinct names raises V."
+lookalike = "Renaming one local everywhere leaves V equal."
+proof = "smoke"

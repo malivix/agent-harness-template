@@ -1,0 +1,90 @@
+# A new handler of every error that gives a default back, and the same in a loop that logs.
+
+[python.fault]
+found = ["a.py:4 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+def parse(text):
+    try:
+        return int(text)
+    except Exception:
+        return None
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+def serve(jobs):
+    for job in jobs:
+        try:
+            job.run()
+        except Exception:
+            log.exception("a job failed")
+
+
+def parse(text):
+    try:
+        return int(text)
+    except ValueError:
+        return None
+'''
+
+[typescript.fault]
+found = ["a.ts:7 = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function parse(text: string) {
+  try {
+    const all = JSON.parse(text);
+    const first = pick(all);
+    check(first);
+    return first;
+  } catch {
+    return null;
+  }
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export function parse(text: string) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export function serve(job: Job) {
+  try {
+    job.start();
+    job.run();
+    job.end();
+  } catch (error) {
+    console.error(error);
+  }
+}
+'''

@@ -1,0 +1,219 @@
+# A package that a manifest names and nothing uses. The look-alikes are used without an import, only by a tool, or only for types.
+
+[rust.fault]
+found = ["Cargo.toml:6 = 1"]
+[rust.fault.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+
+[dependencies]
+serde_json = "1"
+'''
+"src/lib.rs" = '''
+pub fn f() { serde_json::to_string(&1); }
+'''
+[rust.fault.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+
+[dependencies]
+serde_json = "1"
+left-pad = "1"
+'''
+"src/lib.rs" = '''
+pub fn f() { serde_json::to_string(&1); }
+'''
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+
+[dependencies]
+serde_json = "1"
+'''
+"src/lib.rs" = '''
+pub fn f() { serde_json::to_string(&1); }
+'''
+[rust.lookalike.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+
+[dependencies]
+serde_json = "1"
+left-pad = "1"
+'''
+"src/lib.rs" = '''
+pub fn f() { serde_json::to_string(&1); }
+pub fn g() { left_pad::pad("a", 2); }
+'''
+
+[python.fault]
+found = ["pyproject.toml:5 = 1"]
+[python.fault.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"app.py" = '''
+import yaml
+'''
+[python.fault.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = [
+    "PyYAML",
+    "left-pad",
+]
+'''
+"app.py" = '''
+import yaml
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML"]
+'''
+"app.py" = '''
+import yaml
+'''
+[python.lookalike.files]
+"pyproject.toml" = '''
+[project]
+name = "demo"
+dependencies = ["PyYAML", "pytest-cov"]
+
+[tool.pytest.ini_options]
+addopts = "--cov"
+'''
+"app.py" = '''
+import yaml
+'''
+
+[typescript.fault]
+found = ["package.json:5 = 1"]
+[typescript.fault.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"app.ts" = '''
+import "react";
+'''
+[typescript.fault.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0",
+    "left-pad": "^1.0.0"
+  }
+}
+'''
+"app.ts" = '''
+import "react";
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0"
+  }
+}
+'''
+"app.ts" = '''
+import "react";
+'''
+[typescript.lookalike.files]
+"package.json" = '''
+{
+  "name": "demo",
+  "dependencies": {
+    "react": "^1.0.0",
+    "@types/node": "^1.0.0"
+  }
+}
+'''
+"app.ts" = '''
+import "react";
+'''
+
+[go.fault]
+found = ["go.mod:5 = 1"]
+[go.fault.base]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "github.com/spf13/cobra"
+'''
+[go.fault.files]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+	github.com/left/pad v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "github.com/spf13/cobra"
+'''
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "github.com/spf13/cobra"
+'''
+[go.lookalike.files]
+"go.mod" = '''
+module example.com/demo
+
+require (
+	github.com/spf13/cobra v1.0.0
+	github.com/left/pad v1.0.0
+)
+'''
+"app.go" = '''
+package demo
+
+import _ "github.com/spf13/cobra"
+import _ "github.com/left/pad/part"
+'''

@@ -141,7 +141,12 @@ fn rust_and_core_reproduce_the_roundtrip_gates() {
             .map(|step| step.id.as_str())
             .collect();
         let expected: &[&str] = match tier {
-            "fast" => &["generated-drift", "duplicates", "test-integrity"],
+            "fast" => &[
+                "generated-drift",
+                "duplicates",
+                "test-integrity",
+                "measures",
+            ],
             "scheduled" => &["links-online"],
             _ => &[],
         };

@@ -1,0 +1,61 @@
+# An error case is wanted in 5 % of the inputs and comes in 0.1 %. In the look-alike it comes in 4.9 %
+# of 1000 inputs: that is not enough to decide.
+
+[any.fault]
+items = ["property:multiples"]
+found = ["multiples#error = 10 of 10000 (0.1 %)"]
+[any.fault.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 10000, "discarded": 0, "labels": {"error": 10}}
+'''
+"harness/declared.toml" = '''
+[[limit]]
+row = "generator-label-coverage"
+place = "multiples#error"
+value = 5
+unit = "%"
+'''
+
+[any.lookalike]
+is_unknown = true
+items = ["property:multiples"]
+[any.lookalike.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000, "discarded": 0, "labels": {"error": 49}}
+'''
+"harness/declared.toml" = '''
+[[limit]]
+row = "generator-label-coverage"
+place = "multiples#error"
+value = 5
+unit = "%"
+'''
+
+[any.beyond]
+items = ["property:multiples"]
+found = ["multiples#error = 48668 of 1000000 (4.867 %)"]
+[any.beyond.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000000, "discarded": 0, "labels": {"error": 48668}}
+'''
+"harness/declared.toml" = '''
+[[limit]]
+row = "generator-label-coverage"
+place = "multiples#error"
+value = 5
+unit = "%"
+'''
+
+[any.within]
+items = ["property:multiples"]
+[any.within.files]
+"inputs.jsonl" = '''
+{"type": "info", "property": "multiples", "used": 1000000, "discarded": 0, "labels": {"error": 48669}}
+'''
+"harness/declared.toml" = '''
+[[limit]]
+row = "generator-label-coverage"
+place = "multiples#error"
+value = 5
+unit = "%"
+'''

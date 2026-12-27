@@ -1,0 +1,56 @@
+//! What a file can say that is no declaration, although each key is known.
+
+use std::collections::BTreeSet;
+
+use super::Declared;
+use crate::exit::HarnessError;
+use crate::measures::Catalog;
+
+impl Declared {
+    /// The first fault, or `None`. A limit that is no number would never be passed, a date that
+    /// is none would never end, and nobody would look at an entry for a row that does not exist.
+    pub(super) fn fault(&self) -> Result<Option<String>, HarnessError> {
+        let shares = self.services.iter().filter_map(|one| one.availability);
+        if let Some(share) = { shares }.find(|share| !(*share > 0.0 && *share < 1.0)) {
+            return Ok(Some(format!(
+                "the availability {share} is not between 0 and 1"
+            )));
+        }
+        if let Some(limit) = self.limits.iter().find(|limit| !limit.value.is_finite()) {
+            return Ok(Some(format!("the limit of `{}` is no number", limit.row)));
+        }
+        let ends = self.allowed.iter().map(|one| &one.until);
+        let ends = ends.chain(self.options.iter().map(|one| &one.until));
+        if let Some(end) = ends.flatten().find(|end| !is_date(end)) {
+            return Ok(Some(format!("`{end}` is no date of the form YYYY-MM-DD")));
+        }
+        let named = self.limits.iter().map(|one| one.row.as_str());
+        let named: BTreeSet<&str> = named
+            .chain(self.allowed.iter().map(|one| one.row.as_str()))
+            .collect();
+        if named.is_empty() {
+            return Ok(None);
+        }
+        let catalog = Catalog::load()?;
+        let unknown = named.into_iter().find(|row| catalog.find(row).is_none());
+        Ok(unknown.map(|row| format!("no measure has the name `{row}`")))
+    }
+}
+
+/// A day of a year with four digits. Such dates sort as text.
+fn is_date(text: &str) -> bool {
+    let number = |part: &str, digits: usize| {
+        let is_number = part.len() == digits && part.bytes().all(|byte| byte.is_ascii_digit());
+        part.parse::<u32>().ok().filter(|_| is_number)
+    };
+    let mut parts = text.split('-');
+    let mut next = |digits| parts.next().and_then(|part| number(part, digits));
+    let (year, month, day) = (next(4), next(2), next(2));
+    let days = match month {
+        Some(1 | 3 | 5 | 7 | 8 | 10 | 12) => 31,
+        Some(4 | 6 | 9 | 11) => 30,
+        Some(2) => 29,
+        _ => 0,
+    };
+    year.is_some() && day.is_some_and(|day| (1..=days).contains(&day)) && parts.next().is_none()
+}

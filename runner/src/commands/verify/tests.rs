@@ -342,6 +342,7 @@ fn placeholders_expand_as_whole_arguments() {
 
 fn context(root: &Path) -> CheckContext<'_> {
     CheckContext {
+        reading: None,
         project: &crate::config::project::DEFAULTS,
         policy: &crate::config::project::DEFAULTS,
         root,
@@ -713,7 +714,7 @@ fn repository(name: &str, gates: &str) -> Fixture {
     fixture.write("harness/gates.toml", gates);
     fixture.write("harness/quality.toml", "version = 1\n");
     fixture.commit("base");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("README.md", "change\n");
     fixture.commit("change");
     fixture
@@ -916,7 +917,7 @@ fn local_detached_self_naming_file_is_a_first_run() {
 #[test]
 fn file_name_at_head_second_parent_is_a_first_run() {
     let fixture = repository("file_name_at_head_second_parent_is_config", GATES);
-    fixture.git(&["switch", "--quiet", "-c", "side"]);
+    fixture.branch("side");
     fixture.write("side.md", "side\n");
     fixture.commit("side");
     fixture.git(&["switch", "--quiet", "feat/x"]);
@@ -1035,7 +1036,7 @@ fn demoted_row(test: &str, qm: &str, step: &'static str, run: crate::checks::Che
     fixture.write("harness/gates.toml", GATES);
     fixture.write("harness/quality.toml", SHIPPED_QUALITY);
     fixture.commit("base");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("harness/quality.toml", &demoted(qm));
     fixture.commit("demote a gate row");
     let policy = policy_at(fixture.root(), "main");
@@ -1116,7 +1117,7 @@ fn quality_uses_the_gate_commit_when_the_target_moves() {
     fixture.write("harness/gates.toml", GATES);
     fixture.write("harness/quality.toml", SHIPPED_QUALITY);
     let base = fixture.commit("strict target");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("harness/quality.toml", &demoted("QM-108"));
     let later = fixture.commit("report one row");
     let root = fixture.root();
@@ -1215,7 +1216,7 @@ fn input_removal(name: &str, commits: usize) -> Fixture {
         "refs/remotes/origin/HEAD",
         "refs/remotes/origin/main",
     ]);
-    repo.git(&["switch", "--quiet", "-c", "feat/change"]);
+    repo.branch("feat/change");
     repo.git(&["rm", "--quiet", "active.cfg"]);
     repo
 }
@@ -1580,7 +1581,7 @@ fn branch_project(name: &str, step: &str, files: &[(&str, &str)]) -> Fixture {
         fixture.write(path, text);
     }
     fixture.commit("feat: start");
-    fixture.git(&["checkout", "-q", "-b", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("notes.txt", "x\n");
     fixture.commit("docs: add notes");
     fixture
@@ -2237,7 +2238,7 @@ timeout_s = 600
         "refs/remotes/origin/HEAD",
         "refs/remotes/origin/main",
     ]);
-    repo.git(&["switch", "--quiet", "-c", "feat/change"]);
+    repo.branch("feat/change");
     repo.write(file, "[repo]\nfast_deadline_s = 900\n");
     repo.git(&["add", file]);
     let opts = parse_options(&args(&["fast", "--staged", "--step", "fmt"])).unwrap();

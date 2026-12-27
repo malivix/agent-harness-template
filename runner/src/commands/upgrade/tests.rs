@@ -712,6 +712,66 @@ fn nested_go_modules_keep_their_own_tests_on_init_and_pack_addition() {
 
 /// A pack whose files are in folders goes on those folders, as `init` would put it: on a new
 /// unit, and on one the project already names.
+/// The copy beside the file has many lines, so the run names what is new in it.
+#[test]
+fn an_upgrade_names_the_steps_that_the_project_lacks() {
+    let fixture = Fixture::new("upgrade_new_steps");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let gates = root.join("harness/gates.toml");
+    let text = std::fs::read_to_string(&gates).unwrap();
+    let at = text.find("[[fast]]\nid = \"measures\"").unwrap();
+    let end = text[at + 1..]
+        .find("[[")
+        .map_or(text.len(), |end| at + 1 + end);
+    let old = format!("{}{}", &text[..at], &text[end..]);
+    std::fs::write(&gates, &old).unwrap();
+    let mut lock = Lock::load(&root).unwrap().unwrap();
+    lock.set(seed_entry("harness/gates.toml", digest(old.as_bytes())));
+    lock.write(&root).unwrap();
+    for mode in [Mode::Check, Mode::Apply] {
+        let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
+        let named = "do not have the steps measures; to turn one on, copy it from \
+                     harness/gates.toml.harness-new";
+        assert!(lines.contains(named), "{lines}");
+        // The packs give no row for this step, so there is no such copy.
+        assert!(!lines.contains("quality.toml"), "{lines}");
+    }
+    assert!(!root.join("harness/quality.toml.harness-new").exists());
+}
+
+/// The copy of the rows is named only when it is written and has a row of a new step.
+#[test]
+fn an_upgrade_names_the_rows_of_a_new_step_where_they_are() {
+    fn change<'a>(path: &str, text: &'a str) -> SeedChange<'a> {
+        SeedChange {
+            entry: seed_entry(path, String::new()),
+            copy: Some((format!("{path}.harness-new"), text)),
+        }
+    }
+
+    let fixture = Fixture::new("upgrade_new_rows");
+    let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+    fixture.write("harness/gates.toml", gates);
+    let offered = format!("{gates}[[fast]]\nid = \"links\"\ncheck = \"links\"\n");
+    let row = |step: &str| {
+        format!(
+            "version = 1\n[[row]]\nqm = \"QM-82\"\nstep = \"{step}\"\ntier = \"fast\"\n\
+             mode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\n\
+             tool = \"harness\"\n"
+        )
+    };
+    for (step, has_rows) in [("links", true), ("other", false)] {
+        let quality = row(step);
+        let changes = [
+            change("harness/gates.toml", offered.as_str()),
+            change("harness/quality.toml", quality.as_str()),
+        ];
+        let line = new_steps(fixture.root(), &changes).unwrap();
+        let named = line.contains(", and its rows from harness/quality.toml.harness-new");
+        assert_eq!(named, has_rows, "{line}");
+    }
+}
+
 #[test]
 fn a_pack_is_added_to_the_units_that_hold_its_files() {
     let fixture = Fixture::new("upgrade_packs_units");

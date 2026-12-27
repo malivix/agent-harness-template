@@ -1,0 +1,31 @@
+# Licence: that of this repository. Written for it.
+# Words that say nothing about code.
+a
+all
+an
+and
+any
+are
+as
+at
+be
+by
+for
+from
+in
+into
+is
+it
+its
+of
+on
+or
+our
+that
+the
+then
+this
+to
+we
+will
+with

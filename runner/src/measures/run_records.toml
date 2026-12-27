@@ -1,0 +1,132 @@
+# The rows of the unit `run_records`. See `measures/row_text.rs` for the fields.
+
+[unknown-share]
+name = "Unknown share of the whole answer **(own)**"
+area = "Trust in the checks"
+claim = "absence"
+scope = "run"
+level = "medium"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["change", "tree", "runs", "evidence"]
+trust = "approximate: a line that ran is not a line that was checked"
+computes = "Per changed code line one bit for each kind: run, proven, mutated, reviewed. Four shares and the list of lines with no bit. A tool that only read the file (engine, formatter, secret scan) sets no bit. A kind without a report is unknown, not 0; O(ranges + lines / 64)."
+threshold = 'each changed line that no test ran, no proof covers, no fault tried and no reviewer read is listed; four shares, one per kind, never joined with "read"'
+unknown_when = "no coverage report: the kind run is unknown"
+fault = "A new line that the formatter and the engine read but no test runs: the share for run counts it."
+lookalike = "A changed comment or blank line is not counted."
+proof = "rig"
+
+[false-done-rate]
+name = "False done rate"
+area = "Trust in the checks"
+claim = "absence"
+scope = "run"
+level = "strong"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["runs", "history"]
+trust = "exact for the hash comparison; the rate depends on having a record of every hand-over"
+computes = "Hash the final tree (tracked plus unignored files); done is false if no run record has this hash with every required step passed; rate = false / hand-overs in the period; O(files) to hash, O(1) lookup."
+threshold = "record hash = final hash, else unknown"
+unknown_when = "shallow or partial clone"
+fault = "A file edited after the last green run."
+lookalike = "Only a file under an ignored output folder changed after the run."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[local-wait]
+name = "Wait for the local answer"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "medium"
+limit = { kind = "fixed", over = 60 }
+run = "verify"
+languages = ["any"]
+facts = ["runs"]
+trust = "exact order statistics; the values depend on the load of the machine"
+computes = "Sort wall times of the last n runs per tier and per step; print median and nearest-rank 95th percentile with n; under 20 runs print no percentile; O(n log n)."
+threshold = "60 s (owner)"
+unknown_when = "input unread"
+fault = "A step that grew so that the median of the runs passes 60 s."
+lookalike = "One slow run in 50 while the machine was busy leaves the median alone."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[check-graph-span]
+name = "Work and span of the check graph"
+area = "Trust in the checks"
+claim = "value"
+scope = "run"
+level = "medium"
+limit = { kind = "fixed", over = 60 }
+run = "verify"
+languages = ["any"]
+facts = ["runs", "settings"]
+trust = "approximate: step times are measured with the other steps running, so T1 is too high under load"
+computes = "T1 = sum of step times, Tinf = longest weighted path over the needs-edges in topological order, parallelism = T1/Tinf; O(V+E)."
+threshold = "Tinf below the 60 s target, else more cores cannot help"
+unknown_when = "input unread"
+fault = "A new dependency edge that puts two 40 s steps in a row: Tinf 80 s."
+lookalike = "A new 40 s step beside another 40 s step leaves Tinf at 40 s."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[build-time]
+name = "Build time"
+area = "Build and CI"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["runs"]
+trust = "approximate: other load on the machine"
+computes = "Wall time of build steps from verify records, cold and warm marked, compared with own past; O(records)."
+threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
+unknown_when = "input unread"
+fault = "Warm build from 5 to 25 s"
+lookalike = "First build after a toolchain update"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+
+[independent-review]
+name = "Independent review of the final commit"
+area = "Requirements, process and review"
+claim = "absence"
+scope = "run"
+level = "strong"
+limit = { kind = "fixed" }
+run = "verify"
+languages = ["any"]
+facts = ["marks", "history"]
+trust = "exact: that it happened; not how good it was"
+computes = "Compare the tree hash of the reviewed state with that of the final commit and reviewer with author session; O(1)."
+threshold = "yes for code changes"
+unknown_when = "no review or mark on record; shallow or partial clone"
+fault = "A commit pushed after the review"
+lookalike = "A rebase that leaves the tree of the change equal"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[failure-free-bound]
+name = "Failure-free run bound"
+area = "Reliability growth"
+claim = "value"
+scope = "run"
+level = "medium"
+limit = { kind = "each" }
+run = "verify"
+languages = ["any"]
+facts = ["runs", "evidence"]
+trust = "exact: only for independent trials drawn from the real use; fixed tests are not trials"
+computes = "Next to each zero over n independent random trials print 1-0.05^(1/n); O(1)."
+threshold = "print beside each zero"
+unknown_when = "report absent or cut"
+fault = "0 failures in 100 random cases shows at most 3 %"
+lookalike = "A fixed suite run 100 times must not be shown as n=100"
+proof = "planted"

@@ -1,5 +1,6 @@
 """Install this repository's branch runner on a private Linux worker."""
 
+import hashlib
 import os
 import signal
 import subprocess
@@ -48,6 +49,19 @@ def run_cargo(command, environment, seconds):
         sys.exit(f"branch-build: Cargo exited with `{code}`\nhelp: check the build log")
 
 
+FOLDERS = ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR")
+
+
+def folder_of_steps(target):
+    # In a folder outside of the checkout, the runner gives each checkout a folder of its own
+    # (runner/src/verify/build_folder.rs). The steps find only what was built there.
+    checkout = Path.cwd().resolve()
+    if target.resolve().is_relative_to(checkout):
+        return target
+    name = hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
+    return target / f"harness-{name}"
+
+
 def install(seconds):
     fast = os.environ["GITHUB_JOB"] == "fast"
     # sccache keys include output paths. Never reuse another build's files.
@@ -57,10 +71,12 @@ def install(seconds):
         root.mkdir(mode=0o700)
     except FileExistsError:
         root = Path(tempfile.mkdtemp(prefix="branch.", dir=parent))
-    folders = dict.fromkeys(
-        ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"),
-        str(root / "target"),
-    )
+    target = root / "target"
+    built = str(folder_of_steps(target) if fast else target)
+    settings = {**dict.fromkeys(FOLDERS, built), "CARGO_INCREMENTAL": "0"}
+    if fast:
+        # As in `ci_env` of harness/gates.toml: with another level the steps build all crates again.
+        settings["CARGO_PROFILE_DEV_OPT_LEVEL"] = "0"
     profile = "dev" if fast else "harness-ci"
     command = [
         "cargo",
@@ -75,7 +91,7 @@ def install(seconds):
         "--root",
         root,
     ]
-    run_cargo(command, {**os.environ, **folders, "CARGO_INCREMENTAL": "0"}, seconds)
+    run_cargo(command, {**os.environ, **settings}, seconds)
     binary = root / "bin/harness"
     if not binary.is_file() or not os.access(binary, os.X_OK):
         sys.exit(
@@ -83,8 +99,8 @@ def install(seconds):
         )
     if fast:
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-            for name, value in folders.items():
-                print(f"{name}={value}", file=output)
+            for name in FOLDERS:
+                print(f"{name}={target}", file=output)
     with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as output:
         print(binary.parent, file=output)
 

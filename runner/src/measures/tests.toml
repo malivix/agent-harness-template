@@ -1,0 +1,98 @@
+# The rows of the unit `tests`. See `measures/row_text.rs` for the fields.
+
+[weakened-tests]
+name = "Weakened, removed or skipped tests"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "both"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["base", "change", "tests"]
+trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed; an early return, a build tag and a check in a form that it does not know are not seen; the same check added elsewhere in the change counts as moved"
+computes = "Extract (test, normalised assertion text) multisets of changed test files at base and head, pair moved assertions by hash, report the difference plus lost tests and new skips; O(bytes of changed test files)."
+threshold = "0 without a stated reason"
+unknown_when = "no merge base"
+fault = "assert_eq!(x, 3) becomes assert!(x > 0)"
+lookalike = "A test moved unchanged to another file or only reformatted"
+proof = "judged"
+tried = "64"
+
+[tests-without-check]
+name = "Tests without a real check"
+area = "Tests: result, stability and what they check"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "weak"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tests", "base"]
+trust = "heuristic: helpers behind traits, fixtures or dynamic dispatch are missed and look like none; a function whose name sounds like a check counts as one"
+computes = "For each test span classify assertion kinds in the body and in helpers of the same folder, or of any folder when the file imports them, to call depth 2 by name; O(test bytes + calls)."
+threshold = "new tests of level none = 0"
+unknown_when = "input unread"
+fault = "A new test that calls parse(x) and checks nothing"
+lookalike = "A test whose check sits in helper assert_valid(), or a Rust test returning Result with ?"
+proof = "smoke"
+tried = "77"
+
+[assertions-per-changed-test]
+name = "Assertions for each changed test"
+area = "Tests: result, stability and what they check"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "tests", "base"]
+trust = "heuristic: macro or table-driven assertions count once"
+computes = "Count assertion calls in changed test spans and divide by changed tests; same walk as tests-without-check; O(test bytes)."
+threshold = "none: it shows the value beside the one of the same tests at the merge base"
+unknown_when = "input unread"
+fault = "A changed test that lost 3 of 4 assertions shows 4 to 1"
+lookalike = "A table-driven test with one assertion over 20 rows must not be called poor"
+proof = "smoke"
+limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
+tried = "77"
+
+[code-knows-test]
+name = "Product code that knows its test"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["change", "tree", "literals", "tests", "base"]
+trust = "heuristic: a real domain constant can stand in both places"
+computes = "In added product code look for test-runner names, and for compared texts with letters and digits that else only a test has, through a join of the literals; O(changed bytes + test literals)."
+threshold = "0 new without a reason"
+unknown_when = "input unread"
+fault = 'if input == "case-7f3" { return 42 } where a test uses "case-7f3"'
+lookalike = "if status == 404 with a test that also uses 404; trivial and well-known constants are excluded"
+proof = "judged"
+
+[tests-in-quarantine]
+name = "Tests in quarantine"
+area = "Tests: result, stability and what they check"
+claim = "presence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tests", "declared"]
+trust = "heuristic: a skip under a condition does not count, and the age of a skip is not shown"
+computes = "List the tests with a skip that holds on every machine, and check each against the [[allow]] entries of harness/declared.toml with their last day; O(bytes of test files + skips x entries)."
+threshold = "each such test has an entry whose last day is to come"
+unknown_when = "input unread; harness/declared.toml has a fault"
+fault = "A skip marker with end date 2020-01-01"
+lookalike = "A test skipped only on Windows by a platform condition"
+proof = "smoke"

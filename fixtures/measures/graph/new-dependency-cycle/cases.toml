@@ -1,0 +1,295 @@
+# The change lets c import a. The look-alikes are a new import in a diamond, and a circle that only moved.
+
+[rust.fault]
+found = ["src/c.rs:1 = 3"]
+[rust.fault.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+'''
+"src/a.rs" = '''
+use crate::b::B;
+pub struct A;
+'''
+"src/b.rs" = '''
+use crate::c::C;
+pub struct B;
+'''
+"src/c.rs" = '''
+pub struct C;
+'''
+[rust.fault.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+'''
+"src/a.rs" = '''
+use crate::b::B;
+pub struct A;
+'''
+"src/b.rs" = '''
+use crate::c::C;
+pub struct B;
+'''
+"src/c.rs" = '''
+use crate::a::A;
+pub struct C;
+'''
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+'''
+"src/a.rs" = '''
+use crate::b::B;
+use crate::c::C;
+pub struct A;
+'''
+"src/b.rs" = '''
+use crate::d::D;
+pub struct B;
+'''
+"src/c.rs" = '''
+pub struct C;
+'''
+"src/d.rs" = '''
+pub struct D;
+'''
+[rust.lookalike.files]
+"Cargo.toml" = '''
+[package]
+name = "demo"
+'''
+"src/lib.rs" = '''
+mod a;
+mod b;
+mod c;
+mod d;
+'''
+"src/a.rs" = '''
+use crate::b::B;
+use crate::c::C;
+pub struct A;
+'''
+"src/b.rs" = '''
+use crate::d::D;
+pub struct B;
+'''
+"src/c.rs" = '''
+use crate::d::D;
+pub struct C;
+'''
+"src/d.rs" = '''
+pub struct D;
+'''
+
+[python.fault]
+found = ["c.py:1 = 3"]
+[python.fault.base]
+"a.py" = '''
+import b
+A = 1
+'''
+"b.py" = '''
+import c
+B = 1
+'''
+"c.py" = '''
+C = 1
+'''
+[python.fault.files]
+"a.py" = '''
+import b
+A = 1
+'''
+"b.py" = '''
+import c
+B = 1
+'''
+"c.py" = '''
+import a
+C = 1
+'''
+
+[python.lookalike]
+found = ["new/a.py = 2"]
+[python.lookalike.base]
+"old/a.py" = '''
+from . import b
+A = 1
+'''
+"old/b.py" = '''
+from . import a
+B = 1
+'''
+"old/__init__.py" = '''
+'''
+[python.lookalike.files]
+"new/a.py" = '''
+from . import b
+A = 1
+'''
+"new/b.py" = '''
+from . import a
+B = 1
+'''
+"new/__init__.py" = '''
+'''
+
+[typescript.fault]
+found = ["src/c.ts:1 = 3"]
+[typescript.fault.base]
+"src/a.ts" = '''
+import { b } from "./b";
+export const a = 1;
+'''
+"src/b.ts" = '''
+import { c } from "./c";
+export const b = 1;
+'''
+"src/c.ts" = '''
+export const c = 1;
+'''
+[typescript.fault.files]
+"src/a.ts" = '''
+import { b } from "./b";
+export const a = 1;
+'''
+"src/b.ts" = '''
+import { c } from "./c";
+export const b = 1;
+'''
+"src/c.ts" = '''
+import { a } from "./a";
+export const c = 1;
+'''
+
+[typescript.lookalike]
+found = ["new/src/a.ts = 2"]
+[typescript.lookalike.base]
+"old/src/a.ts" = '''
+import { b } from "./b";
+export const a = 1;
+'''
+"old/src/b.ts" = '''
+import { a } from "./a";
+export const b = 1;
+'''
+[typescript.lookalike.files]
+"new/src/a.ts" = '''
+import { b } from "./b";
+export const a = 1;
+'''
+"new/src/b.ts" = '''
+import { a } from "./a";
+export const b = 1;
+'''
+
+[go.fault]
+found = ["c/c.go:2 = 3"]
+[go.fault.base]
+"go.mod" = '''
+module example.com/demo
+'''
+"a/a.go" = '''
+package a
+import _ "example.com/demo/b"
+var A = 1
+'''
+"b/b.go" = '''
+package b
+import _ "example.com/demo/c"
+var B = 1
+'''
+"c/c.go" = '''
+package c
+var C = 1
+'''
+[go.fault.files]
+"go.mod" = '''
+module example.com/demo
+'''
+"a/a.go" = '''
+package a
+import _ "example.com/demo/b"
+var A = 1
+'''
+"b/b.go" = '''
+package b
+import _ "example.com/demo/c"
+var B = 1
+'''
+"c/c.go" = '''
+package c
+import _ "example.com/demo/a"
+var C = 1
+'''
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"go.mod" = '''
+module example.com/demo
+'''
+"a/a.go" = '''
+package a
+import _ "example.com/demo/b"
+import _ "example.com/demo/c"
+var A = 1
+'''
+"b/b.go" = '''
+package b
+import _ "example.com/demo/d"
+var B = 1
+'''
+"c/c.go" = '''
+package c
+var C = 1
+'''
+"d/d.go" = '''
+package d
+var D = 1
+'''
+[go.lookalike.files]
+"go.mod" = '''
+module example.com/demo
+'''
+"a/a.go" = '''
+package a
+import _ "example.com/demo/b"
+import _ "example.com/demo/c"
+var A = 1
+'''
+"b/b.go" = '''
+package b
+import _ "example.com/demo/d"
+var B = 1
+'''
+"c/c.go" = '''
+package c
+import _ "example.com/demo/d"
+var C = 1
+'''
+"d/d.go" = '''
+package d
+var D = 1
+'''

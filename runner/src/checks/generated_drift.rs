@@ -20,6 +20,8 @@ pub const QM: &str = "QM-96.generated";
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     if !ctx.root.join(crate::policy::FILE).is_file() {
         return Ok(CheckOutput {
+            expected: None,
+            unread: Vec::new(),
             examined: 0,
             findings: Vec::new(),
             skipped: Some("no harness/policy.toml, so harness sync is not set up".to_owned()),
@@ -43,7 +45,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             line: None,
             value: None,
             limit: None,
-            message: format!("{path} differs from what `harness sync` writes"),
+            message: drift_words(&path),
             // Sync never writes a file it keeps as the project's own.
             fix: match (&hint, unsettled.remove(&path)) {
                 (Some(note), Some(fix)) => format!("{note}. {fix}"),
@@ -54,11 +56,19 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         })
         .collect();
     Ok(CheckOutput {
+        expected: Some(outputs.len() as u64),
+        unread: Vec::new(),
         examined: outputs.len() as u64,
         findings,
         skipped: None,
         note: None,
     })
+}
+
+/// The words for a file that somebody edited. The row `generated-equal-source` has the same ones,
+/// so a run says it once.
+pub(crate) fn drift_words(path: &str) -> String {
+    format!("{path} differs from what `harness sync` writes")
 }
 
 #[cfg(test)]
@@ -88,6 +98,7 @@ mod tests {
             &text.replace(&pin, &"a".repeat(64)),
         );
         let output = run(&CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root: fixture.root(),
@@ -141,7 +152,7 @@ mod tests {
         )
         .unwrap();
         let base = fixture.commit("sync");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         let edited = project.replace("setup = []", "setup = [\"echo branch\"]");
         fixture.write(crate::config::project::FILE, &edited);
         let rendered = crate::sync::render(fixture.root()).unwrap();
@@ -150,6 +161,7 @@ mod tests {
         assert!(ci.contains("      - run: \"echo branch\"\n"), "{ci}");
         fixture.commit("edit the CI setup and sync in one change");
         let context = |root| CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root,
@@ -194,7 +206,7 @@ mod tests {
         )
         .unwrap();
         let base = fixture.commit("sync");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         let edited = PROJECT
             .replace("setup = []", "setup = [\"echo branch\"]")
             .replace("default_branch = \"main\"", "default_branch = \"feat/x\"");
@@ -208,6 +220,7 @@ mod tests {
         fixture.write(".github/workflows/ci.yml", &ci);
         fixture.commit("edit the CI setup on the branch");
         let output = run(&CheckContext {
+            reading: None,
             project: &DEFAULTS,
             policy: &DEFAULTS,
             root: fixture.root(),

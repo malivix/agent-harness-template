@@ -1,0 +1,1 @@
+- left-out-files-keep-older-findings: **Proposed.** With the step `measures`, a row with an answer replaces the finding of the older check only in files that it judges. No row reports something in a generated or vendored file, so there the older finding keeps its line, as in 0.4.0. Before, one changed line of own code was enough to hide a check turned off in such a file.

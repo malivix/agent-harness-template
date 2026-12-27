@@ -1,0 +1,42 @@
+# `decode(encode(x))` differs from `x` for a zero byte. In the look-alike the property throws all inputs
+# away: it is unknown and did not pass.
+
+[any.fault]
+items = ["property:round_trip"]
+found = ["round_trip = 1"]
+[any.fault.files]
+"inputs.jsonl" = '''
+{"type": "test_case", "property": "round_trip", "status": "passed", "representation": "x=b'a'", "features": {}}
+{"type": "test_case", "property": "round_trip", "status": "failed", "representation": "x=b'\\x00\\x01'", "features": {}}
+{"type": "test_case", "property": "round_trip", "status": "failed", "representation": "x=b'\\x00'", "features": {}}
+{"type": "info", "property": "round_trip", "title": "Hypothesis Statistics", "content": ""}
+'''
+
+[any.lookalike]
+is_unknown = true
+items = ["property:round_trip"]
+[any.lookalike.files]
+"inputs.jsonl" = '''
+{"type": "test_case", "property": "round_trip", "status": "gave_up", "representation": "x=b'a'", "features": {}}
+{"type": "test_case", "property": "round_trip", "status": "gave_up", "representation": "x=b'b'", "features": {}}
+{"type": "info", "property": "round_trip", "title": "Hypothesis Statistics", "content": ""}
+'''
+
+[any.beyond]
+items = ["property:round_trip"]
+found = ["round_trip = 1"]
+[any.beyond.files]
+"inputs.jsonl" = '''
+{"type": "test_case", "property": "round_trip", "status": "passed", "representation": "x=b'a'", "features": {}}
+{"type": "test_case", "property": "round_trip", "status": "failed", "representation": "x=b'\\x00'", "features": {}}
+{"type": "info", "property": "round_trip", "title": "Hypothesis Statistics", "content": ""}
+'''
+
+[any.within]
+items = ["property:round_trip"]
+[any.within.files]
+"inputs.jsonl" = '''
+{"type": "test_case", "property": "round_trip", "status": "passed", "representation": "x=b'a'", "features": {}}
+{"type": "test_case", "property": "round_trip", "status": "passed", "representation": "x=b'\\x00'", "features": {}}
+{"type": "info", "property": "round_trip", "title": "Hypothesis Statistics", "content": ""}
+'''

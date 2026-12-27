@@ -1,0 +1,93 @@
+# The rows of the unit `coverage`. See `measures/row_text.rs` for the fields.
+
+[line-coverage]
+name = "Statement or line coverage"
+area = "Tests: coverage and input space"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change", "tree", "flow"]
+trust = "exact for lines that the tool maps; the report says run, not checked"
+computes = "Read LCOV reports and Go cover profiles, join them with the changed lines of the product, list the stretches that no test ran; a changed function without a line in a report is unknown, not 0 %; O(report + diff)."
+threshold = "each changed stretch that never ran is listed"
+unknown_when = "no coverage report; a report is cut or missing; a changed function or a changed statement outside of functions is in no report, or only a part of it is"
+fault = "A new else line no test runs"
+lookalike = "A new comment, brace or type declaration line"
+proof = "smoke"
+tried = "72"
+
+[error-paths-tested]
+name = "Error paths run by a test"
+area = "Error handling"
+claim = "presence"
+scope = "evidence"
+level = "medium"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change", "tree", "flow"]
+trust = "approximate: run is known, checked is not; ? in Rust and .catch() share their line with the good way, so they are unknown"
+computes = "Error values, throws and handlers in changed lines, joined with the lines of the reports; one that shares its line with the good way is unknown; O(tokens of the changed files + report)."
+threshold = "changed error path never run: ask"
+unknown_when = "no coverage report; a report is cut or missing; an error path has no line of its own"
+fault = "A new error return that no test runs."
+lookalike = "A new error return run by a test that expects the error."
+proof = "rig"
+
+[function-coverage]
+name = "Function and call-site coverage"
+area = "Tests: coverage and input space"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change", "tree"]
+trust = "approximate: from the lines of the body; call sites are not judged"
+computes = "Public functions that the change touches and whose body has lines in a report, none of which ran; O(functions + report)."
+threshold = "changed public function never entered: show"
+unknown_when = "no coverage report; a report is cut or missing; the body has no line of its own"
+fault = "New exported function never entered"
+lookalike = "A function run only by an integration test in another package that is part of the report"
+proof = "smoke"
+
+[branch-coverage]
+name = "Branch (decision, edge) coverage"
+area = "Tests: coverage and input space"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "each" }
+run = "ci"
+languages = ["python", "typescript"]
+facts = ["evidence", "change", "tree", "flow"]
+trust = "approximate: stable Rust and Go write no branches; compilers add hidden ones"
+computes = "Branch records of the reports in changed lines that ran: decisions that never took one of their ways; O(branches + tokens of the changed files)."
+threshold = "each changed decision with a way that never ran is listed"
+unknown_when = "no coverage report; a report is cut or missing; a report without branches or without a changed decision"
+fault = "if x with only the true outcome run"
+lookalike = "The same decision with both outcomes run"
+proof = "smoke"
+
+[crap]
+name = "CRAP"
+area = "Size and complexity"
+claim = "value"
+scope = "evidence"
+level = "weak"
+limit = { kind = "fixed", over = 30 }
+run = "ci"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["evidence", "change", "tree", "flow", "base"]
+trust = "approximate: coverage says run, not checked; no report tells the score of the merge base, so only a new function can be worse"
+computes = "For each changed function CC^2 x (1 - share of its lines that ran)^3 + CC; a function that is not in the report gives unknown, not 0 %; O(functions) after a coverage run."
+threshold = "30 (convention); above CC 30 no coverage can pass"
+unknown_when = "no coverage report; a report is cut or missing; it knows only a part of the function"
+fault = "A new function with v = 12 that no test runs."
+lookalike = "The same function run in full by tests scores 12."
+proof = "smoke"
+limit_test = "one case just beyond the limit and one just inside it"

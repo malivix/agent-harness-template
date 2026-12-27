@@ -63,6 +63,7 @@ fn run_with(
     project: &crate::config::project::Project,
 ) -> CheckOutput {
     let context = CheckContext {
+        reading: None,
         project,
         policy: project,
         root: fixture.root(),

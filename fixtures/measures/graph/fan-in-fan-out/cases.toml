@@ -1,0 +1,186 @@
+# A module of 30 imports eight others. The look-alike imports as many packages from outside.
+
+[rust.fault]
+found = ["src/hub.rs = 8"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod m@01..29@;\nmod hub;\n"
+"src/m@01..28@.rs" = "use crate::m@n+1@::M@n+1@;\npub struct M@n@;\n"
+"src/m29.rs" = "pub struct M29;\n"
+"src/hub.rs" = "use crate::m01::M01;\npub struct Hub;\n"
+[rust.fault.files]
+"src/hub.rs" = "use crate::m@01..08@::M@01..08@;\npub struct Hub;\n"
+
+[rust.lookalike]
+found = ["src/hub.rs = 1"]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod m@01..29@;\nmod hub;\n"
+"src/m@01..28@.rs" = "use crate::m@n+1@::M@n+1@;\npub struct M@n@;\n"
+"src/m29.rs" = "pub struct M29;\n"
+"src/hub.rs" = "use crate::m01::M01;\npub struct Hub;\n"
+[rust.lookalike.files]
+"src/hub.rs" = '''
+use std::fmt;
+use std::io;
+use std::fs;
+use std::env;
+use crate::m01::M01;
+pub struct Hub;
+'''
+
+[rust.beyond]
+found = ["src/hub.rs = 2"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod m@01..29@;\nmod hub;\n"
+"src/m@01..28@.rs" = "use crate::m@n+1@::M@n+1@;\npub struct M@n@;\n"
+"src/m29.rs" = "pub struct M29;\n"
+"src/hub.rs" = "use crate::m01::M01;\npub struct Hub;\n"
+[rust.beyond.files]
+"src/hub.rs" = "use crate::m@01..02@::M@01..02@;\npub struct Hub;\n"
+
+[rust.within]
+found = ["src/hub.rs = 1"]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod m@01..29@;\nmod hub;\n"
+"src/m@01..28@.rs" = "use crate::m@n+1@::M@n+1@;\npub struct M@n@;\n"
+"src/m29.rs" = "pub struct M29;\n"
+"src/hub.rs" = "pub struct Hub;\n"
+[rust.within.files]
+"src/hub.rs" = "use crate::m01::M01;\npub struct Hub;\n"
+
+[python.fault]
+found = ["hub.py = 8"]
+[python.fault.both]
+"m@01..28@.py" = "import m@n+1@\nM@n@ = 1\n"
+"m29.py" = "M29 = 1\n"
+"hub.py" = "import m01\nHUB = 1\n"
+[python.fault.files]
+"hub.py" = "import m@01..08@\nHUB = 1\n"
+
+[python.lookalike]
+found = ["hub.py = 1"]
+[python.lookalike.both]
+"m@01..28@.py" = "import m@n+1@\nM@n@ = 1\n"
+"m29.py" = "M29 = 1\n"
+"hub.py" = "import m01\nHUB = 1\n"
+[python.lookalike.files]
+"hub.py" = '''
+import os
+import sys
+import json
+import re
+import m01
+HUB = 1
+'''
+
+[python.beyond]
+found = ["hub.py = 2"]
+[python.beyond.both]
+"m@01..28@.py" = "import m@n+1@\nM@n@ = 1\n"
+"m29.py" = "M29 = 1\n"
+"hub.py" = "import m01\nHUB = 1\n"
+[python.beyond.files]
+"hub.py" = "import m@01..02@\nHUB = 1\n"
+
+[python.within]
+found = ["hub.py = 1"]
+[python.within.both]
+"m@01..28@.py" = "import m@n+1@\nM@n@ = 1\n"
+"m29.py" = "M29 = 1\n"
+"hub.py" = "HUB = 1\n"
+[python.within.files]
+"hub.py" = "import m01\nHUB = 1\n"
+
+[typescript.fault]
+found = ["src/hub.ts = 8"]
+[typescript.fault.both]
+"src/m@01..28@.ts" = "import { m@n+1@ } from \"./m@n+1@\";\nexport const m@n@ = 1;\n"
+"src/m29.ts" = "export const m29 = 1;\n"
+"src/hub.ts" = "import { m01 } from \"./m01\";\nexport const hub = 1;\n"
+[typescript.fault.files]
+"src/hub.ts" = "import { m@01..08@ } from \"./m@01..08@\";\nexport const hub = 1;\n"
+
+[typescript.lookalike]
+found = ["src/hub.ts = 1"]
+[typescript.lookalike.both]
+"src/m@01..28@.ts" = "import { m@n+1@ } from \"./m@n+1@\";\nexport const m@n@ = 1;\n"
+"src/m29.ts" = "export const m29 = 1;\n"
+"src/hub.ts" = "import { m01 } from \"./m01\";\nexport const hub = 1;\n"
+[typescript.lookalike.files]
+"src/hub.ts" = '''
+import "node:fs";
+import "node:os";
+import "node:path";
+import "node:url";
+import { m01 } from "./m01";
+export const hub = 1;
+'''
+
+[typescript.beyond]
+found = ["src/hub.ts = 2"]
+[typescript.beyond.both]
+"src/m@01..28@.ts" = "import { m@n+1@ } from \"./m@n+1@\";\nexport const m@n@ = 1;\n"
+"src/m29.ts" = "export const m29 = 1;\n"
+"src/hub.ts" = "import { m01 } from \"./m01\";\nexport const hub = 1;\n"
+[typescript.beyond.files]
+"src/hub.ts" = "import { m@01..02@ } from \"./m@01..02@\";\nexport const hub = 1;\n"
+
+[typescript.within]
+found = ["src/hub.ts = 1"]
+[typescript.within.both]
+"src/m@01..28@.ts" = "import { m@n+1@ } from \"./m@n+1@\";\nexport const m@n@ = 1;\n"
+"src/m29.ts" = "export const m29 = 1;\n"
+"src/hub.ts" = "export const hub = 1;\n"
+[typescript.within.files]
+"src/hub.ts" = "import { m01 } from \"./m01\";\nexport const hub = 1;\n"
+
+[go.fault]
+found = ["hub = 8"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"m@01..28@/m@01..28@.go" = "package m@n@\nimport _ \"example.com/demo/m@n+1@\"\nvar M@n@ = 1\n"
+"m29/m29.go" = "package m29\nvar M29 = 1\n"
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m01\"\nvar Hub = 1\n"
+[go.fault.files]
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m@01..08@\"\nvar Hub = 1\n"
+
+[go.lookalike]
+found = ["hub = 1"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"m@01..28@/m@01..28@.go" = "package m@n@\nimport _ \"example.com/demo/m@n+1@\"\nvar M@n@ = 1\n"
+"m29/m29.go" = "package m29\nvar M29 = 1\n"
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m01\"\nvar Hub = 1\n"
+[go.lookalike.files]
+"hub/hub.go" = '''
+package hub
+import "os"
+import "fmt"
+import "io"
+import "net"
+import _ "example.com/demo/m01"
+var Hub = 1
+'''
+
+[go.beyond]
+found = ["hub = 2"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"m@01..28@/m@01..28@.go" = "package m@n@\nimport _ \"example.com/demo/m@n+1@\"\nvar M@n@ = 1\n"
+"m29/m29.go" = "package m29\nvar M29 = 1\n"
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m01\"\nvar Hub = 1\n"
+[go.beyond.files]
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m@01..02@\"\nvar Hub = 1\n"
+
+[go.within]
+found = ["hub = 1"]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"m@01..28@/m@01..28@.go" = "package m@n@\nimport _ \"example.com/demo/m@n+1@\"\nvar M@n@ = 1\n"
+"m29/m29.go" = "package m29\nvar M29 = 1\n"
+"hub/hub.go" = "package hub\nvar Hub = 1\n"
+[go.within.files]
+"hub/hub.go" = "package hub\nimport _ \"example.com/demo/m01\"\nvar Hub = 1\n"

@@ -46,6 +46,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::checks::{Approval, CheckContext, CheckOutput};
+use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::git::{self, Changes};
 use crate::github::Review;
@@ -236,6 +237,8 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         })
         .collect();
     Ok(CheckOutput {
+        expected: Some(examined),
+        unread: Vec::new(),
         examined,
         findings,
         skipped: None,
@@ -345,14 +348,46 @@ fn scan(ctx: &CheckContext<'_>) -> Result<(u64, Hits), HarnessError> {
     let Some(base) = ctx.merge_base else {
         return Ok((0, Vec::new()));
     };
-    // The packs of the root and of every unit, as `harness sync` lists them in CODEOWNERS.
-    let mut packs = ctx.policy.project.packs.clone();
-    packs.extend(ctx.policy.units.iter().flat_map(|unit| unit.packs.clone()));
-    let (rules, extra) = rules_at(ctx.root, base, &packs)?;
-    let core = core_globs(&ctx.policy.harness.crate_dir, &extra);
+    let (rules, core) = rules_of(ctx.root, base, ctx.policy)?;
     let changed = git::changed_files(ctx.root, Some(base), Changes::WorkingTree)?;
     let hits = hits_of((&rules, &core), ctx.root, base, &changed)?;
     Ok((u64::try_from(changed.len()).unwrap_or(u64::MAX), hits))
+}
+
+/// The rules at `base` and the core globs, with `policy` from there too.
+fn rules_of(
+    root: &Path,
+    base: &str,
+    policy: &Project,
+) -> Result<(ProtectedRules, Vec<String>), HarnessError> {
+    // The packs of the root and of every unit, as `harness sync` lists them in CODEOWNERS.
+    let mut packs = policy.project.packs.clone();
+    packs.extend(policy.units.iter().flat_map(|unit| unit.packs.clone()));
+    let (rules, extra) = rules_at(root, base, &packs)?;
+    Ok((rules, core_globs(&policy.harness.crate_dir, &extra)))
+}
+
+/// Which files an owner protects, for the row `protected-files-changed`.
+pub(crate) struct ProtectedPaths {
+    rules: ProtectedRules,
+    core: Vec<String>,
+}
+
+impl ProtectedPaths {
+    /// The rules at `base`, never those of the change.
+    ///
+    /// # Errors
+    ///
+    /// For rules that cannot be read.
+    pub(crate) fn at(root: &Path, base: &str, policy: &Project) -> Result<Self, HarnessError> {
+        let (rules, core) = rules_of(root, base, policy)?;
+        Ok(Self { rules, core })
+    }
+
+    /// True when one of the rules names `path`.
+    pub(crate) fn has(&self, path: &Path) -> bool {
+        is_core_in(path, &self.core) || self.rules.is_protected(path)
+    }
 }
 
 /// The hits of the changed paths. Paths, the `.worktrees` prefix included, match without
@@ -655,7 +690,7 @@ mod tests {
         fixture.write(LIB, "\n");
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 
@@ -692,6 +727,7 @@ mod tests {
         approval: Option<&'a Approval>,
     ) -> CheckContext<'a> {
         CheckContext {
+            reading: None,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
             root: fixture.root(),
@@ -743,7 +779,7 @@ mod tests {
         fixture.write(ADR, "# ADR 1\n\nStatus: Proposed\n");
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         fixture.git(&["rm", "--quiet", OLD_RULES]);
         fixture.write(RULES, "[protected]\npaths = []\n");
         fixture.write(PROTECTED, "# changed\n");
@@ -1608,7 +1644,7 @@ mod tests {
         }
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 

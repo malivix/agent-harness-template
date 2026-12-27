@@ -1,0 +1,311 @@
+# 200 small functions stand beside the long one: the limit is a rank among all functions.
+# Only growth by more than 2 lines counts.
+# The look-alike moves a long function to another file and adds a short one there.
+
+[rust.fault]
+found = ["src/a.rs:1 build = 130"]
+[rust.fault.both]
+"src/rest.rs" = "fn s@0..199@() {}\n"
+[rust.fault.files]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..128@
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..88@
+}
+'''
+
+[rust.lookalike]
+found = ["src/b.rs:91 more = 3"]
+[rust.lookalike.both]
+"src/rest.rs" = "fn s@0..199@() {}\n"
+[rust.lookalike.files]
+"src/b.rs" = '''
+fn build() {
+    work(); // @1..88@
+}
+fn more() {
+    work();
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..88@
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 build = 51"]
+[rust.beyond.both]
+"src/rest.rs" = "fn s@0..199@() {}\n"
+[rust.beyond.files]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..49@
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..38@
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 build = 50"]
+[rust.within.both]
+"src/rest.rs" = "fn s@0..199@() {}\n"
+[rust.within.files]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..48@
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+fn build() {
+    work(); // @1..38@
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 build = 130"]
+[python.fault.both]
+"src/rest.py" = "def s@0..199@(): pass\n"
+[python.fault.files]
+"src/a.py" = '''
+def build():
+    work() # @1..129@
+'''
+[python.fault.base]
+"src/a.py" = '''
+def build():
+    work() # @1..89@
+'''
+
+[python.lookalike]
+found = ["src/b.py:91 more = 3"]
+[python.lookalike.both]
+"src/rest.py" = "def s@0..199@(): pass\n"
+[python.lookalike.files]
+"src/b.py" = '''
+def build():
+    work() # @1..89@
+def more():
+    work()
+    work()
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def build():
+    work() # @1..89@
+'''
+
+[python.beyond]
+found = ["src/a.py:1 build = 51"]
+[python.beyond.both]
+"src/rest.py" = "def s@0..199@(): pass\n"
+[python.beyond.files]
+"src/a.py" = '''
+def build():
+    work() # @1..50@
+'''
+[python.beyond.base]
+"src/a.py" = '''
+def build():
+    work() # @1..38@
+'''
+
+[python.within]
+found = ["src/a.py:1 build = 50"]
+[python.within.both]
+"src/rest.py" = "def s@0..199@(): pass\n"
+[python.within.files]
+"src/a.py" = '''
+def build():
+    work() # @1..49@
+'''
+[python.within.base]
+"src/a.py" = '''
+def build():
+    work() # @1..38@
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 build = 130"]
+[typescript.fault.both]
+"src/rest.ts" = "function s@0..199@() {}\n"
+[typescript.fault.files]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..128@
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..88@
+}
+'''
+
+[typescript.lookalike]
+found = ["src/b.ts:91 more = 3"]
+[typescript.lookalike.both]
+"src/rest.ts" = "function s@0..199@() {}\n"
+[typescript.lookalike.files]
+"src/b.ts" = '''
+function build() {
+  work(); // @1..88@
+}
+function more() {
+  work();
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..88@
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 build = 51"]
+[typescript.beyond.both]
+"src/rest.ts" = "function s@0..199@() {}\n"
+[typescript.beyond.files]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..49@
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..38@
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 build = 50"]
+[typescript.within.both]
+"src/rest.ts" = "function s@0..199@() {}\n"
+[typescript.within.files]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..48@
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+function build() {
+  work(); // @1..38@
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 build = 130"]
+[go.fault.both]
+"src/rest.go" = '''
+package a
+
+func s@0..199@() {}
+'''
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..128@
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..88@
+}
+'''
+
+[go.lookalike]
+found = ["src/b.go:93 more = 3"]
+[go.lookalike.both]
+"src/rest.go" = '''
+package a
+
+func s@0..199@() {}
+'''
+[go.lookalike.files]
+"src/b.go" = '''
+package a
+
+func build() {
+	work() // @1..88@
+}
+func more() {
+	work()
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..88@
+}
+'''
+
+[go.beyond]
+found = ["src/a.go:3 build = 51"]
+[go.beyond.both]
+"src/rest.go" = '''
+package a
+
+func s@0..199@() {}
+'''
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..49@
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..38@
+}
+'''
+
+[go.within]
+found = ["src/a.go:3 build = 50"]
+[go.within.both]
+"src/rest.go" = '''
+package a
+
+func s@0..199@() {}
+'''
+[go.within.files]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..48@
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+func build() {
+	work() // @1..38@
+}
+'''

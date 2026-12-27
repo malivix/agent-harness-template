@@ -1,5 +1,7 @@
 //! The `StepRecord` type of the `record` module, in its own file (CODE-13).
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Finding, StepState};
@@ -11,6 +13,14 @@ pub struct StepRecord {
     pub step: String,
     /// How many items the step looked at. Each check states its unit.
     pub examined: u64,
+    /// How many items it should have looked at, in the same unit. `None` when the step does not
+    /// say it, as with most programs. A record of an older run has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<u64>,
+    /// The files that it should have read and did not. The empty path stands for something that is
+    /// no file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<PathBuf>,
     /// The end state.
     pub state: StepState,
     /// Every finding, in the order the step reported them.
@@ -18,6 +28,19 @@ pub struct StepRecord {
 }
 
 impl StepRecord {
+    /// A record of a step that says nothing about what it looked at.
+    #[must_use]
+    pub fn new(step: &str, state: StepState) -> Self {
+        Self {
+            step: step.to_owned(),
+            examined: 0,
+            expected: None,
+            unread: Vec::new(),
+            state,
+            findings: Vec::new(),
+        }
+    }
+
     /// The record as pretty JSON, with lower snake case field names.
     ///
     /// # Errors

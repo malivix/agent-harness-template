@@ -4,11 +4,12 @@
 //! prints as `path:line: check-id: message; fix`, and the last line is `harness: ok` or
 //! `harness: N problems`.
 
-use crate::checks::{self, CHECKS, CheckContext, CheckEntry};
+use crate::checks::{self, CHECKS, CheckContext, CheckEntry, ReadingCell};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::config::project::Project;
 use crate::exit::{ExitCode, HarnessError};
+use crate::profile::clean;
 use crate::record::Finding;
 use crate::{git, repo};
 
@@ -64,7 +65,9 @@ fn with_context(
         (None, crate::snapshot::change_set(&root)?.0)
     };
     let policy = Project::load_trusted(&root, merge_base.as_deref(), &project)?;
+    let reading = ReadingCell::without_rows(&root);
     body(&CheckContext {
+        reading: Some(&reading),
         root: &root,
         merge_base: merge_base.as_deref(),
         staged: false,
@@ -140,14 +143,17 @@ pub(crate) fn run_entries(
 /// One problem as `path:line: check-id: message; fix`. A finding with no line drops `:line`,
 /// and one with no path starts at the check ID.
 pub(crate) fn problem_line(id: &str, finding: &Finding) -> String {
-    // A line break in a file name could start a line that a CI worker runs as a command.
-    let name = |path: &std::path::Path| path.to_string_lossy().replace(char::is_control, "?");
+    let name = |path: &std::path::Path| path.to_string_lossy().into_owned();
     let place = match (&finding.path, finding.line) {
         (Some(path), Some(line)) => format!("{}:{line}: ", name(path)),
         (Some(path), None) => format!("{}: ", name(path)),
         (None, _) => String::new(),
     };
-    format!("{place}{id}: {}; {}", finding.message, finding.fix)
+    // The message and the fix can hold a file name too.
+    clean(&format!(
+        "{place}{id}: {}; {}",
+        finding.message, finding.fix
+    ))
 }
 
 #[cfg(test)]
@@ -168,6 +174,16 @@ mod tests {
             message: "bad thing".to_owned(),
             fix: "do this".to_owned(),
         }
+    }
+
+    /// The fix of a check can name the file once more.
+    #[test]
+    fn a_line_break_in_a_file_name_starts_no_line_anywhere() {
+        let mut one = finding(Some("src/a\n::error::x.py"), Some(1));
+        one.fix = "add `Not-a-secret: src/a\n::error::x.py <why>`".to_owned();
+        let line = problem_line("secrets", &one);
+        assert!(!line.contains('\n'), "{line}");
+        assert_eq!(line.matches("src/a?::error::x.py").count(), 2, "{line}");
     }
 
     #[test]
@@ -222,6 +238,7 @@ mod tests {
 
     fn context() -> CheckContext<'static> {
         CheckContext {
+            reading: None,
             root: Path::new("."),
             merge_base: None,
             staged: false,

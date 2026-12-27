@@ -1,0 +1,23 @@
+function first=4 last=4 role=closure name=read owner=Table ands=1
+function first=5 last=5 role=closure name=#hidden owner=Table
+function first=8 last=8 role=function name=constructor owner=Table decisions=1 ternaries=1
+function first=9 last=9 role=closure owner=Table
+function first=11 last=21 role=function name=add owner=Table decisions=3 depth=2 ifs=3 ands=2 ors=2 coalesces=2
+function first=22 last=22 role=function name=[Symbol.name] owner=Table
+function first=23 last=23 role=function name="'quoted key'" owner=Table
+function first=28 last=39 role=function name=over decisions=5 depth=3 ifs=1 loops=1 endless=1 switches=2 arms=4 defaults=1 handlers=1
+function first=41 last=43 role=function decisions=4 depth=4 loops=4
+function first=46 last=46 role=function name=run
+function first=46 last=46 role=closure owner=run decisions=1 ternaries=1
+function first=47 last=47 role=closure name=stop
+function first=48 last=48 role=closure
+function first=49 last=49 role=closure name=named
+function first=51 last=51 role=function name=make owner=Maker
+function first=53 last=53 role=closure
+function first=57 last=57 role=function name=outer
+function first=57 last=57 role=closure name=inner owner=outer
+function first=57 last=57 role=function name=deep owner=inner
+function first=58 last=58 role=closure name=extra
+function first=59 last=59 role=closure name="'more'"
+function first=60 last=60 role=closure
+function first=61 last=61 role=closure name=default

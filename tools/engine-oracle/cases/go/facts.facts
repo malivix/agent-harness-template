@@ -1,0 +1,32 @@
+import line=3 form=import module=fmt
+import line=5 form=import module=math alias=.
+import line=6 form=import module=embed alias=_
+import line=8 form=import module=strings alias=str
+type line=11 form=struct name=Point
+literal line=12 form=text text='`json:"x"`'
+type line=14 form=interface name=Shape
+type line=15 form=alias name=Pair
+literal line=15 form=number text=2
+type line=16 form=defined name=Count
+call line=19 form=call callee=fmt.Println args=3
+literal line=19 form=text text='"a"'
+literal line=19 form=char text="'b'"
+literal line=19 form=number text=0x1F
+call line=20 form=call callee=str.NewReader args=1
+literal line=20 form=text text='"c"'
+call line=21 form=call callee=?.Len
+call line=22 form=call callee=p.f args=1
+literal line=22 form=number text=1.5
+call line=23 form=call callee=?
+literal line=23 form=number text=0
+call line=24 form=call callee=?
+call line=25 form=call callee=? args=1
+literal line=25 form=text text='`raw`'
+call line=26 form=call callee=Count args=1
+literal line=26 form=number text=2i
+call line=31 form=call callee=each args=1
+literal line=31 form=number text=1
+call line=32 form=call callee=str.Map args=1
+literal line=32 form=text text='"d"'
+call line=33 form=call callee=? args=1
+literal line=33 form=number text=2

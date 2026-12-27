@@ -1,0 +1,161 @@
+# A block inside of others costs its depth: 14 + 1 + 2 + 3 = 20. A flat switch is one point.
+
+[rust.fault]
+found = ["src/a.rs:1 run = 20"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..14@
+    if ready {
+        if ready {
+            if ready {
+                work();
+            }
+        }
+    }
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..14@
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 1"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn run() {
+    match key {
+        @0..8@ => { work(); }
+        _ => { work(); }
+    }
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn run() {
+    work();
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 run = 20"]
+[python.fault.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..14@
+    if ready:
+        if ready:
+            if ready:
+                work()
+'''
+[python.fault.base]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..14@
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 run = 1"]
+[python.lookalike.files]
+"src/a.py" = '''
+def run():
+    match key:
+        case @0..8@: work()
+        case _: work()
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def run():
+    work()
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 20"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..14@
+  if (ready) {
+    if (ready) {
+      if (ready) {
+        work();
+      }
+    }
+  }
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..14@
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 1"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function run() {
+  switch (key) {
+    case @0..8@: work(); break;
+    default: work();
+  }
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function run() {
+  work();
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 run = 20"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..14@
+	if ready {
+		if ready {
+			if ready {
+				work()
+			}
+		}
+	}
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..14@
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 run = 1"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	switch key {
+	case @0..8@: work()
+	default: work()
+	}
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	work()
+}
+'''

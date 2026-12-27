@@ -1,0 +1,140 @@
+# A comment that says what its line says, and one that gives a reason.
+
+[rust.fault]
+found = ["a.rs:2 = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    // Increment the counter.
+    counter += 1;
+    read(path)
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    read(path)
+}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+fn load(path: &str) -> u32 {
+    // The counter starts at 1, because 0 means none.
+    let counter = 1;
+    read(path) + counter
+}
+'''
+
+[python.fault]
+found = ["a.py:2 = 1"]
+[python.fault.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.fault.files]
+"a.py" = '''
+def load(path):
+    # Increment the counter.
+    counter += 1
+    return read(path)
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load(path):
+    return read(path)
+'''
+[python.lookalike.files]
+"a.py" = '''
+def load(path):
+    # The counter starts at 1, because 0 means none.
+    counter = 1
+    return read(path) + counter
+'''
+
+[typescript.fault]
+found = ["a.ts:2 = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function load(path: string): number {
+  // Increment the counter.
+  counter += 1;
+  return read(path);
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(path: string): number {
+  return read(path);
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export function load(path: string): number {
+  // The counter starts at 1, because 0 means none.
+  const counter = 1;
+  return read(path) + counter;
+}
+'''
+
+[go.fault]
+found = ["a.go:4 = 1"]
+[go.fault.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	// Increment the counter.
+	counter += 1
+	return read(path)
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package app
+
+func load(path string) int {
+	return read(path)
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package app
+
+// Counter is the counter.
+type Counter int
+
+func load(path string) int {
+	// The counter starts at 1, because 0 means none.
+	counter := 1
+	return read(path) + counter
+}
+'''

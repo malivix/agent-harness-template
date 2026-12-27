@@ -1,0 +1,1 @@
+- unread-is-not-broken: **Proposed.** The step `measures` fails no run because of files that nobody can read, also when they are all source files of the project. Its row names each with the reason. It is unknown only when the engine has no answer or a file is missing without a reason. A link that the change left alone does not count as a source file.

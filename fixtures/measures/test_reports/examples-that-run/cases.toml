@@ -1,0 +1,44 @@
+# An example that calls a function with an old name. The look-alike has one that did not run before either.
+
+[any.fault]
+items = ["package:shop"]
+found = ["src/lib.rs:7 the example of `total` failed = 1"]
+[any.fault.files]
+"doc.txt" = '''
+   Doc-tests shop
+
+running 1 tests
+test src/lib.rs - total (line 7) ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+'''
+"doc.base.txt" = '''
+   Doc-tests shop
+
+running 1 tests
+test src/lib.rs - total (line 5) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+'''
+
+[any.lookalike]
+items = ["package:shop"]
+found = ["src/lib.rs:7 the example of `total` does not run = 1"]
+[any.lookalike.files]
+"doc.txt" = '''
+   Doc-tests shop
+
+running 2 tests
+test src/lib.rs - total (line 7) ... ignored
+test src/lib.rs - add (line 1) ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+'''
+"doc.base.txt" = '''
+   Doc-tests shop
+
+running 1 tests
+test src/lib.rs - total (line 5) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+'''

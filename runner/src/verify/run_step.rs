@@ -184,7 +184,7 @@ fn passes(name: &OsStr, place: Place) -> Option<OsString> {
 
 /// The program a step names, as harness.md resolves it.
 ///
-/// `cargo` is the `CARGO` variable of `env`. Any other name is the first file of that name on
+/// `cargo` is the `CARGO` variable of `env`, and `harness` is the running program. Any other name is the first file of that name on
 /// the `PATH` of `env`, which starts with `.harness/tools/bin` of the main checkout. A name
 /// found nowhere comes back as is, and the start then fails.
 #[must_use]
@@ -193,6 +193,12 @@ pub fn resolve_program(name: &str, env: &Env) -> PathBuf {
         && let Some(cargo) = env.get(OsStr::new("CARGO"))
     {
         return PathBuf::from(cargo);
+    }
+    // A step that asks an adapter gets this very runner, not another version on the `PATH`.
+    if name == "harness"
+        && let Ok(own) = std::env::current_exe()
+    {
+        return own;
     }
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let path = env.get(OsStr::new("PATH")).cloned().unwrap_or_default();

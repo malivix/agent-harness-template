@@ -1,0 +1,136 @@
+# Six branches in a row are 2^6 paths, and a switch with six ways has six: log2 is shown.
+
+[rust.fault]
+found = ["src/a.rs:1 run = 6"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..6@
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn run() {
+    work();
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 2.585"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn run() {
+    match key {
+        @0..4@ => { work(); }
+        _ => { work(); }
+    }
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn run() {
+    work();
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 run = 6"]
+[python.fault.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..6@
+'''
+[python.fault.base]
+"src/a.py" = '''
+def run():
+    work()
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 run = 2.585"]
+[python.lookalike.files]
+"src/a.py" = '''
+def run():
+    match key:
+        case @0..4@: work()
+        case _: work()
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def run():
+    work()
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 6"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..6@
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function run() {
+  work();
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 2.585"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function run() {
+  switch (key) {
+    case @0..4@: work(); break;
+    default: work();
+  }
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function run() {
+  work();
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 run = 6"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..6@
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	work()
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 run = 2.585"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	switch key {
+	case @0..4@: work()
+	default: work()
+	}
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	work()
+}
+'''

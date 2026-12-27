@@ -1,0 +1,34 @@
+# A header of 73 letters, and one of 72 letters that has 73 bytes.
+
+[any.fault]
+found = ["= 1"]
+commits = ['''
+fix: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+It shows a header that is one letter too long.
+''']
+[any.fault.base]
+"notes.txt" = '''
+one
+'''
+
+[any.fault.files]
+"notes.txt" = '''
+two
+'''
+
+[any.lookalike]
+commits = ['''
+fix: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé
+
+It shows a letter of two bytes that counts once.
+''']
+[any.lookalike.base]
+"notes.txt" = '''
+one
+'''
+
+[any.lookalike.files]
+"notes.txt" = '''
+two
+'''

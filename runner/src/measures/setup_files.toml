@@ -1,0 +1,95 @@
+# The rows of the unit `setup_files`. See `measures/row_text.rs` for the fields.
+
+[infrastructure-rules]
+name = "Infrastructure rule findings"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "approximate: variables, modules and templates such as Helm are not evaluated, then unknown"
+computes = "Parse HCL and YAML with own readers, rule table on resources (public bucket, open port, privileged container), head minus base; O(bytes)."
+threshold = "0 new for proven rules"
+unknown_when = "no merge base"
+fault = "cidr_blocks 0.0.0.0/0 on port 22"
+lookalike = "The same on port 443 of a load balancer"
+proof = "judged"
+
+[pinned-actions-images]
+name = "Pinned actions and images"
+area = "Configuration and infrastructure as code"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "base"]
+trust = "exact: for literal references; variables unknown"
+computes = "Read uses: and image: and FROM references, accept 40-hex commit or sha256 digest, new ones apart; O(bytes)."
+threshold = "1 for new references"
+unknown_when = "no merge base"
+fault = "uses: org/act@v3"
+lookalike = "uses: ./local; FROM scratch; FROM a previous stage"
+proof = "planted"
+
+[ci-smells]
+name = "CI smell count"
+area = "Build and CI"
+claim = "presence"
+scope = "project"
+level = "weak"
+limit = { kind = "each" }
+run = "schedule"
+languages = ["any"]
+facts = ["formats"]
+trust = "heuristic: many are taste; kinds that need run history are left out"
+computes = "Rules for workflow files (no timeout, no cache, always continue on error), count of kinds; O(bytes)."
+threshold = "shown"
+unknown_when = "input unread"
+fault = "Job without timeout-minutes"
+lookalike = "continue-on-error on a report-only job"
+proof = "smoke"
+
+[contrast-ratio]
+name = "Contrast ratio"
+area = "User interface, accessibility and web"
+claim = "value"
+scope = "change"
+level = "strong"
+limit = { kind = "fixed", under = 4.5 }
+run = "verify"
+languages = ["any"]
+facts = ["formats", "declared"]
+trust = "exact: for opaque token pairs; inherited, transparent and image backgrounds unknown"
+computes = "Resolve colour tokens for each theme from CSS variables or token JSON, luminance formula for declared pairs or pairs in one rule, no rounding; O(pairs)."
+threshold = "AA 4.5 (large text 3), AAA 7 (4.5), never rounded"
+unknown_when = "nothing declared"
+fault = "#777 on #fff: 4.478 fails 4.5"
+lookalike = "#767676 on #fff: 4.54 passes; disabled text"
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"
+
+[permission-slack]
+name = "Permission slack"
+area = "Security"
+claim = "absence"
+looks_at = "head"
+scope = "project"
+level = "medium"
+limit = { kind = "new" }
+run = "verify"
+languages = ["python", "typescript", "go"]
+facts = ["formats", "links", "imports", "base"]
+trust = "approximate: table must be kept current; role to code mapping must be declared; built calls unseen"
+computes = "Expand granted actions of policy files, map SDK calls to actions by a table, set difference for each role; O(calls + grants)."
+threshold = "no new action without a call that needs it"
+unknown_when = "doubtful links; unresolved imports"
+fault = "s3:* added, code only calls get_object"
+lookalike = "A grant for a new call in the same change"
+proof = "judged"

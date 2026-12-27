@@ -1,0 +1,1 @@
+- older-checks-keep-their-level: **Proposed.** A row that replaces an older check keeps the level of that check without a trial, and only for what that check did. A new language or a new source of facts is a row of its own and weak until its trial. So `unsafe-code` is strong for Rust alone, `unsafe-package` for Go is weak, and so is each row that a new report adapter feeds.

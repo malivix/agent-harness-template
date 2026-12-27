@@ -6,6 +6,10 @@
 mod support;
 
 #[cfg(test)]
+#[path = "support/program.rs"]
+mod program;
+
+#[cfg(test)]
 #[path = "support/git.rs"]
 mod git;
 
@@ -13,6 +17,7 @@ mod git;
 #[cfg(test)]
 mod tests {
     use super::git;
+    use super::program;
     use super::support::Scratch;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -996,7 +1001,7 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
         repo.commit("change head");
         let binary = harness_runner::config::tools::binary_path(&repo.root, "cargo-nextest");
         std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), binary).unwrap();
+        program::ready_copy(Path::new(env!("CARGO_BIN_EXE_step-probe")), &binary);
         repo
     }
 
@@ -1374,11 +1379,10 @@ exec git "$@"
             tools.join("cargo-probe"),
         )
         .unwrap();
-        std::fs::copy(
-            env!("CARGO_BIN_EXE_step-probe"),
-            repo.runner_temp.join("probe"),
-        )
-        .unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &repo.runner_temp.join("probe"),
+        );
         let (output, ()) = blocked_result(&repo, || (run_lock(&repo), ()));
         let text = stdout(&output);
         assert!(
@@ -1486,11 +1490,10 @@ esac
     #[test]
     fn inventory_timeout_interrupts_the_project_index_query() {
         let repo = index_inventory("index-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
-        std::fs::copy(
-            env!("CARGO_BIN_EXE_step-probe"),
-            repo.runner_temp.join("probe"),
-        )
-        .unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &repo.runner_temp.join("probe"),
+        );
         let (output, ()) = blocked_result(&repo, || (run_index(&repo), ()));
         let text = stdout(&output);
         assert!(
@@ -1916,11 +1919,10 @@ fi
             std::fs::Permissions::from_mode(0o755),
         )
         .unwrap();
-        std::fs::copy(
-            env!("CARGO_BIN_EXE_step-probe"),
-            repo.root.join(".harness/tools/bin/step-probe"),
-        )
-        .unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &repo.root.join(".harness/tools/bin/step-probe"),
+        );
         repo.write("build.lock", "");
         let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
         release.lock().unwrap();
@@ -2058,7 +2060,10 @@ timeout_s = 60
         repo.commit("change");
         let bin = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &bin.join("step-probe"),
+        );
         repo
     }
 
@@ -2202,7 +2207,10 @@ timeout_s = 60
         repo.git(&["branch", "-f", "main", &base]);
         repo.write("README.md", "change\n");
         repo.commit("change");
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), repo.root.join("probe")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &repo.root.join("probe"),
+        );
         interrupt(&repo, &repo.root, CORE_RUN, PULL, InterruptedAt::Worker);
     }
 
@@ -2242,7 +2250,10 @@ exec git "$@"
             std::fs::Permissions::from_mode(0o755),
         )
         .unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), target.join("probe")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &target.join("probe"),
+        );
         let path = std::env::join_paths(
             std::iter::once(target.join("bin"))
                 .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
@@ -2397,7 +2408,10 @@ timeout_s = 1
     fn check_worker_lock_with(repo: &Repo, args: &[&str], vars: &[(&str, &str)]) {
         let bin = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
+        program::ready_copy(
+            Path::new(env!("CARGO_BIN_EXE_step-probe")),
+            &bin.join("step-probe"),
+        );
         repo.write("build.lock", "");
         let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
         release.lock().unwrap();

@@ -1,0 +1,38 @@
+import line=1 form=use module=std name=fmt
+import line=1 form=use module=std::io name=self
+import line=1 form=use module=std::io name=Read alias=R
+import line=2 form=use module=::core::mem name=*
+import line=3 form=use name=solo
+import line=4 form=extern name=alloc alias=heap
+import line=5 form=mod name=child
+type line=9 form=struct name=Point
+type line=10 form=enum name=Side
+literal line=10 form=number text=1
+type line=11 form=union name=Bits
+type line=12 form=trait name=Shape
+type line=13 form=alias name=Pair
+call line=16 form=call callee=Some args=1
+call line=16 form=call callee=?.map args=1
+literal line=16 form=number text=1
+call line=17 form=call callee=p.x.max args=1
+literal line=17 form=number text=2
+call line=18 form=call callee=?.min args=1
+literal line=18 form=number text=3
+call line=19 form=call callee=p.f args=2
+literal line=19 form=char text="b'a'"
+literal line=19 form=char text="'b'"
+call line=20 form=call callee=std::mem::drop args=1
+literal line=20 form=text text='b"raw"'
+call line=21 form=call callee=?::area
+call line=22 form=call callee=?
+literal line=22 form=number text=0
+call line=23 form=macro callee=println
+literal line=23 form=text text='"{} {}"'
+literal line=23 form=number text=4
+literal line=23 form=number text=1.5
+literal line=25 form=text text='r#"a "b""#'
+call line=29 form=macro callee=::std::println
+call line=30 form=call callee=grid
+literal line=30 form=number text=5
+type line=32 form=trait name=Both
+literal line=33 form=text text='"C"'

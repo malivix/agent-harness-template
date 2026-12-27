@@ -1,0 +1,49 @@
+# A new kind of payment without a case in a switch with `never`. The look-alike is a type error of
+# the same number that is about something else.
+
+[any.fault]
+found = ["src/pay.ts:21 TS2322 = 1"]
+[any.fault.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "tsc", "rules": [{"id": "TS2322"}, {"id": "@typescript-eslint/switch-exhaustiveness-check"}]}},
+  "artifacts": [{"location": {"uri": "src/pay.ts"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "TS2322", "message": {"text": "Type 'Voucher' is not assignable to type 'never'."},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/pay.ts"}, "region": {"startLine": 21}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "tsc", "rules": [{"id": "TS2322"}, {"id": "@typescript-eslint/switch-exhaustiveness-check"}]}},
+  "artifacts": [{"location": {"uri": "src/pay.ts"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"lint.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "tsc", "rules": [{"id": "TS2322"}, {"id": "@typescript-eslint/switch-exhaustiveness-check"}]}},
+  "artifacts": [{"location": {"uri": "src/pay.ts"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+    {"ruleId": "TS2322", "message": {"text": "Type 'string' is not assignable to type 'number'."},
+     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/pay.ts"}, "region": {"startLine": 21}}}]}
+  ]
+}]}
+'''
+"lint.base.sarif" = '''
+{"version": "2.1.0", "runs": [{
+  "tool": {"driver": {"name": "tsc", "rules": [{"id": "TS2322"}, {"id": "@typescript-eslint/switch-exhaustiveness-check"}]}},
+  "artifacts": [{"location": {"uri": "src/pay.ts"}}],
+  "invocations": [{"executionSuccessful": true}],
+  "results": [
+  ]
+}]}
+'''

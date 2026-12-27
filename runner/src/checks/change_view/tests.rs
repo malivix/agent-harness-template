@@ -23,8 +23,15 @@ fn write(fixture: &Fixture, files: Files<'_>) {
 fn read_view(fixture: &Fixture, base: &str, records: &[StepRecord]) -> Vec<String> {
     with_context(fixture, base, |ctx| {
         let view = View::read(ctx, base, records).unwrap();
-        view.lines(&fixture.root().join("target/all.log"))
+        shown(fixture, &view)
     })
+}
+
+/// The lines at the end of a run in which no row was judged.
+fn shown(fixture: &Fixture, view: &View) -> Vec<String> {
+    let folder = fixture.root().join("target");
+    std::fs::create_dir_all(&folder).unwrap();
+    profile::finish(None, &folder, Some(&view.findings()))
 }
 
 fn with_context<T>(fixture: &Fixture, base: &str, act: impl Fn(&CheckContext<'_>) -> T) -> T {
@@ -40,6 +47,7 @@ fn with_policy<T>(
     let root = fixture.root();
     let changed = git::changed_files(root, Some(base), Changes::WorkingTree).unwrap();
     let ctx = CheckContext {
+        reading: None,
         project: &DEFAULTS,
         policy,
         root,
@@ -438,7 +446,7 @@ fn a_hint_names_the_trailer_of_the_project() {
     own.commits.test_change_trailer = "Proof".to_owned();
     let lines = with_policy(&fixture, &base, &own, |ctx| {
         let view = View::read(ctx, &base, &[]).unwrap();
-        view.lines(&fixture.root().join("target/all.log"))
+        shown(&fixture, &view)
     });
     assert!(
         lines[1].ends_with(" (reason: `Proof: <why in 8 words>` in a commit)"),
@@ -662,6 +670,8 @@ fn record(qm: &str, count: usize) -> StepRecord {
     StepRecord {
         step: qm.to_owned(),
         examined: 1,
+        expected: None,
+        unread: Vec::new(),
         state: StepState::Ok,
         findings: (0..count).map(finding).collect(),
     }
@@ -691,8 +701,27 @@ fn the_view_is_short_and_shows_the_copies() {
     assert_eq!(starts[3..6], ["  weak   new copy: a?b.r"; 3]);
     assert!(lines[6].starts_with("  and 2 more: "), "{lines:#?}");
     assert_eq!(lines.len(), 7);
-    let all = std::fs::read_to_string(fixture.root().join("target/all.log")).unwrap();
+    let all = std::fs::read_to_string(fixture.root().join("target/change-view.log")).unwrap();
     assert_eq!(all.lines().count(), 7, "{all}");
+}
+
+/// A project without the step `measures` sees as many lines as before the engine.
+#[test]
+fn the_view_alone_has_at_most_ten_lines() {
+    let found = |measure| {
+        let text = move |at| (Level::Weak, Found::one(measure, &format!("{at}")));
+        (0..4).map(text)
+    };
+    let view = View {
+        rows: found("a").chain(found("b")).chain(found("c")).collect(),
+        ..View::default()
+    };
+    let fixture = Fixture::new("change_view_ten");
+    let log = fixture.root().join("target/change-view.log");
+    let lines = shown(&fixture, &view);
+    assert_eq!(lines.len(), 10, "{lines:#?}");
+    assert!(lines[9].starts_with("  and 4 more: "), "{lines:#?}");
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 12);
 }
 
 /// The row of a step gets short only when the view has all that the step found.
@@ -717,6 +746,9 @@ fn a_change_cannot_loosen_its_own_measures() {
     let escape = ("a.ts", "const a = b as any;\n");
     assert_eq!(view(&[], &[(OWN, off), escape], None).len(), 1);
     assert_eq!(view(&[(OWN, off)], &[escape], None), [""; 0]);
+    // A row of the engine stands in the same file.
+    let row = rules(Some("[function-length]\nlevel = \"off\"\n")).unwrap();
+    assert_eq!(row.len(), rules(None).unwrap().len());
     drop(rules(Some("\"no such\" = { level = \"off\", over = 0 }")).unwrap_err());
     drop(rules(Some("\"changed lines\" = { level = \"strong\", over = 0 }")).unwrap_err());
 }

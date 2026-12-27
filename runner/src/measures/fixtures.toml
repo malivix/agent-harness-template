@@ -1,0 +1,20 @@
+# The rows of the unit `fixtures`. See `measures/row_text.rs` for the fields.
+
+[planted-fault-per-check]
+name = "Planted fault for each check"
+area = "Trust in the checks"
+claim = "presence"
+scope = "run"
+level = "strong"
+limit = { kind = "fixed" }
+run = "ci"
+languages = ["any"]
+facts = ["fixtures", "evidence"]
+trust = "exact for the planted faults only; says nothing about other forms of the fault"
+computes = "For each check, run it on a small fixture folder with one fault and one look-alike; share = named faults / planted, and any finding on the look-alike fails; O(checks x fixture size)."
+threshold = "1"
+unknown_when = "tool absent"
+fault = "A check whose pattern was broken so that it reports nothing on its fault fixture."
+lookalike = "A check that is silent on the look-alike and names the fault stays at 1."
+proof = "planted"
+limit_test = "one case just beyond the limit and one just inside it"

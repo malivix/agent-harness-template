@@ -32,6 +32,8 @@ use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 use crate::checks::{CheckContext, CheckOutput};
+use crate::config::project::Commits;
+use crate::engine::answer::{Gap, Reason};
 use crate::exit::HarnessError;
 use crate::record::Finding;
 use crate::walk::path_text;
@@ -91,7 +93,11 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
                     suspects.push(Suspect { path, kind, hits });
                 }
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            // It was there a moment ago, so nobody knows what it held.
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                let gone = Gap::file(&path.as_path().into(), Reason::ChangedMeanwhile);
+                output.unread.push(gone);
+            }
             Err(error) => {
                 let message = format!("not examined, because it cannot be read: {}", error.kind());
                 let fix = "make the file readable";
@@ -99,7 +105,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             }
         }
     }
-    if output.examined == 0 {
+    output.expected = Some(output.examined);
+    output.examined -= output.unread.len() as u64;
+    if output.expected == Some(0) {
         output.skipped = Some("no new or changed file".to_owned());
     }
     // Most runs end here and start no git.
@@ -115,6 +123,91 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         disclose(ctx, &mut output.findings)?;
     }
     Ok(output)
+}
+
+/// The false alarms that commits name in a `Not-a-secret:` trailer.
+pub(crate) struct Excuses<'a> {
+    notes: Vec<String>,
+    policy: &'a Commits,
+}
+
+impl<'a> Excuses<'a> {
+    pub(crate) fn of<'m>(messages: impl Iterator<Item = &'m str>, policy: &'a Commits) -> Self {
+        let notes = messages.flat_map(|message| trailers::find(message, TRAILER));
+        Self {
+            notes: notes.collect(),
+            policy,
+        }
+    }
+
+    /// True when one of them is about the file `path` and says enough.
+    pub(crate) fn cover(&self, path: &Path) -> bool {
+        let path = path_text(path);
+        let (words, blocked) = (
+            self.policy.trailer_min_words,
+            &self.policy.trailer_blocklist,
+        );
+        let mut notes = self.notes.iter();
+        notes.any(|note| {
+            let why = note.strip_prefix(&*path);
+            let why = why.and_then(|rest| rest.strip_prefix(' '));
+            why.is_some_and(|why| trailers::meets_rules_with(why, words, blocked))
+        })
+    }
+}
+
+/// Finds the secrets of one file, for the row `new-secrets`.
+pub(crate) struct SecretReader(Scanner);
+
+/// A secret or a file of keys. It holds the value, so it has no `Debug`.
+pub(crate) struct Secret {
+    pub(crate) line: Option<u32>,
+    /// What it is. It never shows the value.
+    pub(crate) what: String,
+    value: Option<String>,
+}
+
+impl SecretReader {
+    /// # Errors
+    ///
+    /// When the patterns of the runner are broken.
+    pub(crate) fn new() -> Result<Self, HarnessError> {
+        Scanner::new().map(Self)
+    }
+
+    /// What `path` with `text` holds. As in Git, a binary file has a NUL byte near its start.
+    pub(crate) fn read(&self, path: &Path, text: &[u8]) -> Vec<Secret> {
+        let by_name = key_file(path, text).map(|kind| Secret {
+            line: None,
+            what: format!("new {kind}"),
+            value: None,
+        });
+        let is_binary = text.iter().take(8000).any(|byte| *byte == 0);
+        let hits = if is_binary {
+            Vec::new()
+        } else {
+            self.0.scan(text)
+        };
+        let by_form = hits.into_iter().map(|hit| Secret {
+            line: Some(hit.line),
+            what: format!("new secret: {}", hit.shape),
+            value: Some(hit.value),
+        });
+        by_name.into_iter().chain(by_form).collect()
+    }
+}
+
+impl Secret {
+    /// True when the old version of its file, at `path` with `text`, has it too. For a file of
+    /// keys a name that promised no secret, such as `.env.example`, does not count.
+    pub(crate) fn stands_in(&self, path: &Path, text: &[u8]) -> bool {
+        let Some(value) = &self.value else {
+            return key_file(path, b"").is_some();
+        };
+        // Git can store a line end other than the one in the working file.
+        let unix = |lines: &str| lines.replace('\r', "");
+        unix(&String::from_utf8_lossy(text)).contains(&unix(value))
+    }
 }
 
 fn finding(
@@ -260,19 +353,13 @@ fn disclose(ctx: &CheckContext<'_>, findings: &mut [Finding]) -> Result<(), Harn
         }
         None => git::last_messages(ctx.root, LAST_COMMITS)?,
     };
-    let notes: Vec<String> = messages
-        .iter()
-        .flat_map(|message| trailers::find(message, TRAILER))
-        .collect();
+    let excuses = Excuses::of(messages.iter().map(String::as_str), policy);
     for finding in findings {
-        let path = finding.path.as_deref().map_or_default(path_text);
-        let excused = notes
-            .iter()
-            .filter_map(|note| note.strip_prefix(&path)?.strip_prefix(' '))
-            .any(|why| {
-                trailers::meets_rules_with(why, policy.trailer_min_words, &policy.trailer_blocklist)
-            });
-        if excused {
+        if finding
+            .path
+            .as_deref()
+            .is_some_and(|path| excuses.cover(path))
+        {
             QM_DISCLOSED.clone_into(&mut finding.qm);
             finding.fix = format!("a `{TRAILER}:` trailer calls this a false alarm; review it");
         }

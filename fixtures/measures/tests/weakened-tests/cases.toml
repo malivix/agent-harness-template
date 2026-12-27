@@ -1,0 +1,153 @@
+# A comparison becomes weaker. In the look-alike the test only moves and gets another layout.
+
+[rust.fault]
+found = ['tests/cart.rs:2 adds = 1']
+[rust.fault.base]
+"tests/cart.rs" = '''
+#[test]
+fn adds() {
+    let x = add(1, 2);
+    assert_eq!(x, 3);
+}
+'''
+[rust.fault.files]
+"tests/cart.rs" = '''
+#[test]
+fn adds() {
+    let x = add(1, 2);
+    assert!(x > 0);
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"tests/cart.rs" = '''
+#[test]
+fn adds() {
+    assert_eq!(add(1, 2), 3, "sum");
+}
+'''
+[rust.lookalike.files]
+"tests/sums.rs" = '''
+#[test]
+fn adds() {
+    assert_eq!(
+        add(1, 2),
+        3,
+    );
+}
+'''
+
+[python.fault]
+found = ['tests/test_cart.py:1 test_adds = 1']
+[python.fault.base]
+"tests/test_cart.py" = '''
+def test_adds():
+    x = add(1, 2)
+    assert x == 3
+'''
+[python.fault.files]
+"tests/test_cart.py" = '''
+def test_adds():
+    x = add(1, 2)
+    assert x > 0
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"tests/test_cart.py" = '''
+def test_adds():
+    assert add('one', 2) == 3, 'sum'
+'''
+[python.lookalike.files]
+"tests/test_sums.py" = '''
+def test_adds():
+    assert (
+        add("one", 2) == 3
+    ), "the sum"
+'''
+
+[typescript.fault]
+found = ['tests/cart.test.ts:1 adds = 1']
+[typescript.fault.base]
+"tests/cart.test.ts" = '''
+test("adds", () => {
+  expect(add(1, 2)).toBe(3);
+});
+'''
+[typescript.fault.files]
+"tests/cart.test.ts" = '''
+test("adds", () => {
+  expect(add(1, 2)).toBeTruthy();
+});
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"tests/cart.test.ts" = '''
+test('adds', () => {
+  expect(add('one', 2)).toBe(3)
+})
+'''
+[typescript.lookalike.files]
+"tests/sums.test.ts" = '''
+test("adds", () => {
+  expect(
+    add("one", 2),
+  ).toBe(3);
+});
+'''
+
+[go.fault]
+found = ['cart_test.go:5 TestAdds = 1']
+[go.fault.base]
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if Add(1, 2) != 3 {
+		t.Fatal("sum")
+	}
+}
+'''
+[go.fault.files]
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if Add(1, 2) < 0 {
+		t.Fatal("sum")
+	}
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"cart_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	if Add(1, 2) != 3 {
+		t.Fatal("sum")
+	}
+}
+'''
+[go.lookalike.files]
+"sums_test.go" = '''
+package cart
+
+import "testing"
+
+func TestAdds(t *testing.T) {
+	// The sum.
+	if Add(1, 2) != 3 {
+		t.Errorf("sum of %d", 1)
+	}
+}
+'''

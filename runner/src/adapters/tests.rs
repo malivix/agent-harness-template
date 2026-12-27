@@ -1,0 +1,49 @@
+//! The examples of section C.5 of the design go in and come out unchanged.
+
+use serde_json::Value;
+
+use super::{Evidence, Request};
+
+const REQUEST: &str = r#"{"format": 1, "request": "r-1", "adapter": "database", "tree": "t-1",
+ "bases": ["b-1"], "changed": [{"path": "src/orders.sql", "lines": [[10, 14]]}],
+ "rows": ["queries-off-schema"], "items": {"queries-off-schema": ["query:orders.by_user"]},
+ "probes": [{"row": "queries-off-schema", "id": "p1", "folder": "probe/p1"}],
+ "seed": 7, "deadline_s": 600, "folder": ".artifacts/adapters/1", "label": "harness-1"}"#;
+
+const ANSWER: &str = r#"{"format": 1, "request": "r-1", "request_hash": "h-1",
+ "adapter": "database", "tool": "postgres", "tool_version": "18.1", "tree": "t-1",
+ "done": {"queries-off-schema": ["query:orders.by_user"], "old-release-new-schema": []},
+ "more_items": {"queries-off-schema": ["query:y"]},
+ "left_out": [{"row": "queries-off-schema", "item": "query:x", "why": "built at run time"}],
+ "facts": [{"row": "queries-off-schema", "item": "query:orders.by_user",
+   "path": "src/orders.sql", "line": 12, "value": 1.0, "base": 0.0, "unit": "count", "tries": 2,
+   "text": "unknown column user_ref"}],
+ "probe_facts": {"p1": [{"row": "queries-off-schema", "item": "query:p", "value": 1.0}], "p2": []},
+ "complete": true}"#;
+
+#[test]
+fn a_request_keeps_its_form() {
+    let request: Request = serde_json::from_str(REQUEST).unwrap();
+    assert_eq!(request.changed[0].lines, [(10, 14)]);
+    let before: Value = serde_json::from_str(REQUEST).unwrap();
+    assert_eq!(serde_json::to_value(&request).unwrap(), before);
+}
+
+#[test]
+fn an_answer_keeps_its_form() {
+    let answer: Evidence = serde_json::from_str(ANSWER).unwrap();
+    assert_eq!(answer.facts[0].line, Some(12));
+    // What was done for one row says nothing about another one.
+    assert_eq!(answer.done["queries-off-schema"], ["query:orders.by_user"]);
+    assert_eq!(answer.done["old-release-new-schema"], Vec::<String>::new());
+    let before: Value = serde_json::from_str(ANSWER).unwrap();
+    assert_eq!(serde_json::to_value(&answer).unwrap(), before);
+}
+
+#[test]
+fn an_answer_that_is_cut_or_leaves_something_out_is_no_answer() {
+    let read = |text: &str| serde_json::from_str::<Evidence>(text).is_ok();
+    assert!(!read(&ANSWER[..ANSWER.len() - 1]));
+    assert!(!read(&ANSWER.replace(",\n \"complete\": true", "")));
+    assert!(!read(&ANSWER.replace("\"request_hash\": \"h-1\",", "")));
+}

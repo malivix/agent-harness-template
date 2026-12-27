@@ -1,0 +1,47 @@
+# Python runs the line of `def` when it reads the file, so only the body tells. In the look-alike a
+# second report, that of another package, has the call.
+
+[any.fault]
+found = ["src/tax.py:1 tax = 1"]
+[any.fault.files]
+"src/tax.py" = '''
+def tax(sum):
+    rate = 2
+    return sum * rate
+'''
+"unit.info" = '''
+SF:src/tax.py
+DA:1,1
+DA:2,0
+DA:3,0
+end_of_record
+'''
+[any.fault.base]
+"src/tax.py" = '''
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"src/tax.py" = '''
+def tax(sum):
+    rate = 2
+    return sum * rate
+'''
+"unit.info" = '''
+SF:src/tax.py
+DA:1,1
+DA:2,0
+DA:3,0
+end_of_record
+'''
+"whole.info" = '''
+SF:src/tax.py
+DA:1,1
+DA:2,4
+DA:3,4
+end_of_record
+'''
+[any.lookalike.base]
+"src/tax.py" = '''
+'''

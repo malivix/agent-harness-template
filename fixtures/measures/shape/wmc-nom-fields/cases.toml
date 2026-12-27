@@ -1,0 +1,384 @@
+# 30 classes of weight 5 stand beside the one that grows.
+
+[rust.fault]
+found = ["src/a.rs:2 Door = 25"]
+[rust.fault.both]
+"src/rest@0..29@.rs" = '''
+struct S@n@;
+impl S@n@ {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.fault.files]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+    fn m@1..5@(&self) { if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:2 Door = 5"]
+[rust.lookalike.both]
+"src/rest@0..29@.rs" = '''
+struct S@n@;
+impl S@n@ {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.lookalike.files]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m@0..4@(&self) { work(); }
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = ""
+
+[rust.beyond]
+found = ["src/a.rs:2 Door = 6"]
+[rust.beyond.both]
+"src/rest@0..29@.rs" = '''
+struct S@n@;
+impl S@n@ {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.beyond.files]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:2 Door = 5"]
+[rust.within.both]
+"src/rest@0..29@.rs" = '''
+struct S@n@;
+impl S@n@ {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.within.files]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+struct Door;
+impl Door {
+    fn m0(&self) { if ready { work(); } if ready { work(); } if ready { work(); } }
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 Door = 25"]
+[python.fault.both]
+"src/rest@0..29@.py" = '''
+class S@n@:
+    def m0(self):
+        if ready: work()
+        if ready: work()
+        if ready: work()
+        if ready: work()
+'''
+[python.fault.files]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..9@
+    def m1(self):
+        if ready: work()
+        if ready: work()
+    def m2(self):
+        if ready: work()
+        if ready: work()
+    def m3(self):
+        if ready: work()
+        if ready: work()
+    def m4(self):
+        if ready: work()
+        if ready: work()
+    def m5(self):
+        if ready: work()
+        if ready: work()
+'''
+[python.fault.base]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..9@
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 Door = 5"]
+[python.lookalike.both]
+"src/rest@0..29@.py" = '''
+class S@n@:
+    def m0(self):
+        if ready: work()
+        if ready: work()
+        if ready: work()
+        if ready: work()
+'''
+[python.lookalike.files]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        work()
+    def m1(self):
+        work()
+    def m2(self):
+        work()
+    def m3(self):
+        work()
+    def m4(self):
+        work()
+'''
+[python.lookalike.base]
+"src/a.py" = ""
+
+[python.beyond]
+found = ["src/a.py:1 Door = 6"]
+[python.beyond.both]
+"src/rest@0..29@.py" = '''
+class S@n@:
+    def m0(self):
+        if ready: work()
+        if ready: work()
+        if ready: work()
+        if ready: work()
+'''
+[python.beyond.files]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..5@
+'''
+[python.beyond.base]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..4@
+'''
+
+[python.within]
+found = ["src/a.py:1 Door = 5"]
+[python.within.both]
+"src/rest@0..29@.py" = '''
+class S@n@:
+    def m0(self):
+        if ready: work()
+        if ready: work()
+        if ready: work()
+        if ready: work()
+'''
+[python.within.files]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..4@
+'''
+[python.within.base]
+"src/a.py" = '''
+class Door:
+    def m0(self):
+        if ready: work() # @1..3@
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 Door = 25"]
+[typescript.fault.both]
+"src/rest@0..29@.ts" = '''
+class S@n@ {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.fault.files]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+  m@1..5@() { if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 Door = 5"]
+[typescript.lookalike.both]
+"src/rest@0..29@.ts" = '''
+class S@n@ {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.lookalike.files]
+"src/a.ts" = '''
+class Door {
+  m@0..4@() { work(); }
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = ""
+
+[typescript.beyond]
+found = ["src/a.ts:1 Door = 6"]
+[typescript.beyond.both]
+"src/rest@0..29@.ts" = '''
+class S@n@ {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.beyond.files]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 Door = 5"]
+[typescript.within.both]
+"src/rest@0..29@.ts" = '''
+class S@n@ {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.within.files]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+class Door {
+  m0() { if (ready) { work(); } if (ready) { work(); } if (ready) { work(); } }
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 Door = 25"]
+[go.fault.both]
+"src/rest@0..29@.go" = '''
+package a
+
+type S@n@ struct{}
+func (d *S@n@) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+func (d *Door) m@1..5@() { if ready { work() }; if ready { work() } }
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 Door = 5"]
+[go.lookalike.both]
+"src/rest@0..29@.go" = '''
+package a
+
+type S@n@ struct{}
+func (d *S@n@) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m@0..4@() { work() }
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+'''
+
+[go.beyond]
+found = ["src/a.go:3 Door = 6"]
+[go.beyond.both]
+"src/rest@0..29@.go" = '''
+package a
+
+type S@n@ struct{}
+func (d *S@n@) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+
+[go.within]
+found = ["src/a.go:3 Door = 5"]
+[go.within.both]
+"src/rest@0..29@.go" = '''
+package a
+
+type S@n@ struct{}
+func (d *S@n@) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.within.files]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() }; if ready { work() } }
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+type Door struct{}
+func (d *Door) m0() { if ready { work() }; if ready { work() }; if ready { work() } }
+'''

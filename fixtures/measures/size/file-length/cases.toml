@@ -1,0 +1,237 @@
+# A file that passes 500 lines of code, and a longer one that shrinks.
+
+[rust.fault]
+found = ["src/a.rs = 620"]
+[rust.fault.files]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..255@
+use a; // @1..110@
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..225@
+'''
+
+[rust.lookalike]
+found = ["src/a.rs = 610"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..255@
+use a; // @1..100@
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..255@
+use a; // @1..110@
+'''
+
+[rust.beyond]
+found = ["src/a.rs = 501"]
+[rust.beyond.files]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..246@
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..245@
+'''
+
+[rust.within]
+found = ["src/a.rs = 500"]
+[rust.within.files]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..245@
+'''
+[rust.within.base]
+"src/a.rs" = '''
+use a; // @1..255@
+use a; // @1..244@
+'''
+
+[python.fault]
+found = ["src/a.py = 620"]
+[python.fault.files]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..255@
+a() # @1..110@
+'''
+[python.fault.base]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..225@
+'''
+
+[python.lookalike]
+found = ["src/a.py = 610"]
+[python.lookalike.files]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..255@
+a() # @1..100@
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..255@
+a() # @1..110@
+'''
+
+[python.beyond]
+found = ["src/a.py = 501"]
+[python.beyond.files]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..246@
+'''
+[python.beyond.base]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..245@
+'''
+
+[python.within]
+found = ["src/a.py = 500"]
+[python.within.files]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..245@
+'''
+[python.within.base]
+"src/a.py" = '''
+a() # @1..255@
+a() # @1..244@
+'''
+
+[typescript.fault]
+found = ["src/a.ts = 620"]
+[typescript.fault.files]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..255@
+a(); // @1..110@
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..225@
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts = 610"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..255@
+a(); // @1..100@
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..255@
+a(); // @1..110@
+'''
+
+[typescript.beyond]
+found = ["src/a.ts = 501"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..246@
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..245@
+'''
+
+[typescript.within]
+found = ["src/a.ts = 500"]
+[typescript.within.files]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..245@
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+a(); // @1..255@
+a(); // @1..244@
+'''
+
+[go.fault]
+found = ["src/a.go = 620"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..255@
+var _ = a // @1..109@
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..224@
+'''
+
+[go.lookalike]
+found = ["src/a.go = 610"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..255@
+var _ = a // @1..99@
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..255@
+var _ = a // @1..109@
+'''
+
+[go.beyond]
+found = ["src/a.go = 501"]
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..245@
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..244@
+'''
+
+[go.within]
+found = ["src/a.go = 500"]
+[go.within.files]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..244@
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+var _ = a // @1..255@
+var _ = a // @1..243@
+'''

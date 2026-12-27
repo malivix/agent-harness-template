@@ -611,6 +611,7 @@ fn timed_out_reports_the_limit() {
         spec: &crate::config::gates::ParseSpec::NONE,
         root: Path::new("."),
         started: std::time::SystemTime::now(),
+        old: None,
         merge_base: None,
         question: None,
     };

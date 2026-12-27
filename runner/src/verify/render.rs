@@ -175,7 +175,10 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
         }
         Ending::Exited { status, parsed } => match parsed {
             Ok(output) => {
-                let (kind, lines) = judge(end, *status, output);
+                let (kind, mut lines) = judge(end, *status, output);
+                if let (true, 0, Some(why)) = (kind.fails(), output.examined, &output.note) {
+                    lines.splice(1..1, [format!("note: {why}")]);
+                }
                 (kind, lines, output.examined, output.findings.clone())
             }
             Err(text) => {

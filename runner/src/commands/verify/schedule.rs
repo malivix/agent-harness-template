@@ -3,7 +3,8 @@
 //! Consecutive steps of one kind form a group: built-in checks, which only read, or program steps
 //! with `parallel = true`. Each other step is a group of its own, so it waits for all steps before
 //! it. Checks and programs never mix, because a check can list a file that a program then deletes.
-//! The units of one step stay in order: they share its caches and its report.
+//! The units of one step stay in order: they share its caches and its report. Steps with one
+//! report file do not overlap either, or one could read what the other wrote.
 //!
 //! Rows, times and records keep the plan order.
 
@@ -12,9 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use super::reports::Shared;
 use super::{
-    BaseLocks, RecordPaths, Row, RunInput, RunResult, StepTime, expansion, junit, link_locations,
-    logs, per_unit, render, run_one, skipped_record, step_log,
+    BaseLocks, RecordPaths, Reports, Row, RunInput, RunResult, StepTime, expansion, junit,
+    link_locations, logs, per_unit, render, run_one, skipped_record, step_log,
 };
 use crate::config::gates::{Action, Overlap};
 use crate::exit::HarnessError;
@@ -92,8 +94,9 @@ fn kind(invocation: &per_unit::Invocation<'_>) -> Option<Kind> {
 
 /// How many steps from the front of `rest` form the next group. A step that does not run belongs
 /// to any group. The units of a step without the key are groups of their own too.
-fn group_size(rest: &[per_unit::Invocation<'_>]) -> usize {
+fn group_size(root: &Path, rest: &[per_unit::Invocation<'_>]) -> usize {
     let mut group = None;
+    let mut files: Vec<(&str, Shared)> = Vec::new();
     for (at, invocation) in rest.iter().enumerate() {
         let Some(own) = kind(invocation) else {
             continue;
@@ -101,6 +104,15 @@ fn group_size(rest: &[per_unit::Invocation<'_>]) -> usize {
         if group.is_some_and(|group| group != own || own == Kind::Alone) {
             return at;
         }
+        let step = &invocation.planned.step;
+        let (id, shared) = (base(&step.id), Shared::of(root, step));
+        if files
+            .iter()
+            .any(|(other, earlier)| *other != id && earlier.meets(&shared))
+        {
+            return at;
+        }
+        files.push((id, shared));
         group = Some(own);
     }
     rest.len()
@@ -124,6 +136,11 @@ pub(super) fn run_steps_in(
     expanded: &[per_unit::Invocation<'_>],
     links: link_locations::Console,
 ) -> Result<RunResult, HarnessError> {
+    let reports = Reports::before_run(input.root, expanded);
+    let input = &RunInput {
+        reports: Some(&reports),
+        ..*input
+    };
     let runner = Runner {
         input,
         folders: &input.expansion.folders(),
@@ -136,7 +153,7 @@ pub(super) fn run_steps_in(
     let mut rest = expanded;
     while !rest.is_empty() {
         cancellation::check()?;
-        let (group, after) = rest.split_at(group_size(rest));
+        let (group, after) = rest.split_at(group_size(input.root, rest));
         rest = after;
         let mut ended = runner.group(group)?.into_iter().peekable();
         for (place, invocation) in group.iter().enumerate() {

@@ -257,7 +257,7 @@ Add custom labels to the actionlint configuration.
 | `py-test` passes, but `py-types` cannot import `pytest` | Install both tools in the project's `.venv`. |
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |
 | Python passes after a restore or a rapid edit | Old bytecode can give a false pass. Set `PYTHONPYCACHEPREFIX` to a new empty folder. |
-| History checks show `SKIP` | There is no merge base, or no Git. Without Git, each tier compares with its own last complete pass. |
+| History checks show `SKIP` | There is no merge base, no change on the default branch, or no Git. Without Git, each tier compares with its own last complete pass. |
 | You want a Git hook | In `.git/hooks`, run `harness verify --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
 | A tracked file is missing | `git --literal-pathspecs checkout-index -- "$file"` restores the staged version. Edits that you never staged are lost. |
 

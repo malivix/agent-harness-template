@@ -93,6 +93,7 @@ mod tests {
             spec: &harness_runner::config::gates::ParseSpec::NONE,
             root: &folder,
             started: SystemTime::now(),
+            old: None,
             merge_base: None,
             question: None,
         };

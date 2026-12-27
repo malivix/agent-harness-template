@@ -15,6 +15,8 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - With the step `measures`, what your change made worse takes at most 8 lines, not 10.
 - A copied-code check that cannot read a file, for example one above 8 MiB, names the file and does not fail the run. Leave such a file out with `[duplicates] skip` in `harness/project.toml`.
 - A line break in a file name cannot start a line of its own in the output of a check.
+- After a failed build, a test step no longer shows the failed tests of the run before. A report counts only when the program of this step wrote it. When it did not, the row says that the report is older.
+- With open edits on the default branch, `harness verify test-integrity`, `test-lists` and `protected-diff` find what `harness check` finds. Before, they were skipped. A step with the stage `gate` can now fail there.
 
 ## 0.4.0
 

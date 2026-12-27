@@ -4,7 +4,7 @@
 
 #[cfg(test)]
 mod tests {
-    use harness_runner::config::gates::GatesFile;
+    use harness_runner::config::gates::{Action, GatesFile, Overlap, PassReuse, Step};
 
     const GATES: &str = include_str!("../../harness/gates.toml");
     const PROJECT: &str = include_str!("../../harness/project.toml");
@@ -28,7 +28,7 @@ mod tests {
     #[test]
     fn only_ci_turns_off_incremental_output_for_clippy_and_tests() {
         let gates = GatesFile::from_toml(GATES).unwrap();
-        for id in ["runner-clippy", "runner-test"] {
+        for id in ["runner-clippy", "runner-build", "runner-test"] {
             let step = gates.fast.iter().find(|step| step.id == id).unwrap();
             // The optimizer level is that of `ci-branch.py`: with another one Cargo builds all
             // crates again.
@@ -38,6 +38,37 @@ mod tests {
                 assert_eq!(value, Some("0"), "{id}: {name}");
             }
         }
+    }
+
+    /// After a complete rebuild the tests need all of their own time. So the build is a step
+    /// before them with a limit of its own, and what it builds is what the tests start.
+    #[test]
+    fn the_build_does_not_take_the_time_of_the_tests() {
+        let gates = GatesFile::from_toml(GATES).unwrap();
+        let at = |id| gates.fast.iter().position(|step| step.id == id).unwrap();
+        let (build, test) = (
+            &gates.fast[at("runner-build")],
+            &gates.fast[at("runner-test")],
+        );
+        assert!(at("runner-build") < at("runner-test"));
+        assert_eq!(build.when_changed, test.when_changed);
+        assert_eq!(build.dir, test.dir);
+        // Beside clippy it would wait for the lock of the build folder, and beside the tests
+        // they would wait for it.
+        assert_eq!(build.overlap, Overlap::Never);
+        // A kept pass does not say that the build folder is still there.
+        assert_eq!(build.reuse, PassReuse::Never);
+        let args = |step: &Step| match &step.action {
+            Action::Program { args, .. } => args.clone(),
+            Action::Check(id) => panic!("{id} is no program"),
+        };
+        let cargo_args = args(test);
+        let split = cargo_args.iter().position(|arg| arg == "--").unwrap();
+        let expected = [&["test".to_owned()], &cargo_args[split + 1..]].concat();
+        assert_eq!(
+            args(build),
+            [expected, vec!["--no-run".to_owned()]].concat()
+        );
     }
 
     #[test]

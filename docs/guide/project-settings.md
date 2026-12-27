@@ -198,7 +198,7 @@ report_only = true
 
 A report that is missing, broken or of another kind never counts as a pass: the row stays unknown and the run says which step has no report. Three more rules:
 
-- A step of the same run must write the report. A file that lies there from before does not count. It counts again when the pass of its step was reused.
+- A step of the same run must write the report. A file that lies there from before does not count, whatever its time says. It counts again when the pass of its step was reused.
 - A SARIF report needs the list `artifacts` with the files that the tool read, or a finding. A linter that read no file would else look clean.
 - To tell new findings from old ones, a step of the same run also writes the report of the merge base beside it: `out/lint.base.sarif` for `out/lint.sarif`. Copying it from a cache in that step is fine. Its paths must be relative to the project. Without it each finding is shown as "not known if new".
 

@@ -176,6 +176,10 @@ class TargetRunner(unittest.TestCase):
         self.assertIn("deadline of 2 s", result.stdout)
         self.assertIn("unfinished: hang", result.stdout)
         self.assertIn("partial-line", result.stdout)
+        self.assertRegex(
+            result.stdout,
+            r"note: the build took \d+ s of the time; a rerun does not repeat it",
+        )
         self.assert_hang_stopped()
 
     def test_sigterm_stops_the_children(self):
@@ -208,6 +212,7 @@ class TargetRunner(unittest.TestCase):
         self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
         self.assertIn("deadline of 2 s", result.stdout)
         self.assertIn("unfinished: build", result.stdout)
+        self.assertIn("note: no test ran; the next run goes on with the build", result.stdout)
         self.assertNotIn("demo cwd=", result.stdout)
         self.assert_hang_stopped(self.root / "build.pid")
 

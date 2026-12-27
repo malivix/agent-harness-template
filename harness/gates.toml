@@ -42,7 +42,8 @@ id = "measures"
 check = "measures"
 report_only = true
 
-# Fast program timeouts total 450 s. The tier deadline stays at 480 s.
+# Fast program timeouts total 630 s, so a run prints a `budget:` note. The tier deadline stays at
+# 480 s and stops the run.
 # The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
 id = "runner-fmt"
@@ -67,6 +68,26 @@ dir = "runner"
 when_changed = ["runner/**", "packs/**", "template/**", "docs/guide/project-settings.md"]
 timeout_s = 180
 parallel = true
+parser = "exit-code"
+measure = "QM-05"
+
+# The build of the tests, with a limit of its own: after a complete rebuild it left the tests too
+# little of their 230 s, and the run failed without a failed test. It waits for clippy, which holds
+# the lock of the same build folder. A kept pass would not say that the folder is still there.
+[[fast]]
+id = "runner-build"
+ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0" }
+program = "cargo"
+args = ["test", "--locked", "--offline", "--no-run"]
+dir = "runner"
+# The list of `runner-test`.
+when_changed = [
+    "runner/**", "packs/**", "template/**", "migrations/**", "fixtures/**",
+    "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
+    "tools/cargo_test_targets.py", "docs/guide/project-settings.md",
+]
+timeout_s = 180
+reuse = false
 parser = "exit-code"
 measure = "QM-05"
 

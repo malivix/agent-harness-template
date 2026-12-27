@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use super::{Ran, RunInput, write_log};
 use crate::adapters::{ChangedLines, Evidence, OldReports, Request, base_of, can_read};
@@ -101,16 +101,12 @@ pub(super) fn ask<'a>(
 /// step that wrote them did not have its pass reused. The time of the changed files would not do:
 /// a file that is gone has none, and what is new at the merge base is in no list.
 fn old_reports(input: &RunInput<'_>, step: &Step) -> OldReports {
-    let started = SystemTime::now().checked_sub(input.started.elapsed());
     let is_old = |path: &Path| {
         let full = super::step_folder(input, step).join(path);
-        let Ok(written) = full.symlink_metadata().and_then(|meta| meta.modified()) else {
-            // The adapter says that it is missing.
-            return false;
-        };
-        let is_new = started.is_some_and(|started| is_since(written, started));
         let own = full.strip_prefix(input.root).unwrap_or(&full);
-        !is_new && !input.reuse.is_some_and(|reuse| reuse.vouches_for(own))
+        // The adapter says when one is missing.
+        input.reports.is_none_or(|reports| reports.is_old(&full))
+            && !input.reuse.is_some_and(|reuse| reuse.vouches_for(own))
     };
     let paths = step.parse.reports.iter();
     let old = |base: bool| {
@@ -127,19 +123,6 @@ fn old_reports(input: &RunInput<'_>, step: &Step) -> OldReports {
     OldReports {
         head: old(false),
         base: old(true),
-    }
-}
-
-/// Whether a file was `written` after `started`. The clock of a file system can lag behind by one
-/// tick, and some keep whole seconds.
-fn is_since(written: SystemTime, started: SystemTime) -> bool {
-    const TICK: Duration = Duration::from_millis(10);
-    let since = |time: SystemTime| time.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let (written, started) = (since(written), since(started).saturating_sub(TICK));
-    if written.subsec_nanos() == 0 {
-        written.as_secs() >= started.as_secs()
-    } else {
-        written >= started
     }
 }
 

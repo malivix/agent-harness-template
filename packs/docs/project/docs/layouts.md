@@ -111,7 +111,7 @@ Examine links outside `[docs] link_scope` separately. A pass cannot confirm inde
 | Check an edit location | `harness workspace check-edit <path>` |
 
 Look for `== repo <name> ==` per checkout and `<repo>@<branch>` for changed worktrees.
-Read the run count and failures after `workspace: PASS` or `workspace: FAIL`. Zero runs give no evidence.
+The last line names each repo with a failed check and says how many repos ran. Zero runs give no evidence.
 Use `--ci` only inside a repository.
 
 Git changes include local edits and, with a merge base, commits different from the default branch tip.

@@ -1,0 +1,9 @@
+error[clippy]: unneeded `return` statement
+  --> src/lib.rs:14
+  = help: remove `return`
+
+note: did not run: commits (nothing to compare with: you are on `main`, and origin/HEAD is not set)
+note: only CI runs: test-all
+help: run only this check again: `harness verify clippy`
+error: verify failed: clippy (1 finding); 2 checks passed in 2.0 s
+exit code: 1

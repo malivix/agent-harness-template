@@ -266,6 +266,7 @@ fn one_probe_speaks_for_one_row() {
 fn a_program_that_fails_or_is_late_is_not_heard() {
     let asking = Asking::new("a_program_that_fails_or_is_late_is_not_heard");
     let output = |status| ProgramOutput {
+        signal: None,
         status,
         stdout: asking.honest.to_string().into_bytes(),
         stderr: Vec::new(),

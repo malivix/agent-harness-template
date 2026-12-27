@@ -1,0 +1,53 @@
+
+ RUN  v4.0.0 <root>
+
+ ❯ src/calc.test.ts (4 tests | 3 failed) 5ms
+     ✓ is quiet 0ms
+     × adds 3ms
+       → expected 1 to be +0 // Object.is equality
+     × also adds 1ms
+       → expected 1 to be +0 // Object.is equality
+     × group > has a name 1ms
+       → expected { name: 'a' } to deeply equal { name: 'b' }
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/calc.test.ts > adds
+ FAIL  src/calc.test.ts > also adds
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ isZero src/help.ts:2:13
+      1| export const isZero = (n: number) => {
+      2|   expect(n).toBe(0)
+       |             ^
+      3| }
+ ❯ src/calc.test.ts:5:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/calc.test.ts > group > has a name
+AssertionError: expected { name: 'a' } to deeply equal { name: 'b' }
+
+- Expected
++ Received
+
+  {
+-   "name": "b",
++   "name": "a",
+  }
+
+ ❯ src/calc.test.ts:12:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  10:00:00
+   Duration  100ms

@@ -1,0 +1,41 @@
+error[few]: 9 of 40 tests failed
+  failed:
+    test_1 (tests/test_calc.py:1): assert 1 == 2
+    test_2 (tests/test_calc.py:2): assert 1 == 2
+    test_3 (tests/test_calc.py:3): assert 1 == 2
+    test_4 (tests/test_calc.py:4): assert 1 == 2
+    test_5 (tests/test_calc.py:5): assert 1 == 2
+    test_6 (tests/test_calc.py:6): assert 1 == 2
+    test_7 (tests/test_calc.py:7): assert 1 == 2
+    test_8 (tests/test_calc.py:8): assert 1 == 2
+    test_9 (tests/test_calc.py:9): assert 1 == 2
+  = note: full log: .artifacts/verify/20261227T121522.288Z/few.log
+
+error[many]: 60 of 400 tests failed
+  failed:
+    test_1 (tests/test_calc.py:1)
+    test_2 (tests/test_calc.py:2)
+    test_3 (tests/test_calc.py:3)
+    test_4 (tests/test_calc.py:4)
+    test_5 (tests/test_calc.py:5)
+    test_6 (tests/test_calc.py:6)
+    test_7 (tests/test_calc.py:7)
+    test_8 (tests/test_calc.py:8)
+    test_9 (tests/test_calc.py:9)
+    test_10 (tests/test_calc.py:10)
+    test_11 (tests/test_calc.py:11)
+    test_12 (tests/test_calc.py:12)
+    test_13 (tests/test_calc.py:13)
+    test_14 (tests/test_calc.py:14)
+    test_15 (tests/test_calc.py:15)
+    test_16 (tests/test_calc.py:16)
+    test_17 (tests/test_calc.py:17)
+    test_18 (tests/test_calc.py:18)
+    test_19 (tests/test_calc.py:19)
+    test_20 (tests/test_calc.py:20)
+    and 40 more
+  = note: full log: .artifacts/verify/20261227T121522.288Z/many.log
+
+help: run only these checks again: `harness verify few many`
+error: verify failed: few (9 of 40 tests), many (60 of 400 tests); 0 checks passed in 1.6 s
+exit code: 1

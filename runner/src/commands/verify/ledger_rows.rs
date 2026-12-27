@@ -72,7 +72,7 @@ pub(super) fn record_error(
     }
     let class = match error {
         HarnessError::Config { .. } => Class::ConfigError,
-        HarnessError::Environment { .. } => Class::ToolMissing,
+        HarnessError::Environment { .. } | HarnessError::Unmet(_) => Class::ToolMissing,
         HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());

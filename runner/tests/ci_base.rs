@@ -317,12 +317,11 @@ mod tests {
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        let mut lines = std::str::from_utf8(&output.stdout).unwrap().lines().rev();
-        let folder = lines.next().unwrap().split_once(". Logs: ").unwrap().1;
-        let gate = std::fs::read(Path::new(folder).join("gate.json")).unwrap();
-        let record: serde_json::Value = serde_json::from_slice(&gate).unwrap();
-        let steps = record["lines"].as_array().unwrap().split_last().unwrap().1;
-        let mut statuses = vec!["Step results v1".to_owned()];
+        let records = pr_gate_records(fixture);
+        assert_eq!(records.len(), 1, "{text}");
+        let steps = records[0]["lines"].as_array().unwrap();
+        let steps = steps.split_last().unwrap().1;
+        let mut statuses = Vec::new();
         for step in steps {
             let (header, detail) = step.as_str().unwrap().split_once(": ").unwrap();
             let mut fields = header.split_whitespace();
@@ -338,9 +337,9 @@ mod tests {
             statuses.iter().any(|field| field == expected),
             "{statuses:?}"
         );
-        assert_eq!(lines.next(), Some(statuses.join(" ").as_str()), "{text}");
-        assert!(lines.next().unwrap().starts_with("Slowest steps"));
-        assert!(!lines.any(|line| line.starts_with("Step results")));
+        // The record keeps every state. The output names what a reader has to know.
+        let last = std::str::from_utf8(&output.stdout).unwrap().lines().last();
+        assert!(last.unwrap().starts_with("verify passed: "), "{text}");
     }
 
     #[test]
@@ -352,7 +351,6 @@ mod tests {
         check_step_results(&fixture, &preview, "PASS=commits");
         let selected = verify_preview(&fixture, "pull_request", &preview);
         assert_eq!(selected.status.code(), Some(0), "{}", stdout(&selected));
-        assert!(!stdout(&selected).contains("Step results"));
     }
 
     #[test]
@@ -398,9 +396,12 @@ mod tests {
             let name = Some("example/project");
             let output = run_preview(&fixture, "pull_request", &preview, name, &run);
             let seen = stdout(&output);
-            assert!(seen.contains("=commits"), "{seen}");
-            assert!(!seen.contains("GATE-DIFF=commits"), "{seen}");
-            assert_eq!(seen.contains("GATE-DIFF=links"), marked, "{seen}");
+            let records = pr_gate_records(&fixture);
+            let lines = records[0]["lines"].to_string();
+            assert!(lines.contains(" commits: "), "{lines}");
+            assert!(!lines.contains("GATE-DIFF commits"), "{lines}");
+            assert_eq!(lines.contains("GATE-DIFF links"), marked, "{lines}");
+            std::fs::remove_dir_all(fixture.root.join(".artifacts/verify")).unwrap();
             assert!(seen.contains("goes to `feat/x`"), "{seen}");
             fixture.git(&["switch", "--quiet", "feat/y"]);
         }
@@ -474,7 +475,7 @@ mod tests {
         let output = verify_preview(&repo, "pull_request", &preview);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        assert!(text.contains("1 passed, 0 failed, 0 unknown"), "{text}");
+        assert!(text.contains("verify passed: 1 check in "), "{text}");
     }
 
     #[test]
@@ -492,7 +493,7 @@ mod tests {
             text.contains("installed runner: core steps run from the default-branch gates file"),
             "{text}"
         );
-        assert!(text.contains("1 passed, 0 failed, 0 unknown"), "{text}");
+        assert!(text.contains("verify passed: 1 check in "), "{text}");
     }
 
     #[test]
@@ -573,20 +574,22 @@ mod tests {
         );
     }
 
-    fn position(text: &str, wanted: impl Fn(&str) -> bool) -> Option<usize> {
-        text.lines().position(wanted)
+    /// All that the merge-base run printed. The output of the whole run quotes only a failure.
+    fn base_log(repo: &Repo) -> String {
+        std::fs::read_to_string(repo.root.join("target/merge-base.log")).unwrap()
     }
 
-    /// Asserts that a `FAIL` row sits in the merge-base part of `text`, and none after it.
+    /// Asserts that the first error of `text` quotes the failure of the merge-base run, that no
+    /// check of the branch failed, and that the last line of the result names the pass.
     fn assert_base_fail(text: &str) {
-        let base = position(text, |line| line.starts_with("merge-base run: ")).expect(text);
-        let fail = position(text, |line| line.starts_with("FAIL      planted")).expect(text);
-        assert!(base < fail, "{text}");
-        if let Some(branch) = position(text, |line| line.starts_with("branch run: ")) {
-            assert!(fail < branch, "{text}");
-            let after: Vec<&str> = text.lines().skip(branch).collect();
-            assert!(!after.iter().any(|line| line.starts_with("FAIL")), "{text}");
-        }
+        let head = "error: the checks of `main` ended with exit code 1";
+        assert!(text.starts_with(head), "{text}");
+        let fail = "\n  | FAIL      planted: the merge-base check found the fault\n";
+        assert!(text.contains(fail), "{text}");
+        assert!(text.contains("/merge-base.log\n"), "{text}");
+        assert!(!text.contains("error["), "{text}");
+        let result = "\nerror: verify failed: the checks of `main` (exit code 1); ";
+        assert!(text.contains(result), "{text}");
     }
 
     fn pr_gate_records(repo: &Repo) -> Vec<serde_json::Value> {
@@ -670,7 +673,10 @@ chmod +x "$gate"
             .lines()
             .last()
             .unwrap();
-        assert!(last.contains("merge-base run exited with code 1"), "{last}");
+        assert!(
+            last.starts_with("error: verify failed: the checks of `main` (exit code 1); "),
+            "{last}"
+        );
         assert_base_fail(&text);
         let records = pr_gate_records(&repo);
         assert_eq!(records.len(), 1, "{text}");
@@ -696,7 +702,7 @@ chmod +x "$gate"
             move_target_in_base("pr-inputs-between", r#"echo "PASS      planted: clean""#);
         let text = stdout(&output);
         assert_eq!(repo.git(&["rev-parse", "origin/main"]), later);
-        assert!(text.contains("PASS      planted: clean"), "{text}");
+        assert_eq!(base_log(&repo), "PASS      planted: clean\n");
         assert_pr_retry(&output);
         assert!(pr_gate_records(&repo).is_empty(), "{text}");
         assert!(repo.runner_temp_is_empty());
@@ -804,13 +810,15 @@ tool="git"
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        assert_eq!(
-            text.matches("REPORT    commits: was FAIL").count(),
-            2,
-            "{text}"
-        );
+        let last = std::str::from_utf8(&output.stdout).unwrap().lines().last();
+        let last = last.unwrap();
+        assert!(last.starts_with("verify failed: commits (1 finding); "));
+        assert!(last.ends_with("; `--report-only` ends with 0"), "{last}");
+        // Both passes found it.
+        assert!(base_log(&repo).contains("error[commits]: "), "{text}");
+        assert!(text.contains("found by the checks of `main`"), "{text}");
+        assert!(text.contains("do not block: commits (1 finding)"), "{text}");
         assert_no_gate_history(&repo);
-        assert!(text.contains("branch run: all steps report"), "{text}");
         assert!(repo.runner_temp_is_empty());
 
         let gated = run_nested_gate(&repo, r#"exec ./target/current "$@""#, CORE_RUN);
@@ -838,7 +846,6 @@ tool="git"
             text.contains("stub xtask verify fast --ci --from-base --step commits"),
             "{text}"
         );
-        assert!(!text.contains("Slowest steps"), "{text}");
         assert_base_fail(&text);
         assert!(
             repo.root
@@ -868,14 +875,11 @@ tool="git"
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(text.contains("PASS      planted: clean"), "{text}");
-        assert!(
-            text.contains("stub xtask verify fast --ci --from-base --step commits\n"),
-            "{text}"
+        assert_eq!(
+            base_log(&repo),
+            "stub xtask verify fast --ci --from-base --step commits\nPASS      planted: clean\n"
         );
-        let branch = position(&text, |line| line.starts_with("branch run: "));
-        let fail = position(&text, |line| line.starts_with("FAIL      fmt"));
-        assert!(branch.is_some() && branch < fail, "{text}");
+        assert!(text.contains("error[fmt]: could not start"), "{text}");
     }
 
     fn budget_repo(name: &str, core: &str, count: usize) -> Repo {
@@ -919,14 +923,13 @@ tool = "git"
         );
         let text = String::from_utf8_lossy(&output.stdout);
         assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(base_log(&repo).contains("PASS      planted: clean"));
         for expected in [
-            "PASS      planted: clean",
-            "branch run:",
             "600 s",
-            "32 failing findings",
-            "lint: fault; fix",
+            "error[lint]: 32 findings\n  | fault\n",
+            "26 more: ",
             "lint.log",
-            "1 failed",
+            "\nerror: verify failed: lint (32 findings); ",
         ] {
             assert!(text.contains(expected), "{expected}: {text}");
         }
@@ -939,17 +942,21 @@ tool = "git"
         let output = repo.xtask(&["verify", "fast", "--ci", "--step", "lint"], PULL);
         let text = String::from_utf8_lossy(&output.stdout);
         assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(text.contains("36 failing findings"), "{text}");
         assert!(
-            text.contains("600 s") && text.contains("branch build"),
+            text.contains("600 s") && text.contains("error[lint]: 36 findings\n"),
             "{text}"
         );
+        // Six stand here. The log of the step has all of them.
+        assert_eq!(text.matches("\n  | fault").count(), 6, "{text}");
+        let more = "  = note: 30 more: ";
+        let log = text.lines().find_map(|line| line.strip_prefix(more));
+        let log = std::fs::read_to_string(repo.root.join(log.unwrap())).unwrap();
+        assert_eq!(log.matches("fault").count(), 36, "{log}");
+        assert!(text.lines().count() <= 40, "{text}");
         assert!(
-            text.contains("lint.log") && text.contains("1 failed"),
+            text.contains("\nerror: verify failed: lint (36 findings); "),
             "{text}"
         );
-        assert_eq!(text.matches("lint: fault; fix").count(), 36, "{text}");
-        assert_eq!(text.lines().count(), 40, "{text}");
     }
 
     /// A tier whose merge-base gates file holds no core step builds no merge base.
@@ -965,12 +972,12 @@ tool = "git"
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.starts_with("no core step of the merge base runs in this tier"),
+            text.contains("no core step of the merge base runs in this tier"),
             "{text}"
         );
         assert!(!text.contains("stub xtask"), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
     }
@@ -1386,7 +1393,7 @@ exec git "$@"
         let (output, ()) = blocked_result(&repo, || (run_lock(&repo), ()));
         let text = stdout(&output);
         assert!(
-            text.contains("FAIL      compile@first: timeout after 1 s"),
+            text.contains("error[compile@first]: stopped at its time limit of 1 s"),
             "{text}"
         );
         assert!(!text.contains("pinned copy ran"), "{text}");
@@ -1497,7 +1504,7 @@ esac
         let (output, ()) = blocked_result(&repo, || (run_index(&repo), ()));
         let text = stdout(&output);
         assert!(
-            text.contains("FAIL      test-lists: timeout after 1 s"),
+            text.contains("error[test-lists]: stopped at its time limit of 1 s"),
             "{text}"
         );
     }
@@ -1605,9 +1612,9 @@ esac
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
-        for evidence in [&text, &gate] {
+        for (evidence, word) in [(&text, "no result"), (&gate, "UNKNOWN")] {
             assert!(
-                evidence.contains("UNKNOWN") && evidence.contains("web not compared"),
+                evidence.contains(word) && evidence.contains("web not compared"),
                 "{evidence}"
             );
         }
@@ -1635,9 +1642,9 @@ esac
             assert_eq!(record["examined"], 1, "{record}");
             assert_eq!(record["findings"].as_array().unwrap().len(), 2);
             let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
-            for evidence in [&text, &gate] {
+            for (evidence, word) in [(&text, "error[test-lists]: "), (&gate, verdict)] {
                 assert!(
-                    evidence.contains(verdict)
+                    evidence.contains(word)
                         && evidence.contains("web not compared")
                         && evidence.contains("`gone`"),
                     "{evidence}"
@@ -1852,7 +1859,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         let text = stdout(&output);
         assert!(
             text.contains(&format!(
-                "FAIL      test-lists: timeout after {BLOCKED_LIMIT_S} s"
+                "error[test-lists]: stopped at its time limit of {BLOCKED_LIMIT_S} s"
             )),
             "{text}"
         );
@@ -2418,13 +2425,17 @@ timeout_s = 1
         let output = repo.xtask(args, vars);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(text.contains("FAIL      worker: timeout"), "{text}");
+        assert!(
+            text.contains("error[worker]: stopped at its time limit"),
+            "{text}"
+        );
         assert!(repo.root.join("held").is_file(), "{text}");
         assert!(
             repo.root.join("acquired").is_file(),
             "worker still holds the lock: {text}"
         );
-        assert!(text.contains("1 passed, 1 failed, 0 unknown"), "{text}");
+        let last = "error: verify failed: worker (time limit); 1 check passed in ";
+        assert!(text.contains(last), "{text}");
     }
 
     #[test]
@@ -2440,7 +2451,7 @@ timeout_s = 1
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(!text.contains("merge-base run: "), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
         assert!(!repo.root.join("target").join("ci-base").exists(), "{text}");
@@ -2471,7 +2482,7 @@ timeout_s = 1
         assert!(!text.contains("stub xtask"), "{text}");
         let summaries = text
             .lines()
-            .filter(|line| line.contains(" passed, "))
+            .filter(|line| line.contains("verify failed: "))
             .count();
         assert_eq!(summaries, 1, "{text}");
         assert!(!repo.root.join("target").join("ci-base").exists(), "{text}");
@@ -2512,12 +2523,10 @@ timeout_s = 1
         let output = repo.xtask(&["verify", "fast", "--report-only", "--step", "fmt"], &[]);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        assert!(
-            text.lines()
-                .any(|line| line.starts_with("REPORT    fmt: was FAIL")),
-            "{text}"
-        );
-        assert!(!text.lines().any(|line| line.starts_with("FAIL")), "{text}");
+        let last = std::str::from_utf8(&output.stdout).unwrap().lines().last();
+        let last = last.unwrap();
+        assert!(last.starts_with("verify failed: fmt (did not start); "));
+        assert!(last.ends_with("; `--report-only` ends with 0"), "{last}");
     }
 
     /// A check step whose check no xtask build knows, as a branch that adds a check holds.
@@ -2535,10 +2544,10 @@ timeout_s = 1
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         assert!(
-            text.contains("no --step names a step of the merge-base gates file"),
+            text.contains("the checks asked for are new on this branch, so none ran here"),
             "{text}"
         );
-        assert!(!text.lines().any(|line| line.starts_with("FAIL")), "{text}");
+        assert!(!text.contains("error"), "{text}");
     }
 
     /// A core step ID is never dropped as branch-added: the merge-base run refuses it, so a
@@ -2554,8 +2563,8 @@ timeout_s = 1
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(2), "{text}");
-        assert!(text.contains("unknown step `commits`"), "{text}");
-        assert!(!text.contains("0 steps ran"), "{text}");
+        assert!(text.contains("no such check: `commits`"), "{text}");
+        assert!(output.stdout.is_empty(), "{text}");
     }
 
     /// The core steps come from the default-branch tip, the copy the merge-base run plans
@@ -2576,11 +2585,11 @@ timeout_s = 1
         let output = repo.xtask(CORE_RUN, PULL);
         let text = stdout(&output);
         assert!(
-            text.starts_with("no core step of the merge base runs in this tier"),
+            text.contains("no core step of the merge base runs in this tier"),
             "{text}"
         );
         assert!(!text.contains("stub xtask"), "{text}");
-        assert!(!text.contains("unknown step"), "{text}");
+        assert!(!text.contains("no such check"), "{text}");
     }
 
     #[test]
@@ -2601,7 +2610,7 @@ timeout_s = 1
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
         assert!(!text.contains("acme-new-check"), "{text}");
@@ -2628,8 +2637,8 @@ timeout_s = 1
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(2), "{text}");
-        assert!(text.contains("unknown step `acme-typo`"), "{text}");
-        assert!(!text.contains("0 steps ran"), "{text}");
+        assert!(text.contains("no such check: `acme-typo`"), "{text}");
+        assert!(output.stdout.is_empty(), "{text}");
     }
 
     #[test]
@@ -2650,8 +2659,8 @@ timeout_s = 1
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(2), "{text}");
-        assert!(text.contains("unknown step `fmt`"), "{text}");
-        assert!(!text.contains("0 steps ran"), "{text}");
+        assert!(text.contains("no such check: `fmt`"), "{text}");
+        assert!(output.stdout.is_empty(), "{text}");
     }
 
     /// A branch-added step that writes the ref `refs/acme/report`, which the stub gate reads.
@@ -2671,10 +2680,10 @@ timeout_s = 1
             PULL,
         );
         let text = stdout(&output);
-        // The marker step prints nothing for the fmt parser, so it gates as UNKNOWN.
+        // The marker step prints nothing for the fmt parser, so it has no result.
         assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(text.contains("UNKNOWN   fmt"), "{text}");
-        assert!(text.contains("PASS      planted: clean"), "{text}");
+        assert!(text.contains("error[fmt]: no result: "), "{text}");
+        assert!(base_log(&repo).contains("PASS      planted: clean"));
         assert!(
             repo.root.join(".git/refs/acme/report").exists(),
             "the branch pass ran after the gate: {text}"
@@ -2739,7 +2748,7 @@ exec /usr/bin/head -c 134217729 /dev/zero
             "{text}"
         );
         assert!(
-            !text.contains("merge-base run:") && !text.contains("branch run:"),
+            !text.contains("merge-base run:") && !text.contains("verify failed"),
             "{text}"
         );
         assert!(
@@ -2801,7 +2810,7 @@ exit 45
             "{text}"
         );
         assert!(
-            !text.contains("compile_error!") && !text.contains("branch run:"),
+            !text.contains("compile_error!") && !text.contains("verify failed"),
             "{text}"
         );
         assert!(repo.runner_temp_is_empty());
@@ -3029,7 +3038,7 @@ fi"#,
         let output = repo.xtask(CORE_RUN, PULL);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        assert!(text.contains("PASS      planted: clean"), "{text}");
+        assert!(base_log(&repo).contains("PASS      planted: clean"));
         assert!(repo.runner_temp_is_empty(), "{text}");
     }
 
@@ -3051,12 +3060,10 @@ fi"#,
         let output = repo.xtask(CORE_RUN, &vars);
         let text = stdout(&output);
         // The merge-base build drops the overrides and passes. The branch pass keeps them, so
-        // its cargo metadata fails with exit 4 after the branch header.
+        // its cargo metadata fails with exit 4.
         assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(text.contains("PASS      planted: clean"), "{text}");
-        let branch = position(&text, |line| line.starts_with("branch run: ")).expect(&text);
-        let error = position(&text, |line| line.starts_with("cargo metadata failed")).expect(&text);
-        assert!(branch < error, "{text}");
+        assert!(base_log(&repo).contains("PASS      planted: clean"));
+        assert!(text.contains("cargo metadata failed"), "{text}");
     }
 
     /// A workspace on `main` with one more commit, as a push to the default branch leaves it.
@@ -3088,7 +3095,7 @@ fi"#,
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
         assert!(!text.contains("merge-base run: "), "{text}");
@@ -3107,7 +3114,7 @@ fi"#,
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
     }
@@ -3146,7 +3153,7 @@ fi"#,
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.lines().any(|line| line.starts_with("FAIL      fmt")),
+            text.lines().any(|line| line.starts_with("error[fmt]: ")),
             "{text}"
         );
     }

@@ -46,4 +46,4 @@ The agent harness template: the `harness` runner, the template files and the lan
 
 ## Done means
 
-`harness verify` shows no FAIL row and the runner's tests, clippy, fmt and doc pass. Report each feature in one plain line that says what it does for the user and whether it is merged, without file lists, counts or pull request numbers. Name each check that did not run, with its reason.
+The last line of `harness verify` starts with `verify passed` and the runner's tests, clippy, fmt and doc pass. Report each feature in one plain line that says what it does for the user and whether it is merged, without file lists, counts or pull request numbers. Name each check that did not run, with its reason.

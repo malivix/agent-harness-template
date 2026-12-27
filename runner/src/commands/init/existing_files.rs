@@ -232,7 +232,7 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
     // review skill is named, because clients seldom start a skill that no text names.
     let done = tail.split_once("\n## Done means\n\n").unwrap().1;
     assert!(
-        done.starts_with("Resolve FAIL and UNKNOWN rows. Commit your work"),
+        done.starts_with("`harness verify` must end with `verify passed`. Commit your work"),
         "{done}"
     );
     let place = |words: &str| done.find(words).unwrap_or(usize::MAX);

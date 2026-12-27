@@ -106,18 +106,25 @@ tool = "sh"
         (String::from_utf8(text).unwrap(), runs.lines().count())
     }
 
+    /// How many checks the last line of a failed run names, each with how it ended.
+    fn failed(text: &str) -> usize {
+        let mut lines = text.lines();
+        let last = lines.find_map(|line| line.split_once("verify failed: "));
+        last.map_or(0, |(_, names)| names.matches(" (").count())
+    }
+
     #[test]
     fn a_pass_holds_until_an_input_changes() {
         let root = project("inputs");
         let (first, runs) = verify(&root, &[]);
         assert_eq!(runs, 1, "{first}");
-        assert!(first.contains("1 passed, 0 failed"), "{first}");
-        assert!(!first.contains("reused"), "{first}");
+        assert!(first.contains("verify passed: 1 check in "), "{first}");
+        assert!(!first.contains("not run again"), "{first}");
 
         let (again, total) = verify(&root, &[]);
         assert_eq!(total, 1, "{again}");
-        assert!(again.contains("reused the pass of count"), "{again}");
-        assert!(again.contains("1 passed, 0 failed"), "{again}");
+        assert!(again.contains("so not run again: count"), "{again}");
+        assert!(again.contains("verify passed: 1 check in "), "{again}");
 
         // A commit of the same files changes no input.
         git(&root, &["commit", "-q", "--allow-empty", "-m", "feat: b"]);
@@ -164,9 +171,9 @@ tool = "sh"
         assert_eq!(runs, 3, "{ci}");
         assert_eq!(verify(&root, &[]).1, 3);
         write(&root, "src/a.txt", "bad\n");
-        assert!(verify(&root, &[]).0.contains("FAIL"));
+        assert_eq!(failed(&verify(&root, &[]).0), 1);
         let (text, total) = verify(&root, &[]);
-        assert!(text.contains("FAIL"), "{text}");
+        assert_eq!(failed(&text), 1, "{text}");
         assert_eq!(total, 5);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -181,7 +188,7 @@ tool = "sh"
         write(&root, "docs/note.md", "text\n");
         let (docs, runs) = verify(&root, &[]);
         assert_eq!(runs, 0, "{docs}");
-        assert!(docs.contains("SKIP"), "{docs}");
+        assert!(docs.contains("did not run: count ("), "{docs}");
         write(&root, "src/a.txt", "three\n");
         assert_eq!(verify(&root, &[]).1, 1);
         // The commit changes no input, and a clean checkout of the default tip names no change.
@@ -193,7 +200,7 @@ tool = "sh"
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// Git ignores `.harness/broken`, so only `--rerun` can see it. Its FAIL replaces the pass.
+    /// Git ignores `.harness/broken`, so only `--rerun` can see it. Its failure replaces the pass.
     /// A shared file outside the units and `--all-units` select a step that its own globs do not.
     /// The second edit of such a file once reused the pass of the first one, broken unit or not.
     #[test]
@@ -223,7 +230,7 @@ tool = "sh"
         write(&root, "shared/lib.txt", "bad\n");
         let (broken, runs) = verify(&root, &[]);
         assert_eq!(runs, 2, "{broken}");
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
 
         // With `--all-units`, each changed file can be why the step runs.
         write(&root, "shared/lib.txt", "one\n");
@@ -232,7 +239,7 @@ tool = "sh"
         write(&root, "other/lib.txt", "bad\n");
         let (all_units, total) = verify(&root, &["--all-units"]);
         assert_eq!(total, 4, "{all_units}");
-        assert!(all_units.contains("1 failed"), "{all_units}");
+        assert!(failed(&all_units) == 1, "{all_units}");
     }
 
     #[test]
@@ -241,9 +248,9 @@ tool = "sh"
         assert_eq!(verify(&root, &[]).1, 1);
         write(&root, ".harness/broken", "");
         assert_eq!(verify(&root, &[]).1, 1);
-        assert!(verify(&root, &["--rerun"]).0.contains("FAIL"));
+        assert_eq!(failed(&verify(&root, &["--rerun"]).0), 1);
         let (text, runs) = verify(&root, &[]);
-        assert!(text.contains("FAIL"), "{text}");
+        assert_eq!(failed(&text), 1, "{text}");
         assert_eq!(runs, 3);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -282,7 +289,8 @@ tool = "sh"
         write(&root, "src/a.txt", "three\n");
         for runs in 1..=2 {
             let (text, total) = verify(&root, &[]);
-            assert!(text.contains("1 passed, 0 failed"), "{text}");
+            let last = "verify passed with warnings: count (1 finding); 1 check in ";
+            assert!(text.contains(last), "{text}");
             assert!(text.contains("odd"), "{text}");
             assert_eq!(total, runs, "{text}");
         }
@@ -313,7 +321,7 @@ tool = "sh"
         write(&root, "data/x.txt", "bad\n");
         let (broken, runs) = verify(&root, &[]);
         assert_eq!(runs, 2, "{broken}");
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -420,7 +428,7 @@ tool = "sh"
         with_other_step(&root, build, scan);
         for _ in 0..3 {
             let (text, _) = verify(&root, &["--step", "other"]);
-            assert!(text.contains("1 failed"), "{text}");
+            assert!(failed(&text) == 1, "{text}");
         }
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -455,7 +463,10 @@ tool = "sh"
     fn the_units_of_one_step_do_not_end_the_pass_of_each_other() {
         let root = with_two_units("units", "date > $0/report.log");
         let (first, runs) = verify(&root, &[]);
-        assert!(first.contains("2 passed") && runs == 2, "{runs} {first}");
+        assert!(
+            first.contains("verify passed: 2 checks in ") && runs == 2,
+            "{runs} {first}"
+        );
         assert_eq!(verify(&root, &[]).1, 3);
         assert_eq!(verify(&root, &[]).1, 3);
         std::fs::remove_dir_all(root).unwrap();
@@ -480,10 +491,7 @@ tool = "sh"
         write(&root, "b/b.txt", "bad\n");
         verify(&root, &[]);
         let (broken, _) = verify(&root, &[]);
-        assert!(
-            broken.contains("failed") && !broken.contains(" 0 failed"),
-            "{broken}"
-        );
+        assert!(failed(&broken) > 0, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -494,12 +502,12 @@ tool = "sh"
                        else ! grep -q bad b/out.log; fi";
         let root = with_two_units("later_unit", command);
         for _ in 0..2 {
-            assert!(verify(&root, &[]).0.contains("2 passed"));
+            assert!(verify(&root, &[]).0.contains("verify passed: 2 checks in "));
         }
         write(&root, "b/b.txt", "bad\n");
         verify(&root, &[]);
         let (broken, _) = verify(&root, &[]);
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -572,9 +580,12 @@ timeout_s = 30
         write(&root, "gen.log", "good\n");
         let both = ["--step", "generate"];
         let (first, runs) = verify(&root, &both);
-        assert!(runs == 1 && first.contains("2 passed"), "{first}");
+        assert!(
+            runs == 1 && first.contains("verify passed: 2 checks in "),
+            "{first}"
+        );
         let (second, total) = verify(&root, &both);
-        assert!(total == 2 && second.contains("1 failed"), "{second}");
+        assert!(total == 2 && failed(&second) == 1, "{second}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -601,14 +612,14 @@ timeout_s = 30
         write(&root, "fix.log", "");
         let (fixed, runs) = verify(&root, &[]);
         assert_eq!(runs, 1, "{fixed}");
-        assert!(fixed.contains("1 passed"), "{fixed}");
+        assert!(fixed.contains("verify passed: 1 check in "), "{fixed}");
         git(
             &root,
             &["reset", "-q", "--hard", "refs/remotes/origin/main"],
         );
         let (broken, total) = verify(&root, &[]);
         assert_eq!(total, 2, "{broken}");
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -672,11 +683,11 @@ timeout_s = 30
         let both = ["--step", "make"];
         verify(&root, &both);
         let (kept, runs) = verify(&root, &both);
-        assert!(kept.contains("reused the pass of"), "{kept}");
+        assert!(kept.contains("so not run again: "), "{kept}");
         write(&root, ".harness/from.txt", "bad\n");
         let (broken, total) = verify(&root, &both);
         assert_eq!(total, runs + 1, "{broken}");
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -698,16 +709,12 @@ timeout_s = 30
             write(&root, "harness/gates.toml", &gates);
             write(&root, "src/a.txt", "three\n");
             git(&root, &["add", "-A"]);
-            assert!(verify(&root, &[]).0.contains("1 passed"));
+            assert!(verify(&root, &[]).0.contains("verify passed: 1 check in "));
             write(&root, ".harness/broken", "");
             let (told, _) = verify(&root, options);
-            let failed = ["1 failed", "count: was FAIL"];
-            assert!(
-                failed.iter().any(|text| told.contains(text)),
-                "{case}: {told}"
-            );
+            assert_eq!(failed(&told), 1, "{case}: {told}");
             let (after, _) = verify(&root, &[]);
-            assert!(after.contains("1 failed"), "{case}: {after}");
+            assert!(failed(&after) == 1, "{case}: {after}");
             std::fs::remove_dir_all(root).unwrap();
         }
     }
@@ -728,12 +735,12 @@ timeout_s = 30
         git(&root, &["branch", "-f", "main", "HEAD"]);
         write(&root, "src/a.txt", "three\n");
         git(&root, &["commit", "-q", "-a", "-m", "feat: b"]);
-        assert!(verify(&root, &[]).0.contains("1 passed"));
+        assert!(verify(&root, &[]).0.contains("verify passed: 1 check in "));
         let (again, _) = verify(&root, &[]);
-        assert!(again.contains("reused the pass"), "{again}");
+        assert!(again.contains("so not run again: "), "{again}");
         write(&sub, "new.txt", "new\n");
         let (broken, _) = verify(&root, &[]);
-        assert!(broken.contains("1 failed"), "{broken}");
+        assert!(failed(&broken) == 1, "{broken}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -763,18 +770,18 @@ timeout_s = 30
         mode(0o555).unwrap();
         let (first, _) = verify(&root, &[]);
         mode(0o755).unwrap();
-        assert!(first.contains("1 passed"), "{first}");
+        assert!(first.contains("verify passed: 1 check in "), "{first}");
         assert!(first.contains("no pass is kept"), "{first}");
         verify(&root, &[]);
         mode(0o555).unwrap();
         let (rerun, _) = verify(&root, &["--rerun"]);
         write(&root, "src/a.txt", "bad\n");
         git(&root, &["add", "-A"]);
-        let (failed, _) = verify(&root, &["--staged"]);
+        let (staged, _) = verify(&root, &["--staged"]);
         mode(0o755).unwrap();
-        assert!(failed.contains("1 failed"), "{failed}");
+        assert_eq!(failed(&staged), 1, "{staged}");
         assert!(rerun.contains("passes.json"), "{rerun}");
-        assert!(!rerun.contains("1 passed"), "{rerun}");
+        assert!(!rerun.contains("verify passed"), "{rerun}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

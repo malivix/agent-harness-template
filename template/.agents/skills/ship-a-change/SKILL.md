@@ -40,4 +40,4 @@ In the printed folder, install the dependencies and repeat the check. Then run `
 
 ## Report
 
-Use the report lines of `AGENTS.md`. Name each FAIL, UNKNOWN, SKIP and DEFER step with its reason.
+Use the report lines of `AGENTS.md`. Name each check that did not pass, with its reason.

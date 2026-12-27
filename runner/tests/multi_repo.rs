@@ -140,13 +140,12 @@ mod tests {
         let (first, first_text) = harness(home, root, &["verify", "fast"]);
         assert_eq!(first.status.code(), Some(0), "{first_text}");
         assert!(
-            first_text.contains("== repo repo-a ==\nSKIP  repo-a (unchanged)"),
+            first_text.contains("note: did not run: repo-a (no change in these repos)\n"),
             "{first_text}"
         );
         assert!(first_text.contains("== repo repo-b =="), "{first_text}");
-        assert!(first_text.contains("advisory: no VCS"), "{first_text}");
         assert!(
-            first_text.ends_with("workspace: PASS; 1 of 2 repos ran\n"),
+            first_text.ends_with("\nverify passed: 1 of 2 repos ran\n"),
             "{first_text}"
         );
     }
@@ -159,16 +158,16 @@ mod tests {
                      measure = \"QM-01\"\ntimeout_s = 30\n";
         std::fs::write(&gates, format!("{old}{heavy}")).unwrap();
         let (_, text) = harness(home, root, &["verify"]);
-        let line = text.lines().find(|line| line.contains("no CI runs them"));
+        let line = text.lines().find(|line| line.contains("no CI runs these"));
         let line = line.unwrap_or_default();
-        assert!(line.contains(" heavy` in "), "{text}");
-        assert!(line.ends_with("/repo-b."), "{text}");
+        assert!(line.contains(" heavy` (in "), "{text}");
+        assert!(line.ends_with("/repo-b)"), "{text}");
         // The first run moved the snapshot of the fast tier. The step still did not run.
         let (_, again) = harness(home, root, &["verify"]);
-        assert!(again.contains(" heavy` in "), "{again}");
+        assert!(again.contains(" heavy` (in "), "{again}");
         std::fs::write(&gates, old).unwrap();
         let (_, idle) = harness(home, root, &["verify", "nosuch", "--repo", "repo-a"]);
-        assert!(idle.contains("unknown step `nosuch`"), "{idle}");
+        assert!(idle.contains("no such check: `nosuch`"), "{idle}");
     }
 
     /// `verify full` moves the snapshot and leaves the step to a CI that this repo does not have.
@@ -181,7 +180,7 @@ mod tests {
         for args in [&["verify"][..], &["verify", "full"], &["verify"]] {
             let (done, text) = harness(home, root, args);
             assert_eq!(done.status.code(), Some(0), "{text}");
-            let named = text.contains(" audit` in ");
+            let named = text.contains(" audit` (in ");
             assert_eq!(named, args.len() == 1, "{args:?}: {text}");
         }
         std::fs::write(&gates, &old).unwrap();
@@ -190,7 +189,10 @@ mod tests {
             harness(home, root, args);
         }
         let (_, idle) = harness(home, root, &["verify"]);
-        assert!(idle.contains("SKIP  repo-b (unchanged)"), "{idle}");
+        assert!(
+            idle.contains("did not run: ") && idle.contains("repo-b"),
+            "{idle}"
+        );
     }
 
     fn a_step_without_a_result_gives_no_pass(home: &Path, root: &Path) {
@@ -202,12 +204,12 @@ mod tests {
         let (done, text) = harness(home, root, &step);
         assert_eq!(done.status.code(), Some(0), "{text}");
         assert!(
-            text.contains("workspace: INCOMPLETE; 1 of 1 repos ran; incomplete: repo-b"),
+            text.contains("verify failed: repo-b") && text.contains("1 of 1 repo ran"),
             "{text}"
         );
         std::fs::write(&gates, old).unwrap();
         let (_, ran) = harness(home, root, &step);
-        assert!(ran.contains("workspace: PASS"), "{ran}");
+        assert!(ran.ends_with("\nverify passed: 1 of 1 repo ran\n"), "{ran}");
     }
 
     fn workon_makes_a_worktree_of_the_git_repo_only(home: &Path, root: &Path) -> PathBuf {
@@ -238,11 +240,11 @@ mod tests {
             let (red, red_text) = harness(home, root, &["verify", "fast"]);
             assert_eq!(red.status.code(), Some(1), "{red_text}");
             assert!(
-                red_text.contains("== repo repo-a@fix/subtract ==\nFAIL      unit"),
+                red_text.contains("== repo repo-a@fix/subtract ==\nerror[unit]: "),
                 "{red_text}"
             );
             assert!(
-                red_text.contains("failed: repo-a@fix/subtract"),
+                red_text.contains("\nerror: verify failed: repo-a@fix/subtract"),
                 "{red_text}"
             );
         }

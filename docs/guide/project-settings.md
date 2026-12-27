@@ -179,7 +179,7 @@ These are the defaults. Only the copy at the merge base counts, so a change cann
 
 The name of a measure of the step `measures` works too: `row` in `profile.json`, such as `function-length`. It takes `level`, `run` and, for a measure with a number, `limit`. A level can only go down. The lengths of the files for agents are set below `[agents]` in `harness/project.toml`. The step `measures` never fails a run because of what it finds or cannot read.
 
-Nearly all new measures are weak today, because none has passed its trial yet. The last lines of a run give only the number of their findings, such as "4 more in the profile". `profile.md` in the run folder names the findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
+Nearly all new measures are weak today, because none has passed its trial yet. The end of a run does not count them. `profile.md` in the run folder names their findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
 
 ## Bring a report into the measures
 
@@ -198,7 +198,7 @@ report_only = true
 
 A report that is missing, broken or of another kind never counts as a pass: the row stays unknown and the run says which step has no report. Three more rules:
 
-- A step of the same run must write the report. A file that lies there from before does not count. It counts again when the pass of its step was reused.
+- A step of the same run must write the report. A file that lies there from before does not count, whatever its time says. It counts again when the pass of its step was reused.
 - A SARIF report needs the list `artifacts` with the files that the tool read, or a finding. A linter that read no file would else look clean.
 - To tell new findings from old ones, a step of the same run also writes the report of the merge base beside it: `out/lint.base.sarif` for `out/lint.sarif`. Copying it from a cache in that step is fine. Its paths must be relative to the project. Without it each finding is shown as "not known if new".
 

@@ -11,16 +11,22 @@ pub mod clippy;
 pub mod deps_policy;
 pub mod diff_coverage;
 pub mod doctest;
+pub mod evidence;
 pub mod facts;
 pub mod fmt;
 pub mod generic;
+mod old_report;
 mod svelte;
 pub mod test;
 pub mod test_output;
 
 use std::path::{Path, PathBuf};
 
-use crate::checks::{ParserFn, ProgramOutput};
+pub use old_report::OldReport;
+
+use crate::checks::{ParseContext, ParserFn, ProgramOutput};
+use crate::config::gates::ParseSpec;
+use crate::exit::HarnessError;
 use crate::record::Finding;
 
 /// The language-neutral parsers a step names with `parser = "..."` (design D-5). Each needs
@@ -102,6 +108,55 @@ pub fn empty_fix(id: &str) -> Option<&'static str> {
         .map(|(_, fix)| *fix)
 }
 
+/// The report that the program of the step `id` writes at a fixed place below the root. `None` when
+/// its parser reads the output, or a file that only this run has.
+#[must_use]
+pub fn own_report<'a>(id: &'a str, spec: &'a ParseSpec) -> Option<&'a str> {
+    let is_nextest = matches!(spec.parser_of(id), "test" | "test-all") && spec.nextest.is_none();
+    let fixed = is_nextest.then_some(test::REPORT);
+    spec.report.as_deref().or(fixed)
+}
+
+/// The text of the report, when the program of this step wrote it.
+///
+/// Its findings go into the step record, so a tracked link must not lead out of the project.
+pub(crate) fn new_report(
+    context: &ParseContext<'_>,
+    report: &str,
+) -> Result<Option<String>, HarnessError> {
+    crate::own_paths::check_link(context.root, report)?;
+    if is_old(context, report) {
+        return Ok(None);
+    }
+    Ok(std::fs::read_to_string(context.root.join(report)).ok())
+}
+
+/// Says that `report` was not read because the program left the old one there, or a broken one.
+/// When the program did not fail, the missing result already says that the report is broken.
+pub(crate) fn unread_note(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+    report: Option<&str>,
+) -> Option<String> {
+    let report = report?;
+    let has_failed = output.status != Some(0);
+    let why = if is_old(context, report) {
+        "older than this check"
+    } else if has_failed && context.root.join(report).is_file() {
+        "incomplete or contradicts itself"
+    } else {
+        return None;
+    };
+    let short = Path::new(report).strip_prefix(context.root);
+    let short = short.unwrap_or_else(|_| Path::new(report)).display();
+    Some(format!("`{short}` is {why}, so it was not read"))
+}
+
+fn is_old(context: &ParseContext<'_>, report: &str) -> bool {
+    let path = context.root.join(report);
+    context.old.is_some_and(|old| old.is_still_at(&path))
+}
+
 /// The parser of the step `id` in `table`.
 #[must_use]
 pub fn find_in(table: &[(&str, ParserFn)], id: &str) -> Option<ParserFn> {
@@ -162,6 +217,7 @@ pub(crate) mod sample {
     pub(crate) fn output(status: i32, stdout: &[u8], stderr: &[u8]) -> ProgramOutput {
         ProgramOutput {
             status: Some(status),
+            signal: None,
             stdout: stdout.to_vec(),
             stderr: stderr.to_vec(),
         }
@@ -173,7 +229,9 @@ pub(crate) mod sample {
         ParseContext {
             spec: &NONE,
             root,
+            folder: root,
             started: SystemTime::now(),
+            old: None,
             merge_base: None,
             question: None,
         }

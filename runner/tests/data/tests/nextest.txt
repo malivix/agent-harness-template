@@ -1,0 +1,162 @@
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+────────────
+ Nextest run ID 0b7cbf5c-0927-469a-84d9-c5b5f2a861dd with nextest profile: default
+    Starting 9 tests across 1 binary
+        FAIL [   0.010s] (1/9) demo tests::adds_with_words
+  stdout ───
+
+    running 1 test
+    test tests::adds_with_words ... FAILED
+
+    failures:
+
+    failures:
+        tests::adds_with_words
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::adds_with_words' (557217513) panicked at src/lib.rs:11:36:
+    assertion `left == right` failed: one and two
+      left: -1
+     right: 3
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+     SIGABRT [   0.011s] (2/9) demo tests::aborts
+  stdout ───
+
+    running 1 test
+
+    (test aborted with signal 6: SIGABRT)
+
+        FAIL [   0.012s] (3/9) demo tests::adds
+  stdout ───
+
+    running 1 test
+    test tests::adds ... FAILED
+
+    failures:
+
+    failures:
+        tests::adds
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::adds' (557217516) panicked at src/lib.rs:10:25:
+    assertion `left == right` failed
+      left: -1
+     right: 3
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.013s] (4/9) demo tests::is_positive
+  stdout ───
+
+    running 1 test
+    test tests::is_positive ... FAILED
+
+    failures:
+
+    failures:
+        tests::is_positive
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::is_positive' (557217520) panicked at src/lib.rs:12:32:
+    assertion failed: add(1, 2) > 0
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.011s] (5/9) demo tests::multi
+  stdout ───
+
+    running 1 test
+    test tests::multi ... FAILED
+
+    failures:
+
+    failures:
+        tests::multi
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::multi' (557217531) panicked at src/lib.rs:13:26:
+    first line
+    second line
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.010s] (6/9) demo tests::must_panic
+  stdout ───
+
+    running 1 test
+    test tests::must_panic - should panic ... FAILED
+
+    failures:
+
+    ---- tests::must_panic stdout ----
+    note: test did not panic as expected at src/lib.rs:15:32
+
+    failures:
+        tests::must_panic
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+
+        FAIL [   0.010s] (7/9) demo tests::must_say
+  stdout ───
+
+    running 1 test
+    test tests::must_say - should panic ... FAILED
+
+    failures:
+
+    ---- tests::must_say stdout ----
+    note: panic did not contain expected string
+          panic message: "bang"
+     expected substring: "boom"
+
+    failures:
+        tests::must_say
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::must_say' (557217534) panicked at src/lib.rs:16:64:
+    bang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.010s] (8/9) demo tests::passes
+        FAIL [   0.010s] (9/9) demo tests::returns
+  stdout ───
+
+    running 1 test
+    test tests::returns ... FAILED
+
+    failures:
+
+    failures:
+        tests::returns
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+  stderr ───
+    Error: "no such file"
+
+────────────
+     Summary [   0.031s] 9 tests run: 1 passed, 8 failed, 0 skipped
+        FAIL [   0.010s] (1/9) demo tests::adds_with_words
+     SIGABRT [   0.011s] (2/9) demo tests::aborts
+        FAIL [   0.012s] (3/9) demo tests::adds
+        FAIL [   0.013s] (4/9) demo tests::is_positive
+        FAIL [   0.011s] (5/9) demo tests::multi
+        FAIL [   0.010s] (6/9) demo tests::must_panic
+        FAIL [   0.010s] (7/9) demo tests::must_say
+        FAIL [   0.010s] (9/9) demo tests::returns
+error: test run failed

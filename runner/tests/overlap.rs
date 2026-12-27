@@ -107,6 +107,13 @@ mod tests {
         String::from_utf8([done.stdout, done.stderr].concat()).unwrap()
     }
 
+    /// How many checks the last line of a failed run names, each with how it ended.
+    fn failed(text: &str) -> usize {
+        let mut lines = text.lines();
+        let last = lines.find_map(|line| line.split_once("verify failed: "));
+        last.map_or(0, |(_, names)| names.matches(" (").count())
+    }
+
     fn read(root: &Path, path: &str) -> String {
         std::fs::read_to_string(root.join(path)).unwrap_or_default()
     }
@@ -124,7 +131,7 @@ mod tests {
     fn two_marked_steps_run_at_the_same_time() {
         let root = project(&[("one", MEET, PARALLEL), ("two", MEET, PARALLEL)]);
         let text = verify(&root, &["one", "two"]);
-        assert!(text.contains("2 passed, 0 failed"), "{text}");
+        assert!(text.contains("verify passed: 2 checks in "), "{text}");
     }
 
     /// `last` is quick and `first` slow, and the rows still stand in plan order.
@@ -152,8 +159,8 @@ mod tests {
         );
         let rows: Vec<&str> = text
             .lines()
-            .filter_map(|line| line.strip_prefix("FAIL      "))
-            .filter_map(|line| line.split(':').next())
+            .filter_map(|line| line.strip_prefix("error["))
+            .filter_map(|line| line.split(']').next())
             .collect();
         assert_eq!(rows, ["first", "second", "alone", "last"], "{text}");
     }
@@ -165,7 +172,7 @@ mod tests {
         let ids = ["a", "b", "c", "d", "e", "f"];
         let root = project(&ids.map(|id| (id, count, PARALLEL)));
         let text = verify(&root, &ids);
-        assert!(text.contains("6 passed"), "{text}");
+        assert!(text.contains("verify passed: 6 checks in "), "{text}");
         let counts = read(&root, ".harness/counts");
         let most = counts
             .lines()
@@ -182,8 +189,11 @@ mod tests {
         let keys = "timeout_s = 2\nparallel = true\n";
         let root = project(&[("slow", SLOW_ONCE, keys), ("other", "sleep 1", PARALLEL)]);
         let text = verify(&root, &["slow", "other"]);
-        assert!(text.contains("2 passed, 0 failed"), "{text}");
-        assert!(text.contains("timed out beside other steps"), "{text}");
+        assert!(text.contains("verify passed: 2 checks in "), "{text}");
+        assert!(
+            text.contains("slow: it ran twice: it hit its time limit"),
+            "{text}"
+        );
         assert_eq!(runs(&root), 2);
     }
 
@@ -191,7 +201,7 @@ mod tests {
     fn a_timeout_of_a_step_that_ran_alone_stays_a_failure() {
         let root = project(&[("slow", SLOW_ONCE, "timeout_s = 1\nparallel = true\n")]);
         let text = verify(&root, &["slow"]);
-        assert!(text.contains("timeout after 1 s"), "{text}");
+        assert!(text.contains("stopped at its time limit of 1 s"), "{text}");
         assert_eq!(runs(&root), 1);
     }
 
@@ -216,8 +226,8 @@ mod tests {
         let begun = Instant::now();
         let text = verify(&root, &["one", "two", "later"]);
         assert!(begun.elapsed() < Duration::from_secs(15), "{text}");
-        assert!(text.contains("3 failed"), "{text}");
-        assert!(text.contains("later: not started"), "{text}");
+        assert_eq!(failed(&text), 3, "{text}");
+        assert!(text.contains("error[later]: did not start: "), "{text}");
         assert_eq!(runs(&root), 2, "{text}");
     }
 
@@ -261,7 +271,7 @@ mod tests {
         verify(&root, &both);
         assert_eq!(runs(&root), 2);
         let text = verify(&root, &both);
-        assert!(text.contains("reused the pass of lint, test"), "{text}");
+        assert!(text.contains("so not run again: lint, test"), "{text}");
         write(&root, "src/a.txt", "three\n");
         verify(&root, &both);
         assert_eq!(runs(&root), 4);
@@ -291,12 +301,12 @@ mod tests {
             write(&root, ".harness/from", "good\n");
             for _ in 0..2 {
                 let text = verify(&root, &order);
-                assert!(text.contains("2 passed"), "{text}");
+                assert!(text.contains("verify passed: 2 checks in "), "{text}");
                 std::fs::remove_file(root.join(".harness/made")).unwrap();
             }
             write(&root, ".harness/from", "bad\n");
             let text = verify(&root, &order);
-            assert!(text.contains("1 failed"), "{order:?}: {text}");
+            assert!(failed(&text) == 1, "{order:?}: {text}");
         }
     }
 
@@ -314,11 +324,11 @@ mod tests {
             drop(std::fs::remove_file(root.join(".harness/read")));
             text
         };
-        assert!(run().contains("2 passed"));
+        assert!(run().contains("verify passed: 2 checks in "));
         std::fs::remove_file(root.join("src/gen")).unwrap();
         run();
         let text = run();
-        assert!(text.contains("1 failed"), "{text}");
+        assert!(failed(&text) == 1, "{text}");
     }
 
     /// A file of unknown origin changed while both ran: somebody else can have done it.
@@ -346,10 +356,10 @@ mod tests {
         let all = ["slow", "quick", "last"];
         verify(&root, &all);
         let text = verify(&root, &all);
-        assert!(text.contains("reused the pass of quick, last"), "{text}");
+        assert!(text.contains("so not run again: quick, last"), "{text}");
         write(&root, ".harness/edit", "");
         let after = verify(&root, &all);
-        assert!(after.contains("reused the pass of quick:"), "{after}");
+        assert!(after.contains("so not run again: quick"), "{after}");
         assert_eq!(runs(&root), 2, "{after}");
     }
 
@@ -360,7 +370,8 @@ mod tests {
         let root = project(&[("lint", COUNTED, PARALLEL), ("test", fail, PARALLEL)]);
         for _ in 0..2 {
             let text = verify(&root, &["lint", "test"]);
-            assert!(text.contains("1 passed, 1 failed"), "{text}");
+            assert_eq!(failed(&text), 1, "{text}");
+            assert!(text.contains("; 1 check passed in "), "{text}");
         }
         let tests = read(&root, ".harness/runs").matches("test").count();
         assert_eq!(tests, 2);

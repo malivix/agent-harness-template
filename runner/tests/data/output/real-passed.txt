@@ -1,0 +1,6 @@
+note: did not run: generated-drift (no harness/policy.toml, so harness sync is not set up)
+note: did not run: other-files (no matching file changed)
+note: did not run: test-integrity (no compared code changed)
+note: only CI runs: audit, protected-diff, heavy, fast
+verify passed: 3 checks in <seconds> s
+exit code: 0

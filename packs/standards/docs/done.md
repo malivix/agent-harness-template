@@ -21,7 +21,7 @@ Date: 2026-12-05
 
 ### DONE-03 Say what you did not run and why
 
-- Rule: List the step ID and reason for each check you did not run. Count `UNKNOWN` as a failure.
+- Rule: Give the name and reason of each check that did not run. Count `no result` as a failure.
 
 ### DONE-05 Each change type meets its checklist
 

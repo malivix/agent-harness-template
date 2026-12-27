@@ -53,12 +53,13 @@ when_changed = ["**/*.go", "go.mod", "go.sum", "go.work"]
 timeout_s = 45
 parallel = true
 
-# QM-38: failed tests from the JUnit report gotestsum writes.
+# QM-38: failed tests from the JUnit report gotestsum writes. The verbose form names the test
+# that still runs when the time is over.
 [[gates.fast]]
 id = "go-test"
 program = "gotestsum"
 tool = "gotestsum"
-args = ["--format", "dots", "--junitfile", ".harness/out/go-test.xml", "--", "./..."]
+args = ["--format", "standard-verbose", "--junitfile", ".harness/out/go-test.xml", "--", "./..."]
 parser = "junit"
 report = "{{unit}}/.harness/out/go-test.xml"
 measure = "QM-38"
@@ -86,7 +87,7 @@ timeout_s = 600
 id = "go-race"
 program = "gotestsum"
 tool = "gotestsum"
-args = ["--format", "dots", "--junitfile", "{junit}", "--", "-race", "-count=1", "./..."]
+args = ["--format", "standard-verbose", "--junitfile", "{junit}", "--", "-race", "-count=1", "./..."]
 parser = "junit"
 measure = "QM-38"
 # Keep full test coverage across modules that import one another.

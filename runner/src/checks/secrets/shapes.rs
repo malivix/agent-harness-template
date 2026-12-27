@@ -336,6 +336,30 @@ impl Scanner {
         }
         hits
     }
+
+    /// `text` with the name of its form in place of each value that [`Scanner::scan`] finds.
+    pub(super) fn hide(&self, text: &str) -> String {
+        let mut out = text.to_owned();
+        for hit in self.scan(text.as_bytes()) {
+            let name = format!("[hidden: {}]", hit.shape);
+            out = out.replace(secret_part(&hit.value), &name);
+        }
+        out
+    }
+}
+
+/// The part of a value that is secret. The form of a private key also takes the plain words behind
+/// it, so what follows its last long word is not a part of it.
+fn secret_part(value: &str) -> &str {
+    const LONG: usize = 16;
+    if !value.contains('\n') {
+        return value;
+    }
+    let in_word = |char: char| char.is_ascii_alphanumeric() || "+/=".contains(char);
+    let mut words = value.split(|char| !in_word(char));
+    let last = words.rfind(|word| word.len() >= LONG);
+    let end = last.and_then(|word| Some(value.rfind(word)? + word.len()));
+    &value[..end.unwrap_or(value.len())]
 }
 
 /// True for a value that a person wrote to stand for a secret: its longest word contains

@@ -1,21 +1,14 @@
-//! The `Line` type, and how few of them reach the screen.
+//! The `Line` type, one finding for the end of a run.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::measures::Level;
 
-/// The most lines at the end of a run, with the title and all notes.
-pub(super) const MOST: usize = 8;
-
-/// The most when no row was judged. A project without the step `measures` has had them since 0.4.0.
-pub(super) const MOST_ALONE: usize = 10;
-
-/// The most lines of one row.
-const MOST_OF_ROW: usize = 3;
-
-/// The most characters of one line.
+/// The most characters of a finding on the screen.
 const WIDTH: usize = 200;
+
+/// Stands where a text is cut.
+const CUT: &str = " ...";
 
 /// One finding for the end of a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,16 +26,24 @@ pub struct Line {
 }
 
 impl Line {
-    fn show(&self, width: usize) -> String {
+    /// The text and the hint for the screen, in at most 200 characters.
+    pub(crate) fn fact(&self) -> String {
+        let width = WIDTH.saturating_sub(self.hint.chars().count());
+        if self.text.chars().count() <= width {
+            return format!("{}{}", self.text, self.hint);
+        }
+        let start = self.text.chars().take(width.saturating_sub(CUT.len()));
+        start.chain(CUT.chars()).chain(self.hint.chars()).collect()
+    }
+
+    /// The level, the text and the hint.
+    pub(super) fn show(&self) -> String {
         let level = match self.level {
             Level::Strong => "strong",
             Level::Medium => "medium",
             Level::Weak | Level::Off => "weak",
         };
-        let text = format!("  {level:<6} {}", clean(&self.text));
-        let hint = clean(&self.hint);
-        let width = width.saturating_sub(hint.chars().count());
-        text.chars().take(width).chain(hint.chars()).collect()
+        format!("{level:<6} {}{}", clean(&self.text), clean(&self.hint))
     }
 }
 
@@ -58,43 +59,8 @@ pub(super) fn plural(count: usize, what: &str) -> String {
     format!("{count} {first}{end}{rest}")
 }
 
-/// `title` and the first of `lines` in at most `room` lines, few of each row. `more` gets the number of those that found no room and says where they are. Nothing without a line.
-pub(super) fn screen(
-    title: &str,
-    lines: &[Line],
-    room: usize,
-    more: impl FnOnce(usize) -> String,
-) -> Vec<String> {
-    let mut seen: HashMap<&str, usize> = HashMap::new();
-    let mut shown: Vec<&Line> = Vec::with_capacity(room);
-    for line in lines {
-        let count = seen.entry(&line.row).or_default();
-        *count += 1;
-        if *count <= MOST_OF_ROW && shown.len() < room {
-            shown.push(line);
-        }
-    }
-    if shown.is_empty() {
-        return Vec::new();
-    }
-    let is_cut = shown.len() < lines.len() || shown.len() == room;
-    if is_cut {
-        // The title and the line about the others take two.
-        shown.truncate(room.saturating_sub(2));
-    }
-    let mut all = vec![title.to_owned()];
-    all.extend(shown.iter().map(|line| line.show(WIDTH)));
-    if is_cut {
-        all.push(format!("  and {}", more(lines.len() - shown.len())));
-    }
-    all
-}
-
-/// Writes every line in full to `log` and says so.
-pub(super) fn write_all(lines: &[Line], log: &Path, count: usize) -> String {
-    let all: Vec<String> = lines.iter().map(|line| line.show(usize::MAX)).collect();
-    match std::fs::write(log, all.join("\n") + "\n") {
-        Ok(()) => format!("{count} more: {}", log.display()),
-        Err(error) => format!("{count} more, not written: {error}"),
-    }
+/// Writes every line to `log`.
+pub(super) fn write_all(lines: &[Line], log: &Path) -> std::io::Result<()> {
+    let all: Vec<String> = lines.iter().map(Line::show).collect();
+    std::fs::write(log, all.join("\n") + "\n")
 }

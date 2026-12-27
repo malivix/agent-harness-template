@@ -11,7 +11,7 @@ use crate::walk::path_text;
 const NAMES_IN_LINE: usize = 10;
 const NAMES: usize = 200;
 
-const FIX: &str = "fix: make each file readable, make it smaller, or leave it out in the settings \
+pub(super) const FIX: &str = "fix: make each file readable, make it smaller, or leave it out in the settings \
                    of the step, such as `[duplicates] skip` in harness/project.toml";
 
 /// The row of a step that can fail. What it did not read can hold a fault, so it is no pass.

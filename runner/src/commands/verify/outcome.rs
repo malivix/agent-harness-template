@@ -1,11 +1,22 @@
 //! The `Outcome` type of the `verify` module, in its own file (CODE-13).
 
 use crate::commands::Report;
+use crate::exit::ExitCode;
+use crate::message::RunText;
 
 /// How the run of one checkout ended.
 #[derive(Debug)]
 pub(super) struct Outcome {
-    pub(super) report: Report,
-    /// The line that names the steps without a result, from [`super::one::not_run`].
-    pub(super) not_run: Option<String>,
+    /// What it says.
+    pub(super) text: RunText,
+    pub(super) code: ExitCode,
+}
+
+impl Outcome {
+    pub(super) fn report(&self) -> Report {
+        Report {
+            lines: self.text.lines(),
+            code: self.code,
+        }
+    }
 }

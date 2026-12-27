@@ -812,6 +812,11 @@ pub(crate) fn remember_common_dir(root: &Path, common: &str) {
     COMMON_DIR.get_or_init(|| (root.to_owned(), PathBuf::from(common)));
 }
 
+/// The checkout that [`remember_common_dir`] has, without a start of Git.
+pub(crate) fn known_checkout() -> Option<PathBuf> {
+    COMMON_DIR.get().map(|(root, _)| root.clone())
+}
+
 /// The `.git` folder that all worktrees of the repository at `root` share.
 fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
     if let Some((_, common)) = COMMON_DIR.get().filter(|(of, _)| of == root) {

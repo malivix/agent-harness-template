@@ -1,0 +1,21 @@
+
+running 9 tests
+test tests::adds_with_words ... FAILED
+test tests::is_positive ... FAILED
+test tests::adds ... FAILED
+test tests::multi ... FAILED
+test tests::must_panic - should panic ... FAILED
+test tests::passes ... ok
+test tests::must_say - should panic ... FAILED
+test tests::returns ... FAILED
+
+   Compiling demo v0.1.0 (<root>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
+     Running unittests src/lib.rs (target/debug/build/demo/93169b7fb91d29e2/out/demo-93169b7fb91d29e2)
+
+thread 'tests::overflows' (559076238) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `<root>/target/debug/build/demo/93169b7fb91d29e2/out/demo-93169b7fb91d29e2` (signal: 6, SIGABRT: process abort signal)

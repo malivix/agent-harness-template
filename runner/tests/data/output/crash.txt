@@ -1,0 +1,15 @@
+error[build]: `cargo` was stopped by signal 6 (SIGABRT)
+  | thread 'main' has overflowed its stack
+  = note: full log: .artifacts/verify/20261227T121522.288Z/build.log
+
+error[pack]: `sh` ended with exit code 137
+  | sh: line 1: 4711 Killed: 9
+  = note: full log: .artifacts/verify/20261227T121522.288Z/pack.log
+  = note: a shell ends with this code when signal 9 (SIGKILL) stopped its program
+
+error[types]: could not start mypy: No such file or directory
+  = help: install mypy or put it on the PATH (the check pins no `tool`, so tools install skips it), or correct `program` in harness/gates.toml
+
+help: run only these checks again: `harness verify build pack types`
+error: verify failed: build (stopped by signal 6 (SIGABRT)), pack (exit code 137), types (did not start); 0 checks passed in 3.1 s
+exit code: 1

@@ -1,0 +1,68 @@
+
+running 8 tests
+test tests::multi ... FAILED
+test tests::is_positive ... FAILED
+test tests::adds_with_words ... FAILED
+test tests::adds ... FAILED
+test tests::must_panic - should panic ... FAILED
+test tests::must_say - should panic ... FAILED
+test tests::passes ... ok
+test tests::returns ... FAILED
+
+failures:
+
+---- tests::multi stdout ----
+
+thread 'tests::multi' (557217001) panicked at src/lib.rs:13:26:
+first line
+second line
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::is_positive stdout ----
+
+thread 'tests::is_positive' (557217000) panicked at src/lib.rs:12:32:
+assertion failed: add(1, 2) > 0
+
+---- tests::adds_with_words stdout ----
+
+thread 'tests::adds_with_words' (557216999) panicked at src/lib.rs:11:36:
+assertion `left == right` failed: one and two
+  left: -1
+ right: 3
+
+---- tests::adds stdout ----
+
+thread 'tests::adds' (557216998) panicked at src/lib.rs:10:25:
+assertion `left == right` failed
+  left: -1
+ right: 3
+
+---- tests::must_panic stdout ----
+note: test did not panic as expected at src/lib.rs:15:32
+---- tests::must_say stdout ----
+
+thread 'tests::must_say' (557217003) panicked at src/lib.rs:16:64:
+bang
+note: panic did not contain expected string
+      panic message: "bang"
+ expected substring: "boom"
+---- tests::returns stdout ----
+Error: "no such file"
+
+
+failures:
+    tests::adds
+    tests::adds_with_words
+    tests::is_positive
+    tests::multi
+    tests::must_panic
+    tests::must_say
+    tests::returns
+
+test result: FAILED. 1 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+   Compiling demo v0.1.0 (<root>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.01s
+     Running unittests src/lib.rs (target/debug/build/demo/ab1ede5fa95705d3/out/demo-ab1ede5fa95705d3)
+error: test failed, to rerun pass `--lib`

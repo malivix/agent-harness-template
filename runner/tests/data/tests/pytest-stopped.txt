@@ -1,0 +1,8 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.0.3, pluggy-1.6.0 -- /opt/python/bin/python3
+rootdir: <root>
+plugins: mock-3.15.1
+collecting ... collected 4 items
+
+test_slow.py::test_bad FAILED                                            [ 25%]
+test_slow.py::test_slow 

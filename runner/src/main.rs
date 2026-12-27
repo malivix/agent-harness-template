@@ -8,7 +8,8 @@ use harness_runner::output;
 use harness_runner::retired;
 
 /// Runs the command and maps its result onto the exit code. A failed write to stdout or
-/// stderr returns the error, so the process ends with code 1.
+/// stderr returns the error, so the process ends with code 1. A reader that closes the pipe
+/// changes no exit code.
 fn main() -> std::io::Result<ExitCode> {
     harness_runner::language::ensure();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -33,7 +34,11 @@ fn main() -> std::io::Result<ExitCode> {
     match commands::run(&args) {
         Ok(report) => {
             for line in &report.lines {
-                output::line(line)?;
+                match output::line(line) {
+                    // The reader has enough, as `head` has. The result is the same.
+                    Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => break,
+                    done => done?,
+                }
             }
             Ok(ExitCode::from(report.code as u8))
         }

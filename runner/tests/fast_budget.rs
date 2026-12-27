@@ -104,10 +104,10 @@ tool = "harness"
         let (code, text) = fast(&root);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains("budget: the planned fast steps allow 600 s"),
+            text.contains("the time limits of these checks are 600 s together, over the 480 s"),
             "{text}"
         );
-        assert!(text.contains("4 passed"), "{text}");
+        assert!(text.contains("verify passed: 4 checks in "), "{text}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -132,8 +132,8 @@ tool = "harness"
         write(&root, "harness/project.toml", &project(600));
         let (code, text) = fast(&root);
         assert_eq!(code, Some(0), "{text}");
-        assert!(!text.contains("budget:"), "{text}");
-        assert!(text.contains("4 passed"), "{text}");
+        assert!(!text.contains("time limits of these checks"), "{text}");
+        assert!(text.contains("verify passed: 4 checks in "), "{text}");
 
         write(&root, "harness/project.toml", &project(1));
         write(
@@ -143,8 +143,8 @@ tool = "harness"
         );
         let (timeout_code, summary) = fast(&root);
         assert_eq!(timeout_code, Some(1), "{summary}");
-        assert!(summary.contains("over the 1 s deadline"), "{summary}");
-        assert!(summary.contains("timeout"), "{summary}");
+        assert!(summary.contains("over the 1 s of the run"), "{summary}");
+        assert!(summary.contains("time limit"), "{summary}");
         assert!(summary.contains("did not start"), "{summary}");
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -6,7 +6,7 @@
 //!   for each line that the optional `pattern` matches, as `lines` reads it; with none, it is
 //!   one finding: the first line that starts with `error`, else the last non-empty line of
 //!   stderr, then stdout.
-//! - `junit`: the `JUnit` XML file at `report`, when it is no older than the step's start. The
+//! - `junit`: the `JUnit` XML file at `report`, when the program of the step wrote it. The
 //!   count of `testcase` elements that ran is `examined`. Each case with a failed
 //!   attempt is one finding. A missing, old or cut report examined nothing.
 //! - `sarif`: the SARIF 2.1 log at `report`, else on stdout. Each result is a finding at its
@@ -25,15 +25,15 @@ use regex::Regex;
 
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
-use crate::parsers::relative;
-use crate::parsers::test::{attribute, fresh_report, report_root, test_cases};
+use crate::parsers::test::{attribute, report_root, test_cases};
+use crate::parsers::{evidence, new_report, relative, unread_note};
 use crate::record::Finding;
 
 /// The fix line of a generic finding.
-const FIX: &str = "fix the problem the tool reports; the step log holds its full output";
+pub(crate) const FIX: &str = "fix the problem the tool reports; the step log holds its full output";
 
 /// The fix line of a failed test case.
-const TEST_FIX: &str = "fix the test or the code; never delete the test";
+pub(crate) const TEST_FIX: &str = "fix the test or the code; never delete the test";
 
 fn config(context: &ParseContext<'_>, message: &str) -> HarnessError {
     HarnessError::Config {
@@ -118,6 +118,21 @@ pub fn exit_code(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    if let Some((mut parsed, seen)) = evidence::findings(output, context, &qm) {
+        if context.spec.pattern.is_some() {
+            // Another program of the step can have failed beside the tests.
+            let of_test =
+                |one: &Finding| seen.read_lines.iter().any(|it| it.contains(&one.message));
+            let others = matches(output, context, &qm)?;
+            for other in others.into_iter().filter(|other| !of_test(other)) {
+                if !parsed.findings.contains(&other) {
+                    parsed.findings.push(other);
+                }
+            }
+        }
+        return Ok(parsed);
+    }
     if context.spec.pattern.is_some() && output.status != Some(0) {
         let mut parsed = lines(output, context)?;
         // A test runner may name a failed test twice: as it runs, and in its summary.
@@ -130,7 +145,6 @@ pub fn exit_code(
         parsed.findings = once;
         return Ok(parsed);
     }
-    let qm = measure(context)?;
     Ok(CheckOutput {
         expected: None,
         unread: Vec::new(),
@@ -146,10 +160,12 @@ pub(crate) fn missing_junit(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    // `examined` stays 0: without a report the step has no result, whatever it printed.
+    let seen = evidence::findings(output, context, &qm).map(|(parsed, _)| parsed.findings);
     Ok(CheckOutput {
-        findings: exit_line_finding(output, &measure(context)?)
-            .into_iter()
-            .collect(),
+        findings: seen.unwrap_or_else(|| exit_line_finding(output, &qm).into_iter().collect()),
+        note: unread_note(output, context, context.spec.report.as_deref()),
         ..CheckOutput::default()
     })
 }
@@ -169,22 +185,22 @@ pub fn junit(
         .report
         .as_deref()
         .ok_or_else(|| config(context, "the step has no `report`"))?;
-    let parsed =
-        fresh_report(context, report)?.and_then(|text| read_junit(&text, &qm, context.root));
+    let parsed = new_report(context, report)?.and_then(|text| read_junit(&text, &qm, context));
     let Some(mut parsed) = parsed else {
         return missing_junit(output, context);
     };
-    if parsed.findings.is_empty()
-        && let Some(extra) = exit_line_finding(output, &qm)
-    {
-        parsed.findings.push(extra);
+    if parsed.findings.is_empty() {
+        parsed.findings = match evidence::findings(output, context, &qm) {
+            Some((seen, _)) => seen.findings,
+            None => exit_line_finding(output, &qm).into_iter().collect(),
+        };
     }
     Ok(parsed)
 }
 
 /// The count of cases that ran and the failed ones, of a whole `JUnit` report whose root is
 /// `testsuites` or one `testsuite`. `None` for a cut or foreign report.
-fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
+fn read_junit(text: &str, qm: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let (suite, rest) = report_root(text)?;
     let cases = test_cases(suite, rest)?;
     let examined = u64::try_from(cases.len()).ok()?;
@@ -195,11 +211,22 @@ fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
             let tag = case.tag;
             let name = attribute(tag, "name").unwrap_or_default();
             let class = attribute(tag, "classname").unwrap_or_default();
-            let file = attribute(tag, "file").map(|file| relative(root, &file));
+            let file = attribute(tag, "file").map(|file| relative(context.root, &file));
             let line = attribute(tag, "line").and_then(|line| line.parse().ok());
+            let cause = evidence::cause_in(context, &class, (&case.said(), &case.words()));
+            let test = evidence::FailedTest {
+                // A test file that pytest cannot load has no class.
+                name: format!("{class} {name}").trim_start().to_owned(),
+                cause,
+            };
+            // The report can say where the test starts. The place of the error is nearer.
+            let (file, line) = match (&test.cause.path, test.cause.line) {
+                (Some(path), Some(number)) => (Some(path.clone()), Some(number)),
+                _ => (file, line),
+            };
             Finding {
                 fix: TEST_FIX.to_owned(),
-                ..finding(qm, file, line, format!("test {class} {name} failed"))
+                ..finding(qm, file, line, test.message())
             }
         })
         .collect();
@@ -224,7 +251,7 @@ pub fn sarif(
 ) -> Result<CheckOutput, HarnessError> {
     let qm = measure(context)?;
     let text = match context.spec.report.as_deref() {
-        Some(report) => fresh_report(context, report)?,
+        Some(report) => new_report(context, report)?,
         None => Some(String::from_utf8_lossy(&output.stdout).into_owned()),
     };
     let parsed = text.and_then(|text| read_sarif(&text, &qm, context.root));
@@ -234,7 +261,7 @@ pub fn sarif(
         examined: 0,
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
-        note: None,
+        note: unread_note(output, context, context.spec.report.as_deref()),
     }))
 }
 
@@ -307,6 +334,28 @@ pub fn lines(
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
     let qm = measure(context)?;
+    let mut findings = matches(output, context, &qm)?;
+    if findings.is_empty()
+        && let Some(extra) = exit_line_finding(output, &qm)
+    {
+        findings.push(extra);
+    }
+    Ok(CheckOutput {
+        expected: None,
+        unread: Vec::new(),
+        examined: u64::from(output.status.is_some()),
+        findings,
+        skipped: None,
+        note: None,
+    })
+}
+
+/// The lines that the `pattern` finds.
+fn matches(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+    qm: &str,
+) -> Result<Vec<Finding>, HarnessError> {
     let pattern = context
         .spec
         .pattern
@@ -330,22 +379,10 @@ pub fn lines(
             let number = found
                 .name("line")
                 .and_then(|number| number.as_str().parse().ok());
-            findings.push(finding(&qm, path, number, message));
+            findings.push(finding(qm, path, number, message));
         }
     }
-    if findings.is_empty()
-        && let Some(extra) = exit_line_finding(output, &qm)
-    {
-        findings.push(extra);
-    }
-    Ok(CheckOutput {
-        expected: None,
-        unread: Vec::new(),
-        examined: u64::from(output.status.is_some()),
-        findings,
-        skipped: None,
-        note: None,
-    })
+    Ok(findings)
 }
 
 #[cfg(test)]
@@ -457,7 +494,8 @@ mod tests {
                 format!("<testsuites><testsuite {field}>{case}</testsuite></testsuites>"),
                 format!("<testsuite>{case}<testsuite {field}/></testsuite>"),
             ] {
-                let result = read_junit(&xml, "QM-38", Path::new(".")).unwrap_or_default();
+                let result =
+                    read_junit(&xml, "QM-38", &sample::context(Path::new("."))).unwrap_or_default();
                 assert_eq!(result.examined, 0, "{xml}");
                 assert!(result.findings.is_empty(), "{xml}");
             }
@@ -471,7 +509,8 @@ mod tests {
             "<testsuite><testcase name='a' status=\"notrun\"/></testsuite>",
             "<testsuite><testcase name='a'/><error message='collect'/></testsuite>",
         ] {
-            let result = read_junit(xml, "QM-38", Path::new(".")).unwrap_or_default();
+            let result =
+                read_junit(xml, "QM-38", &sample::context(Path::new("."))).unwrap_or_default();
             assert_eq!(result.examined, 0, "{xml}");
         }
     }
@@ -480,7 +519,7 @@ mod tests {
     fn junit_decodes_zero_counts_once() {
         let xml = "<testsuites failures='&#48;'><testsuite errors='&#x30;'>\
             <testcase name='ok'/></testsuite></testsuites>";
-        let result = read_junit(xml, "QM-38", Path::new(".")).unwrap_or_default();
+        let result = read_junit(xml, "QM-38", &sample::context(Path::new("."))).unwrap_or_default();
         assert_eq!(result.examined, 1);
         assert_eq!(result.findings, []);
     }
@@ -493,13 +532,13 @@ mod tests {
             <testcase name="first" classname="calc"/>
             <testcase name="second" classname="calc"><skipped/></testcase>
             </testsuite></testsuites>"#;
-        let clean = read_junit(xml, "QM-38", Path::new(".")).unwrap();
+        let clean = read_junit(xml, "QM-38", &sample::context(Path::new("."))).unwrap();
         assert_eq!(clean.examined, 1);
         assert_eq!(clean.findings, []);
         let broken = xml
             .replace("failures = '0'", "failures = '2'")
             .replace("<skipped/>", "<flakyError/>");
-        let failed = read_junit(&broken, "QM-38", Path::new(".")).unwrap();
+        let failed = read_junit(&broken, "QM-38", &sample::context(Path::new("."))).unwrap();
         assert_eq!(failed.findings.len(), 1);
         assert_eq!(failed.findings[0].message, "test calc second failed");
     }
@@ -539,13 +578,18 @@ mod tests {
             "<![CDATA[bad]]>",
         ] {
             assert!(
-                read_junit(&format!("{first}{tail}"), "QM-38", Path::new(".")).is_none(),
+                read_junit(
+                    &format!("{first}{tail}"),
+                    "QM-38",
+                    &sample::context(Path::new("."))
+                )
+                .is_none(),
                 "{tail}"
             );
         }
         let xml =
             format!("{first}  <!-- <failure/> -->\n<?test ok?><?xml-stylesheet href='style.xsl'?>");
-        let result = read_junit(&xml, "QM-38", Path::new(".")).unwrap();
+        let result = read_junit(&xml, "QM-38", &sample::context(Path::new("."))).unwrap();
         assert_eq!(result.examined, 1);
         assert_eq!(result.findings, []);
     }
@@ -600,7 +644,10 @@ mod tests {
         let found = junit(&sample::output(1, b"", b""), &ctx).unwrap();
         assert_eq!(found.examined, 2);
         assert_eq!(found.findings.len(), 1);
-        assert_eq!(found.findings[0].message, "test test_a test_bad failed");
+        assert_eq!(
+            found.findings[0].message,
+            "test test_a test_bad failed: assert 1 == 2"
+        );
         assert_eq!(found.findings[0].path, Some(PathBuf::from("test_a.py")));
         assert_eq!(found.findings[0].line, Some(7));
         fixture.write(
@@ -621,8 +668,9 @@ mod tests {
         let fixture = Fixture::new("generic_junit_old");
         fixture.write("junit.xml", PYTEST);
         let spec = spec("junit", Some("junit.xml"), None);
+        let old = crate::parsers::OldReport::before_start(fixture.root(), "junit.xml");
         let ctx = ParseContext {
-            started: std::time::SystemTime::now() + std::time::Duration::from_secs(60),
+            old: old.as_ref(),
             ..context(fixture.root(), &spec)
         };
         assert_eq!(

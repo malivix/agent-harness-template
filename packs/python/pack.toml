@@ -118,11 +118,12 @@ parallel = true
 
 # QM-38: failed tests, from the JUnit report pytest writes. No `tool`, so the project's own
 # copy in .venv runs, which sees its packages. With none there, the pinned copy below runs,
-# which sees only the standard library; a failing row then says so.
+# which sees only the standard library; a failing row then says so. `-v` names the test that
+# still runs when the time is over.
 [[gates.fast]]
 id = "py-test"
 program = "pytest"
-args = ["-q", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
+args = ["-v", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
 parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"

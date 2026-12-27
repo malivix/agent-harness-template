@@ -155,7 +155,7 @@ timeout_s = 5
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(3), "{output:?}");
-        let text = String::from_utf8_lossy(&output.stderr);
+        let text = String::from_utf8_lossy(&output.stdout);
         assert!(
             text.contains("junit-path:") && text.contains("help: use a unit name"),
             "{text}"
@@ -749,7 +749,9 @@ probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo
         std::fs::copy(bin.join("fake"), bin.join("other")).unwrap();
         let output = verify_pins(&root);
         assert_eq!(output.status.code(), Some(4), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("step scan needs other 1.2.4"));
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(said.contains("error[scan]: did not run: other "), "{said}");
+        assert!(said.contains("harness/tools.toml wants 1.2.4"), "{said}");
         assert_eq!(
             std::fs::read_to_string(root.join("calls")).unwrap(),
             "--version\n--version\n"
@@ -763,7 +765,7 @@ probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo
         let output = verify_pins(&root);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(
-            String::from_utf8_lossy(&output.stdout).contains("FAIL      broken"),
+            String::from_utf8_lossy(&output.stdout).contains("error[broken]: "),
             "{output:?}"
         );
         let calls = || std::fs::read_to_string(root.join("calls")).unwrap();
@@ -772,7 +774,9 @@ probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo
         pin_fake(&root, "1.2.4");
         let rerun = verify_pins(&root);
         assert_eq!(rerun.status.code(), Some(4), "{rerun:?}");
-        assert!(String::from_utf8_lossy(&rerun.stderr).contains("step lint needs fake 1.2.4"));
+        let said = String::from_utf8_lossy(&rerun.stdout);
+        assert!(said.contains("error[lint]: did not run: fake "), "{said}");
+        assert!(said.contains("harness/tools.toml wants 1.2.4"), "{said}");
         assert_eq!(calls(), "--version\n");
     }
 
@@ -963,7 +967,7 @@ test -f .artifacts/release";
         assert!(ready.is_file(), "{held:?}");
         assert_eq!(held.status.code(), Some(1), "{held:?}");
         assert!(
-            String::from_utf8_lossy(&held.stdout).contains("exited with 7: first"),
+            String::from_utf8_lossy(&held.stdout).contains("ended with exit code 7\n  | first\n"),
             "{held:?}"
         );
         assert!(
@@ -1071,9 +1075,9 @@ test -f .artifacts/release";
         let text = String::from_utf8(output.stdout).unwrap();
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.contains("UNKNOWN")
-                && text.contains("release")
-                && text.contains("1 unknown, 0 deferred"),
+            text.contains("error[release]: no result: ")
+                && text.contains("\nerror: verify failed: release (no result); ")
+                && !text.contains("only CI runs: "),
             "{text}"
         );
         let folder = std::fs::read_dir(root.join(".artifacts/verify"))
@@ -1088,7 +1092,7 @@ test -f .artifacts/release";
         assert_eq!(record["state"], "unknown");
         let (normal, _, _) = verify_tier(&root, &["fast"]);
         assert!(normal.status.success(), "{normal:?}");
-        assert!(String::from_utf8_lossy(&normal.stdout).contains("1 deferred"));
+        assert!(String::from_utf8_lossy(&normal.stdout).contains("only CI runs: release\n"));
     }
 
     #[test]
@@ -1107,11 +1111,6 @@ test -f .artifacts/release";
         let before = std::fs::read(&snapshot).unwrap();
         let (normal, _) = verify(&root);
         assert!(normal.status.success(), "{normal:?}");
-        let ordinary = String::from_utf8_lossy(&normal.stdout);
-        assert!(
-            !ordinary.contains("SKIP ") && !ordinary.contains("DEFER "),
-            "{ordinary}"
-        );
 
         let (out, saved, note) = verify_tier(
             &root,
@@ -1125,7 +1124,17 @@ test -f .artifacts/release";
         assert_eq!(saved[1], "SKIP      commits: no VCS");
         assert_eq!(saved[2], "DEFER     release: runs with --ci");
         assert!(saved.last().unwrap().ends_with(&note));
-        assert_eq!(printed.lines().collect::<Vec<_>>(), saved, "{printed}");
+        let printed: Vec<_> = printed.lines().collect();
+        assert_eq!(
+            printed[..3],
+            [
+                "note: did not run: build (no matching file changed)",
+                "note: did not run: commits (no version control)",
+                "note: only CI runs: release",
+            ]
+        );
+        assert!(printed[3].starts_with("verify passed: 0 checks in "));
+        assert_eq!(printed.len(), 4, "{printed:?}");
         assert_eq!(std::fs::read(snapshot).unwrap(), before);
     }
 
@@ -1149,7 +1158,14 @@ test -f .artifacts/release";
             "{lines:?}"
         );
         assert!(row(&lines, "build").starts_with("PASS"), "{lines:?}");
-        assert!(stdout.contains("; advisory: no VCS"), "{stdout}");
+        assert!(
+            stdout.contains("did not run: commits (no version control)"),
+            "{stdout}"
+        );
+        assert!(
+            lines.last().unwrap().ends_with("; advisory: no VCS"),
+            "{lines:?}"
+        );
         assert!(root.join(".harness/state/snapshot.json").is_file());
     }
 
@@ -1370,7 +1386,7 @@ when_changed = ["src/**"]
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(4), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("snapshot.json"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("snapshot.json"));
         let run = std::fs::read_dir(root.join(".artifacts/verify"))
             .unwrap()
             .next()
@@ -1482,9 +1498,9 @@ when_changed = ["src/**"]
             String::from_utf8(out.stdout).unwrap()
         };
         let fast = run("fast");
-        assert!(fast.contains("workspace: PASS; 1 of 1 repos ran"), "{fast}");
+        assert!(fast.ends_with("verify passed: 1 of 1 repo ran\n"), "{fast}");
         let full = run("full");
-        assert!(full.contains("workspace: PASS; 1 of 1 repos ran"), "{full}");
+        assert!(full.ends_with("verify passed: 1 of 1 repo ran\n"), "{full}");
         let ran = std::fs::read_dir(root.join(".artifacts/verify"))
             .unwrap()
             .any(|entry| {
@@ -1493,7 +1509,7 @@ when_changed = ["src/**"]
                 record.contains("PASS      deep:")
             });
         assert!(ran, "the full check must run inside the child");
-        assert!(run("full").contains("SKIP  child (unchanged)"));
+        assert!(run("full").contains("did not run: child (no change in these repos)"));
     }
 
     /// The fixture of design section 4, test 2: `fixtures/python-nogit`. It needs `python3`.

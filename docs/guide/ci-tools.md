@@ -9,7 +9,7 @@ Every option here keeps the standard installer and all checks. R numbers are [ru
 
 | Need | Section |
 | --- | --- |
-| An unclear or failed run | [Diagnosis](#diagnose-a-stopped-ci-run), [step results](#read-the-step-results-line), [failed links](#find-failed-links-in-a-scheduled-run) |
+| An unclear or failed run | [Diagnosis](#diagnose-a-stopped-ci-run), [result](#read-the-result), [failed links](#find-failed-links-in-a-scheduled-run) |
 | A timeout of the fast tier | [Fast deadline](#set-the-fast-deadline) |
 | A valid `Cargo.lock` after a merge | [Rust merge](#check-a-rust-merge-before-a-long-build) |
 | Setup commands for one job | [Setup by job](#select-setup-and-tools-by-job) |
@@ -34,22 +34,15 @@ Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later o
 | The template clone asks for a username | Give the worker read access to `[harness] template_repo`, or use a [mirror](#require-a-verified-runner). |
 | A clean checkout has generated drift | Compare the revision in `harness --version` with the trusted `runner_rev`. Install that revision before `harness sync`. |
 | `pr-inputs` stops verification | The checkout or target branch changed. Retry in a fresh checkout that no other process uses. |
-| The branch checks pass, but the job fails | The merge-base pass failed. Read `gate.json` and the job result together. |
+| `gate.json` says that all passed, but the job fails | The checks of the default branch failed. Read the last line of the log. |
 | A `report_only` step fails | Only findings are reports. A timeout, a signal or a nonzero exit without findings still fails. |
-| CI is down | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Deferred steps report `UNKNOWN` (R-258). Check the same commit in CI later. |
+| CI is down | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Checks that only CI runs then give no result (R-258). Check the same commit in CI later. |
 
 `harness doctor` cannot confirm what a worker can reach. An old pass does not prove the current merge preview or [review state](../../packs/standards/docs/harness.md#122-owner-approval-at-the-head-commit).
 
-## Read the step results line
+## Read the result
 
-CI prints this line after a successful whole tier, if it fits (R-268). Without it, read the gate record.
-
-| Entry | Meaning |
-| --- | --- |
-| `PASS=lint` | The only form of a gate pass |
-| `REPORT:4=lint` | A report with four findings |
-| `REPORT-PASS=commits` | A pass that is only advisory here |
-| `PASS=lint@#3`, `SKIP=#4` | The row number, for one unit of `lint` or for a long ID |
+The last line of the log names each failed check. A pull request has one last line for both passes. A problem that the checks of the default branch found has the note `found by the checks of <branch>`. All that those checks printed is in `<scratch>/merge-base.log`. The state of every check is in `gate.json` of the run folder, and its time in `timing.json`.
 
 A passing `protected-diff` can still list files for review (R-286). The log shows at most ten. Without the gate log, review the entire diff.
 
@@ -279,17 +272,18 @@ Generated jobs configure none (R-220). An isolated worker can supply one, such a
 ## Find failed links in a scheduled run
 
 ```text
-FAIL      links-online: exited with 2. 1 timeouts, 2 errors
-fix: correct the link at each position; the log holds its URL and status
-docs/guide.md:1:1
-docs/guide.md:3:1
-docs/guide.md:2:1 (timeout)
+error[links-online]: `lychee` ended with exit code 2: 1 timeout, 2 errors
+  | docs/guide.md:1:1
+  | docs/guide.md:3:1
+  | docs/guide.md:2:1 (timeout)
+  = note: full log: .artifacts/verify/<time>/links-online.log
+  = help: correct the link at each position; the log holds its URL and status
 ```
 
-The row shows the first 20 positions as `path:line:column`. For the whole list, download the artifact `verify-logs-scheduled` of the run and open `links-online.log`. GitHub keeps it for seven days.
+The log shows the first 20 positions as `path:line:column`. For the whole list, download the artifact `verify-logs-scheduled` of the run and open `links-online.log`. GitHub keeps it for seven days.
 
-Timeouts alone give a `REPORT` row (R-325). Check those links by hand if the row repeats.
-After `Link locations unavailable`, read the same log, or run `harness verify links-online` at that commit.
+Timeouts alone give a warning (R-325). Check those links by hand if it repeats.
+After `the places of the links are not known`, read the same log, or run `harness verify links-online` at that commit.
 
 ## Prepare a runner bundle
 

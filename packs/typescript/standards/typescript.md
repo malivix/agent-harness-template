@@ -8,7 +8,7 @@ The typescript pack's tools, steps and rule mappings. It adds to the template's 
 
 ## 1. Steps
 
-Each step runs what the project set up, and is a SKIP row in a project that does not use it (the `uses` key of the step).
+Each step runs what the project set up, and does not run in a project that does not use it (the `uses` key of the step).
 
 | Step | Runs | When the project has | Row | Stage |
 | --- | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Generate imported types before you run `ts-svelte`. Include components and code 
 For a JavaScript unit, set the config path in the gate to its `jsconfig.json`.
 Errors fail the check. Warnings stay in the log. A pass needs a final count of at least one file.
 
-`ts-test` is UNKNOWN when `node --test`, vitest, jest or mocha says that no test ran. With another runner, the run prints a note that only the exit code was checked.
+`ts-test` gives no result when `node --test`, vitest, jest or mocha says that no test ran. With another runner, the run prints a note that only the exit code was checked.
 
 ## 2. Rule mappings
 

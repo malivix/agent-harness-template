@@ -62,7 +62,7 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
    harness verify
    ```
 
-Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. The line `Only CI runs:` names the steps that your pull request checks. Without CI, the output gives the command for them.
+Expect `doctor: ok` and `verify passed`. A check that did not run is not a pass. The line `note: only CI runs:` names the checks that your pull request checks. Without CI, the output gives the command for them.
 
 ### A project with its own files
 
@@ -97,7 +97,7 @@ flowchart LR
 | Need | Command or rule |
 | --- | --- |
 | Start a change | `harness workon feat/<name>`. At a multi-repo root, put `<repo>` first. Without Git, work in place. |
-| Check the change | `harness verify`. Its last lines give the result, the time against the 60 s target, the slowest step and what only CI runs. After a pass, at most 8 lines, or 10 without the step `measures`, say [what the change made worse](project-settings.md#what-a-change-made-worse). |
+| Check the change | `harness verify`. Its last line gives the result and names each failed check. `help:` says what to run next. After a pass, a warning says [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
@@ -257,7 +257,7 @@ Add custom labels to the actionlint configuration.
 | `py-test` passes, but `py-types` cannot import `pytest` | Install both tools in the project's `.venv`. |
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |
 | Python passes after a restore or a rapid edit | Old bytecode can give a false pass. Set `PYTHONPYCACHEPREFIX` to a new empty folder. |
-| History checks show `SKIP` | There is no merge base, or no Git. Without Git, each tier compares with its own last complete pass. |
+| History checks did not run | There is no merge base, no change on the default branch, or no Git. Without Git, each tier compares with its own last complete pass. |
 | You want a Git hook | In `.git/hooks`, run `harness verify --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
 | A tracked file is missing | `git --literal-pathspecs checkout-index -- "$file"` restores the staged version. Edits that you never staged are lost. |
 

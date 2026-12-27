@@ -161,10 +161,10 @@ tool = "harness"
         (output.status.code(), text)
     }
 
-    /// True when a `FAIL` row names the step `id`.
+    /// True when the check `id` blocks.
     fn fails(text: &str, id: &str) -> bool {
         text.lines()
-            .any(|line| line.starts_with("FAIL") && line.contains(&format!(" {id}")))
+            .any(|line| line.starts_with(&format!("error[{id}]: ")))
     }
 
     /// The branch's edit of its own harness files, then a commit with a bad header.

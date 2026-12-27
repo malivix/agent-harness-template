@@ -315,12 +315,12 @@ tool = "sh"
         let folder = setup.task("feat/a");
         let verify = |code| setup.harness(code, &folder, &["verify", "fast", "--step", "count"]);
         let first = verify(0);
-        assert!(first.contains("1 passed, 0 failed"), "{first}");
+        assert!(first.contains("verify passed: 1 check in "), "{first}");
         let again = verify(0);
-        assert!(again.contains("reused the pass of count"), "{again}");
+        assert!(again.contains("so not run again: count"), "{again}");
         write(&folder, "src/a.txt", "bad\n");
         let bad = verify(1);
-        assert!(bad.contains("FAIL"), "{bad}");
+        assert!(bad.contains("error[count]: "), "{bad}");
         assert!(!setup.repo.join("runs.log").exists(), "the main checkout");
     }
 

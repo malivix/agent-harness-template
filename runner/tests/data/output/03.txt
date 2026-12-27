@@ -1,0 +1,11 @@
+error[runner-test]: stopped at its time limit of 238 s
+  | test guard::removes_the_folder has been running for over 60 seconds
+  | test guard::nothing_stays ... FAILED
+  = note: full log: .artifacts/verify/20261227T121522.288Z/runner-test.log
+  = note: this was the second try, with no other check running
+  = help: find the slow part in the log; a higher `timeout_s` in harness/gates.toml needs the owner
+
+warning: findings that do not block: duplicates (25 findings); read them: .artifacts/verify/20261227T121522.288Z/duplicates.log
+help: run only this check again: `harness verify runner-test`
+error: verify failed: runner-test (time limit); 2 checks passed in 480.6 s
+exit code: 1

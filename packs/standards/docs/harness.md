@@ -23,7 +23,7 @@ The project owns the text outside `<!-- harness:managed:start -->` and `<!-- har
 | Moment | Command | Read in the output |
 | --- | --- | --- |
 | Start a change | `harness workon <type>/<name>` | Last line: the worktree path |
-| Before handover | `harness verify` | The scorecard at the end. FAIL rows name the fix and a log. |
+| Before handover | `harness verify` | The last line: the result and each failed check. `error[<check>]` gives place, reason and what to do. |
 | Single steps, also from a CI failure | `harness verify <step>...` | For `lint@api`, select `lint`. |
 | The spec looks wrong | `harness blocked "<reason>"` | Last line: the report path |
 | Setup looks off | `harness doctor` | Each `BLOCKER` line names one problem. |
@@ -33,8 +33,8 @@ To give each tool more than 480 s, end the install command with `--timeout-s <1 
 
 ### 3.1 Exit codes
 
-- 0: no row failed.
-- 1: a step failed or was `UNKNOWN`.
+- 0: no check failed.
+- 1: a check failed or gave no result.
 - 2: usage error.
 - 3: a harness file is missing or invalid.
 - 4: Git, a pinned tool or the toolchain is missing or has the wrong version.
@@ -78,14 +78,26 @@ A fast step that cannot start within the tier's deadline (default 480 s) fails w
 
 A second run in one checkout waits for `.artifacts/verify.lock`. Do not delete it. Step results are in `<scratch>/quality/<step>.json`, and the last ten log folders in `.artifacts/verify/<time>/`.
 
-| Row | When |
-| --- | --- |
-| FAIL | Non-zero exit, a parsed failure, a timeout, or no start. Fails the run |
-| UNKNOWN | The step has inputs but examined none. Fails the run |
-| DEFER | `defer_to_ci = true` without `--ci` |
-| SKIP | No matching change, or no version control |
-| REPORT | `report_only = true` and the check finished. The output shows its first findings, and the last line counts it apart from the passes. An audit that broke, for example without network, says `DID NOT FINISH`. |
-| GATE-DIFF | The branch removed or changed a default-branch step. |
+The result is on stdout, also when a setting is wrong or a tool is missing. Only a wrong command line and progress go to stderr. A run prints at most 40 lines and 6,000 bytes. When that is too little, notes, reasons and further places go first; the folder in the text has all of it. Each failed check keeps its name, its first finding and its place in the last line, also when the text gets longer.
+
+| On the screen | When | State in `gate.json` |
+| --- | --- | --- |
+| `error[<check>]` | It blocks: a finding, a non-zero exit, a time limit, or no start | `FAIL` |
+| `error[<check>]: no result` | The check has inputs but read none, or its output cannot be read | `UNKNOWN` |
+| `warning[<check>]` | It does not block: a finding of a row that only reports, or of `report_only = true`. An audit that broke, for example without network, says `did not finish`. | `REPORT` or `PASS` |
+| `note: only CI runs` | `defer_to_ci = true` without `--ci` | `DEFER` |
+| `note: did not run` | No matching change, not set up, or no version control | `SKIP` |
+| (nothing) | The branch removed or changed a check of the default branch. `protected-diff` lists the file. | `GATE-DIFF` |
+
+The last line is one of these. Search for `^(error: )?verify (passed|failed|incomplete|did not run|did not finish)`; for a program, read the exit code or `gate.json`.
+
+```text
+verify passed: 8 checks in 0.9 s
+verify passed with warnings: duplicates (25 findings); 8 checks in 0.9 s
+verify incomplete: 1 check did not run (test); 1 check passed in 0.3 s
+error: verify failed: lint (2 findings), test (3 of 40 tests); 6 checks passed in 2.0 s
+error: verify did not run: harness/gates.toml is not valid
+```
 
 ## 4. Hooks
 
@@ -112,6 +124,8 @@ The file has one `[[fast]]`, `[[full]]` or `[[scheduled]]` table per step.
 | `report_only` | True only when no QM row of the step has stage `gate`. A timeout still fails. |
 
 A placeholder is an argument of its own: `{packages}` (changed units), `{core_packages}` (those with `core = true`), `{diff_file}` (the diff from the merge base), `{junit}` (an XML path, instead of `report`) or `{nextest-junit}` (after `--tool-config-file`).
+
+A `report` counts only when the program of the step wrote it. Before the start, the runner sets the time of the old file to a day in 2001 and keeps its text. A tool that leaves the file untouched gives no result. Prefer `{junit}`: each run has its own path.
 
 ## 6. Command rules and protected paths: harness/policy.toml
 
@@ -177,7 +191,7 @@ An exact rule, such as a cycle or a format diff, can go straight to `gate` when 
 
 ### HAR-09 A step that examined nothing fails
 
-- Rule: A step with inputs that reports zero or no `examined` count prints `UNKNOWN` and fails the run, even when `report_only` is true.
+- Rule: A step with inputs that reports zero or no `examined` count gives `no result` and fails the run, even when `report_only` is true.
 - Checked by: `test`.
 
 ### HAR-10 Every step has one QM row

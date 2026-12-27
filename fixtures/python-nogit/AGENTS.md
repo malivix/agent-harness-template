@@ -22,4 +22,4 @@ A tiny Python folder with no git, used to test the harness runner.
 
 ## Done means
 
-`harness verify fast` shows no FAIL row.
+`harness verify fast` ends with `verify passed`.

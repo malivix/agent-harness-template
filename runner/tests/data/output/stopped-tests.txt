@@ -1,0 +1,21 @@
+error[runner-test]: stopped at its time limit of 238 s: 1 of 2,301 tests never ended, and 9 failed
+  never ended:
+    adapters::overlay::guarded::tests::without_the_adapter_the_guard_removes_program_and_folder
+  failed:
+    adapters::overlay::tests::a_doubt_stays_beside_a_finding
+    adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well
+    adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it
+    adapters::overlay::tests::a_test_file_without_a_test_that_runs_is_unknown
+    adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt
+    adapters::overlay::tests::an_old_test_that_fails_now_is_named
+    adapters::overlay::guarded::tests::nothing_that_a_test_started_stays
+    adapters::overlay::tests::a_tree_that_does_not_build_is_neither_red_nor_green
+    checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows
+  = note: the reasons of 9 failures are not in the output: the program was stopped before it printed them
+  = note: full log: .artifacts/verify/20261227T121522.288Z/runner-test.log
+  = note: this was the second try, with no other check running
+  = help: repair the tests that never ended first; a higher `timeout_s` in harness/gates.toml needs the owner
+
+help: run only this check again: `harness verify runner-test`
+error: verify failed: runner-test (time limit; 9 tests failed, 1 never ended); 0 checks passed in 480.6 s
+exit code: 1

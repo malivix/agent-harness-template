@@ -26,7 +26,7 @@ Read the files directly.
 
 | Kind | Written by |
 | --- | --- |
-| `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
+| `verify` | `harness verify`: one record per check that failed or gave no result, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
 | `hook` | No new records. An older version wrote one record per command its policy hook denied |
@@ -51,7 +51,7 @@ The list is closed. Rules pick the class in this order, first match wins. A row 
 | `timeout` | the step hit its timeout |
 | `tool-missing` | the step's program could not start |
 | `config-error` | a finding names a QM that has no quality row for the step |
-| `unknown` | the row is `UNKNOWN` |
+| `unknown` | the check gave no result |
 | `test-integrity` | the step is `test-integrity` or `fails-first` |
 | `policy-deny` | the step is `protected-diff` |
 | `fmt` | a word of the step ID names formatting |

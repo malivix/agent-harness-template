@@ -253,24 +253,23 @@ tool = "harness"
         write(&root, "in/lint.base.sarif", &log(""));
         let (row, text) = verify(&root, &[]);
         assert!(row.contains("never used"), "{row}\n{text}");
-        // Both rows are weak, so the list only counts them. The row of the step names each once.
+        // Both rows are weak, so only the step names them, each once.
         for name in ["type-and-lint-findings", "useless-operations"] {
-            let line = format!("src/a.txt:1: lint-report: {name}: F841: never used");
+            let line = format!("[lint-report]: {name}: F841: never used\n  --> src/a.txt:1\n");
             assert_eq!(text.matches(&line).count(), 1, "one place: {text}");
         }
         assert_eq!(text.matches("never used").count(), 2, "{text}");
-        assert!(text.contains("  weak   2 more in the profile"), "{text}");
 
         // The step that wrote the report has a pass for the same files, so the report counts.
         let (again, reused) = verify(&root, &[]);
-        assert!(reused.contains("reused"), "{reused}");
+        assert!(reused.contains("so not run again"), "{reused}");
         assert!(again.contains("never used"), "{again}\n{reused}");
 
         std::fs::remove_file(root.join("in/lint.sarif")).unwrap();
         let (open, lines) = verify(&root, &[]);
         assert!(!open.contains("never used"), "{open}\n{lines}");
         assert!(open.contains("unknown"), "{open}\n{lines}");
-        assert!(lines.contains("lint-report: examined nothing"), "{lines}");
+        assert!(lines.contains("[lint-report]: no result: "), "{lines}");
         assert!(lines.contains("could read no report"), "{lines}");
         assert!(!lines.contains("request_hash"), "{lines}");
     }
@@ -282,8 +281,7 @@ tool = "harness"
         write(&root, "in/lint.sarif", &log(FOUND));
         write(&root, "in/lint.base.sarif", &log(""));
         let (_, text) = verify(&root, &["fast"]);
-        assert!(!text.contains("more in the profile"), "{text}");
-        let line = "src/a.txt:1: lint-report: useless-operations: F841: never used";
+        let line = "[lint-report]: useless-operations: F841: never used\n  --> src/a.txt:1\n";
         assert!(text.contains(line), "{text}");
     }
 
@@ -303,7 +301,7 @@ tool = "harness"
             "{old}\n{lines}"
         );
         assert!(old.contains(r#""outcome":"unknown""#), "{old}\n{lines}");
-        let why = "\nno step of this run wrote the report: out/lint.sarif\n";
+        let why = "  = note: no step of this run wrote the report: out/lint.sarif\n";
         assert!(lines.contains(why), "{lines}");
     }
 }

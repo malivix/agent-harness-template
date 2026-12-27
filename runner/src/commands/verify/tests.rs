@@ -382,6 +382,8 @@ fn input<'a>(
         report_only: false,
         report_steps: &[],
         reuse: None,
+        reports: None,
+        at_head: None,
     }
 }
 
@@ -446,12 +448,16 @@ fn run_with_every_step_skipped_passes() {
     ];
     let context = context(fixture.root());
     let result = run_steps(&input(fixture.root(), &planned, &context, &quality, &[])).unwrap();
-    let (lines, code) = render::render(&result.rows, fixture.root());
-    assert_eq!(code, ExitCode::Success);
-    let last = lines.last().unwrap();
-    assert!(
-        last.starts_with("0 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped."),
-        "{last}"
+    assert_eq!(render::code_of(&result.rows), ExitCode::Success);
+    let options = parse_options(&args(&["fast"])).unwrap();
+    let lines = text::of_rows(fixture.root(), &options, &result.rows, (&[], None)).lines();
+    assert_eq!(
+        lines,
+        [
+            "note: did not run: a (nothing to compare with)",
+            "note: did not run: b (no crate changed)",
+            "verify passed: 0 checks in 0.0 s"
+        ]
     );
     let record = std::fs::read_to_string(fixture.root().join("target/quality/a.json")).unwrap();
     assert!(record.contains("\"skipped\""), "{record}");
@@ -482,21 +488,20 @@ fn report_only_rows_never_fail() {
         id: "demo".to_owned(),
         kind,
         lines: vec![summary.to_owned(), "detail".to_owned()],
+        shown: render::Shown::default(),
     };
-    let rows = as_reports(vec![
+    let rows = [
         row(RowKind::Fail, "exited with 1"),
         row(RowKind::Unknown, "examined nothing"),
         row(RowKind::Report, "2 findings"),
-    ]);
+    ]
+    .map(as_report);
     let kinds: Vec<RowKind> = rows.iter().map(|each| each.kind).collect();
     assert_eq!(kinds, [RowKind::Report; 3]);
     assert_eq!(rows[0].lines, ["was FAIL: exited with 1"]);
     assert_eq!(rows[1].lines, ["was UNKNOWN: examined nothing"]);
     assert_eq!(rows[2].lines, ["2 findings", "detail"]);
-    assert_eq!(
-        render::render(&rows, Path::new("logs")).1,
-        ExitCode::Success
-    );
+    assert_eq!(render::code_of(&rows), ExitCode::Success);
 }
 
 #[test]
@@ -607,10 +612,7 @@ fn check_step_runs_in_process() {
     let kinds: Vec<RowKind> = result.rows.iter().map(|row| row.kind).collect();
     assert_eq!(kinds, [RowKind::Pass, RowKind::GateDiff]);
     assert!(fixture.root().join("demo.log").exists());
-    assert_eq!(
-        render::render(&result.rows, fixture.root()).1,
-        ExitCode::Success
-    );
+    assert_eq!(render::code_of(&result.rows), ExitCode::Success);
 }
 
 fn sleeping(
@@ -791,7 +793,7 @@ fn default_branch_equal_to_current_branch_is_a_first_run() {
     );
     let reason = local_reason(fixture.root(), "main").unwrap();
     let reason = reason.expect("a first run");
-    assert!(reason.contains("current branch"), "{reason}");
+    assert_eq!(reason, "you are on `main`, and origin/HEAD is not set");
     assert_eq!(
         default_name(fixture.root(), "trunk", Place::Local, &[])
             .unwrap()
@@ -924,7 +926,10 @@ fn file_name_at_head_second_parent_is_a_first_run() {
     fixture.git(&["merge", "--quiet", "--no-ff", "--no-edit", "side"]);
     let reason = local_reason(fixture.root(), "side").unwrap();
     let text = reason.expect("a first run");
-    assert!(text.contains("second parent"), "{text}");
+    assert!(
+        text.starts_with("`side` is merged into the commit that you are on"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -1404,7 +1409,9 @@ fn worktree_runs_the_tools_of_the_main_checkout() {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let env = vec![(OsString::from("PATH"), path)];
     let options = parse_options(&args(&["fast", "--all-crates", "--step", "fmt"])).unwrap();
-    let report = run_in(&worktree, &options, &env, Instant::now()).unwrap();
+    let report = run_in(&worktree, &options, &env, Instant::now())
+        .unwrap()
+        .report();
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
     assert!(!worktree.join(".harness").join("tools").exists());
 }
@@ -1592,7 +1599,9 @@ fn fast(fixture: &Fixture) -> Report {
     let vars: Vec<(OsString, OsString)> = std::env::vars_os()
         .filter(|(name, _)| !name.to_string_lossy().starts_with("GITHUB_") && name != "CI")
         .collect();
-    run_in(fixture.root(), &options, &vars, Instant::now()).unwrap()
+    run_in(fixture.root(), &options, &vars, Instant::now())
+        .unwrap()
+        .report()
 }
 
 /// A new worktree has no environment yet: the failing step says so and names the one fix.
@@ -1603,13 +1612,16 @@ fn a_failing_step_names_the_missing_environment() {
     let fixture = branch_project("verify_no_environment", step, &[("uv.lock", "")]);
     let text = fast(&fixture).lines.join("\n");
     assert!(
-        text.contains("\nenvironment not installed; run uv sync --quiet\n"),
+        text.contains(
+            "\n  = note: the environment of the project is not installed, which can be the cause\n  \
+             = help: install it first: `uv sync --quiet`\n"
+        ),
         "{text}"
     );
-    assert!(!text.contains("fix: install pytest"), "{text}");
+    assert!(!text.contains("install pytest"), "{text}");
     fixture.write(".venv/pyvenv.cfg", "");
     let installed = fast(&fixture).lines.join("\n");
-    assert!(!installed.contains("not installed;"), "{installed}");
+    assert!(!installed.contains("not installed"), "{installed}");
 }
 
 /// A change cannot turn a step off by deleting the file or script it needs, or by making the
@@ -1634,7 +1646,7 @@ fn a_change_cannot_drop_what_a_step_needs() {
         let report = fast(&fixture);
         let text = report.lines.join("\n");
         assert_eq!(report.code, ExitCode::Failed, "{now}: {text}");
-        assert!(text.contains("UNKNOWN   t: "), "{now}: {text}");
+        assert!(text.contains("error[t]: no result: "), "{now}: {text}");
         assert!(text.contains("package.json#scripts.test"), "{now}: {text}");
         assert!(text.contains("harness/gates.toml"), "{now}: {text}");
     }
@@ -1773,7 +1785,7 @@ fn late_builtin_success_becomes_a_timeout_without_a_tier_limit() {
     let output = two_examined(&context(fixture.root()), &mut check);
     let result =
         finish_check(&log, "demo", &check, output, start + Duration::from_secs(2)).unwrap();
-    assert!(matches!(result, Ending::TimedOut{limit} if limit==Duration::from_secs(1)));
+    assert!(matches!(result, Ending::TimedOut{limit, ..} if limit==Duration::from_secs(1)));
     assert!(std::fs::read_to_string(log).unwrap().contains("timeout"));
 }
 
@@ -1815,38 +1827,6 @@ fn deadline_before_start_reports_no_tool_run_and_keeps_failures() {
     }
 }
 
-fn waiting_step() -> StepTime {
-    StepTime {
-        step: "lint".to_owned(),
-        wall_ms: 0,
-        reused: false,
-        deadline_before_start: true,
-    }
-}
-
-#[test]
-fn budget_note_fits_a_full_failure_report_and_keeps_the_log_path() {
-    let mut lines = vec!["FAIL      lint: timeout".to_owned(); render::RUN_MAX - 1];
-    let last = "0 passed, 46 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run";
-    lines.push(last.to_owned());
-    let report = Report {
-        lines,
-        code: ExitCode::Failed,
-    };
-    let report = notes(
-        report,
-        None,
-        Some(budget_note(600, 480, "lint 2 x 300 s")),
-        &vec![waiting_step(); 45],
-    );
-    assert_eq!(report.lines.len(), render::RUN_MAX);
-    assert!(report.lines[0].contains("600 s"));
-    assert!(report.lines[0].contains("Largest: lint 2 x 300 s."));
-    assert!(report.lines[0].starts_with("FAIL      lint: timeout"));
-    assert!(report.lines[0].contains("45 did not start"));
-    assert_eq!(report.lines.last().unwrap(), last);
-}
-
 #[test]
 fn budget_note_names_the_two_largest_totals_in_plan_order() {
     let fixture = Fixture::new("budget_note_names_the_two_largest_totals_in_plan_order");
@@ -1879,25 +1859,14 @@ fn budget_note_names_the_two_largest_totals_in_plan_order() {
     let note = over_budget(Some(Duration::from_secs(480)), &per_unit::split(&run)).unwrap();
     assert_eq!(
         note,
-        "budget: the planned fast steps allow 1400 s, over the 480 s deadline. \
-         Largest: fmt 2 x 200 s, build 1 x 400 s. Check actual step times in timing.json."
+        "the time limits of these checks are 1400 s together, over the 480 s of the run; \
+         largest: fmt 2 x 200 s, build 1 x 400 s; timing.json has the real times"
     );
 }
 
 #[test]
-fn an_expired_tier_can_have_no_configured_overrun() {
-    let report = Report {
-        lines: args(&["failed"]),
-        code: ExitCode::Failed,
-    };
-    let report = notes(report, None, None, &[waiting_step()]);
-    assert!(report.lines[0].contains("1 did not start"));
-    assert!(!report.lines[0].contains("budget:"));
-}
-
-#[test]
-fn full_failure_keeps_the_codex_note_and_unit_budget() {
-    let fixture = Fixture::new("full_failure_keeps_the_codex_note_and_unit_budget");
+fn a_run_that_compared_the_generated_files_names_the_projects_own_codex_keys() {
+    let fixture = Fixture::new("own_codex_keys_note");
     fixture.write(
         "harness/project.toml",
         "version = 1\n[agents]\ntools = [\"codex\"]\n",
@@ -1907,27 +1876,9 @@ fn full_failure_keeps_the_codex_note_and_unit_budget() {
         include_str!("../../../../template/harness/policy.toml"),
     );
     fixture.write(".codex/config.toml", "sandbox_mode = \"read-only\"\n");
-    let planned = [check_step("generated-drift", Verdict::Run)];
-    let mut lines = vec!["FAIL      lint: timeout".to_owned(); render::RUN_MAX - 2];
-    lines.extend(args(&["fix: run lint", "log: run/lint.log"]));
-    let report = Report {
-        lines,
-        code: ExitCode::Failed,
-    };
-    let report = with_key_notes(fixture.root(), report, &planned);
-    let report = notes(
-        report,
-        None,
-        Some(budget_note(600, 480, "lint 2 x 300 s")),
-        &[],
-    );
-    let text = report.lines.join("\n");
-    assert!(
-        text.contains("sandbox_mode") && text.contains("600 s"),
-        "{text}"
-    );
-    assert!(text.ends_with("fix: run lint\nlog: run/lint.log"));
-    assert_eq!(report.lines.len(), render::RUN_MAX);
+    let notes = |verdict| key_notes(fixture.root(), &[check_step("generated-drift", verdict)]);
+    assert!(notes(Verdict::Run).join("\n").contains("sandbox_mode"));
+    assert_eq!(notes(Verdict::Defer), [""; 0]);
 }
 
 #[test]
@@ -2015,102 +1966,6 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
     assert_eq!(plan(Layout::Monorepo, true), plan(Layout::Repo, false));
 }
 
-fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {
-    StepTime {
-        step: id.to_owned(),
-        wall_ms,
-        reused: false,
-        deadline_before_start: false,
-    }
-}
-
-fn timed_report(steps: &[StepTime]) -> Vec<String> {
-    let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
-    let report = Report {
-        lines: vec!["totals".to_owned()],
-        code: ExitCode::Success,
-    };
-    step_time::with_slowest(report, &ci, steps).lines
-}
-
-#[test]
-fn slowest_steps_keep_ties_in_plan_order() {
-    let steps = [
-        elapsed_step("first", 10),
-        elapsed_step("second", 10),
-        elapsed_step("longest", 77),
-        elapsed_step("last", 10),
-        elapsed_step("short", 0),
-    ];
-    assert_eq!(
-        timed_report(&steps),
-        ["Slowest steps (ms) longest=77 first=10 second=10", "totals"]
-    );
-}
-
-#[test]
-fn slowest_steps_distinguish_zero_time_from_unstarted_work() {
-    assert_eq!(
-        timed_report(&[waiting_step(), elapsed_step("tiny", 0)]),
-        ["Slowest steps (ms) tiny=0", "totals"]
-    );
-    assert_eq!(timed_report(&[waiting_step()]), ["totals"]);
-}
-
-#[test]
-fn slowest_steps_replace_unit_names_and_long_ids_with_positions() {
-    let steps = [
-        elapsed_step("build@private\nname", 8),
-        elapsed_step(&"x".repeat(200), 3),
-        elapsed_step("test@api", 6),
-    ];
-    assert_eq!(
-        timed_report(&steps),
-        ["Slowest steps (ms) build@#1=8 test@#3=6 #2=3", "totals"]
-    );
-}
-
-#[test]
-fn slowest_steps_need_a_spare_line_before_the_totals() {
-    let ci = parse_options(&args(&["full", "--ci"])).unwrap();
-    let run = |lines| {
-        let report = Report {
-            lines,
-            code: ExitCode::Success,
-        };
-        step_time::with_slowest(report, &ci, &[elapsed_step("build", 1)]).lines
-    };
-    let mut full = vec!["detail".to_owned(); render::PASS_MAX - 1];
-    full.push("totals".to_owned());
-    assert_eq!(run(full.clone()), full);
-    let spare = full[1..].to_vec();
-    full[render::PASS_MAX - 2] = "Slowest steps (ms) build=1".to_owned();
-    assert_eq!(run(spare), full);
-}
-
-#[test]
-fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
-    let run = |words: &[&str], code| {
-        let options = parse_options(&args(words)).unwrap();
-        let report = Report {
-            lines: vec!["totals".to_owned()],
-            code,
-        };
-        step_time::with_slowest(report, &options, &[elapsed_step("lint", 5)]).lines
-    };
-    let ci = &["full", "--ci"];
-    assert_eq!(
-        run(ci, ExitCode::Success),
-        ["Slowest steps (ms) lint=5", "totals"]
-    );
-    assert_eq!(run(ci, ExitCode::Failed), ["totals"]);
-    assert_eq!(run(&["full"], ExitCode::Success), ["totals"]);
-    assert_eq!(
-        run(&["full", "--ci", "--from-base"], ExitCode::Success),
-        ["totals"]
-    );
-}
-
 /// Cargo quotes the manifest, which a branch can place outside the project.
 #[test]
 fn the_ledger_keeps_no_text_that_cargo_quotes() {
@@ -2150,6 +2005,7 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
         id: format!("check-{kind:?}"),
         kind,
         lines: vec!["failed".to_owned()],
+        shown: render::Shown::default(),
     });
     let mut writes = Vec::new();
     ledger_rows::record(&facts, &rows, |dir, entry, start| {
@@ -2194,6 +2050,7 @@ fn a_failure_record_holds_the_first_finding() {
         id: "step".to_owned(),
         kind: RowKind::Fail,
         lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+        shown: render::Shown::default(),
     });
     let mut causes = Vec::new();
     ledger_rows::record(&facts, &rows, |_, entry, _| {
@@ -2243,10 +2100,15 @@ timeout_s = 600
     repo.git(&["add", file]);
     let opts = parse_options(&args(&["fast", "--staged", "--step", "fmt"])).unwrap();
     let env = vec![(OsString::from("PATH"), std::env::var_os("PATH").unwrap())];
-    let report = run_in(repo.root(), &opts, &env, Instant::now()).unwrap();
+    let report = run_in(repo.root(), &opts, &env, Instant::now())
+        .unwrap()
+        .report();
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
     assert!(
-        report.lines.join("\n").contains("over the 550 s deadline"),
+        report
+            .lines
+            .join("\n")
+            .contains("over the 550 s of the run"),
         "{:?}",
         report.lines
     );

@@ -21,8 +21,7 @@ impl StepLog {
         }
     }
 
-    /// A crowded failed run can keep just the header. Preserve the verdict,
-    /// the log reference and the fix line for the shipped report-stage row.
+    /// Shows the positions of the links instead of the raw streams.
     pub(super) fn present(
         &self,
         row: &mut Row,
@@ -34,6 +33,7 @@ impl StepLog {
             && let Ending::Exited {
                 status: Some(code),
                 parsed: Ok(_),
+                ..
             } = ending
             && *code != 0
             && row.kind == RowKind::Fail
@@ -57,6 +57,7 @@ impl StepLog {
             }
             row.lines.extend(report.positions.iter().cloned());
             row.lines.push(render::log_line(&self.path));
+            row.shown = report.shown(&row.id, *code, &self.path);
         }
     }
 

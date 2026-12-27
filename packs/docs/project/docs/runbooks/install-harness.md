@@ -63,18 +63,18 @@ Continue independent work while you wait.
     Complete step 10 before you rely on the other steps. Until then, `doctor` can report missing tools.
 
 11. Examine the [core instructions](#core-instructions). Run `harness check-harness`. Expect `harness: ok`.
-12. Run `harness verify`. Expect `0 failed, 0 unknown`. Record failures, skips and the steps that only CI runs.
+12. Run `harness verify`. Expect `verify passed`. Record failures, checks that did not run and those that only CI runs.
 
 ### Folder without Git
 
-Edit in place. History checks can show `SKIP` with `no VCS`.
+Edit in place. History checks can say that they did not run (no version control).
 The result is advisory. The owner can review the policy, gates and quality settings by hand.
 
 ### Git repository
 
 1. Run `harness doctor`. The harness installs no Git hooks. If the report names `core.hooksPath`, the owner runs the printed command.
 2. After the default branch contains the installation, run `harness workon chore/harness-smoke`. Check the printed branch and worktree path.
-3. In the new worktree, run `harness verify`. Check for `0 failed, 0 unknown`.
+3. In the new worktree, run `harness verify`. Check for `verify passed` in the last line.
 4. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
 
 For GitHub, the owner requires the `required` check on the default branch and blocks force pushes and deletion.

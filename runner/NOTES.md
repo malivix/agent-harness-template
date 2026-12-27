@@ -22,6 +22,8 @@ Run these in `runner/`. Cargo started elsewhere does not find `rust-toolchain.to
 - Dependencies are pinned with `=`. A new one is the owner's decision. Cargo refuses a crate version younger than 7 days.
 - `unsafe` code is forbidden. `clippy.toml` bans some standard functions and gives the rule ID for each.
 - Write to stdout and stderr only through `src/output.rs`.
+- A text of `verify` is a `Problem`, `Block` or `RunText` of `src/message.rs`. `Row.shown` holds what the screen says, `Row.lines` what `gate.json` and the ledger say. Do not print a row's lines. Tool output goes into `Problem::quote`: no line of it can then start a CI command, and a cut run keeps the line of it that says why. `RunText::lines` hides known tokens (`checks::secrets::hidden`); do not print a problem another way.
+- Whole outputs are in `tests/data/output/`. A failing comparison prints the new text; read it before you copy it into the file.
 - Two test runs in one checkout can delete each other's fixtures (OQ-003). Use separate checkouts for concurrent runs.
 - Integration tests take a folder from `tests/support` (`Scratch`). Unit tests use `fixture::Fixture`.
 
@@ -36,8 +38,12 @@ Of the `[paths]` keys, the code reads only `scratch`. The other folders are fixe
 ## Change a check
 
 - `CheckContext` has two project files. Judge a change by `policy`, the trusted copy. `project` is the branch's copy, which the change can edit.
-- A finding needs a quality row for its QM ID. A step that examined nothing is `UNKNOWN`, so set the examined count.
+- A finding needs a quality row for its QM ID. A step that examined nothing gives `no result`, so set the examined count.
 - A step without `parser` uses the parser with the name of its ID. Generic parsers are in `GENERIC` and all others in `PARSERS`, both in `src/parsers.rs`.
+- `src/parsers/evidence.rs` reads what a test runner prints: one reader per runner, for a whole run and for one that a time limit cut. A reader takes the lines it understands, so that the next one does not read the output of an inner run. Its test data in `tests/data/tests` is real output; record a new version of a runner there. After a time limit only this module reads the output, because a report can be cut.
+- `evidence` never changes whether a step fails. A missing report keeps `examined = 0`.
+- A parser that reads a file takes it through `new_report` in `src/parsers.rs`. Do not compare the time of a file with a clock: that let a report of the last run count.
+- A check that compares with the merge base and can judge open edits on the default branch goes into `HEAD_CHECKS` in `src/verify/plan.rs`. It then gets `HEAD` as the merge base.
 - Add a check that must survive a branch that deletes it to `CORE_CHECKS` in `src/verify/plan.rs` (R-28).
 - Add a file that judges changes to `CORE_PATHS` in `src/checks/protected_diff.rs`. Its `xtask/` prefix stands for `[harness] crate_dir`.
 - Do not move `src/verify/base.rs`. CI looks for that path to decide whether the merge base can run the core checks.

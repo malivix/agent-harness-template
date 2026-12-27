@@ -3,6 +3,8 @@
 
 [profile.default]
 retries = 0
+# One run names all failed tests, not only the first.
+fail-fast = false
 
 # The `test` parser reads this JUnit report at
 # target/nextest/default/junit.xml. JUnit XML is nextest's documented machine-readable output.

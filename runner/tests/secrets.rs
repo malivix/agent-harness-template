@@ -149,7 +149,7 @@ mod tests {
             let (code, text) = verify(&root, &[]);
             assert_eq!(code, Some(1), "{text}");
             assert!(
-                text.contains("notes.txt:1: secrets: new secret: private key;"),
+                text.contains("error[secrets]: new secret: private key\n  --> notes.txt:1\n"),
                 "{text}"
             );
         }
@@ -169,15 +169,15 @@ mod tests {
             let (code, text) = verify(&root, extra);
             assert_eq!(code, Some(1), "{text}");
             assert!(
-                text.contains("FAIL      secrets: 2 failing findings"),
+                text.contains("\nerror: verify failed: secrets (2 findings); "),
                 "{text}"
             );
             assert!(
-                text.contains("notes.txt:2: secrets: new secret: private key;"),
+                text.contains("error[secrets]: new secret: private key\n  --> notes.txt:2\n"),
                 "{text}"
             );
             assert!(
-                text.contains("id_ed25519: secrets: new SSH private key file;"),
+                text.contains("error[secrets]: new SSH private key file\n  --> id_ed25519\n"),
                 "{text}"
             );
             assert!(!text.contains(&line[..8]), "{text}");
@@ -200,7 +200,7 @@ mod tests {
         let (code, text) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains("notes.txt:2: secrets: new secret: private key;"),
+            text.contains("warning[secrets]: new secret: private key\n  --> notes.txt:2\n"),
             "{text}"
         );
     }

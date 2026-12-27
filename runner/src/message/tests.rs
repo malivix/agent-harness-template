@@ -1,0 +1,181 @@
+//! Whole outputs of a run that no check could start, byte for byte, and the rules for all of them.
+
+use std::path::Path;
+
+use super::*;
+use crate::exit::{ExitCode, HarnessError};
+use crate::fixture::Fixture;
+
+const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/output");
+
+/// The whole output as a file of `tests/data/output/` has it, for a project whose runner is
+/// `harness`.
+pub(crate) fn golden(lines: &[String], code: ExitCode) -> String {
+    let text = lines.join("\n").replace("cargo xtask", "harness");
+    format!("{text}\nexit code: {}\n", code as u8)
+}
+
+/// Compares every byte of `text` with the file `name`.
+#[track_caller]
+pub(crate) fn assert_golden(name: &str, text: &str) {
+    let path = format!("{FOLDER}/{name}.txt");
+    let wanted = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(text, wanted, "{path} differs; the new text is:\n{text}");
+}
+
+fn stop(name: &str, error: &HarnessError, root: Option<&Path>) {
+    let lines = stopped(error, root).lines();
+    assert_golden(name, &golden(&lines, error.exit_code()));
+}
+
+#[test]
+fn missing_tools() {
+    let one = |check: &str, tool: &str| Unmet {
+        check: check.to_owned(),
+        fact: format!("{tool} is not installed"),
+        place: ".harness/tools/bin".to_owned(),
+        help: "install the tools: `cargo xtask tools install`".to_owned(),
+    };
+    let checks = vec![
+        one("py-lint", "ruff 0.17.6"),
+        one("py-security", "ruff 0.17.6"),
+        one("py-types", "mypy 2.4.1"),
+    ];
+    stop("06", &HarnessError::Unmet(checks), None);
+}
+
+#[test]
+fn an_unknown_key_in_the_settings() {
+    let fixture = Fixture::new("message_unknown_key");
+    let text = "version = 1\n\n[[fast]]\nid = \"typo\"\nprogam = \"bash\"\n";
+    fixture.write("harness/gates.toml", text);
+    let path = fixture.root().join("harness/gates.toml");
+    let error = crate::config::gates::GatesFile::load(fixture.root()).unwrap_err();
+    assert!(
+        matches!(&error, HarnessError::Config { path: own, .. } if own.ends_with(&path)
+        || path.ends_with(own))
+    );
+    stop("07", &error, Some(fixture.root()));
+}
+
+#[test]
+fn a_wrong_command_line() {
+    let text = wrong_command(
+        "no such check: `py-tset`",
+        &[
+            "a check with a similar name exists: `cargo xtask verify py-test`".to_owned(),
+            "the checks of this project: py-lint, py-test".to_owned(),
+        ],
+    );
+    assert_golden("09", &golden(&[text], ExitCode::Usage));
+}
+
+#[test]
+fn an_environment_that_is_not_there() {
+    let error = HarnessError::Environment {
+        what: "cannot run git: No such file or directory (os error 2)".to_owned(),
+        install: "install Git, then run the command again".to_owned(),
+    };
+    stop("no-git", &error, None);
+}
+
+/// The folder of the caller is in the text, so no file can hold all of it.
+#[test]
+fn a_folder_outside_a_repository() {
+    let error = HarnessError::Environment {
+        what: "git rev-parse failed: fatal: not a git repository".to_owned(),
+        install: "run it in a repository".to_owned(),
+    };
+    let lines = stopped(&error, None).lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].starts_with("error: verify did not run: "));
+    assert!(lines[0].ends_with(" is not in a Git repository"));
+    assert!(lines[1].starts_with("help: go to your project, or make this folder one: `git init`"));
+}
+
+/// The words that only a developer of the harness knows (plan of the output, section 3.3).
+#[test]
+fn no_output_has_a_word_of_the_old_form() {
+    const OLD: [&str; 21] = [
+        "FAIL ",
+        "PASS",
+        "REPORT",
+        "UNKNOWN",
+        "SKIP",
+        "INCOMPLETE",
+        "BLOCKER",
+        "DEFER",
+        "GATE",
+        "merge base",
+        "merge-base",
+        "first run",
+        "core step",
+        "examined",
+        "fix: ",
+        "xtask",
+        " step",
+        " tier",
+        "QM-",
+        " 0 failed",
+        "do not gate",
+    ];
+    let mut read = 0;
+    for entry in std::fs::read_dir(FOLDER).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for word in OLD {
+            assert!(!text.contains(word), "{} has `{word}`", path.display());
+        }
+        read += 1;
+    }
+    assert!(read >= 15, "only {read} files");
+}
+
+/// A terminal has more commands than colours: links, titles, character sets, and marks that turn
+/// the reading direction around.
+#[test]
+fn no_command_for_a_terminal_is_left() {
+    for (text, wanted) in [
+        ("\u{1b}[1;31mred\u{1b}[0m", "red"),
+        (
+            "\u{1b}]8;;http://a.example\u{1b}\\link\u{1b}]8;;\u{1b}\\",
+            "link",
+        ),
+        ("\u{1b}]0;title\u{7}text", "text"),
+        ("\u{1b}(Bhide\u{1b}[?25l", "hide"),
+        ("open\u{1b}]0;never ends", "open"),
+        ("a\u{202e}b\u{2066}c", "a?b?c"),
+        ("10%\r20%\rdone\r", "10% 20% done"),
+        ("a\u{7}b\u{9b}c", "a?b?c"),
+        ("end\u{1b}", "end"),
+    ] {
+        assert_eq!(plain(text), wanted, "{text:?}");
+    }
+}
+
+/// The log of a CI run can be public.
+#[test]
+fn no_known_token_is_on_the_screen() {
+    let token = format!("gh{}_{}", 'p', "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    let key = format!("-----BEGIN {} KEY-----", "PRIVATE");
+    let body = "MC4CAQAwBQYDK2VwBCIEIJ8qk3vYx0sTn5bWm2LrPzQeUaHd";
+    let mut problem = Problem::new("test", format!("refused {token}"));
+    problem.quote = vec![
+        format!("token={token}"),
+        // The cut must not leave a part of it.
+        format!("{}{token}", " x".repeat(190)),
+        key,
+        body.to_owned(),
+        "after it".to_owned(),
+    ];
+    let text = RunText {
+        blocks: vec![Block::error(vec![problem])],
+        ..RunText::default()
+    };
+    let text = text.lines().join("\n");
+    assert!(!text.contains(&token[..20]), "{text}");
+    assert!(!text.contains(&body[..20]), "{text}");
+    assert!(text.contains("  | token=[hidden: GitHub token]"), "{text}");
+    assert!(text.contains("[hidden: private key]"), "{text}");
+    assert!(text.contains("after it"), "{text}");
+}

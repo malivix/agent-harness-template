@@ -1,0 +1,5 @@
+=== RUN   TestBad
+    s_test.go:8: bad
+--- FAIL: TestBad (0.00s)
+=== RUN   TestSlow
+

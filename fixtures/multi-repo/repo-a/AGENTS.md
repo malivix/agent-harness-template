@@ -22,4 +22,4 @@ A git repo in the multi-repo fixture. Standards come from the workspace root (`.
 
 ## Done means
 
-`harness verify fast` shows no FAIL row.
+`harness verify fast` ends with `verify passed`.

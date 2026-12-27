@@ -8,13 +8,32 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 - Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
 - Install the new program first. 0.4.0 does not know the step `measures` and the key `reports`, and stops with an error when your `harness/gates.toml` has one of them.
+- The text of `harness verify` is new. A script or hook that searches it for `FAIL`, `UNKNOWN`, `INCOMPLETE` or `0 failed` finds nothing any more. Use the exit code, which stays the same, or `gate.json` and `failures.json` in the run folder. For text, search for `^(error: )?verify (passed|failed|incomplete|did not run|did not finish)`.
+- A wrong setting and a missing tool are now reported on stdout, like every other result. Only a wrong command line and the progress of a CI run are on stderr.
+- The CI lines `Step results` and `Slowest steps` are gone. `gate.json` and `timing.json` have the same facts. All that the checks of the default branch printed is in `target/merge-base.log`, or in `.harness/out/merge-base.log` with an installed runner.
 
 **What is new**
 
-- `harness verify` also computes measures about your change in the new step `measures`. It only reports. An upgrade names the steps that your `harness/gates.toml` lacks and where to copy them from. Nearly all new measures are weak so far: the last lines of a run give only the number of their findings, and `profile.md` in the run folder names them.
-- With the step `measures`, what your change made worse takes at most 8 lines, not 10.
+- `harness verify` says each problem in one form: `error[<check>]`, what is wrong, where, and what to do. The last line names every failed check and is never cut, and the line before it is the command that runs only the failed checks again.
+- Each failed test shows its name, its place and why it failed, with the expected and the actual value. This works for `cargo test`, `cargo nextest`, pytest, `unittest`, `go test`, vitest and `node --test`, with a JUnit report and without one. For another runner, such as jest, the end of its output is shown.
+- When a test step hits its time limit, the text names the tests that never ended first, then those that had failed. It says how long compiling took, when that was a tenth of the time or more.
+- With many failed checks there is no room for all that their programs printed. Each still shows the one line that says why, and the text names the log of each check.
+- A build that fails shows its first error with the place, not only the end of the log.
+- A known token or private key that a tool prints is not on the screen: `[hidden: GitHub token]` stands there. The log in the run folder keeps it. Links, titles and marks that turn the reading direction around are taken out too.
+- `harness verify | head -1` keeps the exit code of the run and prints no error about the pipe.
+- A wrong setting in a staged file names the file of your project, not a copy that is gone.
+- A crash names the signal, for example `signal 11 (SIGSEGV)`, and the test when the output names it.
+- More than 6 failed tests are one list with up to 20 names.
+- New projects run pytest with `-v`, `gotestsum` with `--format standard-verbose` and nextest with `fail-fast = false`. Then a step that is stopped can name the test that still ran, and one run names all failed tests. An existing project can copy this into `harness/gates.toml` and `.config/nextest.toml`.
+- A problem in `harness/gates.toml` shows the line, and a mistyped key, check or option gets the name that it resembles.
+- All missing tools are named at once, each with its check.
+- A pull request in CI has one last line for both passes. A problem that the checks of the default branch found says so.
+- `harness verify` also computes measures about your change in the new step `measures`. It only reports. An upgrade names the steps that your `harness/gates.toml` lacks and where to copy them from. Nearly all new measures are weak so far: only `profile.md` in the run folder names their findings.
+- What your change made worse is one warning with the first findings and the file that has all of them.
 - A copied-code check that cannot read a file, for example one above 8 MiB, names the file and does not fail the run. Leave such a file out with `[duplicates] skip` in `harness/project.toml`.
 - A line break in a file name cannot start a line of its own in the output of a check.
+- After a failed build, a test step no longer shows the failed tests of the run before. A report counts only when the program of this step wrote it. When it did not, the text says that the report is older.
+- With open edits on the default branch, `harness verify test-integrity`, `test-lists` and `protected-diff` find what `harness check` finds. Before, they were skipped. A step with the stage `gate` can now fail there.
 
 ## 0.4.0
 

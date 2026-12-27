@@ -101,6 +101,7 @@ fn reason_of(error: &HarnessError) -> Reason {
         HarnessError::Config { .. } => Reason::UnknownForm,
         HarnessError::Environment { .. }
         | HarnessError::Usage(_)
-        | HarnessError::PendingCopy(_) => Reason::Unreadable,
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Unmet(_) => Reason::Unreadable,
     }
 }

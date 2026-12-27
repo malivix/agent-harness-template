@@ -37,7 +37,7 @@ Run `{{runner}} verify` before handover (`verify` skill). Run affected tests it 
 
 ## Done means
 
-Resolve FAIL and UNKNOWN rows. Commit your work on your branch. Unless you changed only project documents (no agent instructions or standards), or one internal source file (no schema, dependency, security, harness or CI code) and its tests, use the `review-change` skill on your change, even if you cannot commit, and fix what it confirms. If the project has a remote, open a pull request and confirm CI on its head.
+`{{runner}} verify` must end with `verify passed`. Commit your work on your branch. Unless you changed only project documents (no agent instructions or standards), or one internal source file (no schema, dependency, security, harness or CI code) and its tests, use the `review-change` skill on your change, even if you cannot commit, and fix what it confirms. If the project has a remote, open a pull request and confirm CI on its head.
 
 Start each reply with the result, in plain words for a reader without context.
 Report a change in at most 100 words: **Result** (one line per feature or fix: what it does for the user, merged or not), **Checked** (one line), **Not checked** (one line), **Decide** (owner only). Leave out internal names, counts, PR numbers and file names (without Git, name the changed files). Beyond that, add one line for each failure, other problem, skipped check, corrected test and unrequested choice.

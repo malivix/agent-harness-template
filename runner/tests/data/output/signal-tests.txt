@@ -1,0 +1,8 @@
+error[test]: test `a.test.ts > says why it failed` failed: expected 1 to be 2
+
+error[test]: test `demo tests::aborts` failed: signal 6 (SIGABRT) stopped it
+  = note: `demo` was stopped by signal 11 (SIGSEGV)
+
+help: run only this check again: `harness verify test`
+error: verify failed: test (2 findings); 0 checks passed in 1.6 s
+exit code: 1

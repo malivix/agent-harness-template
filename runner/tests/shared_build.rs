@@ -92,7 +92,10 @@ tool = "cargo"
         let (passed, text) = verify(&good, &env);
         assert!(passed, "{text}");
         let (wrong, report) = verify(&bad, &env);
-        assert!(!wrong && report.contains("FAIL"), "{report}");
+        assert!(
+            !wrong && report.contains("test `is_one` failed"),
+            "{report}"
+        );
         std::fs::remove_dir_all(&base).unwrap();
     }
 

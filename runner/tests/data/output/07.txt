@@ -1,0 +1,8 @@
+error[config]: unknown key `progam` in the check `typo`
+  --> harness/gates.toml:5:1
+  |
+5 | progam = "bash"
+  | ^^^^^^
+  = help: a key with a similar name exists: `program`
+error: verify did not run: harness/gates.toml is not valid
+exit code: 3

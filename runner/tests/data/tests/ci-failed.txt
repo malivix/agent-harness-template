@@ -1,0 +1,96 @@
+
+running 2301 tests
+test adapters::coverage::tests::a_path_that_fits_two_folders_names_no_file ... ok
+test adapters::coverage::tests::a_go_profile_names_files_by_their_module ... ok
+test adapters::coverage::tests::a_missing_report_is_unknown_and_so_is_none_at_all ... ok
+test adapters::overlay::tests::a_doubt_stays_beside_a_finding ... FAILED
+test adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt ... FAILED
+test adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well ... FAILED
+test adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it ... FAILED
+test adapters::overlay::tests::an_old_test_that_fails_now_is_named ... FAILED
+test checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows ... FAILED
+test engine::flow::tests::random::all_of_go_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_python_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_rust_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_typescript_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+
+failures:
+
+---- adapters::overlay::tests::a_doubt_stays_beside_a_finding stdout ----
+
+thread 'adapters::overlay::tests::a_doubt_stays_beside_a_finding' (5380) panicked at src/adapters/overlay/tests.rs:242:5:
+unknown: a part was not read
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt stdout ----
+
+thread 'adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt' (5423) panicked at src/adapters/overlay/tests.rs:282:5:
+assertion `left == right` failed
+  left: "clear"
+ right: "unknown: a part was not read"
+
+---- adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well stdout ----
+
+thread 'adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well' (5384) panicked at src/adapters/overlay/tests.rs:216:5:
+assertion `left == right` failed
+  left: "unknown: a part was not read"
+ right: "clear"
+
+---- adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it stdout ----
+
+thread 'adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it' (5387) panicked at src/adapters/overlay/tests.rs:118:5:
+assertion `left == right` failed
+  left: ["unknown: a part was not read", "unknown: a part was not read"]
+ right: ["clear", "clear"]
+
+---- adapters::overlay::tests::an_old_test_that_fails_now_is_named stdout ----
+
+thread 'adapters::overlay::tests::an_old_test_that_fails_now_is_named' (6353) panicked at src/adapters/overlay/tests.rs:149:5:
+clear
+
+---- checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows stdout ----
+
+thread 'checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows' (9099) panicked at src/checks/measures/tests.rs:51:5:
+assertion failed: matches!(form.unwrap().outcome, Outcome::Clear { .. })
+
+
+failures:
+    adapters::overlay::tests::a_doubt_stays_beside_a_finding
+    adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well
+    adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it
+    adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt
+    adapters::overlay::tests::an_old_test_that_fails_now_is_named
+    checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows
+
+test result: FAILED. 2291 passed; 6 failed; 4 ignored; 0 measured; 0 filtered out; finished in 55.10s
+
+
+    Blocking waiting for file lock on build directory
+   Compiling serde_core v1.0.229
+   Compiling memchr v2.8.3
+   Compiling zmij v1.0.23
+   Compiling regex-syntax v0.8.12
+   Compiling camino v1.2.6
+   Compiling serde v1.0.229
+   Compiling thiserror v2.0.21
+   Compiling serde_json v1.0.154
+   Compiling winnow v1.0.5
+   Compiling aho-corasick v1.1.5
+   Compiling itoa v1.0.19
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling bstr v1.14.0
+   Compiling regex-automata v0.4.19
+   Compiling semver v1.0.28
+   Compiling serde_spanned v1.1.3
+   Compiling cargo-platform v0.3.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling log v0.4.35
+   Compiling harness-runner v0.4.0 (/home/me/demo/runner)
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling toml v1.2.2+spec-1.1.0
+   Compiling cargo_metadata v0.23.1
+   Compiling regex v1.13.2
+   Compiling globset v0.4.21
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 27s
+     Running unittests src/lib.rs (/home/me/branch.build/target/harness-19c918ae48b465cc/debug/build/harness-runner/28cfcbe3bf0f7efb/out/harness_runner-28cfcbe3bf0f7efb)
+error: test failed, to rerun pass `--lib`

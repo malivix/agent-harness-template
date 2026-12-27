@@ -31,6 +31,12 @@ fn pattern(text: &str) -> Regex {
 
 /// A terminal colour sequence.
 static COLOUR: LazyLock<Regex> = LazyLock::new(|| pattern("\u{1b}\\[[0-9;]*[A-Za-z]"));
+
+/// `text` without the colours of a terminal.
+pub(super) fn without_colour(text: &str) -> std::borrow::Cow<'_, str> {
+    COLOUR.replace_all(text, "")
+}
+
 /// A `node --test` total.
 static NODE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?:ℹ|#) (?:pass|fail) (\d+)$"));
 /// A `node --test` pass of a file with no test, in its own form.
@@ -85,7 +91,7 @@ pub fn parse(
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let text = COLOUR.replace_all(&text, "");
+    let text = without_colour(&text);
     match tests_run(&text) {
         Some(count) => parsed.examined = count,
         None => parsed.note = Some(UNCOUNTED.to_owned()),

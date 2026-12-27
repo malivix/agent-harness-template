@@ -228,12 +228,12 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-258: `HARNESS_CI_UNAVAILABLE=1` marks local deferrals unknown. Local access proves no worker access.
 - R-259: Go tools may be restored from a trusted image bound to compiler, platform and pins.
 - R-261: An explicit trial can require a verified tool image instead of a source build.
-- R-268: A passing CI gate prints one line with the status of each step.
+- R-268: A passing CI gate prints one line with the status of each step. `output-form` proposes to end this.
 - R-269: A worker can check its runner pins before CI, without running the copy.
 - R-270: `rust_on_runner_miss` delays Rust setup until the fallback needs it.
 - R-272: Two tool sets may share a worker, staged by digest.
 - R-277: With Issues disabled, a scheduled failure is reported in the job summary and stays red.
-- R-280: That line shows the finding count of each REPORT step.
+- R-280: That line shows the finding count of each REPORT step. `output-form` proposes to end this.
 - R-282: The CI row of a failed scheduled link run prints the first 20 positions as `path:line:column`, with no URL. The scheduled workflow uploads the log with the whole list (R-394).
 - R-285: Go tools and Lychee restore together in one step.
 - R-286: Review notices are counted separately.
@@ -246,7 +246,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-302: The packaged install verifies all four release proofs before installation.
 - R-307: The merge-base build reserves its path as in R-295.
 - R-316: Each default-branch push has its own `ci` concurrency group.
-- R-325: Online link timeouts without errors give a REPORT row in CI.
+- R-325: Online link timeouts without errors give a warning in CI.
 - R-326: `runner-test` uses 8 test threads in CI.
 - R-328: `[ci] cache_paths` is opt-in. Only passing default-branch pushes save the build cache.
 - R-331: `[[ci.jobs]]` runs named full steps in parallel jobs or shards.

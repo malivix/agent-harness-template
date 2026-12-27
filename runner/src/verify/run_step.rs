@@ -565,10 +565,21 @@ fn send_signal(group: &str, signal: &str, limit: Duration) -> std::io::Result<()
     wait_for_signal(&mut helper, limit)
 }
 
+#[cfg(unix)]
+fn signal_of(status: ExitStatus) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(&status)
+}
+
+#[cfg(not(unix))]
+fn signal_of(_: ExitStatus) -> Option<i32> {
+    None
+}
+
 fn ended(status: ExitStatus, start: Instant) -> ProgramRun {
     ProgramRun {
         output: ProgramOutput {
             status: status.code(),
+            signal: signal_of(status),
             ..ProgramOutput::default()
         },
         wall: start.elapsed(),

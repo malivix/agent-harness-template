@@ -3,6 +3,7 @@
 use super::{Ending, Place, RunInput, config, run_step, write_log};
 use crate::checks;
 use crate::exit::HarnessError;
+use crate::verify::plan;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -38,7 +39,8 @@ pub(super) fn run_check(
         ))
     })?;
     check.tools_root = Some(input.tools_root.to_path_buf());
-    let result = (entry.run)(input.context, check);
+    let at_head = input.at_head.filter(|_| plan::compares_with_head(id));
+    let result = (entry.run)(at_head.unwrap_or(input.context), check);
     finish_check(log, id, check, result, Instant::now())
 }
 
@@ -57,9 +59,7 @@ pub(super) fn finish_check(
             .err()
             .map_or_else(String::new, |error| error.to_string());
         write_log(log, &format!("xtask check {id}: timeout\n{detail}\n"))?;
-        return Ok(Ending::TimedOut {
-            limit: deadline.limit,
-        });
+        return Ok(super::out_of_time(deadline.limit));
     }
     let output = result?;
     let mut text = format!("xtask check {id}: {} examined\n", output.examined);

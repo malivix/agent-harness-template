@@ -5,6 +5,8 @@
 pub struct ProgramOutput {
     /// The exit status, or `None` when a signal ended the program.
     pub status: Option<i32>,
+    /// The signal that ended the program, when one did and the system names it.
+    pub signal: Option<i32>,
     /// Everything the program wrote to stdout.
     pub stdout: Vec<u8>,
     /// Everything the program wrote to stderr.

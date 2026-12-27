@@ -41,7 +41,7 @@ harness tools install --tier fast
 harness verify
 ```
 
-Expect `0 failed, 0 unknown`. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
+Expect `verify passed` in the last line. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
 
 Next, follow [the owner's job](docs/guide/README.md#5-the-owners-job) to protect the default branch. To use only the instruction text, without the runner, see the [text-only start](docs/guide/text-only-start.md).
 

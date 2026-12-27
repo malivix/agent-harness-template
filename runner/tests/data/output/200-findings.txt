@@ -1,0 +1,13 @@
+error[links]: the link target `a.md` does not exist in 200 places
+  --> docs/guide.md:1
+  --> docs/guide.md:2
+  --> docs/guide.md:3
+  --> docs/guide.md:4
+  --> docs/guide.md:5
+  --> docs/guide.md:6
+  = note: 194 more: .artifacts/verify/20261227T121522.288Z/links.log
+  = help: correct the path, or remove the link
+
+help: run only this check again: `harness verify links`
+error: verify failed: links (200 findings); 0 checks passed in 0.4 s
+exit code: 1

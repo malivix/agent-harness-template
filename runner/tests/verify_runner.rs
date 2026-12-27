@@ -90,7 +90,9 @@ mod tests {
         ParseContext {
             spec: &NONE,
             root,
+            folder: root,
             started: std::time::SystemTime::now(),
+            old: None,
             merge_base: None,
             question: None,
         }
@@ -294,6 +296,8 @@ mod tests {
             report_only: false,
             report_steps: &[],
             reuse: None,
+            reports: None,
+            at_head: None,
         })
         .unwrap();
         assert!(started.elapsed() < Duration::from_secs(10));

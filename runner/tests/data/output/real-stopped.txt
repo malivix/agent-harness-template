@@ -1,0 +1,8 @@
+error[config]: unknown key `sheduled`
+  --> harness/gates.toml:57:3
+   |
+57 | [[sheduled]]
+   |   ^^^^^^^^
+   = help: a key with a similar name exists: `scheduled`
+error: verify did not run: harness/gates.toml is not valid
+exit code: 3

@@ -1,7 +1,7 @@
 # The typescript pack (design D-5), for TypeScript and plain JavaScript. Schema: docs/packs.md.
 # Every step runs what the project itself set up: its npm scripts, or its own copy of a tool in
 # node_modules/.bin. So the pack pins no tool, and a step whose tool the project does not use
-# is a SKIP row (`uses`).
+# does not run (`uses`).
 
 version = 1
 
@@ -121,7 +121,7 @@ parallel = true
 
 # QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
 # vitest, jest and TAP print for a failed test are findings; else the failed run is one. A run
-# in which those runners or mocha count no test is UNKNOWN.
+# in which those runners or mocha count no test gives no result.
 [[gates.fast]]
 id = "ts-test"
 program = "npm"

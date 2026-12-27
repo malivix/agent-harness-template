@@ -30,6 +30,7 @@ use crate::config::gates::{
 };
 use crate::config::project::Project;
 use crate::exit::HarnessError;
+use crate::message;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
 use crate::verify::uses::{Uses, lost, uses};
 use crate::walk;
@@ -192,8 +193,19 @@ pub(crate) fn plan_for_project(
 const HISTORY_CHECKS: &[&str] = &["commits"];
 
 /// The checks that compare with `HEAD` when it is the merge base. Before the first commit of a
-/// branch, they judge the uncommitted change (QM-22).
-const HEAD_CHECKS: &[&str] = &["duplicates"];
+/// branch, and on the default branch, they judge the uncommitted change as `harness check` does.
+/// `commits` is not one of them: there is no commit to judge yet.
+const HEAD_CHECKS: &[&str] = &[
+    "duplicates",
+    "protected-diff",
+    "test-integrity",
+    "test-lists",
+];
+
+/// True for a check that judges uncommitted work against `HEAD`.
+pub(crate) fn compares_with_head(id: &str) -> bool {
+    HEAD_CHECKS.contains(&id)
+}
 
 /// True unless the run is `--pre-commit` and `step` is a program step without
 /// `pre_commit = true` (R-336), or a check of [`HISTORY_CHECKS`] (R-345).
@@ -390,14 +402,19 @@ fn harness_step(id: &str) -> Step {
 fn check_filter(filter: &[String], known: &[&str]) -> Result<(), HarnessError> {
     for id in filter {
         if !known.contains(&id.as_str()) {
-            return Err(HarnessError::Usage(format!(
-                "unknown step `{id}`; known steps: {}",
-                if known.is_empty() {
-                    "none".to_owned()
-                } else {
-                    known.join(", ")
-                }
-            )));
+            let mut helps = Vec::new();
+            if let Some(near) = message::near(id, known.iter().copied()) {
+                helps.push(format!(
+                    "a check with a similar name exists: `cargo xtask verify {near}`"
+                ));
+            }
+            helps.push(if known.is_empty() {
+                "harness/gates.toml has no check that can run here".to_owned()
+            } else {
+                format!("the checks of this project: {}", known.join(", "))
+            });
+            let fact = format!("no such check: `{id}`");
+            return Err(HarnessError::Usage(message::wrong_command(&fact, &helps)));
         }
     }
     Ok(())
@@ -459,7 +476,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
         // check_history already refused a CI run without history, so this is a local run or
         // a run on the default-branch tip: fail closed.
         let reads_head = input.history == History::LocalTip
-            && matches!(&step.action, Action::Check(id) if HEAD_CHECKS.contains(&id.as_str()));
+            && matches!(&step.action, Action::Check(id) if compares_with_head(id));
         if needs_merge_base(input.registry, step) && !reads_head {
             return Verdict::Skip("no merge base".to_owned());
         }

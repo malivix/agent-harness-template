@@ -1,0 +1,5 @@
+error[check-1]: the link target `1.md` does not exist
+  --> docs/guide.md:1
+  = help: correct the path, or remove the link
+verify failed: check-1 (1 finding); 0 checks passed in 0.3 s; `--report-only` ends with 0
+exit code: 0

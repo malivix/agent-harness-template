@@ -1,0 +1,38 @@
+=== RUN   TestAdd
+    calc_test.go:7: Add(1, 2) = -1, want 3
+--- FAIL: TestAdd (0.00s)
+=== RUN   TestTable
+=== RUN   TestTable/one
+    calc_test.go:14: got:  "one"
+        want: "x"
+=== RUN   TestTable/two_words
+    calc_test.go:14: got:  "two words"
+        want: "x"
+--- FAIL: TestTable (0.00s)
+    --- FAIL: TestTable/one (0.00s)
+    --- FAIL: TestTable/two_words (0.00s)
+=== RUN   TestPasses
+--- PASS: TestPasses (0.00s)
+FAIL
+FAIL	example.com/demo/calc	0.060s
+=== RUN   TestNil
+--- FAIL: TestNil (0.00s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x2 addr=0x0 pc=0x100f26cb8]
+
+goroutine 19 [running]:
+testing.tRunner.func1.2({0x10107e770, 0x1010b8f80})
+	/opt/go/src/testing/testing.go:2125 +0x1a0
+testing.tRunner.func1()
+	/opt/go/src/testing/testing.go:2128 +0x2c8
+panic({0x10107e770?, 0x1010b8f80?})
+	/opt/go/src/runtime/panic.go:859 +0x120
+example.com/demo/panics.TestNil(0x3c8a30ce0248?)
+	<root>/panics/p_test.go:7 +0x8
+testing.tRunner(0x3c8a30ce0248, 0x10109b738)
+	/opt/go/src/testing/testing.go:2195 +0xc4
+created by testing.(*T).Run in goroutine 1
+	/opt/go/src/testing/testing.go:2260 +0x3b8
+FAIL	example.com/demo/panics	0.062s
+FAIL
+

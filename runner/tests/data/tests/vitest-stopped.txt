@@ -1,0 +1,13 @@
+
+ RUN  v4.0.0 <root>
+
+ ❯ src/calc.test.ts (4 tests | 3 failed) 5ms
+     ✓ is quiet 0ms
+     × adds 3ms
+       → expected 1 to be +0 // Object.is equality
+     × also adds 1ms
+       → expected 1 to be +0 // Object.is equality
+     × group > has a name 1ms
+       → expected { name: 'a' } to deeply equal { name: 'b' }
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

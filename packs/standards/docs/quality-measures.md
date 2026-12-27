@@ -140,7 +140,7 @@ Only a [timeout](harness.md#33-verify) fails the run, never a missed budget.
 
 ### 4.2 Scheduled steps
 
-The core pack supplies `links-online` (QM-82). With `--ci`, timeouts and no error give a REPORT row.
+The core pack supplies `links-online` (QM-82). With `--ci`, timeouts and no error give a warning.
 
 ## 5. Ratchet files
 

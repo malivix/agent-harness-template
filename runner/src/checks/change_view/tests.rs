@@ -27,11 +27,17 @@ fn read_view(fixture: &Fixture, base: &str, records: &[StepRecord]) -> Vec<Strin
     })
 }
 
-/// The lines at the end of a run in which no row was judged.
+/// The findings at the end of a run in which no row was judged, as the log has them.
 fn shown(fixture: &Fixture, view: &View) -> Vec<String> {
     let folder = fixture.root().join("target");
     std::fs::create_dir_all(&folder).unwrap();
-    profile::finish(None, &folder, Some(&view.findings()))
+    let done = profile::finish(None, &folder, Some(&view.findings()));
+    assert_eq!(done.faults, [""; 0]);
+    if done.found.is_empty() {
+        return Vec::new();
+    }
+    let log = std::fs::read_to_string(done.log.unwrap()).unwrap();
+    log.lines().map(|line| format!("  {line}")).collect()
 }
 
 fn with_context<T>(fixture: &Fixture, base: &str, act: impl Fn(&CheckContext<'_>) -> T) -> T {
@@ -78,7 +84,6 @@ fn view(old: Files<'_>, new: Files<'_>, message: Option<&str>) -> Vec<String> {
     let lines = read_view(&fixture, &base, &[]);
     lines
         .into_iter()
-        .skip(1)
         .map(|line| bare(&line).trim().to_owned())
         .collect()
 }
@@ -413,7 +418,7 @@ fn a_trailer_or_another_commit_is_no_reason_for_a_dependency() {
     fixture.commit("feat: a");
     fixture.write("README.md", "a\n");
     fixture.commit("docs: a\n\nThe debug output was hard to read.\n");
-    assert_eq!(read_view(&fixture, &base, &[]).len(), 2);
+    assert_eq!(read_view(&fixture, &base, &[]).len(), 1);
 }
 
 #[test]
@@ -449,7 +454,7 @@ fn a_hint_names_the_trailer_of_the_project() {
         shown(&fixture, &view)
     });
     assert!(
-        lines[1].ends_with(" (reason: `Proof: <why in 8 words>` in a commit)"),
+        lines[0].ends_with(" (reason: `Proof: <why in 8 words>` in a commit)"),
         "{lines:?}"
     );
 }
@@ -478,11 +483,10 @@ fn a_medium_line_says_where_its_reason_goes() {
             "`Duplicate-code: <file> <why in 8 words>` in a commit",
         ),
     ];
-    assert_eq!(lines.len(), 5, "{lines:#?}");
-    for (line, (measure, place)) in lines.iter().skip(1).zip(wanted) {
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    for (line, (measure, place)) in lines.iter().zip(wanted) {
         assert!(line.starts_with(&format!("  medium {measure}")), "{line}");
         assert!(line.ends_with(&format!(" (reason: {place})")), "{line}");
-        assert!(line.chars().count() <= 200, "{line}");
     }
 }
 
@@ -633,7 +637,7 @@ fn a_later_trailer_gives_the_reason_for_a_fix() {
     let base = fixture.commit("chore: start");
     fixture.write("src/a.py", "a = 2\n");
     fixture.commit("fix: a");
-    assert_eq!(read_view(&fixture, &base, &[]).len(), 2);
+    assert_eq!(read_view(&fixture, &base, &[]).len(), 1);
     fixture.write("README.md", "a\n");
     fixture.commit("docs: a\n\nThe text.\n\nTest-change: only the real device shows the fault");
     assert_eq!(read_view(&fixture, &base, &[]), [""; 0]);
@@ -650,7 +654,7 @@ fn a_test_after_the_fix_counts() {
     fixture.commit("test: b");
     fixture.write("src/a.py", "a = 2\n");
     fixture.commit("fix: a");
-    assert_eq!(read_view(&fixture, &base, &[]).len(), 2);
+    assert_eq!(read_view(&fixture, &base, &[]).len(), 1);
     fixture.write("tests/test_a.py", "a = 1\n");
     assert_eq!(read_view(&fixture, &base, &[]), [""; 0]);
     fixture.commit("test: a");
@@ -677,9 +681,9 @@ fn record(qm: &str, count: usize) -> StepRecord {
     }
 }
 
-/// At most ten lines, medium first, and the rest in the log.
+/// Medium first, and all of them in the log. The end of the run shows the first ones.
 #[test]
-fn the_view_is_short_and_shows_the_copies() {
+fn the_view_has_the_medium_findings_first_and_the_copies() {
     let fixture = Fixture::new("change_view_short");
     fixture.write("target/keep", "");
     fixture.write("README.md", "a\n");
@@ -689,25 +693,21 @@ fn the_view_is_short_and_shows_the_copies() {
         .flat_map(|name| [String::from(name), ": any;\n".to_owned()])
         .collect();
     fixture.write("src/a.ts", &format!("interface A {{\n{escapes}}}\n"));
-    assert_eq!(read_view(&fixture, &base, &[record("QM-40", 4)]).len(), 2);
+    assert_eq!(read_view(&fixture, &base, &[record("QM-40", 4)]).len(), 1);
     fixture.write("src/b.ts", "eslint(); // eslint-disable-line\n");
     let lines = read_view(&fixture, &base, &[record("QM-22", 5)]);
     let starts: Vec<&str> = lines.iter().map(|line| line.get(..24).unwrap()).collect();
-    assert_eq!(starts[1], "  medium blanket suppres");
+    assert_eq!(starts[0], "  medium blanket suppres");
     assert!(
-        lines[2].starts_with("  weak   new type escape: "),
+        lines[1].starts_with("  weak   new type escape: "),
         "{lines:#?}"
     );
-    assert_eq!(starts[3..6], ["  weak   new copy: a?b.r"; 3]);
-    assert!(lines[6].starts_with("  and 2 more: "), "{lines:#?}");
-    assert_eq!(lines.len(), 7);
-    let all = std::fs::read_to_string(fixture.root().join("target/change-view.log")).unwrap();
-    assert_eq!(all.lines().count(), 7, "{all}");
+    assert_eq!(starts[2..], ["  weak   new copy: a?b.r"; 5]);
 }
 
-/// A project without the step `measures` sees as many lines as before the engine.
+/// One check with many findings does not push another out of the log.
 #[test]
-fn the_view_alone_has_at_most_ten_lines() {
+fn the_view_leaves_out_no_finding() {
     let found = |measure| {
         let text = move |at| (Level::Weak, Found::one(measure, &format!("{at}")));
         (0..4).map(text)
@@ -717,11 +717,8 @@ fn the_view_alone_has_at_most_ten_lines() {
         ..View::default()
     };
     let fixture = Fixture::new("change_view_ten");
-    let log = fixture.root().join("target/change-view.log");
     let lines = shown(&fixture, &view);
-    assert_eq!(lines.len(), 10, "{lines:#?}");
-    assert!(lines[9].starts_with("  and 4 more: "), "{lines:#?}");
-    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 12);
+    assert_eq!(lines.len(), 12, "{lines:#?}");
 }
 
 /// The row of a step gets short only when the view has all that the step found.

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
-use crate::parsers::{exit_finding, relative};
+use crate::parsers::{evidence, exit_finding, relative};
 use crate::record::Finding;
 
 mod doc_examples;
@@ -63,6 +63,9 @@ pub fn parse(
     if open.is_some() {
         return Ok(unreadable(output));
     }
+    if !findings.is_empty() {
+        add_reasons(&mut findings, &evidence::read(output, context));
+    }
     findings.extend(exit_finding(output, &findings, QM, FIX));
     let none_ran = examined == 0 && blocks > 0 && findings.is_empty();
     if none_ran
@@ -79,6 +82,19 @@ pub fn parse(
         skipped: none_ran.then(|| "the library has no doc example to run".to_owned()),
         note: None,
     })
+}
+
+/// Adds to each failed example what it printed about its failure.
+fn add_reasons(findings: &mut [Finding], seen: &evidence::TestsSeen) {
+    for finding in findings {
+        let is_own = |test: &&evidence::FailedTest| {
+            finding.message == format!("doc test {} failed", test.name)
+        };
+        let test = seen.failed.iter().find(is_own);
+        if let Some(test) = test.filter(|test| !test.cause.reason.is_empty()) {
+            finding.message = format!("{}: {}", finding.message, test.cause.reason);
+        }
+    }
 }
 
 /// The record of a run whose change took the doc examples out of `path`.

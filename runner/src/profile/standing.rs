@@ -3,7 +3,7 @@
 use crate::engine::answer::{
     BaseValue, Claim, Comparison, Direction, Finding, Newness, Outcome, Place,
 };
-use crate::measures::{Crossing, Judged, LimitKind, Row, Scope};
+use crate::measures::{Crossing, Judged, Level, LimitKind, Row, Scope};
 use crate::walk::path_text;
 
 /// How a finding stands to the change.
@@ -13,6 +13,9 @@ pub(super) enum Standing {
     Worse,
     /// It can be, and nobody can say. It is never shown as worse and never as fine.
     Open,
+    /// It is or can be worse and is only a number: one of the whole project, or one of a row on which
+    /// nobody acts. It stands in the table of the profile and is never called worse.
+    Counted,
     /// It was there before, or it is within its limit.
     Fine,
 }
@@ -38,8 +41,24 @@ pub(super) fn findings<'a>(
         let standing = crossing.map_or(Standing::Open, |crossing| {
             standing(row, finding, newness, crossing)
         });
+        let is_told = matches!(standing, Standing::Worse | Standing::Open);
+        let standing = if is_told && is_counted(row, judged, finding) {
+            Standing::Counted
+        } else {
+            standing
+        };
         (finding, newness, standing)
     })
+}
+
+fn is_counted(row: &Row, judged: &Judged, finding: &Finding) -> bool {
+    if row.text.has_own_limit || judged.level >= Level::Medium {
+        return false;
+    }
+    let of_project = row.text.claim == Claim::Value && finding.place.path.is_none();
+    let value = || finding.sides.head.amount.as_number();
+    let of_row = || row.text.counted.is_some_and(|counted| counted.has(value()));
+    of_project || of_row()
 }
 
 fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing) -> Standing {

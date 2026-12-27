@@ -167,6 +167,24 @@ fn inner(project: &Project, name: NameId) -> &str {
     project.name(name).trim_matches(['"', '\'', '`'])
 }
 
+/// `SHA-512`, `AES-256-GCM`: the name of a standard, which code and test both have to know.
+fn is_standard(value: &str) -> bool {
+    let end = value.find(|own: char| !own.is_ascii_alphabetic());
+    let (first, rest) = value.split_at(end.unwrap_or(value.len()));
+    let is_known = STANDARDS.iter().any(|own| first.eq_ignore_ascii_case(own));
+    is_known
+        && rest
+            .trim_start_matches(['-', '_'])
+            .starts_with(|own: char| own.is_ascii_digit())
+}
+
+/// The first letters of the names of standards that go on with a number.
+#[rustfmt::skip]
+const STANDARDS: &[&str] = &[
+    "AES", "CP", "CRC", "ES", "HS", "HTTP", "IEEE", "ISO", "MD", "PS", "RFC", "RS", "RSA", "SHA",
+    "TLS", "UTF", "WINDOWS",
+];
+
 fn is_case_name(value: &str) -> bool {
     let has = |is: fn(&char) -> bool| value.chars().any(|own| is(&own));
     value.len() >= SHORTEST
@@ -174,4 +192,7 @@ fn is_case_name(value: &str) -> bool {
         && has(char::is_ascii_digit)
         && !has(|own| own.is_whitespace())
         && !value.starts_with(|own: char| own.is_ascii_digit())
+        && !is_standard(value)
+        // `\\uD800` is one sign and no name.
+        && !value.contains('\\')
 }

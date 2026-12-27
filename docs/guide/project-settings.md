@@ -181,6 +181,13 @@ The name of a measure of the step `measures` works too: `row` in `profile.json`,
 
 Nearly all new measures are weak today, because none has passed its trial yet. The end of a run does not count them. `profile.md` in the run folder names their findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
 
+Measures of size and shape, such as `function-length`, are only counted: they stand in the last table of `profile.md` and are never called worse. To be told about one, give it your own limit in `harness/measures.toml`. This one names a function that grew, has more than 80 lines and is among the longest 5 % of the project:
+
+```toml
+["function-length"]
+limit = { kind = "percentile", bad = "above", at = 95, least = 80, over = 50, grown = true }
+```
+
 ## Bring a report into the measures
 
 A linter or a test run that writes a report can feed the rows about it. No language pack has such a step, so without your own step these rows are not set up. Write the report in one step and read it in the next:

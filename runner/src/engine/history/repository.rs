@@ -157,6 +157,34 @@ impl Repository {
     }
 }
 
+/// The first lines of commits.
+impl Repository {
+    /// Those of at most `most` commits from `head` on that are no merges, newest first.
+    pub(super) fn headers(&self, head: &ObjectId, most: usize) -> Result<Vec<String>, Reason> {
+        let mut command = offline(&self.root);
+        command.args([
+            "log",
+            "-z",
+            "--no-merges",
+            "--no-color",
+            "--no-show-signature",
+        ]);
+        command.args([
+            "--encoding=UTF-8",
+            "--format=%B",
+            &format!("--max-count={most}"),
+        ]);
+        let text = answer(start(command.arg(head.to_string()).arg("--"))?)?;
+        let all = text.split(|&byte| byte == 0).map(<[u8]>::trim_ascii_start);
+        let all = all.filter(|message| !message.is_empty());
+        let first = |message: &[u8]| {
+            let line = message.split(|&byte| byte == b'\n').next();
+            String::from_utf8_lossy(line.unwrap_or_default()).into_owned()
+        };
+        Ok(all.map(first).collect())
+    }
+}
+
 /// A commit and the time at which it was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Dated {

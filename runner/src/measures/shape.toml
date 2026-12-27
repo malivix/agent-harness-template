@@ -7,6 +7,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above", over = 10 }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "base"]
@@ -27,12 +28,13 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above", over = 5 }
+counted = { up_to = 7 }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "base"]
 trust = "approximate: only macros and generated blocks escape"
 computes = "Maximum number of open control blocks per span, closures counted apart; O(tokens)."
-threshold = "above 5 and grown"
+threshold = "above 5 and grown; up to 7 only counted"
 unknown_when = "no merge base"
 fault = "A sixth open control block in a changed function."
 lookalike = "An else-if chain with ten arms, which is depth 1."
@@ -47,6 +49,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]

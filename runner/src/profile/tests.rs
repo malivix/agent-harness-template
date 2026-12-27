@@ -173,7 +173,7 @@ fn weak_rows_are_counted_and_rows_at_one_place_share_theirs() {
     let rows = [
         judged(
             &catalog,
-            "function-length",
+            "nesting-depth",
             Level::Weak,
             found(vec![grown("a.rs", 90, 80), grown("b.rs", 90, 95)]),
         ),
@@ -593,7 +593,7 @@ fn a_sample_has_each_part() {
         "## What the change made worse",
         "## Not known",
         "## Areas",
-        "## Values",
+        "## Numbers",
         "## Not set up",
         "| 168 of 4200 (4 %) | 126 of 4200 (3 %) |",
     ] {
@@ -622,7 +622,7 @@ fn a_place_that_several_rows_name_is_there_once() {
     long.0.place = Place::lines(&path("src/a.rs"), LineRange { first: 7, last: 97 }).named("total");
     let one = |row, level, all| judged(&catalog, row, level, found(all));
     let rows = [
-        one("function-length", Level::Weak, vec![long]),
+        one("nesting-depth", Level::Weak, vec![long]),
         one(
             "line-coverage",
             Level::Medium,
@@ -637,16 +637,105 @@ fn a_place_that_several_rows_name_is_there_once() {
     let page = page("profile_places", &rows, &catalog);
     let (_, worse) = page.split_once("made worse\n\n").unwrap();
     let (worse, _) = worse.split_once("\n\n").unwrap();
-    let limit = "Limit: over 50 lines, above the project's own 95th percentile, and new or more than 2 \
-                 lines longer; lines that only pass on an error are left out.";
+    let limit = "Limit: above 5 and grown; up to 7 only counted.";
     let wanted = [
         "- **medium** src/a.rs:7 total".to_owned(),
-        format!("  - Function length: 90, before 40. {limit}"),
+        format!("  - Nesting depth: 90, before 40. {limit}"),
         "  - Statement or line coverage, lines 9, 20: one".to_owned(),
         "  - Statement or line coverage, line 30: two".to_owned(),
         "- **medium** src/a.rs:200 other: Statement or line coverage: three".to_owned(),
     ];
     assert_eq!(worse.lines().collect::<Vec<_>>(), wanted);
+}
+
+/// A number of the whole project, and a finding on which nobody acts, stand in the last table alone.
+#[test]
+fn what_is_only_counted_is_never_called_worse() {
+    let catalog = Catalog::load().unwrap();
+    let of_project = Finding {
+        place: Place::project(),
+        ..grown("", 9, 4).0
+    };
+    let cast = Finding::new(place("web/cart.ts", 8), "`as any`");
+    let sure = [(of_project, Newness::NotAsked)].to_vec();
+    let rows = [
+        judged(
+            &catalog,
+            "function-length",
+            Level::Weak,
+            found(vec![grown("a.rs", 90, 80)]),
+        ),
+        judged(
+            &catalog,
+            "type-escapes",
+            Level::Weak,
+            found(vec![(cast, Newness::New)]),
+        ),
+        judged(
+            &catalog,
+            "nesting-depth",
+            Level::Weak,
+            found(vec![grown("b.rs", 7, 5)]),
+        ),
+        judged(&catalog, "largest-cyclic-group", Level::Weak, found(sure)),
+    ];
+    assert_eq!(made_worse(results(&rows, &catalog)), 0);
+    let done = end_of(&rows, &catalog);
+    assert_eq!(lines(&done), [""; 0]);
+    assert_eq!(done.doubt, None);
+    let text = page("profile_counted", &rows, &catalog);
+    let (first, numbers) = text.split_once("## Numbers").unwrap();
+    assert!(first.contains("Nothing was found."), "{first}");
+    assert!(first.contains("has 4 findings more"), "{first}");
+    for line in ["| 90 | 80 |", "| `as any` |", "| 7 | 5 |", "| 9 | 4 |"] {
+        assert!(
+            !first.contains(line) && numbers.contains(line),
+            "{line}: {text}"
+        );
+    }
+    let deeper = found(vec![grown("b.rs", 8, 5)]);
+    let deeper = [judged(&catalog, "nesting-depth", Level::Weak, deeper)];
+    assert_eq!(made_worse(results(&deeper, &catalog)), 1);
+}
+
+/// A project that sets its own limit for a row wants to hear of it.
+#[test]
+fn an_own_limit_makes_a_counted_row_speak() {
+    let settings = "[function-length]\nlimit = { kind = \"percentile\", bad = \"above\", at = 90, \
+                    least = 9, over = 60, grown = true }\n";
+    let fixture = Fixture::new("profile_own_limit");
+    fixture.git_init();
+    fixture.write("harness/measures.toml", settings);
+    let base = fixture.commit("chore: start");
+    let own = crate::config::measures::load(fixture.root(), &[base]).unwrap();
+    let catalog = Catalog::load().unwrap().of_project(&own, &[]);
+    let long = found(vec![grown("a.rs", 90, 80)]);
+    let rows = [judged(&catalog, "function-length", Level::Weak, long)];
+    assert_eq!(made_worse(results(&rows, &catalog)), 1);
+}
+
+/// The same holds for a number of the whole project.
+#[test]
+fn an_own_limit_makes_a_number_of_the_whole_project_speak() {
+    let of_project = Finding {
+        place: Place::project(),
+        ..grown("", 9, 4).0
+    };
+    let row = "largest-cyclic-group";
+    let worse = |name: &str, settings: &str| {
+        let fixture = Fixture::new(name);
+        fixture.git_init();
+        fixture.write("harness/measures.toml", settings);
+        let base = fixture.commit("chore: start");
+        let own = crate::config::measures::load(fixture.root(), &[base]).unwrap();
+        let catalog = Catalog::load().unwrap().of_project(&own, &[]);
+        let all = found(vec![(of_project.clone(), Newness::NotAsked)]);
+        let rows = [judged(&catalog, row, Level::Weak, all)];
+        made_worse(results(&rows, &catalog))
+    };
+    assert_eq!(worse("profile_project_plain", ""), 0);
+    let own = format!("[{row}]\nlimit = {{ kind = \"worse\", bad = \"above\", step = 1 }}\n");
+    assert_eq!(worse("profile_project_limit", &own), 1);
 }
 
 /// What has nothing to say is counted and takes no line of a table.

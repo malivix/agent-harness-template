@@ -1,0 +1,1 @@
+- reworded-marks-are-old: **Proposed.** A TODO, FIXME or stub that only got other words is the old one. Each old mark excuses one new mark of the same kind in its file when both share at least half of the words of the shorter one. So a TODO about something else is new.

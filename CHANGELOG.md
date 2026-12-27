@@ -26,9 +26,10 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - A problem in `harness/gates.toml` shows the line, and a mistyped key, check or option gets the name that it resembles.
 - All missing tools are named at once, each with its check.
 - A pull request in CI has one last line for both passes. A problem that the checks of the default branch found says so.
-- `harness verify` also computes measures about your change in the new step `measures`. It only reports. An upgrade names the steps that your `harness/gates.toml` lacks and where to copy them from. Nearly all new measures are weak so far: only `profile.md` in the run folder names their findings.
 - What your change made worse is one warning with the first findings and the file that has all of them.
-- After a failed build, a test step no longer shows the failed tests of the run before. A report counts only when the program of this step wrote it. When it did not, the text says that the report is older.
+- `profile.md` starts with what you may want to act on. Pure numbers, such as the length of a function or a total of the project, are in its last table and are never called worse. To be told about one, set your own limit for it.
+- A test counts as weaker only when a check is surely lost. A stricter check, or a test that you split, renamed or moved with its checks, is not named.
+- The form of commit messages is judged only in projects that use it.
 
 ## 0.5.0
 

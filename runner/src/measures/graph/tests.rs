@@ -386,10 +386,13 @@ fn a_part_of_rust_can_use_names_of_the_whole() {
             base: Some([("src/lib.rs".to_owned(), String::new())].into()),
             ..Case::default()
         };
-        found(outcome("new-dependency-cycle", &case)).len()
+        // A circle inside of a crate is no finding, whatever it is made of.
+        let new = found(outcome("new-dependency-cycle", &case)).len();
+        let largest = found(outcome("largest-cyclic-group", &case));
+        (new, largest.first().map(|(own, _)| count_of(own)))
     };
-    assert_eq!(of("use crate::Error;\npub struct Two;\n"), 0);
-    assert_eq!(of("use crate::one::One;\npub struct Two;\n"), 1);
+    assert_eq!(of("use crate::Error;\npub struct Two;\n"), (0, Some(0)));
+    assert_eq!(of("use crate::one::One;\npub struct Two;\n"), (0, Some(2)));
 }
 
 /// The compiler takes an import away that brings only types, also without the word `type`.

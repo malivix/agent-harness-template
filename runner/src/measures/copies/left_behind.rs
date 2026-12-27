@@ -1,5 +1,5 @@
 //! The row `copy-left-behind`: the change edits one of two copies, and the same lines still stand
-//! in the other one.
+//! in the other one. Two copies in one file stand before the same eyes, so they are not reported.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
@@ -69,7 +69,7 @@ pub(super) fn answer(
         let mut left = BTreeMap::new();
         for block in &copies.blocks {
             let is_edited = !within(&own.edits, block.here.lines).is_empty();
-            if is_edited && codes.is_product(block.there.file) {
+            if is_edited && block.there.file != own.old && codes.is_product(block.there.file) {
                 // A file that cannot be read hides only its own copies.
                 let compared = compare(codes, before, (own, block), &mut left, open);
                 open.extend(compared.err());

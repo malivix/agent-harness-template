@@ -377,6 +377,16 @@ fn one_missed_copy_is_said_once_and_a_split_function_is_no_repair() {
     assert_eq!(judged(&fixture, LEFT), ["clear"]);
 }
 
+/// Who edits one of two copies in a file sees the other one.
+#[test]
+fn a_copy_in_the_same_file_is_not_reported() {
+    let [one, two] = ["one", "two"].map(function);
+    let both = format!("{one}\n\n{two}");
+    let now = both.replacen("rates[number]", "rates.get(number)", 1);
+    let fixture = project("same_file", &[("a.py", &both)], &[("a.py", &now)]);
+    assert_eq!(judged(&fixture, LEFT), ["clear"]);
+}
+
 /// The doubt about one function is not answered by the copy of the one before it.
 #[test]
 fn a_copy_beside_a_crowded_text_leaves_its_doubt() {

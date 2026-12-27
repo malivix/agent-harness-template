@@ -46,6 +46,9 @@ pub(super) struct Block<'a> {
     pub(super) skips: Vec<(Skip, u32)>,
     /// What it calls, while nothing in it can fail.
     pub(super) calls: BTreeSet<Called<'a>>,
+    /// The names of all that a test calls, each with whether a call of it stands outside of the
+    /// checks. Only with [`Detail::Bodies`].
+    pub(super) uses: BTreeMap<&'a str, bool>,
     /// How deep the statements in it stand.
     depth: u32,
     /// A `return` stands before the current token.
@@ -64,7 +67,7 @@ pub(super) struct Called<'a> {
 /// The blocks of `file` in the order of the text, the top first. Empty for a file without test
 /// code.
 pub(super) fn blocks<'a>(file: &'a FileText<'a>, detail: Detail) -> Vec<Block<'a>> {
-    let is_test_file = file.file.class == PathClass::Test;
+    let is_test_file = file.file.class == PathClass::Test || helps_tests(file);
     let functions = &file.tree.functions;
     let is_test_code = |own: &FunctionMark| own.flags.has(FunctionFlags::TEST);
     let has_tests = file.language == SourceLanguage::Rust && functions.iter().any(is_test_code);
@@ -89,12 +92,28 @@ pub(super) fn blocks<'a>(file: &'a FileText<'a>, detail: Detail) -> Vec<Block<'a
         depth: 0,
         statement_depth: 0,
         reported: 0,
+        checked: Vec::new(),
     };
     // The top holds all others.
     pass.found[0].span.1 = u32::try_from(file.tokens.len()).unwrap_or(u32::MAX);
     pass.run();
     pass.calls();
     pass.found
+}
+
+/// True for a file outside of the tests that imports what runs them: the helpers that a project shares
+/// between its tests stand in a package of their own.
+fn helps_tests(file: &FileText<'_>) -> bool {
+    let tree = file.tree;
+    let mut paths = tree
+        .imports
+        .iter()
+        .filter_map(|own| own.path.of(&tree.segments).first());
+    paths.any(|&token| {
+        let own = file.tokens.text(token, file.text);
+        let own = std::str::from_utf8(own).unwrap_or_default();
+        words::RUNNERS.contains(&own.trim_matches(['"', '\'', '`']))
+    })
 }
 
 struct Pass<'a> {
@@ -118,6 +137,8 @@ struct Pass<'a> {
     statement_depth: u32,
     /// The end of the last `if` in Go that is a check, with all that it reports.
     reported: u32,
+    /// The first token of each check and the one behind it, in the order of the text.
+    checked: Vec<(u32, u32)>,
 }
 
 impl<'a> Pass<'a> {
@@ -341,9 +362,10 @@ impl<'a> Pass<'a> {
         test.or(self.open.last().copied()).unwrap_or(0)
     }
 
-    fn check(&mut self, text: String, at: u32) {
+    fn check(&mut self, text: String, (at, end): (u32, u32)) {
         let own = self.current();
         self.found[own].checks.push((text, at));
+        self.checked.push((at, end));
         self.can_fail();
     }
 
@@ -394,7 +416,7 @@ impl<'a> Pass<'a> {
             _ => usize::MAX,
         };
         let text = self.joined(at + 3, self.comma(at + 3, end, compared));
-        self.check(format!("{name}!({text})"), at);
+        self.check(format!("{name}!({text})"), (at, end));
         end + 1
     }
 
@@ -411,7 +433,7 @@ impl<'a> Pass<'a> {
                 && self.comma(at + 2, comma - 1, 1) == comma - 1;
             let around = u32::from(is_wrapped);
             let text = self.joined(at + 1 + around, comma - around);
-            self.check(format!("assert {text}"), at);
+            self.check(format!("assert {text}"), (at, end));
             return end;
         }
         // `with expectation:`, where a table gives what the test has to raise.
@@ -421,7 +443,7 @@ impl<'a> Pass<'a> {
         let word = self.code.text(at);
         let end = self.code.close(at + 1);
         if matches!(word, "raises" | "warns") && end > at + 1 {
-            self.check(self.joined(at, end + 1), at);
+            self.check(self.joined(at, end + 1), (at, end + 1));
             return end + 1;
         }
         // `player.skip()` is a call of the product.
@@ -464,7 +486,7 @@ impl<'a> Pass<'a> {
     fn go(&mut self, at: u32) -> u32 {
         if at == self.statement && self.is_go_check(at) {
             let end = self.statement_end(at + 1);
-            self.check(self.joined(at, end), at);
+            self.check(self.joined(at, end), (at, end));
             return end;
         }
         // `var _ Handler = own` checks a type while the test is compiled.
@@ -481,7 +503,7 @@ impl<'a> Pass<'a> {
                 self.can_fail();
                 // In a `case` or an `else` the comparison is not known.
                 if at > self.reported {
-                    self.check("t.Fail".to_owned(), at);
+                    self.check("t.Fail".to_owned(), (at, at + 1));
                 }
             } else if matches!(word, "Skip" | "Skipf" | "SkipNow") {
                 let reach = Reach::from(self.is_always_reached(self.depth));
@@ -546,7 +568,7 @@ impl<'a> Pass<'a> {
             if self.is_go_fail(place) {
                 self.reported = self.reported.max(end);
                 let text = self.joined(at + 1, open);
-                self.check(format!("if {text}"), at);
+                self.check(format!("if {text}"), (at, open));
                 return;
             }
             place = self.code.close(place) + 1;
@@ -604,7 +626,13 @@ impl<'a> Pass<'a> {
                 let from = open;
                 open = self.code.close(from) + 1;
                 if part.ends_with("If") {
-                    call.push_str(&self.joined(from, open));
+                    let condition = self.joined(from, open);
+                    // Such a condition is none.
+                    is_always |= matches!(
+                        (part, &*condition),
+                        ("skipIf", "(true)") | ("runIf", "(false)")
+                    );
+                    call.push_str(&condition);
                 }
             }
         }
@@ -704,7 +732,7 @@ impl<'a> Pass<'a> {
         } else {
             self.statement_end(at + 1)
         };
-        self.check(self.joined(at, end), at);
+        self.check(self.joined(at, end), (at, end));
         end
     }
 
@@ -774,8 +802,12 @@ impl<'a> Pass<'a> {
 
     /// Looks at the calls of the blocks in which nothing can fail so far.
     fn calls(&mut self) {
+        if self.detail == Detail::Bodies {
+            self.uses();
+        }
         self.hooks();
         let brought = self.brought();
+        let product = self.product();
         let is_open =
             |(_, block): &(usize, &Block<'_>)| block.role == Role::Test && !block.can_fail;
         let tests: Vec<(u32, u32, usize)> = self
@@ -803,7 +835,7 @@ impl<'a> Pass<'a> {
             let last = names.last().map_or("", |&name| self.code.text(name));
             if self.is_failing_call(call, names, last) {
                 self.found[own].can_fail = true;
-            } else if !last.is_empty() {
+            } else if !last.is_empty() && (names.len() != 1 || !product.contains(last)) {
                 let is_far = match names {
                     [_] => brought.contains(last) || brought.contains("*"),
                     [first, ..] => {
@@ -820,6 +852,38 @@ impl<'a> Pass<'a> {
         }
     }
 
+    /// Notes the names of all that each test calls.
+    fn uses(&mut self) {
+        self.checked.sort_unstable();
+        let tests = self.found.iter().enumerate();
+        let tests = tests.filter(|(_, block)| block.role == Role::Test);
+        let tests: Vec<_> = tests.map(|(at, block)| (block.span, at)).collect();
+        for call in &self.code.file.tree.calls {
+            let names = call.callee.of(&self.code.file.tree.segments);
+            let (Some(node), Some(&name)) = (
+                self.code.file.tree.nodes.get(call.node.0 as usize),
+                names.last(),
+            ) else {
+                continue;
+            };
+            let next = tests.partition_point(|&((first, _), _)| first <= node.token);
+            let test = next.checked_sub(1).map(|at| tests[at]);
+            let Some((_, own)) = test.filter(|&((_, last), _)| node.token <= last) else {
+                continue;
+            };
+            let behind = self
+                .checked
+                .partition_point(|&(first, _)| first <= node.token);
+            let is_checked = behind
+                .checked_sub(1)
+                .is_some_and(|at| node.token < self.checked[at].1);
+            *self.found[own]
+                .uses
+                .entry(self.code.text(name))
+                .or_default() |= !is_checked;
+        }
+    }
+
     /// A check in `afterEach` stands in the group and counts for each test of it.
     fn hooks(&mut self) {
         let mut end = 0;
@@ -829,6 +893,17 @@ impl<'a> Pass<'a> {
             }
             block.can_fail |= block.role == Role::Test && block.span.0 < end;
         }
+    }
+
+    /// The functions of the file that are no test code. A call of one of them is no helper, also when a
+    /// helper elsewhere has the same name.
+    fn product(&self) -> BTreeSet<&'a str> {
+        let functions = self.code.file.tree.functions.iter();
+        let is_product = |own: &&FunctionMark| {
+            !self.is_test_file && !own.flags.has(FunctionFlags::TEST) && own.owner.is_none()
+        };
+        let own = functions.filter(is_product);
+        own.map(|own| self.code.text(own.name)).collect()
     }
 
     /// The names that the imports of the file bring, with `*` when one brings all.

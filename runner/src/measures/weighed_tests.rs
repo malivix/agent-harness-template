@@ -213,7 +213,8 @@ fn a_circle_through_a_file_that_was_not_read_before_is_not_called_new() {
         ("src/u.rs", "use crate::a::A;\npub struct U;\n// @FF@\n"),
         ("src/u.rs", "use crate::a::A;\npub struct U;\n"),
     );
-    assert_eq!(rust, "not known");
+    // No circle inside of a crate is a finding, so there is nothing to doubt.
+    assert_eq!(rust, "not here");
     let long = "A = 1\n".repeat(20);
     let (old, now) = (
         format!("import a\n{long}# @FF@\n"),

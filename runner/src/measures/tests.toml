@@ -11,12 +11,12 @@ limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["base", "change", "tests"]
-trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed; an early return, a build tag and a check in a form that it does not know are not seen; the same check added elsewhere in the change counts as moved"
-computes = "Extract (test, normalised assertion text) multisets of changed test files at base and head, pair moved assertions by hash, report the difference plus lost tests and new skips; O(bytes of changed test files)."
+trust = "heuristic: expected values in constants, tables and snapshots, and assertions in helpers, are not followed; an early return, a build tag and a check in a form that it does not know are not seen; the same check added elsewhere in the change counts as moved; whether a new check looks at the same thing is not known, so a check that is as strict excuses each old one of its test, also with another expected value; whether a skip with a new condition stops more than before is not known"
+computes = "Extract (test, normalised assertion text) multisets of changed test files at base and head and pair moved assertions by hash. A lost check counts when no new check in its test, in the tests that took it over or in a helper that it now calls is as strict, and one that always holds is not; a lost test counts when no new test took it over, its checks do not all stand elsewhere and the code that it tested still stands. New skips count too; O(bytes of changed test files)."
 threshold = "0 without a stated reason"
 unknown_when = "no merge base"
 fault = "assert_eq!(x, 3) becomes assert!(x > 0)"
-lookalike = "A test moved unchanged to another file or only reformatted"
+lookalike = "A test moved, renamed or split with its checks, or a check that got stricter"
 proof = "judged"
 tried = "64"
 
@@ -32,7 +32,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tests", "base"]
 trust = "heuristic: helpers behind traits, fixtures or dynamic dispatch are missed and look like none; a function whose name sounds like a check counts as one"
-computes = "For each test span classify assertion kinds in the body and in helpers of the same folder, or of any folder when the file imports them, to call depth 2 by name; O(test bytes + calls)."
+computes = "For each test span classify assertion kinds in the body and in helpers of the same folder, or of any folder when the file imports them, also of files that import pytest, testing or vitest, to call depth 2 by name; O(test bytes + calls)."
 threshold = "new tests of level none = 0"
 unknown_when = "input unread"
 fault = "A new test that calls parse(x) and checks nothing"
@@ -72,7 +72,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["change", "tree", "literals", "tests", "base"]
 trust = "heuristic: a real domain constant can stand in both places"
-computes = "In added product code look for test-runner names, and for compared texts with letters and digits that else only a test has, through a join of the literals; O(changed bytes + test literals)."
+computes = "In added product code look for test-runner names, and for compared texts with letters and digits that else only a test has, through a join of the literals; names of standards such as SHA-512 do not count; O(changed bytes + test literals)."
 threshold = "0 new without a reason"
 unknown_when = "input unread"
 fault = 'if input == "case-7f3" { return 42 } where a test uses "case-7f3"'

@@ -11,10 +11,14 @@ It shows a header that is one letter too long.
 "notes.txt" = '''
 one
 '''
+"harness/project.toml" = '''
+'''
 
 [any.fault.files]
 "notes.txt" = '''
 two
+'''
+"harness/project.toml" = '''
 '''
 
 [any.lookalike]
@@ -27,8 +31,12 @@ It shows a letter of two bytes that counts once.
 "notes.txt" = '''
 one
 '''
+"harness/project.toml" = '''
+'''
 
 [any.lookalike.files]
 "notes.txt" = '''
 two
+'''
+"harness/project.toml" = '''
 '''

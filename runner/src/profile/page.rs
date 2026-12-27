@@ -40,19 +40,29 @@ type Rows<'a> = [(&'a Row, &'a Judged)];
 /// The lines of the page, at most 200.
 pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     let catalog = results.catalog;
-    let mut all = head(rows, catalog);
+    let mut all = head();
     all.extend(results.fault.map(|fault| escaped(&settings_fault(fault))));
     all.extend(worse(rows));
     all.extend(unknown(rows, results.unread));
-    all.extend(areas(rows));
-    let end = not_set_up(rows, catalog);
-    let room = MOST.saturating_sub(all.len() + end.len());
+    all.extend(areas(rows, catalog));
+    all.extend(not_set_up(rows, catalog));
+    let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
-    all.extend(end);
     all
 }
 
-fn head(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
+fn head() -> Vec<String> {
+    vec![
+        "# Profile".to_owned(),
+        String::new(),
+        "What a reader can act on stands first, and mere numbers stand last. There is no total. Each \
+         value with its trust and each finding is in `profile.json`."
+            .to_owned(),
+    ]
+}
+
+/// How many measures have which outcome.
+fn outcomes(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
     let mut counts = Counts::default();
     for (_, judged) in rows {
         counts.add(&judged.outcome);
@@ -72,10 +82,6 @@ fn head(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
     ];
     let parts = parts.iter().filter(|(count, _)| *count > 0);
     let mut lines = vec![
-        "# Profile".to_owned(),
-        String::new(),
-        "There is no total. Each value with its trust and each finding is in `profile.json`."
-            .to_owned(),
         String::new(),
         format!("Of {} measures:", catalog.rows().len()),
         String::new(),
@@ -118,11 +124,13 @@ impl Counts {
 fn worse(rows: &Rows<'_>) -> Vec<String> {
     let mut found: Vec<Shown<'_>> = Vec::new();
     let mut open: Vec<Shown<'_>> = Vec::new();
+    let mut counted = 0;
     for (row, judged) in rows {
         for (finding, _, standing) in standing::findings(row, judged) {
             match standing {
                 Standing::Worse => found.push((row, judged, finding)),
                 Standing::Open => open.push((row, judged, finding)),
+                Standing::Counted => counted += 1,
                 Standing::Fine => {}
             }
         }
@@ -132,6 +140,13 @@ fn worse(rows: &Rows<'_>) -> Vec<String> {
         lines.push("Nothing was found. What nobody knows is below.".to_owned());
     }
     lines.extend(places(found, WORSE));
+    if counted > 0 {
+        let counted = plural(counted, "finding");
+        lines.extend([
+            String::new(),
+            format!("The last table has {counted} more, which are only counted."),
+        ]);
+    }
     if open.is_empty() {
         return lines;
     }
@@ -317,7 +332,7 @@ fn gaps(outcome: &Outcome) -> impl Iterator<Item = &Gap> {
     open.iter().filter(|gap| !gap.path.as_os_str().is_empty())
 }
 
-fn areas(rows: &Rows<'_>) -> Vec<String> {
+fn areas(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
     let mut areas: BTreeMap<&str, Counts> = BTreeMap::new();
     for (row, judged) in rows {
         let counts = areas.entry(&row.text.area).or_default();
@@ -350,21 +365,27 @@ fn areas(rows: &Rows<'_>) -> Vec<String> {
             format!("- {silent} {has} nothing set up or nothing to look at"),
         ]);
     }
+    lines.extend(outcomes(rows, catalog));
     lines
 }
 
-/// One line for each row with a value that the change moved: its first one that got worse, else its
-/// first other one.
+/// One line for each row that only counts and found something, and for each row with a value that the
+/// change moved: its first finding that got worse, else its first other one.
 fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
     let mut found: Vec<(&Row, &Judged, &Finding, usize)> = Vec::new();
     let mut equal = 0;
-    let with_value = rows
-        .iter()
-        .filter(|(row, _)| row.text.claim == Claim::Value);
-    for (row, judged) in with_value {
-        let all: Vec<_> = standing::findings(row, judged).collect();
+    for (row, judged) in rows {
+        let mut all: Vec<_> = standing::findings(row, judged).collect();
+        if row.text.claim != Claim::Value {
+            all.retain(|(.., standing)| *standing == Standing::Counted);
+            if let Some((finding, ..)) = all.first() {
+                found.push((row, judged, finding, all.len() - 1));
+            }
+            continue;
+        }
         let mut worst = all.iter();
-        let worst = worst.find(|(.., standing)| *standing == Standing::Worse);
+        let worst =
+            worst.find(|(.., standing)| matches!(standing, Standing::Worse | Standing::Counted));
         let moved = || {
             let mut all = all.iter();
             all.find(|(finding, ..)| standing::before(finding) != finding.sides.head.to_string())
@@ -377,7 +398,11 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
     }
     // Weak ones stand last in their area.
     found.sort_by_key(|(row, judged, ..)| (&row.text.area, Reverse(judged.level)));
-    let mut lines = heading("Values");
+    let mut lines = heading("Numbers");
+    lines.push(
+        "Size, shape and what else is only counted. Nobody has to act on a line here.".to_owned(),
+    );
+    lines.push(String::new());
     lines.push("| Area | Measure | Now | Before | Limit | Level | Place |".to_owned());
     lines.push("| --- | --- | --- | --- | --- | --- | --- |".to_owned());
     // Three lines stay free for the numbers of those that are left out.
@@ -388,11 +413,15 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
         } else {
             format!(" (and {others} more)")
         };
+        let now = if row.text.claim == Claim::Value {
+            finding.sides.head.to_string()
+        } else {
+            cell(&finding.text)
+        };
         lines.push(format!(
-            "| {} | {} | {}{more} | {} | {} | {} | {} |",
+            "| {} | {} | {now}{more} | {} | {} | {} | {} |",
             cell(&row.text.area),
             cell(&row.text.name),
-            finding.sides.head,
             cell(&standing::before(finding)),
             cell(standing::limit(row)),
             level(judged.level),

@@ -1,0 +1,1 @@
+- copies-in-another-file: **Proposed.** `copy-left-behind` names only copies in another file. Who edits one of two copies in a file sees the other one.

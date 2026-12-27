@@ -4,10 +4,12 @@
 //! All rows use it. It knows checks by their words and not by their types.
 
 mod facts;
+mod heirs;
 mod knows;
 mod per_test;
 mod quarantine;
 mod reader;
+mod strict;
 mod unchecked;
 mod weakened;
 mod words;

@@ -90,6 +90,7 @@ impl Catalog {
                     row.text.level = level.min(row.text.level);
                 }
                 if let Some(limit) = &own.limit {
+                    row.text.has_own_limit = true;
                     row.text.limit = limit.clone();
                     row.text.threshold = format!("{limit} (harness/measures.toml)");
                 }

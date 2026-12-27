@@ -5,6 +5,7 @@
 use super::super::UnitName;
 use super::super::changed::is_changed;
 use super::reader::{Block, Detail, Role, blocks};
+use super::strict;
 use super::words::{self, Reach};
 use super::{NAME, View};
 use crate::engine::Notes;
@@ -23,7 +24,7 @@ const FILE: u16 = 0;
 const BLOCK: u16 = 1;
 /// The hash of the body of a test.
 const BODY: u16 = 2;
-/// A check, with its hash.
+/// A check, with its [`strict`] key.
 pub(super) const CHECK: u16 = 3;
 /// A skip. The value is its reach.
 pub(super) const SKIP: u16 = 4;
@@ -34,8 +35,12 @@ pub(super) const CALL: u16 = 5;
 const INSIDE: u16 = 6;
 /// A name in product code by which it can tell that a test runs.
 const RUNNER: u16 = 7;
+/// The name of something that a test of a changed file calls. The value is 1 when a call stands
+/// outside of the checks.
+pub(super) const USE: u16 = 8;
 
 /// The values of a skip.
+pub(super) const SOMETIMES: i64 = 0;
 pub(super) const ALWAYS: i64 = 1;
 pub(super) const OTHERS: i64 = 2;
 
@@ -86,11 +91,11 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         let value = flags | number(block.checks.len()) << FLAG_BITS;
         notes.add(BLOCK, line(block.span.0), Some(&block.name), value)?;
         if is_whole {
-            add_checks(block, line, notes)?;
+            add_checks(block, (line, file.language), notes)?;
         }
         for (skip, token) in &block.skips {
             let reach = match skip.reach {
-                Reach::Sometimes => 0,
+                Reach::Sometimes => SOMETIMES,
                 Reach::Always => ALWAYS,
                 Reach::Others => OTHERS,
             };
@@ -118,7 +123,7 @@ pub(super) fn has_functions(language: SourceLanguage) -> bool {
 
 fn add_checks(
     block: &Block<'_>,
-    line: impl Fn(u32) -> u32,
+    (line, language): (impl Fn(u32) -> u32, SourceLanguage),
     notes: &mut Notes<'_>,
 ) -> Result<(), Reason> {
     if block.role == Role::Test {
@@ -126,7 +131,15 @@ fn add_checks(
     }
     for (text, token) in &block.checks {
         let shown: String = text.chars().take(SHOWN).collect();
-        notes.add(CHECK, line(*token), Some(&shown), hash(text))?;
+        notes.add(
+            CHECK,
+            line(*token),
+            Some(&shown),
+            strict::of(text, language).key(hash(text)),
+        )?;
+    }
+    for (name, is_outside) in &block.uses {
+        notes.add(USE, 0, Some(name), i64::from(*is_outside))?;
     }
     Ok(())
 }

@@ -28,6 +28,21 @@ const SIGNS: &[(&str, &[&str])] = &[
     (":=", &["set", "assign"]),
 ];
 
+/// True when the line from `token` on declares what is called `name`: `func Load() {`, or a field.
+fn is_go_doc(code: &Code<'_>, token: u32, name: &str) -> bool {
+    if code.file.language != SourceLanguage::Go {
+        return false;
+    }
+    let is_item = ["func", "type", "var", "const", "package"].contains(&code.text(token));
+    if !is_item {
+        // `Name string` in a list of fields, but not the call `name(...)`.
+        return code.text(token) == name && !matches!(code.text(token + 1), "(" | ".");
+    }
+    let line = code.line(token);
+    let mut own = (token..code.len()).take_while(|&at| code.line(at) == line);
+    own.any(|at| code.text(at) == name)
+}
+
 pub(super) fn find(
     code: &Code<'_>,
     remarks: &[Remark<'_>],
@@ -51,7 +66,7 @@ pub(super) fn find(
         let is_title = code.kind(token) == TokenKind::Text;
         // In Go the comment of an item starts with its name.
         let first = remark.text.split_whitespace().next().unwrap_or_default();
-        let mut is_doc = is_title;
+        let is_doc = is_title || is_go_doc(code, token, first);
         let mut own: BTreeSet<String> = BTreeSet::new();
         while code.kind(token) != TokenKind::End && code.line(token) == remark.line + 1 {
             own.extend(words_of(code.text(token)));
@@ -61,7 +76,6 @@ pub(super) fn find(
                     .flat_map(|(_, words)| *words)
                     .map(|&word| word.to_owned()),
             );
-            is_doc |= code.file.language == SourceLanguage::Go && code.text(token) == first;
             token += 1;
         }
         let words: Vec<String> = words_of(remark.text)

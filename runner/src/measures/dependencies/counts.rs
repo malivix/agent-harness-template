@@ -30,7 +30,7 @@ fn counts(lock: &LockFile, work: &Work) -> Result<Counts, Reason> {
     let mut edges = Vec::new();
     for (from, own) in (0..).zip(&lock.packages) {
         let Some(needs) = &own.needs else {
-            // `go.sum` holds hashes and no links.
+            // A list of requirements has no links.
             return Ok(counts);
         };
         edges.extend(needs.iter().map(|&to| (from, to)));
@@ -44,11 +44,16 @@ fn counts(lock: &LockFile, work: &Work) -> Result<Counts, Reason> {
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
     let formats = view.formats().map_err(Gap::whole)?;
-    out.looked(ROW, formats.locks.len() as u64);
+    // `go.sum` keeps the hashes of old versions too, so nobody can count there what is in use.
+    let locks = || {
+        let all = formats.locks.iter();
+        all.filter(|lock| !lock.path.ends_with("go.sum"))
+    };
+    out.looked(ROW, locks().count() as u64);
     let files = view.sources().change.files.iter();
     let changed: BTreeSet<_> = files.map(|file| &file.path).collect();
     let mut others = Vec::new();
-    for lock in &formats.locks {
+    for lock in locks() {
         let head = counts(lock, view.work()).map_err(Gap::whole)?;
         if !changed.contains(&lock.path) {
             others.extend(
@@ -87,7 +92,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
     for gap in &formats.gaps {
         let kind = crate::formats::FormatKind::of(&gap.path);
         // A lock that is as it was brought no number, unless it is the only one.
-        let is_due = changed.contains(&gap.path) || formats.locks.is_empty();
+        let is_due = changed.contains(&gap.path) || locks().next().is_none();
         if kind == Some(crate::formats::FormatKind::Lock) && is_due {
             out.unknown(ROW, gap.clone());
         }

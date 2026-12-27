@@ -11,6 +11,7 @@ use crate::engine::facts::{PathClass, SideSet, SourceFile, SourceLanguage};
 use crate::formats::FormatKind;
 use crate::measures::View;
 use crate::measures::meaning::is_same_at;
+use crate::measures::word_list::words_of;
 
 /// Starts of the names of texts for people. `setup.py` reads them for its description, and they
 /// name no packages.
@@ -354,8 +355,28 @@ fn names_in(text: &str) -> impl Iterator<Item = &str> {
     let words = words.map(|word| word.trim_start_matches('-'));
     words.filter(|word| {
         let is_hash = word.len() >= 32 && word.bytes().all(|byte| byte.is_ascii_hexdigit());
-        word.starts_with(|sign: char| sign.is_alphabetic() || sign == '_') && !is_hash
+        word.starts_with(|sign: char| sign.is_alphanumeric() || sign == '_')
+            && !is_hash
+            && !is_number(word)
     })
+}
+
+/// The words in a version, and the letters in a number.
+#[rustfmt::skip]
+const OF_VERSIONS: &[&str] = &[
+    "a", "alpha", "b", "beta", "c", "dev", "e", "final", "post", "pre", "preview", "r", "rc", "rev",
+    "v", "x",
+];
+
+/// True for `2.0rc1` and `0x1F`, but not for the package `3to2`.
+fn is_number(word: &str) -> bool {
+    let is_digit = |sign: char| sign.is_ascii_digit();
+    if !word.starts_with(is_digit) {
+        return false;
+    }
+    let mut letters = word.split(|sign: char| !sign.is_alphabetic());
+    word.starts_with("0x")
+        || letters.all(|own| own.is_empty() || OF_VERSIONS.contains(&&*own.to_ascii_lowercase()))
 }
 
 /// Each word that can be a path. Whether a file stands there is open.
@@ -373,28 +394,33 @@ fn paths_in(text: &str) -> impl Iterator<Item = &str> {
 /// The files that the imports of a program may lead to. An import that only asks for the version of
 /// the package says nothing about others.
 fn imports_in(text: &str) -> Vec<String> {
-    let mut modules = Vec::new();
+    let text = lines_of(text).collect::<Vec<_>>().join("\n");
+    // A line that ends so goes on with the next one.
+    let text = text.replace("\\\n", " ");
+    let mut modules: Vec<String> = called_in(&text).map(str::to_owned).collect();
     // Those of `import a`. What they are asked for stands elsewhere.
     let mut whole = Vec::new();
-    for line in lines_of(text).map(str::trim) {
-        let from = line.strip_prefix("from ");
-        if let Some((module, brought)) = from.and_then(|rest| rest.split_once(" import")) {
-            let mut brought = first_words(brought).peekable();
-            let is_open = brought.peek().is_none();
-            let brought: Vec<&str> = brought.collect();
-            if is_open || !brought.iter().all(|name| is_version(name)) {
-                let module = module.trim();
-                modules.extend(brought.iter().map(|name| format!("{module}.{name}")));
-                modules.push(module.to_owned());
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        // `try: from a import b; import c` are two of them.
+        for part in line.split([';', ':']).map(str::trim) {
+            if let Some((module, first)) = from_import(part) {
+                let brought = goes_on(first, &mut lines);
+                let brought: Vec<&str> = first_words(&brought).collect();
+                if brought.is_empty() || !brought.iter().all(|name| is_version(name)) {
+                    modules.extend(brought.iter().map(|name| format!("{module}.{name}")));
+                    modules.push(module.to_owned());
+                }
+            } else if let Some(first) = after_word(part, "import") {
+                let names = goes_on(first, &mut lines);
+                whole.extend(first_words(&names).map(str::to_owned));
             }
-        } else if let Some(names) = line.strip_prefix("import ") {
-            whole.extend(first_words(names));
         }
     }
     if !whole.is_empty() {
-        let asked = asked_for(text);
-        let is_open = |module: &&str| asked.get(module) != Some(&true);
-        modules.extend(whole.into_iter().filter(is_open).map(str::to_owned));
+        let asked = asked_for(&text);
+        let is_open = |module: &String| asked.get(&**module) != Some(&true);
+        modules.extend(whole.into_iter().filter(is_open));
     }
     let paths = modules.iter().flat_map(|module| {
         let path = module.trim_start_matches('.').replace('.', "/");
@@ -403,8 +429,59 @@ fn imports_in(text: &str) -> Vec<String> {
     paths.collect()
 }
 
+/// The module and what stands behind `import` in `from a import b`.
+fn from_import(part: &str) -> Option<(&str, &str)> {
+    let after = part.strip_prefix("from")?;
+    let module = after.trim_start();
+    let has_border = module.len() < after.len() || module.starts_with('.');
+    let end = module.find(char::is_whitespace)?;
+    let (module, rest) = module.split_at(end);
+    let brought = after_word(rest.trim_start(), "import")?;
+    has_border.then_some((module, brought))
+}
+
+/// What follows `word` in a text that starts with it and not with a longer one.
+fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let rest = text.strip_prefix(word)?;
+    let is_longer = rest.starts_with(|sign: char| sign.is_alphanumeric() || sign == '_');
+    (!is_longer).then_some(rest)
+}
+
+/// The rest of a statement that starts with `first`, up to its bracket.
+fn goes_on<'a>(first: &'a str, lines: &mut impl Iterator<Item = &'a str>) -> String {
+    let mut all = first.to_owned();
+    while all.contains('(') && !all.contains(')') {
+        let Some(line) = lines.next() else {
+            break;
+        };
+        all.push(' ');
+        all.push_str(line.trim());
+    }
+    all
+}
+
+/// The modules in calls such as `import_module('a')`.
+fn called_in(text: &str) -> impl Iterator<Item = &str> {
+    let calls = ["import_module", "__import__", "run_module"];
+    let found = calls.into_iter().flat_map(move |name| {
+        let places = text.match_indices(name);
+        places.map(move |(at, _)| &text[at + name.len()..])
+    });
+    found.filter_map(|rest| {
+        let rest = rest.trim_start().strip_prefix('(')?.trim_start();
+        let quote = rest
+            .chars()
+            .next()
+            .filter(|own| matches!(own, '\'' | '"'))?;
+        let (module, _) = rest[1..].split_once(quote)?;
+        // No name is as long as that.
+        (module.len() < 256).then_some(module)
+    })
+}
+
+/// `VERSION` and `get_version`, but not `conversions`.
 fn is_version(name: &str) -> bool {
-    name.starts_with("__") || name.to_lowercase().contains("version")
+    name.starts_with("__") || words_of(name).any(|word| word == "version")
 }
 
 /// `a` and `b` of `(a as c, b)`.

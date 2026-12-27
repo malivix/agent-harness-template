@@ -67,7 +67,7 @@ pub use graph::Graph;
 pub use grouped::Grouped;
 pub use history::{
     CommitFacts, CommitKind, CommitLines, FileChange, FileLines, History, HistoryScope,
-    commit_lines, history,
+    commit_lines, headers_before, history,
 };
 pub use import_alias::ImportAlias;
 pub use lexer::{LineBreaks, Scanner, tokens};

@@ -54,6 +54,7 @@ fn set_of(paths: &[&str], side: SideSet) -> SourceSet {
         root: PathBuf::new(),
         files: sources.collect(),
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

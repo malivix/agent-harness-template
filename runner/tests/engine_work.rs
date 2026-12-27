@@ -68,6 +68,7 @@ mod tests {
             root: "".into(),
             files: files.collect(),
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: Ok(Vec::new()),

@@ -53,6 +53,7 @@ fn set() -> SourceSet {
             file("main.rs", SideSet::HEAD, 0),
         ],
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

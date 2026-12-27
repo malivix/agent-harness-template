@@ -175,7 +175,7 @@ claim = "presence"
 looks_at = "both"
 scope = "evidence"
 level = "strong"
-starts = "as today"
+starts = "medium"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]

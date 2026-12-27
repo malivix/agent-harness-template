@@ -668,3 +668,153 @@ fn an_old_text_that_nobody_has_is_one_doubt_for_all_packages() {
     let now = case(&before, &[("a.py", ""), ("pyproject.toml", &newest)]);
     assert_eq!(words(UNUSED, &now), ["nothing uses flask"]);
 }
+
+/// The three rows about a change of `now` beside a list that an unread manifest points to.
+fn behind(before: Files<'_>, now: Files<'_>) -> [String; 3] {
+    let code = [
+        ("a.py", "import requests\n"),
+        ("b.py", "x = 1\n"),
+        ("uv.lock", UV),
+    ];
+    let before: Vec<_> = code.iter().chain(before).copied().collect();
+    let case = case(&before, now);
+    [INVENTED, UNDECLARED, UNUSED].map(|row| words(row, &case).join("; "))
+}
+
+const NONE_NEW: [&str; 3] = ["none new"; 3];
+const UNKNOWN: [&str; 3] = ["unknown"; 3];
+
+/// Each way to keep the packages in another file: the manifest, that file, and its text.
+const POINTERS: [(&str, &str, &str); 6] = [
+    ("requirements.txt", "-r base.txt\n", "base.txt"),
+    (
+        "requirements.txt",
+        "--requirement=deps/prod.txt\n",
+        "deps/prod.txt",
+    ),
+    (
+        "pyproject.toml",
+        "[project]\nname = 'demo'\ndynamic = ['dependencies']\n\
+         [tool.setuptools.dynamic]\ndependencies = { file = ['deps.txt'] }\n",
+        "deps.txt",
+    ),
+    (
+        "setup.cfg",
+        "[metadata]\nname = demo\n[options]\ninstall_requires = file: deps.txt\n",
+        "deps.txt",
+    ),
+    (
+        "setup.py",
+        "from setuptools import setup\nsetup(install_requires=open('deps.txt').readlines())\n",
+        "deps.txt",
+    ),
+    (
+        "environment.yml",
+        "dependencies:\n  - pip\n  - pip:\n    - -r deps.txt\n",
+        "deps.txt",
+    ),
+];
+
+#[test]
+fn a_list_behind_an_unread_manifest_is_a_new_doubt_when_it_names_something_else() {
+    for (manifest, text, list) in POINTERS {
+        let before = [(manifest, text), (list, "requests==2.1\n")];
+        let of = |now: &str| behind(&before, &[(list, now)]);
+        assert_eq!(of("flask\n"), UNKNOWN, "{manifest}");
+        // The package of an import is still named, and nobody knows whether the new one is used.
+        let [invented, undeclared, unused] = of("requests==2.1\nflask\n");
+        assert_eq!([&*invented, &*undeclared], ["none new"; 2], "{manifest}");
+        assert_eq!(unused, "unknown", "{manifest}");
+        // Another version of the same package is no news, and neither is a change elsewhere.
+        assert_eq!(of("requests==2.2  # flask\n"), NONE_NEW, "{manifest}");
+        let elsewhere = behind(&before, &[("b.py", "x = 2\n")]);
+        assert_eq!(elsewhere, NONE_NEW, "{manifest}");
+        let mut gone = case(&before, &[]);
+        gone.files.remove(list);
+        assert_eq!(words(UNUSED, &gone), ["unknown"], "{manifest}");
+    }
+}
+
+#[test]
+fn a_list_behind_another_list_counts_too() {
+    let before = [
+        ("requirements.txt", "-r deps/one.txt\n"),
+        ("deps/one.txt", "-c two.txt\n"),
+        ("deps/two.txt", "requests\n"),
+    ];
+    assert_eq!(behind(&before, &[("deps/two.txt", "flask\n")]), UNKNOWN);
+    // A file with the name of a list in another folder is another file.
+    let other = [("docs/two.txt", "flask\n")];
+    assert_eq!(behind(&before, &other), NONE_NEW);
+}
+
+#[test]
+fn what_a_setup_program_reads_or_imports_is_behind_it() {
+    let imports = "from setuptools import setup\nfrom deps import NEEDS\n\
+                   setup(install_requires=NEEDS)\n";
+    let deps = ("deps.py", "NEEDS = ['requests']\n");
+    let before = [("setup.py", imports), deps];
+    let of = |now: &str| behind(&before, &[("deps.py", now)]);
+    assert_eq!(of("NEEDS = ['flask']\n"), UNKNOWN);
+    assert_eq!(of("NEEDS = ['requests']  # as before\n"), NONE_NEW);
+    // The same names say something else in another order.
+    let both = |needs, old| format!("NEEDS = ['{needs}']\nOLD = ['{old}']\n");
+    let (first, turned) = (both("requests", "flask"), both("flask", "requests"));
+    let start = [("setup.py", imports), ("deps.py", first.as_str())];
+    assert_eq!(behind(&start, &[("deps.py", &turned)]), UNKNOWN);
+    // The path is put together while it runs.
+    let built = "import os\nfrom setuptools import setup\nneeds = open(os.path.join('reqs', KIND))\n\
+                 setup(install_requires=needs.readlines(), long_description=open('README.txt'))\n";
+    let program = [
+        ("setup.py", built),
+        ("reqs/prod.txt", "requests\n"),
+        ("README.txt", "Hello.\n"),
+        ("pkg/core.py", "x = 1\n"),
+    ];
+    let below = |path, text| behind(&program, &[(path, text)]);
+    assert_eq!(below("reqs/prod.txt", "flask\n"), UNKNOWN);
+    assert_eq!(below("README.txt", "Hello, flask.\n"), NONE_NEW);
+    assert_eq!(below("pkg/core.py", "y = 2\n"), NONE_NEW);
+}
+
+/// Each text is read once, and each changed list is looked at once for a program.
+#[test]
+fn many_files_behind_a_setup_program_take_linear_work() {
+    crate::counted::assert_linear(200, |count| {
+        let lists: Vec<_> = (0..count).map(|at| format!("reqs/{at}.txt")).collect();
+        let mut program =
+            String::from("from setuptools import setup\nsetup(install_requires=NEEDS)\n");
+        for (at, path) in lists.iter().enumerate() {
+            writeln!(program, "import m{at}\nopen('{path}')").unwrap();
+        }
+        let mut before = vec![("setup.py", program.as_str())];
+        before.extend(lists.iter().map(|path| (path.as_str(), "requests\n")));
+        let now: Vec<_> = lists
+            .iter()
+            .map(|path| (path.as_str(), "flask\n"))
+            .collect();
+        assert_eq!(behind(&before, &now), UNKNOWN);
+    });
+}
+
+/// "Nothing new beside what was unclear before" names what was unclear.
+#[test]
+fn an_import_that_stays_inside_the_project_leaves_no_doubt_about_packages() {
+    let before = [
+        ("pyproject.toml", PYPROJECT),
+        ("uv.lock", UV),
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "import yaml\n"),
+    ];
+    let inside = ("pkg/a.py", "import yaml\nfrom ._version import v\n");
+    for row in [INVENTED, UNDECLARED, UNUSED] {
+        assert_eq!(words(row, &case(&before, &[inside])), ["clear"], "{row}");
+        let unclear = with_unclear(&[]);
+        let now = case(&unclear, &[("b.py", "x = 1\n")]);
+        let Outcome::NoneNew { open, .. } = outcome(row, &now) else {
+            panic!("{row}: the import of `tools.deep` was unclear before too");
+        };
+        let paths: Vec<_> = open.iter().map(|gap| gap.path.to_str().unwrap()).collect();
+        assert_eq!(paths, ["old.py"], "{row}");
+    }
+}

@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::checks::{ReadingCell, SharedReading};
-use crate::engine::answer::{Finding, Newness, Place};
+use crate::engine::answer::{Finding, Gap, Newness, Place};
+use crate::engine::facts::SideSet;
 use crate::fixture::Fixture;
 use crate::measures::{Catalog, Scope, UnitName};
 
@@ -294,4 +295,134 @@ fn a_file_in_a_language_that_the_row_does_not_read_is_no_gap() {
     assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
     let other = of_project(&fixture, "invented-packages");
     assert!(matches!(other, Outcome::Clear { .. }), "{other:?}");
+}
+
+/// Makes `name` a repository of its own that Git lists as one entry, with a new commit in it.
+fn add_module(fixture: &Fixture, name: &str) {
+    let inner = Fixture::new("measures_run_module_seed");
+    inner.git_init();
+    inner.write("b.py", "B = 1\n");
+    inner.commit("feat: start the module");
+    std::fs::rename(inner.root(), fixture.root().join(name)).unwrap();
+    fixture.git(&["-c", "advice.addEmbeddedRepo=false", "add", name]);
+}
+
+/// Its files belong to somebody else. It hides nothing while it stands at the same commit.
+#[test]
+fn a_submodule_that_the_change_left_alone_hides_nothing_new() {
+    let fixture = repository("module", 0);
+    add_module(&fixture, "vend");
+    fixture.commit("feat: add a submodule");
+    fixture.git(&["branch", "-f", "main"]);
+    fixture.write("new.py", "B = 3\n");
+    let catalog = Catalog::load().unwrap();
+    let judged = |row| {
+        let row = catalog.find(row).unwrap();
+        let cell = cell(&fixture);
+        let shared = cell.for_rows(&[row]).unwrap();
+        let project = crate::formats::Formats::default();
+        let bases = [crate::formats::Formats::default()];
+        let parts = ViewParts {
+            formats: Ok(&project),
+            base_formats: Ok(&bases),
+            ..parts(shared)
+        };
+        let judged = run(&parts, &[row], &Limits::gate());
+        judged.unwrap().pop().unwrap().outcome
+    };
+    // Rows on the change, and those on the whole project that weigh their doubts.
+    let (of_change, weighs) = ("swallowed-errors", CYCLE);
+    assert!(matches!(
+        judged(of_change),
+        Outcome::NotHere | Outcome::Clear { .. }
+    ));
+    let Outcome::NoneNew { open, .. } = judged(weighs) else {
+        panic!("{:?}", judged(weighs));
+    };
+    assert_eq!(
+        open,
+        [Gap::file(&Path::new("vend").into(), Reason::PartUnread)]
+    );
+    // Without a word of its own a row on the project cannot know what is in there.
+    let plain = of_project(&fixture, "tests-in-quarantine");
+    assert!(matches!(plain, Outcome::Unknown { .. }), "{plain:?}");
+
+    // It may use the package that nothing here uses, so that is no finding.
+    fixture.write("package.json", r#"{"dependencies": {"left-pad": "1"}}"#);
+    let packages = catalog.find("unused-dependencies").unwrap();
+    let unread = cell(&fixture);
+    let shared = unread.for_rows(&[packages]).unwrap();
+    let work = crate::engine::Work::new(u64::MAX, None, packages.facts);
+    let set = &shared.reading.sources;
+    let read = |side| crate::formats::read_side(set, side, &shared.bytes, &work, 1);
+    let (project, base) = (read(SideSet::HEAD), [read(SideSet::base(0))]);
+    let parts = ViewParts {
+        formats: Ok(&project),
+        base_formats: Ok(&base),
+        ..parts(shared)
+    };
+    let unused = run(&parts, &[packages], &Limits::gate()).unwrap().pop();
+    let unused = unused.unwrap().outcome;
+    assert!(matches!(unused, Outcome::Unknown { .. }), "{unused:?}");
+
+    // Each change of the module can bring anything.
+    fixture.write("vend/b.py", "B = 2\n");
+    for row in [of_change, weighs] {
+        assert!(matches!(judged(row), Outcome::Unknown { .. }), "{row}");
+    }
+}
+
+/// Pip follows a link in the project, and what it leads to can name other packages.
+#[cfg(unix)]
+#[test]
+fn a_list_behind_a_link_is_a_new_doubt_when_it_names_something_else() {
+    use std::os::unix::fs::symlink;
+    let asked = "-r deps.txt\n";
+    for (at, (text, link, target)) in [
+        (asked, "deps.txt", "lists/real.txt"),
+        ("", "requirements.txt", "lists/real.txt"),
+        ("-r linked/real.txt\n", "linked", "lists"),
+        (asked, "deps.txt", "deps.txt"),
+        (asked, "deps.txt", "/dev/zero"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fixture = repository(&format!("linked_list_{at}"), 0);
+        if !text.is_empty() {
+            fixture.write("requirements.txt", text);
+        }
+        fixture.write("lists/real.txt", "requests\n");
+        fixture.write("use.py", "import requests\n");
+        symlink(target, fixture.root().join(link)).unwrap();
+        fixture.commit("feat: keep the packages behind a link");
+        fixture.git(&["branch", "-f", "main"]);
+        let outcome = || {
+            let catalog = Catalog::load().unwrap();
+            let packages = catalog.find("unused-dependencies").unwrap();
+            let unread = cell(&fixture);
+            let shared = unread.for_rows(&[packages]).unwrap();
+            let work = crate::engine::Work::new(u64::MAX, None, packages.facts);
+            let set = &shared.reading.sources;
+            let read = |side| crate::formats::read_side(set, side, &shared.bytes, &work, 1);
+            let (project, base) = (read(SideSet::HEAD), [read(SideSet::base(0))]);
+            let parts = ViewParts {
+                formats: Ok(&project),
+                base_formats: Ok(&base),
+                ..parts(shared)
+            };
+            let judged = run(&parts, &[packages], &Limits::gate());
+            judged.unwrap().pop().unwrap().outcome
+        };
+        fixture.write("new.py", "B = 3\n");
+        let before = outcome();
+        assert!(
+            matches!(before, Outcome::NoneNew { .. }),
+            "{at}: {before:?}"
+        );
+        fixture.write("lists/real.txt", "flask\n");
+        let after = outcome();
+        let is_doubt = matches!(after, Outcome::Unknown { .. });
+        assert_eq!(is_doubt, at < 3, "{at}: {after:?}");
+    }
 }

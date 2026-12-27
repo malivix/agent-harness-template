@@ -110,6 +110,10 @@ impl Place<'_> {
             .env("GOTOOLCHAIN", "local")
             .env("UV_OFFLINE", "1")
             .env("CARGO_TARGET_DIR", self.room.join("target"))
+            // Cargo keeps what it builds on the way in a place of its own, and a variable or a
+            // settings file can name one that all projects share. There it takes the crate of one
+            // side of the change for that of the other.
+            .env("CARGO_BUILD_BUILD_DIR", self.room.join("target"))
             .env("CARGO_INCREMENTAL", "0")
             .env("CARGO_TERM_COLOR", "never")
             .env("GOCACHE", self.room.join("go"))

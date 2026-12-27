@@ -84,6 +84,8 @@ pub(super) struct FileList {
     pub(super) files: Vec<Listed>,
     /// Other repositories that Git tracks as one entry. Nobody reads their files here.
     pub(super) modules: Vec<Arc<Path>>,
+    /// Those of them about whose edits Git was told to say nothing.
+    pub(super) hidden_modules: Vec<Arc<Path>>,
     /// Folders with a `.git` of their own that Git does not track.
     pub(super) nested: Vec<Arc<Path>>,
 }
@@ -121,10 +123,13 @@ pub(super) fn files(answer: &[u8]) -> Result<FileList, HarnessError> {
             return Err(unknown());
         };
         let path = path(&name[1..]);
+        let is_hidden = tag[0] == b'S' || tag[0].is_ascii_lowercase();
         if mode == MODULE {
+            if is_hidden {
+                list.hidden_modules.push(Arc::clone(&path));
+            }
             list.modules.push(path);
         } else {
-            let is_hidden = tag[0] == b'S' || tag[0].is_ascii_lowercase();
             list.files.push(Listed {
                 path,
                 id: Some(id),
@@ -197,6 +202,25 @@ pub(super) fn changes(answer: &[u8]) -> Result<Vec<Difference>, HarnessError> {
             old,
             status,
         });
+    }
+    Ok(found)
+}
+
+/// The submodules in the answer to [`CHANGES`]: those with another commit, with edits, or that are new.
+pub(super) fn changed_modules(answer: &[u8]) -> Result<Vec<Arc<Path>>, HarnessError> {
+    let mut records = records(answer)?.into_iter();
+    let mut found = Vec::new();
+    while let Some(facts) = records.next() {
+        let mut words = facts.trim_prefix(b":").split(|byte| *byte == b' ');
+        let has_module = words.by_ref().take(2).any(|mode| mode == MODULE);
+        let is_moved = words
+            .next_back()
+            .is_some_and(|word| matches!(word.first(), Some(b'R' | b'C')));
+        let paths = records.by_ref().take(if is_moved { 2 } else { 1 });
+        let paths: Vec<&[u8]> = paths.collect();
+        if has_module {
+            found.extend(paths.into_iter().map(path));
+        }
     }
     Ok(found)
 }
@@ -298,5 +322,8 @@ mod tests {
         ];
         assert_eq!(seen, expected);
         assert_eq!(found[3].old_path.as_deref(), Some(Path::new("old")));
+        let modules = changed_modules(text.as_bytes()).unwrap();
+        let modules: Vec<_> = modules.iter().map(|path| path.to_str().unwrap()).collect();
+        assert_eq!(modules, ["module", "was-module"]);
     }
 }

@@ -31,6 +31,7 @@ fn reading() -> Reading {
         root: PathBuf::new(),
         files: Vec::new(),
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

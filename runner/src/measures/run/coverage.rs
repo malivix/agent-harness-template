@@ -86,6 +86,11 @@ impl<'a> Scopes<'a> {
         let reading = self.parts.reading;
         let set = &reading.sources;
         let mut gaps: Vec<Gap> = set.gaps.iter().chain(&reading.gaps.list).cloned().collect();
+        // A submodule that the change left alone hides nothing in the change. For a row on more than
+        // that it is a doubt, and an old one: `View::list_gaps` does not have it.
+        if row.text.scope != Scope::Change {
+            gaps.extend(set.modules.iter().cloned());
+        }
         let near = match row.text.scope {
             Scope::Users => self.neighbours(side, project).unwrap_or_else(|reason| {
                 gaps.push(Gap::whole(reason));

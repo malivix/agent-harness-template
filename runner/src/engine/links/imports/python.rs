@@ -44,6 +44,16 @@ pub(super) struct Python<'a> {
     folders: HashSet<&'a str>,
 }
 
+/// What a call with the name of a module loads.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Loaded {
+    File(FileId),
+    /// Nobody can say which file it is.
+    Unclear,
+    /// No file of the project.
+    Nothing,
+}
+
 impl<'a> Python<'a> {
     pub(super) fn new(tables: &'a Tables<'a>, settings: &ProjectSettings) -> Self {
         let places = &tables.places;
@@ -147,6 +157,21 @@ impl<'a> Python<'a> {
             Found::Inside
         } else {
             Found::Nothing
+        })
+    }
+
+    /// The file that `import_module(path)` loads.
+    pub(super) fn load(&self, from: FileId, path: &str, work: &Work) -> Result<Loaded, Reason> {
+        work.draw(EDGE_STEPS + path.len() as u64 / 8)?;
+        let folder = self.tables.places.folder_of(from);
+        Ok(match self.absolute(folder, path) {
+            Target::Ours(module) => match module.file {
+                Some(spot) if spot.is_sure => Loaded::File(spot.file),
+                Some(_) => Loaded::Unclear,
+                None => Loaded::Nothing,
+            },
+            Target::Outside => Loaded::Nothing,
+            Target::Inside | Target::Nothing => Loaded::Unclear,
         })
     }
 

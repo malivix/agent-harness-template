@@ -16,9 +16,18 @@ use crate::engine::{Graph, ImportEdge, Project, Work};
 pub(super) struct Edge {
     pub(super) from: u32,
     pub(super) to: u32,
-    /// The file with the import, and its row there.
+    /// The file with the import, and where it stands there.
     file: FileId,
-    import: u32,
+    at: At,
+}
+
+/// Where an import stands in its file.
+#[derive(Clone, Copy, Debug)]
+enum At {
+    /// Its row in the record.
+    Row(u32),
+    /// The line of a call that loads a module.
+    Line(u32),
 }
 
 /// The modules of one side and the imports between them.
@@ -56,6 +65,21 @@ impl<'a> Side<'a> {
         for edge in &graph.edges {
             side.edges.extend(side.counted(edge, counted));
         }
+        if counted == Counted::AtLoad {
+            work.draw(graph.loaded.len() as u64)?;
+            for load in &graph.loaded {
+                let ends = side
+                    .module(load.from)
+                    .zip(load.to.and_then(|to| side.module(to)));
+                side.edges
+                    .extend(ends.filter(|(from, to)| from != to).map(|(from, to)| Edge {
+                        from,
+                        to,
+                        file: load.from,
+                        at: At::Line(load.line),
+                    }));
+            }
+        }
         Ok(side)
     }
 
@@ -81,7 +105,7 @@ impl<'a> Side<'a> {
             from,
             to,
             file: edge.from,
-            import: edge.import,
+            at: At::Row(edge.import),
         })
     }
 
@@ -213,9 +237,12 @@ impl<'a> Side<'a> {
     /// The line of an import.
     pub(super) fn line(&self, edge: Edge) -> Place {
         let record = self.project.record(edge.file);
-        let import = record.and_then(|record| record.imports.get(edge.import as usize));
-        match (self.project.sources().file(edge.file), import) {
-            (Some(file), Some(import)) => Place::lines(&file.path, LineRange::one(import.line)),
+        let line = match edge.at {
+            At::Row(row) => record.and_then(|own| Some(own.imports.get(row as usize)?.line)),
+            At::Line(line) => Some(line),
+        };
+        match (self.project.sources().file(edge.file), line) {
+            (Some(file), Some(line)) => Place::lines(&file.path, LineRange::one(line)),
             _ => Place::project(),
         }
     }

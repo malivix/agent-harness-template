@@ -22,10 +22,8 @@ impl Unit for Fixtures {
     fn run(&self, view: &View<'_>, answers: &mut Answers<'_>) -> Result<(), Reason> {
         let row = MeasureId("planted-fault-per-check");
         let report = view.fixtures()?;
+        // None in a project that is not the runner: there the row has nothing to look at.
         answers.looked(row, report.rows.len() as u64);
-        if report.rows.is_empty() {
-            answers.unknown(row, Gap::whole(Reason::NoProbe));
-        }
         for own in &report.rows {
             let parts = [
                 (&own.value, "its planted fault", Reason::NoProbe),

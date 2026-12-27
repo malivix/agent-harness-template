@@ -7,21 +7,32 @@ use std::path::{Path, PathBuf};
 
 use super::side::{Counted, Side, path_of};
 use super::twins::Twins;
-use crate::engine::answer::{Gap, Reason};
+use crate::engine::answer::{Gap, LineRange, Place, Reason};
 use crate::engine::facts::{NameId, PathClass, SideSet, SourceFile, SourceLanguage};
 use crate::engine::{Graph, Project, Work};
 use crate::measures::View;
 use crate::measures::meaning::{ENTRIES, Meaning};
 use crate::measures::unread::Unread;
 
-/// What the open ways of a module rest on: the path in an import, or `None` for a part or a target
-/// that was not read.
-type Ways = BTreeMap<Option<NameId>, Gap>;
+/// What an open way rests on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Way {
+    /// A part or a target that was not read.
+    Unread,
+    /// A call that loads a module whose name only the program knows. It can be any other one.
+    Computed,
+    /// The path in an import.
+    Path(NameId),
+}
+
+/// The open ways of a module, each with its first place.
+type Ways = BTreeMap<Way, Gap>;
 
 /// The modules of one side from which a way can lead that nobody sees.
 pub(super) struct OpenWays {
     of: BTreeMap<u32, Ways>,
-    /// The sides of each part that was not read.
+    /// The sides of each part that was not read, and of each file with a computed import. What such
+    /// an import means can stand anywhere in its file.
     sides: BTreeMap<u32, Vec<SideSet>>,
     /// The files without any record, by the path of their module.
     unread: HashMap<PathBuf, Gap>,
@@ -46,7 +57,7 @@ impl OpenWays {
         };
         let graph = project.imports(view.work())?;
         view.work()
-            .draw(1 + graph.unresolved.len() as u64 + graph.edges.len() as u64)?;
+            .draw(1 + (graph.unresolved.len() + graph.edges.len() + graph.loaded.len()) as u64)?;
         for open in &graph.unresolved {
             let record = project.record(open.from);
             let import = record.and_then(|record| {
@@ -56,8 +67,22 @@ impl OpenWays {
             });
             if let Some((import, module)) = import.zip(side.module(open.from)) {
                 let ways = own.of.entry(module).or_default();
-                ways.entry(Some(import.path))
+                ways.entry(Way::Path(import.path))
                     .or_insert_with(|| open.gap(project));
+            }
+        }
+        for load in graph.loaded.iter().filter(|load| load.to.is_none()) {
+            let file = project.sources().file(load.from);
+            let Some((file, module)) = file.zip(side.module(load.from)) else {
+                continue;
+            };
+            let way = load.path.map_or(Way::Computed, Way::Path);
+            let place = Place::lines(&file.path, LineRange::one(load.line));
+            let ways = own.of.entry(module).or_default();
+            ways.entry(way)
+                .or_insert_with(|| place.gap(Reason::UnclearLink));
+            if way == Way::Computed {
+                own.sides.entry(module).or_default().push(file.side);
             }
         }
         let parts = Unread::of(view, (project, at), |_| true)?;
@@ -67,7 +92,7 @@ impl OpenWays {
         }
         let mut add = |module: u32, part: &Unread<'_>| {
             let ways = own.of.entry(module).or_default();
-            ways.entry(None).or_insert_with(|| part.gap.clone());
+            ways.entry(Way::Unread).or_insert_with(|| part.gap.clone());
             own.sides.entry(module).or_default().push(part.file.side);
         };
         if parts.is_empty() {
@@ -121,8 +146,9 @@ impl OpenWays {
         (at, meaning): (usize, &Meaning<'_>),
     ) -> BTreeSet<u32> {
         let is_kept = meaning.is_kept();
-        let means_the_same = |way: &Option<NameId>| {
-            way.is_none_or(|path| is_kept && !meaning.has_moved(side.name(path)))
+        let means_the_same = |way: &Way| match way {
+            Way::Path(path) => is_kept && !meaning.has_moved(side.name(*path)),
+            Way::Unread | Way::Computed => true,
         };
         let new = self.of.iter().filter(|(module, ways)| {
             let before = twins.of(**module).and_then(|twin| base.of.get(&twin));
@@ -165,10 +191,17 @@ impl OpenWays {
             let above = above.filter(|own| self.folders.contains(*own));
             names.extend(above.filter_map(|own| own.file_name()?.to_str()));
         }
+        let some: Vec<u32> = ends.iter().take(2).collect();
         for module in graph.reach_from(from, work)?.iter() {
             for (way, gap) in self.of.get(&module).into_iter().flatten() {
-                let Some(path) = way else {
-                    return Ok(Some(gap));
+                let path = match way {
+                    Way::Unread => return Ok(Some(gap)),
+                    // A module that nothing else leads to is in no circle.
+                    Way::Computed if some.iter().any(|end| *end != module) => {
+                        return Ok(Some(gap));
+                    }
+                    Way::Computed => continue,
+                    Way::Path(path) => path,
                 };
                 let path = side.name(*path);
                 let last = path.rsplit(['/', '.', ':']).next().unwrap_or(path);

@@ -20,6 +20,7 @@ use crate::git::Commit;
 use crate::measures::run::run_units;
 use crate::measures::{Crossing, Judged, Row, Runs, Unit, ViewParts};
 use crate::record::StepRecord;
+use crate::scaffold::lock;
 
 use super::{Beside, Expected};
 
@@ -126,25 +127,39 @@ impl Case {
         judged.into_iter().next().ok_or(Reason::NotReported)
     }
 
+    /// The first name of a file, on any side, that does not stay in the folder of the case.
+    pub(super) fn outside(&self) -> Option<&str> {
+        let base = self.base.iter().flat_map(BTreeMap::keys);
+        let names = self.files.keys().chain(self.both.keys()).chain(base);
+        let mut names = names.map(String::as_str);
+        names.find(|name| !lock::is_inside(name))
+    }
+
     /// Writes the files below `folder`.
     ///
     /// # Errors
     ///
-    /// When one cannot be written.
+    /// When one cannot be written. When the name of one, or a link in `folder`, leads out of it:
+    /// for a bad name on any side nothing is written at all.
     pub fn write(&self, folder: &Path) -> Result<(), HarnessError> {
-        let write = || {
-            std::fs::create_dir_all(folder)?;
-            for (name, text) in &self.files {
-                let path = folder.join(name);
-                path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-                std::fs::write(path, text)?;
-            }
-            Ok(())
-        };
-        write().map_err(|error: std::io::Error| HarnessError::Environment {
+        if let Some(name) = self.outside() {
+            // It says what is wrong with the name.
+            lock::checked_path(folder, name)?;
+        }
+        let failed = |error: std::io::Error| HarnessError::Environment {
             what: format!("cannot write a made case: {error}"),
             install: "check the free space of the disk".to_owned(),
-        })
+        };
+        std::fs::create_dir_all(folder).map_err(failed)?;
+        for (name, text) in &self.files {
+            let path = lock::checked_file(folder, name)?;
+            let above = path.parent();
+            above
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .map_err(failed)?;
+            std::fs::write(path, text).map_err(failed)?;
+        }
+        Ok(())
     }
 
     /// What differs from what the case expects, or `None`. The row must say exactly what is
@@ -287,6 +302,7 @@ impl Case {
             root: disk.map_or_else(PathBuf::new, |(root, _)| root.to_path_buf()),
             files,
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: self.with_base(vec![base_id]),

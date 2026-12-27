@@ -22,8 +22,9 @@ pub struct RowText {
     pub scope: Scope,
     /// The highest level that it may reach.
     pub level: Level,
-    /// `as today` for a check that ran before the engine: it keeps its level without a proof.
-    pub starts: Option<String>,
+    /// The level of the older check that this row replaces: it keeps that one without a proof. Only
+    /// for what that check really did. A new language or a new source of facts is a row of its own.
+    pub starts: Option<Level>,
     /// Its limit.
     pub limit: Limit,
     /// The run in which it is due.

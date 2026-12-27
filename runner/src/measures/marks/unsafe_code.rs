@@ -1,18 +1,19 @@
-//! The row `unsafe-code`: the word `unsafe` of Rust, and uses of the package `unsafe` of Go.
+//! The rows `unsafe-code`, the word `unsafe` of Rust, and `unsafe-package`, uses of the package
+//! `unsafe` of Go. The older check read only Rust, so each has its own level.
 
 use std::collections::HashSet;
 
 use super::code::Code;
-use super::{Mark, UNSAFE};
+use super::{Mark, PACKAGE, UNSAFE};
 use crate::engine::facts::{Keyword, Operator, SourceLanguage};
 
 /// Attributes that are unsafe, which an edition before 2024 writes without the word.
 const ATTRIBUTES: &[&str] = &["no_mangle", "export_name", "link_section"];
 
 pub(super) fn find(code: &Code<'_>, marks: &mut Vec<Mark>) {
-    let found = match code.file.language {
-        SourceLanguage::Rust => rust(code),
-        SourceLanguage::Go => go(code),
+    let (row, found) = match code.file.language {
+        SourceLanguage::Rust => (UNSAFE, rust(code)),
+        SourceLanguage::Go => (PACKAGE, go(code)),
         SourceLanguage::Python
         | SourceLanguage::TypeScript
         | SourceLanguage::Script
@@ -23,7 +24,7 @@ pub(super) fn find(code: &Code<'_>, marks: &mut Vec<Mark>) {
         // `#[unsafe(no_mangle)]` holds two of the words.
         if code.line(token) != last {
             last = code.line(token);
-            marks.push(Mark::new(UNSAFE, last, &code.quote(token, token + 3)));
+            marks.push(Mark::new(row, last, &code.quote(token, token + 3)));
         }
     }
 }

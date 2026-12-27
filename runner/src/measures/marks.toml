@@ -64,7 +64,7 @@ claim = "presence"
 looks_at = "head"
 scope = "change"
 level = "weak"
-starts = "as today"
+starts = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
@@ -85,7 +85,7 @@ claim = "presence"
 looks_at = "head"
 scope = "change"
 level = "medium"
-starts = "as today"
+starts = "medium"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
@@ -106,17 +106,36 @@ claim = "presence"
 looks_at = "head"
 scope = "change"
 level = "strong"
-starts = "as today"
+starts = "strong"
 limit = { kind = "new" }
 run = "verify"
-languages = ["rust", "go"]
+languages = ["rust"]
 facts = ["text", "tree", "settings", "base"]
 trust = "approximate: the keyword is exact in source; macros and dependencies need the compiler or their sources"
-computes = "New unsafe keywords and attributes in Rust outside the crates that harness/architecture.toml marks at the merge base, and uses of the package unsafe in Go; O(tokens)."
+computes = "New unsafe keywords and attributes outside the crates that harness/architecture.toml marks at the merge base; O(tokens)."
 threshold = "0 new outside marked crates"
-unknown_when = "no merge base; file unread; no harness/architecture.toml for Rust"
+unknown_when = "no merge base; file unread; no harness/architecture.toml"
 fault = "A new unsafe block in an unmarked crate."
 lookalike = "The word unsafe in a string or a lint name."
+proof = "judged"
+
+[unsafe-package]
+name = "Use of the package unsafe"
+area = "Language and type safety"
+claim = "presence"
+looks_at = "head"
+scope = "change"
+level = "strong"
+limit = { kind = "new" }
+run = "verify"
+languages = ["go"]
+facts = ["text", "tree", "base"]
+trust = "approximate: uses in the source are exact; packages outside of the project need their sources"
+computes = "New uses of the package unsafe under each name that a file gives it; O(tokens)."
+threshold = "0 new"
+unknown_when = "no merge base; file unread"
+fault = "A new unsafe.Sizeof in a changed function."
+lookalike = "The words unsafe.Pointer in a string or a comment."
 proof = "judged"
 
 [literals-and-clumps]

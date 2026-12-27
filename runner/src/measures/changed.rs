@@ -11,7 +11,7 @@ use crate::engine::answer::BaseMatch;
 use crate::engine::facts::{ChangeStatus, ChangedFile, FileRecord, SideSet, SourceFile, SourceSet};
 
 /// True for a version that the change made or replaced. The others hold nothing new.
-pub(super) fn is_changed(file: &SourceFile) -> bool {
+pub(crate) fn is_changed(file: &SourceFile) -> bool {
     let bases = (0..4).fold(SideSet::default(), |all, at| all.with(SideSet::base(at)));
     !(file.side.has(SideSet::HEAD) && file.side.has(bases))
 }
@@ -89,6 +89,7 @@ mod tests {
             root: PathBuf::new(),
             files: Vec::new(),
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: Ok(Vec::new()),

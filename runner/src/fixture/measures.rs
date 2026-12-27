@@ -1,6 +1,7 @@
 //! Runs each row on its planted fault and on its look-alike.
 //!
-//! The cases of a row stand in `<folder>/<unit>/<row>/cases.toml`, by language:
+//! The cases of a row stand in `fixtures/measures/<unit>/<row>/cases.toml` of the repository of the
+//! runner, by language:
 //!
 //! ```toml
 //! [rust.fault]
@@ -14,9 +15,9 @@
 //! a row that an adapter answers, because then the reports are the input and not the code.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{FixtureReport, FixtureResult, FixtureState};
+use super::{FixtureReport, FixtureResult, FixtureState, planted};
 use crate::adapters::Room;
 use crate::exit::HarnessError;
 use crate::measures::{Catalog, Row, Scope, UnitEntry};
@@ -27,39 +28,66 @@ mod trial;
 
 use trial::Trial;
 
-/// Runs the fixtures of `units`. `folder` holds one folder for each unit and in it one for each
-/// row.
+/// Runs the cases that are built into the runner for the rows of `units`.
+///
+/// # Errors
+///
+/// When there is no place to run them.
+pub fn run_planted(units: &[UnitEntry]) -> Result<FixtureReport, HarnessError> {
+    let read = |unit: &str, row: &str| Ok(planted(unit, row).map(str::to_owned));
+    run_cases(units, &read)
+}
+
+/// The same with the cases in `folder`, which holds one folder for each unit and in it one for each
+/// row. Only for a folder of the runner itself: a case can start programs.
 ///
 /// # Errors
 ///
 /// When `folder` cannot be read.
-pub fn run_fixtures(units: &[UnitEntry], folder: &Path) -> Result<FixtureReport, HarnessError> {
+#[cfg(test)]
+fn run_fixtures(units: &[UnitEntry], folder: &Path) -> Result<FixtureReport, HarnessError> {
     std::fs::read_dir(folder).map_err(|error| unreadable(folder, &error))?;
+    let read = |unit: &str, row: &str| {
+        let path = path_of(folder, unit, row);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(unreadable(&path, &error)),
+        }
+    };
+    run_cases(units, &read)
+}
+
+fn path_of(folder: &Path, unit: &str, row: &str) -> PathBuf {
+    folder.join(unit).join(row).join("cases.toml")
+}
+
+/// Gives the text of the cases of a row of a unit, or `None` when it has none.
+type Read<'a> = &'a dyn Fn(&str, &str) -> Result<Option<String>, HarnessError>;
+
+fn run_cases(units: &[UnitEntry], read: Read<'_>) -> Result<FixtureReport, HarnessError> {
     let catalog = Catalog::load()?;
     let room = Room::open(&std::env::temp_dir())?;
     let mut report = FixtureReport::default();
     for entry in units {
         let name = entry.unit.name();
         for row in catalog.of_unit(name).filter(|row| row.is_built()) {
-            let path = folder.join(name.0).join(row.id.0).join("cases.toml");
             let trial = Trial {
                 row,
                 unit: entry.unit,
                 room: &room,
                 catalog: &catalog,
             };
-            let (value, limit) = match std::fs::read_to_string(&path) {
-                Ok(text) => match RowCases::read(&text, &path) {
+            let path = path_of(Path::new("fixtures/measures"), name.0, row.id.0);
+            let (value, limit) = match read(name.0, row.id.0)? {
+                Some(text) => match RowCases::read(&text, &path) {
                     Ok(cases) => prove(&trial, &cases),
                     Err(error) => {
                         let failed = FixtureState::Failed(error.to_string());
                         (failed.clone(), failed)
                     }
                 },
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    (FixtureState::Missing, FixtureState::Missing)
-                }
-                Err(error) => return Err(unreadable(&path, &error)),
+                None => (FixtureState::Missing, FixtureState::Missing),
             };
             let has_limit = row.text.limit_test.is_some();
             report.rows.push(FixtureResult {

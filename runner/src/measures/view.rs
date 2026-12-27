@@ -43,7 +43,8 @@ impl<'a> View<'a> {
         &self.work
     }
 
-    /// The faults of the list of files. With one nobody knows what else belongs to a side.
+    /// The faults of the list of files. With one nobody knows what else belongs to a side. A
+    /// submodule that the change left alone is none.
     pub(super) fn list_gaps(&self) -> impl Iterator<Item = &'a Gap> {
         let reading = self.parts.reading;
         reading.sources.gaps.iter().chain(&reading.gaps.list)

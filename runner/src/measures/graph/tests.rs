@@ -582,3 +582,123 @@ fn a_new_open_import_can_close_a_circle_unless_nothing_leads_back() {
         "nothing imports a test"
     );
 }
+
+/// `a` leads to `b`, and the change gives `b` another text.
+fn way_back(ending: &str, text: &str) -> &'static str {
+    let (a, b) = (format!("pk/a.{ending}"), format!("pk/b.{ending}"));
+    let import = if ending == "py" {
+        "from pk import b\n"
+    } else {
+        "require('./b');\n"
+    };
+    let before = [
+        (a.as_str(), import),
+        (b.as_str(), "x = 1\n"),
+        ("pk/__init__.py", ""),
+        ("free.py", "x = 1\n"),
+    ];
+    word(&changed(&before, &[(&b, text)]))
+}
+
+#[test]
+fn an_import_by_a_call_closes_a_circle_when_it_runs_at_load() {
+    for text in [
+        "import importlib\na = importlib.import_module('pk.a')\n",
+        "from importlib import import_module\nclass B:\n    a = import_module(\"pk.a\")\n",
+        "a = __import__('pk.a')\n",
+        "import importlib\na = importlib.import_module(package='json', name='pk.a')\n",
+    ] {
+        assert_eq!(way_back("py", text), "new", "{text}");
+    }
+    for text in [
+        "import importlib\na = importlib.import_module('json')\n",
+        "import importlib\ndef f():\n    return importlib.import_module('pk.a')\n",
+        "import importlib\ndef f(name):\n    return importlib.import_module(name)\n",
+        "a = other.import_module(name)\n",
+    ] {
+        assert_eq!(way_back("py", text), "clear", "{text}");
+    }
+}
+
+#[test]
+fn an_import_with_a_computed_path_is_a_doubt_when_it_runs_at_load() {
+    for text in [
+        "import importlib\nn = 'pk.a'\na = importlib.import_module(n)\n",
+        "import importlib\na = importlib.import_module('.a', __package__)\n",
+        "import importlib\na = importlib.import_module(f'pk.{n}')\n",
+        "a = __import__('pk.' + n)\n",
+    ] {
+        assert_eq!(way_back("py", text), "unknown", "{text}");
+    }
+    for text in [
+        "const n = './a'; module.exports = require(n);\n",
+        "module.exports = require('./' + n);\n",
+        "export const a = await import(`./${n}`);\n",
+    ] {
+        assert_eq!(way_back("js", text), "unknown", "{text}");
+    }
+    let late = "exports.f = function f(n) { return require(n); };\n";
+    assert_eq!(way_back("js", late), "clear");
+}
+
+#[test]
+fn an_old_computed_import_is_no_news() {
+    let open = "import importlib\na = importlib.import_module(NAME)\n";
+    let before = [
+        ("a.py", "import b\n"),
+        ("b.py", open),
+        ("free.py", "x = 1\n"),
+        ("alone.py", "x = 1\n"),
+    ];
+    let of = |now: &[(&str, &str)]| word(&changed(&before, now));
+    assert_eq!(of(&[("free.py", "x = 2\n")]), "none new");
+    assert_eq!(of(&[("b.py", &format!("{open}x = 1\n"))]), "unknown");
+    // Nothing leads to it, so it closes no circle.
+    assert_eq!(of(&[("alone.py", open)]), "none new");
+    // It may lead to the start of the new import.
+    assert_eq!(of(&[("free.py", "import a\n")]), "unknown");
+}
+
+/// A function without a name runs when somebody calls it, as one with a name does.
+#[test]
+fn an_import_by_a_call_in_a_function_without_a_name_is_none_at_load() {
+    let clear = "const load = (n) => require(n);\nf(() => import(`./${n}`), function () { require(n); });\n";
+    assert_eq!(way_back("js", clear), "clear");
+    let behind = format!("{clear}module.exports = require(n);\n");
+    assert_eq!(way_back("js", &behind), "unknown");
+    let lambda = "f(lambda n: __import__(n))\n";
+    assert_eq!(way_back("py", lambda), "clear");
+}
+
+/// Each call is looked up among the functions without a name.
+#[test]
+fn many_computed_imports_take_linear_work() {
+    crate::counted::assert_linear(1_000, |count| {
+        let text = "f(() => 1);\nrequire(n);\n".repeat(count);
+        assert_eq!(way_back("js", &text), "unknown");
+    });
+}
+
+/// The names that a loop runs over stand in the text, so there is nothing to doubt.
+#[test]
+fn an_import_of_each_name_in_a_loop_leads_to_these() {
+    let of = |names: &str, body: &str| {
+        let text = format!("for n in {names}:\n    if x:\n        f(n)\n    {body}\n");
+        way_back("py", &text)
+    };
+    let load = "globals()[n] = __import__(n)";
+    assert_eq!(of("('json', \"re\")", load), "clear");
+    assert_eq!(of("['json', 'pk.a',]", load), "new");
+    for (names, body) in [
+        ("('json', NAME)", load),
+        ("('json')", load),
+        ("('json', '''re''')", load),
+        ("('json', '.a')", load),
+        ("('json', 're')", "n = f(n)\n    __import__(n)"),
+        ("('json', 're')", "[n] = f(n)\n    __import__(n)"),
+        ("('json', 're')", "for n in f(n):\n        __import__(n)"),
+        ("('json', 're')", "pass\n__import__(n)"),
+    ] {
+        assert_eq!(of(names, body), "unknown", "{names} {body}");
+    }
+}

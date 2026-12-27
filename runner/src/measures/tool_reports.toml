@@ -6,7 +6,6 @@ area = "Trust in the checks"
 claim = "presence"
 scope = "evidence"
 level = "strong"
-starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
@@ -25,7 +24,6 @@ area = "Trust in the checks"
 claim = "presence"
 scope = "evidence"
 level = "strong"
-starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
@@ -81,7 +79,6 @@ area = "Exhaustiveness: is every path clear?"
 claim = "presence"
 scope = "evidence"
 level = "strong"
-starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]

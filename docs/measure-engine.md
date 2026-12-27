@@ -4,9 +4,9 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner will compute the measures of the [full list](research/measures-full.md) that have no code yet. Waves 1 and 2 are built: the engine reads the files, joins imports, names and calls, and keeps the history. The step `measures` of `harness verify` runs it and only reports. 47 rows have code; every other row says "not built yet". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 73 rows have code; every other row says "not built yet". The store of past commits is built and tested, but no run uses it yet. What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
-Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. On Linux only the store ran, in a container. Windows and a cold file cache were never tried.
+Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
 
 ## 1. The design in short
 
@@ -14,11 +14,11 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - One reader makes one record per file: names, functions, types, imports, calls, literals. Each measure is a question to these records.
 - The state before the change is the same set of records with the changed files exchanged.
 - One function, `judge`, turns an answer and its coverage into found, clear, unknown or not here.
-- The store holds only commits and dated outside lists. It never holds a verdict.
+- The store holds only commits and dated outside lists. It never holds a verdict. No run uses it yet (section 5).
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
-- Each row starts weak and earns its level by a proof. Every row has its own number and limit. There is no total.
+- Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, so there are 445 rows. 388 of them are built or planned: 223 weak, 107 at most medium, 58 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 72 rows have code today.
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 73 rows have code today, and only 6 of them stand above weak.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -56,7 +56,7 @@ Each row makes one kind of claim:
 | The same in a row that weighs its doubts, when no doubt can hide something new | clear | **nothing new**, with the gaps |
 | A finding in such a row | found | found, "at least", with the gaps |
 | Value | exact | "at least" for a sum, else unknown |
-| Value, and the change touches no place or no file that has one | unchanged, with the number of places | unknown |
+| Value, and the change touches no place or no file that has one | unchanged, with the number of places; unknown without a merge base | unknown |
 | Nothing of this kind in the project | not here | unknown |
 
 A link between two pieces of code is certain, doubtful, outside or missing. A presence row uses only certain links. An absence row counts a doubtful link as a use. So a doubt ends in silence, not in a false alarm.
@@ -68,10 +68,12 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 - A gap in a text matters to a name only when the name stands in that text. A text that nobody has, such as one that is no UTF-8, can hold every name.
 - An unclear import matters to a circle only when it can stand on the way back, and to a package only when it can mean that package. An import that surely stays inside the project is no doubt about packages.
 - A doubt that stood at the base with the same words is as old as the base, as long as it kept its meaning. It has another one when a name in a manifest, a folder or a check in a helper went away, when `tsconfig.json` or a file that it extends says something else, or when a file came or moved to a name in the import.
+- An unread manifest is old only while the files that it points to name the same packages: a list behind `-r`, `-c` or `file =`, and what `setup.py` opens or imports. Another version of a package is no other name. In a program the order of the names counts too. A link in the project is followed to the file that it leads to. `setup.py` can put a path together while it runs, so each changed `.txt` or `.in` file below it counts as well, but not a changed file of code that it does not name.
+- A submodule with the same commit at each merge base and without edits is no gap for a row on the change, unless Git was told to hide its edits (`--assume-unchanged`, `--skip-worktree`). For a row on more than that it is an old doubt, and it may use each package that nothing else uses.
 - With several merge bases one and the same base must have the doubt and give it the same meaning. What two bases have only together is no old doubt.
 - A file in a language that the row does not read is no gap for it, and neither is a symlink that the change left alone. A new one, or one with another target, is a new doubt. An unread `tsconfig.json` counts only for the files below its folder.
 
-A doubt that can hide something new makes the row unknown and is named. A doubt that can hide the old partner of one finding makes that finding "not known if new", and no other. When only old doubts are left, the row says **nothing new**: the change brought nothing, and what was unclear before is still unclear. The unit names each of them (`Answers::unknown_before`), because the list of unread files does not have an import without a target. That is not clear, and nothing may read it as a pass. Without a base nobody can weigh, so the strict table holds.
+A doubt that can hide something new makes the row unknown and is named. A doubt that can hide the old partner of one finding makes that finding "not known if new", and no other. When only old doubts are left, the row says **nothing new**: the change brought nothing, and what was unclear before is still unclear. The unit names each of them (`Answers::unknown_before`), because the list of unread files does not have an import without a target. "Nothing new" is not clear, and nothing may read it as a pass. An import that the unit ruled out is no doubt: with no other one the row is clear. Without a base nobody can weigh, so the strict table holds.
 
 These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`.
 
@@ -86,7 +88,7 @@ These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-depend
 - After the last byte is read, the engine asks Git again. A file that changed meanwhile makes the rows with that file in scope unknown.
 - Functions are paired by path, owner and name, then by equal body, then by rename. For a guessed pair no row says "worse".
 - With one merge base, a run starts Git 8 times, once more in a shallow clone and once more for each question about changes when files have a filter. The runner's own start for the commit IDs is one of them.
-- A repository inside of the project that Git does not list is named as unread, unless it is another worktree of the same one.
+- A repository inside of the project is named as unread: one that Git does not list, unless it is another worktree of the same one, and a submodule. Section 2 says when a submodule is an old doubt.
 - A shallow or partial clone, a Git LFS pointer or a missing Git is recognized first and named.
 - A file that Git LFS holds is unchanged when its size and hash are those of the pointer. Above 8 MiB nobody hashes it: with the right size it is a gap.
 
@@ -142,11 +144,14 @@ These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-depend
 - Python: whether a `with` ends an error. Each one counts as able to, so the flow has a way behind it.
 - JavaScript: what gets into the exports where the object goes elsewhere, as in `f(exports)`, `Object.assign(exports, a)` or `(0, exports).a = b`. No name of such a file counts as private then. A function in another member, such as `A.prototype.f`, counts as open to the package, without its owner `A`.
 - JavaScript: exports through a variable that is used above its declaration.
+- Python and JavaScript: an import by a call has no row as an import, but for `require("a")` and `import("a")` with a plain text. When `importlib.import_module`, `__import__`, `require` or `import` run while the file is loaded, `new-dependency-cycle` and `largest-cyclic-group` follow a path in Python that is a plain text, also when a loop runs over a list of these. For `new-dependency-cycle` each other path is a doubt that can lead to every module. All other rows miss such an import. Every row misses the call in a function, under another name, or in a function without a name that runs at once.
 - JavaScript: the file that `new Worker(new URL("./a.js", import.meta.url))` starts.
 
 Fuel does not depend on a clock, so a test can check it. A step that may stop a change has fuel and no time limit, so a slow machine gives the same answer.
 
 ## 5. The store
+
+**No run uses it yet.** It is built and tested, but `harness verify` opens it switched off, in CI and on your computer. Only its tests and the example `runner/examples/engine_path.rs` switch it on. The rows about a year of history (`history`) will use it once they have code. The owner has not decided whether stored commits stay (experiment X11). The rest of this section says how it works when it is on.
 
 **What it holds.** Reading and computing are faster than a safe cache for source files, names, graphs and copies. A cache that trusts file times hid real failures (finding 62), and the prototype's cache broke in 8 of 150 rounds. So the store holds two things:
 
@@ -199,11 +204,11 @@ claim = "presence"
 looks_at = "head"                     # head, or both: seen only beside the merge base
 scope = "project"
 level = "strong"                      # the highest level it may reach
-limit = { kind = "new", over = 0 }
+limit = { kind = "new" }
 run = "verify"                        # verify, ci or schedule
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
-trust = "Exact on the import graph. Unknown with an unresolved project import."
+trust = "approximate: exact on the resolved graph; ..."
 ```
 
 A project can lower `level` and change `run` in `harness/measures.toml`, and `limit` for a row with a value. A row that reports findings takes no limit there, because it would change nothing. The copy at the merge base counts.
@@ -214,7 +219,7 @@ A project can lower `level` and change `run` in `harness/measures.toml`, and `li
 
 | Kind | Meaning | Rows |
 | --- | --- | --- |
-| new | here now, not there before | 154 |
+| new | here now, not there before | 155 |
 | worse | beyond the merge base, for some rows by more than a smallest step | 40 |
 | fixed | a fixed value | 46 |
 | percentile | beyond the project's own percentile, and grown, for some rows by more than a smallest step | 23 |
@@ -224,13 +229,22 @@ A project can lower `level` and change `run` in `harness/measures.toml`, and `li
 
 Each row with a number as limit has two tests: one for the value and one for the limit, with a case just beyond and a case just inside.
 
-**Levels.** A row gets the lower one of two levels: what the catalog allows and what was proven. The [experiments](research/measure-engine-experiments.md) fix the proof for each path.
+**Levels.** A row gets the lower one of two levels: what the catalog allows and what was proven. The [experiments](research/measure-engine-experiments.md) fix the proof for each path. No row has a proof yet.
 
-- **Weak**: only in the profile.
+**A row that replaces an older check keeps the level of that check** without a trial. The catalog says so with `starts`. It holds only for what the older check did: a new language or a new source of facts is weak until its trial. Of the rows with code these six have it:
+
+| Level | Rows |
+| --- | --- |
+| strong | `commit-form`, `generated-equal-source`, `new-secrets`, `unsafe-code` (Rust alone) |
+| medium | `agent-instruction-length`, `suppressed-warnings` |
+
+So `unsafe-package`, the same question for Go, is weak. So are the four rows that read the reports of tests, linters, formatters and compilers, although such steps could always fail a run: the adapters that read the reports are new.
+
+- **Weak**: only in the profile; the screen gives their number.
 - **Medium**: on the screen, asks for a repair or a reason.
 - **Strong**: may stop a change after the owner says so for this row.
 
-These stay weak for a known reason: all static values of size, shape, paths and types (findings 67, 69 and 71), rules of thumb on data that public projects lack, tests that only carry a declared tag, and answers of a reviewer.
+Nearly all new rows are weak today. These stay weak for a known reason: all static values of size, shape, paths and types (findings 67, 69 and 71), rules of thumb on data that public projects lack, tests that only carry a declared tag, and answers of a reviewer.
 
 **Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules, also not with a new entry for one place beside a limit for all places. Without an entry the row says that nothing is declared.
 
@@ -238,7 +252,7 @@ These stay weak for a known reason: all static values of size, shape, paths and 
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
 
-The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has four adapters of its own. `test_reports`, `tool_reports` and `coverage` read reports, so their step needs `reports`. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
+The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has four adapters of its own. `test_reports`, `tool_reports` and `coverage` read reports, so their step needs `reports`. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. It can run tests of Rust, Go and Python, not of TypeScript. No language pack has such a step yet: a project adds it, and without it these rows are not set up. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
 
 **A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
 
@@ -266,13 +280,13 @@ An adapter works in its own folder with synthetic data and listens only on the l
 
 ## 8. What the user sees
 
-- **Screen**: at most 8 lines of findings after a run in which no step failed: strong rows first, at most 3 lines per row, and one line with the number of the others and the file that has them all. A finding of an older check and of its row is shown once. A step that only reports has no lines of its own; its findings stand in the same list. After a failed step each failure has its own lines, and the list is left out.
-- **`profile.md`**: at most 200 lines. First what got worse, with all findings of one function below its place, then one line for each area that says something, then the rows whose value moved, then what is not set up.
+- **Screen**: at most 8 lines of findings after a run in which no step failed: strong rows first, at most 3 lines per row, and one line with the number of the others and the file that has them all. Of the weak rows it gives only the number of findings; `profile.md` names them. A weak finding of an older check still has its line. A finding of an older check and of its row is shown once, and a row speaks only for files that it judges: not for one in a language that it does not read, nor for one that a tool wrote. The list holds only what is known to come from the change. A step that only reports keeps its row, with its name, its log and each finding that the list does not name, so also what an adapter found for a weak row. It keeps them also when it did not finish or did not read a file. Without the step `measures` the list has up to 10 lines, as in 0.4.0. After a failed step each failure has its own lines, and the list is left out.
+- **`profile.md`**: at most 200 lines. First what got worse, with all findings of one function below its place, then what is not known, then one line for each area that says something, then the rows whose value moved, then what is not set up.
 - **`profile.json`**: everything, with the trust sentence, the proof and the reasons for unknown.
 
 **Two moments.** The step judges what the files and the history can answer. Rows on evidence of other steps, on the run itself and on sessions are judged after the last step, so the order in `gates.toml` does not matter.
 
-The step `measures` only reports. An unread file never fails it, but the row says "1,204 of 1,207 files read". If files were expected and none was read, it fails as unknown, because then the engine is broken.
+The step `measures` only reports. An unread file never fails it, but the row says "1,204 of 1,207 files read". When no file could be read, its row names each with the reason. It is unknown, and fails the run, only when the engine has no answer or a file is missing without a reason: then the engine is broken. A link that the change left alone is not expected.
 
 A row that the owner lets stop a change will move to a second step, `measure-gates`. It is not built, because the owner has named no row. For that step only gaps will count that can change the answer for this change.
 
@@ -282,7 +296,7 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 
 **CI** prints the place of the profile too. Its status line gives for `measures` the number of findings that got worse.
 
-**Marks.** The review skill records for each shown line whether it was useful, useless or wrong, and who said so. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. `harness adapter mark` takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
+**Marks.** `harness adapter mark` records for a finding whether it was useful, useless or wrong, and who said so. No skill calls it yet. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. It takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
 
 ## 9. Speed budget
 
@@ -300,7 +314,7 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 | **Sum** | **101** | **153** | **525** | **1,755** |
 | **Limit** | **200** | **300** | **1,200** | **4,000** |
 
-- The first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI does that each time.
+- Once the history rows have code, the first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI will do that each time.
 - **Joins and flow of the built engine** [M], 8 threads, median of 3 runs on a machine with other work, in milliseconds. A step costs the same work with any number of threads.
 
   | Project | Manifests and settings | Imports | Uses | Calls | Copies | 2,000 functions |
@@ -315,7 +329,7 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 - **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
 - **The step `measures`** [M], median of 3 runs with 12 processors, one changed file: 2.6 s for 32,132 files of Go, 2.5 s for 32,003 of Python and 2.8 s for 21,768 of TypeScript. Opening files takes the largest part. A branch that changes much takes longer to judge than a larger project with one changed file, because the search for copies reads each changed file and its partners again.
 - Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for seven kinds of text, with limits from 460 to 703 MiB. Five of the seven kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.
-- **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. It only reports and stops nobody, because it missed planted slow spots twice (X9). Start it by hand in `runner/`: `cargo test --locked --offline --test engine_work -- --ignored`. Time is compared only in the scheduled run, old and new program in turn, and only reported.
+- **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. It only reports and stops nobody, because it missed planted slow spots twice (X9). Start it by hand in `runner/`: `cargo test --locked --offline --test engine_work -- --ignored`. No run compares times yet. A scheduled one is planned: old and new program in turn, only reported.
 
 ## 10. How it is proven right
 
@@ -335,18 +349,18 @@ Each package owns its files alone and waits for no other package of its wave. A 
 | 0 | the types that all others use; the real parsers as second readers | 2 | 0 |
 | 1 | **the engine and the store alone**: source and Git, one reader per language, records, store, history, imports | 9 | 0 |
 | 2 | links, flow, copies, file formats, unknown in a run, profile, declarations, marks, fixture runner, adapter core | 11 | 20 |
-| 3 | size and shape, marks in code, graph, dependencies, copies, history, words, tests, coverage, old against new tests | 7 | 114 planned, 38 of all waves dropped |
+| 3 | size and shape, marks in code, graph, dependencies, copies, history, words, tests, coverage, old against new tests | 7 | 115 planned, 38 of all waves dropped |
 | 4 | names, cases, calls, paths, data flow, types, declared tables, settings, mutation, records of people | 8 | 99 |
 | 5 | schema, contracts, services, security, setup files, outside lists, builds, tagged tests, reviewer questions | 10 | 79 |
 | 6 | counted copy, fuzzing, proofs, runtime checkers, benchmarks, service rig, database rig | 5 | 78 |
 | 7 | browser, data, operations | 3 | 36 |
 
-- Wave 1 changes nothing in `harness verify`.
-- Before each package, one page compares its rows with free tools. Own code is written only for a row without a tool, for the comparison with the merge base, or where the tool is too slow.
+- Wave 1 changed nothing in `harness verify`.
+- Before each package, one page compares its rows with free tools (experiment X5). **This was skipped for the units of waves 2 and 3**, so nobody knows which of their rows only repeat a free tool. The owner decides whether it runs afterwards (OQ-016). Own code is written only for a row without a tool, for the comparison with the merge base, or where the tool is too slow.
 - After wave 3 a trial asks whether the profile helps an agent. If it does not, the owner is asked before wave 5 starts.
 - The runner is released before packs and projects use the new names, because an older runner refuses them.
 
-About 57,000 lines without tests [E]; waves 0 to 3 are about 30,000 of them.
+The estimate was 57,000 lines without tests for all waves, 30,000 of them for waves 0 to 3. Waves 0 to 3 took about 66,000 lines, without comments and tests [M]. So the estimate for the rest is too low as well.
 
 ## 12. What cannot be measured honestly
 
@@ -361,7 +375,7 @@ The profile lists them with the reason.
 ## 13. Risks
 
 - **The rows can be right and still useless.** Findings 67, 71 and 77 point that way. The value lies in the few exact comparisons with the merge base.
-- The runner grows by more than half. Each wave can be the last one.
-- Our readers must follow new syntax. The scheduled run compares them with the real parsers, and an unknown form is a gap, not a wrong number.
+- The runner has nearly three times the code of version 0.4.0: about 101,000 lines after 36,000 [M]. Each wave can be the last one.
+- Our readers must follow new syntax. `tools/engine-oracle` compares them with the real parsers, by hand and not in a scheduled run yet, and an unknown form is a gap, not a wrong number.
 - Names without compiler types stay doubtful in Python and TypeScript.
 - Authors, judges and second versions are models with related errors. Real parsers and compilers decide wherever they exist.

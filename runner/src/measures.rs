@@ -85,6 +85,7 @@ mod words;
 
 pub use answers::Answers;
 pub use catalog::Catalog;
+pub(crate) use changed::is_changed;
 pub use crossing::Crossing;
 pub use judged::Judged;
 pub use level::Level;

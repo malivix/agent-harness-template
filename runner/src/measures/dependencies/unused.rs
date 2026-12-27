@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use super::behind::{Behind, Shift};
 use super::known::{Known, Packages, family_of};
 use super::names::{Fit, Names, modules_of, package_of};
 use crate::engine::Family;
@@ -231,8 +232,25 @@ impl<'a> Past<'a> {
     }
 }
 
+/// Names each import of the head that may lead out of the project and has no clear target. It may use
+/// a package that a manifest names. [`Past::had`] and [`search`] have what is new in that.
+fn name_imports(view: &View<'_>, head: &Needs<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let project = view.head();
+    let families: BTreeSet<Family> = head.wanted.iter().map(|own| own.family).collect();
+    for own in &project.imports(view.work())?.unresolved {
+        view.work().draw(1)?;
+        let record = project.record(own.from);
+        let is_wanted =
+            record.is_some_and(|record| families.contains(&Family::of(record.language)));
+        if is_wanted && !own.is_inside {
+            out.unknown_before(ROW, own.gap(project));
+        }
+    }
+    Ok(())
+}
+
 /// Names each manifest that was not read and may declare a package that nothing uses now. The same
-/// manifest did so before, unless a use went away.
+/// manifest did so before, unless a use went away or a file that it points to names something else.
 fn weigh_manifests(
     view: &View<'_>,
     head: &Needs<'_>,
@@ -247,14 +265,17 @@ fn weigh_manifests(
     let files: HashMap<&Path, &SourceFile> = files.map(|file| (&*file.path, file)).collect();
     // The answer is the same for each manifest of a family.
     let mut kept: BTreeMap<(Family, usize), bool> = BTreeMap::new();
+    let mut behind = Behind::new(view);
     for gap in gaps {
         let own = files.get(&*gap.path).zip(family_of(&gap.path));
-        let is_old = own.is_some_and(|(file, family)| {
-            bases.iter().enumerate().any(|(at, base)| {
+        let mut is_old = false;
+        for (at, base) in bases.iter().enumerate() {
+            let is_kept = own.is_some_and(|(file, family)| {
                 let keeps = || base.keeps(family, head);
                 is_same_at(file, at) && *kept.entry((family, at)).or_insert_with(keeps)
-            })
-        });
+            });
+            is_old |= is_kept && behind.shift(&gap.path, at)? == Shift::Same;
+        }
         if is_old {
             out.unknown_before(ROW, gap.clone());
         } else {
@@ -273,6 +294,7 @@ fn judge(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let bases: Vec<_> = bases.collect::<Result<_, _>>()?;
     let moved = renames(view.sources());
     weigh_manifests(view, &head, &bases, out)?;
+    name_imports(view, &head, out)?;
     let dark: Vec<_> = bases.iter().filter_map(|base| base.unread.dark()).collect();
     let mut is_hidden = false;
     let mut found: Vec<Finding> = Vec::new();
@@ -447,6 +469,12 @@ fn parts(text: &str) -> impl Iterator<Item = (usize, &str)> {
 /// Adds a doubtful use for each other text that has the name of a package. Documents only speak of
 /// it, and a lock names all packages.
 fn search(view: &View<'_>, names: &Sought<'_>, found: &mut [Finding]) -> Result<(), Reason> {
+    // Nobody reads what stands in a submodule, and it can use every package.
+    if !view.sources().modules.is_empty() {
+        for finding in &mut *found {
+            finding.links.doubtful += 1;
+        }
+    }
     let mut text = Vec::new();
     for file in &view.sources().files {
         let kind = FormatKind::of(&file.path);

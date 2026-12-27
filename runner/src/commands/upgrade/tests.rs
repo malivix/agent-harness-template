@@ -733,6 +733,42 @@ fn an_upgrade_names_the_steps_that_the_project_lacks() {
         let named = "do not have the steps measures; to turn one on, copy it from \
                      harness/gates.toml.harness-new";
         assert!(lines.contains(named), "{lines}");
+        // The packs give no row for this step, so there is no such copy.
+        assert!(!lines.contains("quality.toml"), "{lines}");
+    }
+    assert!(!root.join("harness/quality.toml.harness-new").exists());
+}
+
+/// The copy of the rows is named only when it is written and has a row of a new step.
+#[test]
+fn an_upgrade_names_the_rows_of_a_new_step_where_they_are() {
+    fn change<'a>(path: &str, text: &'a str) -> SeedChange<'a> {
+        SeedChange {
+            entry: seed_entry(path, String::new()),
+            copy: Some((format!("{path}.harness-new"), text)),
+        }
+    }
+
+    let fixture = Fixture::new("upgrade_new_rows");
+    let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+    fixture.write("harness/gates.toml", gates);
+    let offered = format!("{gates}[[fast]]\nid = \"links\"\ncheck = \"links\"\n");
+    let row = |step: &str| {
+        format!(
+            "version = 1\n[[row]]\nqm = \"QM-82\"\nstep = \"{step}\"\ntier = \"fast\"\n\
+             mode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\n\
+             tool = \"harness\"\n"
+        )
+    };
+    for (step, has_rows) in [("links", true), ("other", false)] {
+        let quality = row(step);
+        let changes = [
+            change("harness/gates.toml", offered.as_str()),
+            change("harness/quality.toml", quality.as_str()),
+        ];
+        let line = new_steps(fixture.root(), &changes).unwrap();
+        let named = line.contains(", and its rows from harness/quality.toml.harness-new");
+        assert_eq!(named, has_rows, "{line}");
     }
 }
 

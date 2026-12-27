@@ -31,7 +31,7 @@ limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
-trust = "approximate: exact on the resolved graph; imports of types only, also without the word `type`, in functions and in tests do not count, nor do `mod`, `pub use` and names of a module around the file in Rust and `declare module` in TypeScript; Go forbids cycles between packages"
+trust = "approximate: exact on the resolved graph; imports of types only, also without the word `type`, in functions and in tests do not count, nor do `mod`, `pub use` and names of a module around the file in Rust and `declare module` in TypeScript; a computed import that runs at load is a doubt, and one in a function without a name, in the default value of a parameter or under another name is missed; Go forbids cycles between packages"
 computes = "Tarjan on head and base over the imports that run when a file is loaded; a group is new when an added import joins modules that were in no common group; O(V+E)."
 threshold = "0 new edges; old cycles may only shrink"
 unknown_when = "unresolved imports; no merge base"
@@ -49,7 +49,7 @@ limit = { kind = "worse", bad = "above" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
-trust = "approximate, as new-dependency-cycle"
+trust = "approximate, as new-dependency-cycle; a computed import is missed"
 computes = "The size of the largest component of the same Tarjan run, 0 without a cycle; O(V)."
 threshold = "must not grow"
 unknown_when = "unresolved imports; no merge base"

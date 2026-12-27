@@ -1,5 +1,8 @@
 //! The `Results` type.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use crate::engine::answer::Gap;
 use crate::measures::{Catalog, Judged};
 
@@ -12,6 +15,8 @@ pub struct Results<'a> {
     pub catalog: &'a Catalog,
     /// The source files that no row could look into.
     pub unread: &'a [Gap],
+    /// The changed files that a tool wrote. No row reports something in them.
+    pub aside: &'a [Arc<Path>],
     /// Why `harness/measures.toml` does not count.
     pub fault: Option<&'a str>,
 }

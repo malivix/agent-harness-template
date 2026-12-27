@@ -1,13 +1,15 @@
 //! The last lines of `verify`.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use super::Results;
-use super::line::{self, Line, MOST, plural};
+use super::line::{self, Line, MOST, MOST_ALONE, plural};
 use super::standing::{self, Standing};
 use crate::engine::answer::{Finding, Gap, Outcome, Place, Reason};
+use crate::engine::facts::SourceLanguage;
 use crate::exit::HarnessError;
 use crate::measures::{Catalog, Judged, Level, Row};
 use crate::walk::path_text;
@@ -20,10 +22,10 @@ const OPEN_TITLE: &str = "Found, and nobody knows whether this change made it wo
 /// The most reasons in the line about what is not known.
 const REASONS: usize = 3;
 
-/// Gives the last lines of a run, at most eight, and writes the profile into `folder`. `results` is
-/// `None` when no row was judged: then there is no profile. `view` holds the findings of the checks
-/// that ran before the engine, or `None` when a step failed or a tier ran: then only what limits
-/// all rows and the place of the profile are shown.
+/// Gives the last lines of a run, at most eight, or ten without the step `measures`, and writes the
+/// profile into `folder`. `results` is `None` when no row was judged: then there is no profile.
+/// `view` holds the findings of the checks that ran before the engine, or `None` when a step failed
+/// or a tier ran: then only what limits all rows and the place of the profile are shown.
 #[must_use]
 pub fn finish(results: Option<Results<'_>>, folder: &Path, view: Option<&[Line]>) -> Vec<String> {
     // The profile does not have the findings of the older checks.
@@ -69,9 +71,10 @@ pub(super) fn worse(row: &Row, judged: &Judged) -> usize {
 }
 
 /// The findings of the older checks that no row speaks about, with the level of their row. A row
-/// speaks about its own older name, and about the same words at the same place. A weak row is only
-/// counted, so it takes no line away.
-fn older(view: &[Line], answers: &[(&Row, &Judged)]) -> Vec<Line> {
+/// speaks about its own older name in the languages that it reads, but not in a file of `aside`, and
+/// about the same words at the same place. A weak row is only counted, so it takes no line away.
+fn older(view: &[Line], answers: &[(&Row, &Judged)], aside: &[Arc<Path>]) -> Vec<Line> {
+    let aside: HashSet<&Path> = aside.iter().map(|path| &**path).collect();
     let mut said = BTreeSet::new();
     for (row, judged) in answers {
         if judged.level < Level::Medium {
@@ -86,8 +89,13 @@ fn older(view: &[Line], answers: &[(&Row, &Judged)]) -> Vec<Line> {
     let mut left = Vec::new();
     for line in view.iter().filter(|line| !said.contains(&line.text)) {
         let own = answers.iter().find(|(row, _)| row.id.0 == line.row);
-        let is_open = own.is_none_or(|(_, judged)| {
+        let is_open = own.is_none_or(|(row, judged)| {
             judged.level < Level::Medium
+                || line.source.as_deref().is_some_and(|file| {
+                    let is_read =
+                        SourceLanguage::of(file).is_some_and(|language| row.reads(language));
+                    !is_read || aside.contains(file)
+                })
                 || matches!(
                     judged.outcome,
                     Outcome::Unknown { .. } | Outcome::NoneNew { .. } | Outcome::NotHere
@@ -108,7 +116,8 @@ fn lines(
     log: &Path,
 ) -> Result<Vec<String>, HarnessError> {
     let answers = results.map_or(Ok(Vec::new()), |own| rows(own.judged, own.catalog))?;
-    let mut found = older(view, &answers);
+    let aside = results.map_or(&[][..], |own| own.aside);
+    let mut found = older(view, &answers, aside);
     add(&mut found, &answers, Standing::Worse);
     let mut open = Vec::new();
     add(&mut open, &answers, Standing::Open);
@@ -135,7 +144,12 @@ fn lines(
     }
     let fault = usize::from(results.is_some_and(|results| results.fault.is_some()));
     let more = |count| line::write_all(&found, log, count);
-    let mut lines = line::screen(title, &found, MOST - 1 - fault - notes.len(), more);
+    let room = match results {
+        // One line is for the place of the profile.
+        Some(_) => MOST - 1 - fault - notes.len(),
+        None => MOST_ALONE,
+    };
+    let mut lines = line::screen(title, &found, room, more);
     lines.append(&mut notes);
     Ok(lines)
 }
@@ -164,6 +178,7 @@ fn add(lines: &mut Vec<Line>, answers: &[(&Row, &Judged)], wanted: Standing) {
             lines.push(Line {
                 level: judged.level,
                 row: row.id.0.to_owned(),
+                source: None,
                 text: text(row, finding),
                 hint: match standing::limit(row) {
                     _ if wanted == Standing::Open => " (not known if new)".to_owned(),

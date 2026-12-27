@@ -1,12 +1,15 @@
 //! The `Line` type, and how few of them reach the screen.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::measures::Level;
 
 /// The most lines at the end of a run, with the title and all notes.
 pub(super) const MOST: usize = 8;
+
+/// The most when no row was judged. A project without the step `measures` has had them since 0.4.0.
+pub(super) const MOST_ALONE: usize = 10;
 
 /// The most lines of one row.
 const MOST_OF_ROW: usize = 3;
@@ -23,6 +26,8 @@ pub struct Line {
     pub row: String,
     /// What got worse, and where.
     pub text: String,
+    /// The source file that the text is about, when a row has to read it to know the same.
+    pub source: Option<PathBuf>,
     /// What to do or why it counts. It stays when the text is cut.
     pub hint: String,
 }

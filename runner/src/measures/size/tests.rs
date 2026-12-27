@@ -263,6 +263,7 @@ fn each_merge_base_has_its_own_old_file() {
         root: PathBuf::new(),
         files: sides.into_iter().map(file).collect(),
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

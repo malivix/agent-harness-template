@@ -20,7 +20,8 @@ pub struct Row {
 }
 
 impl Row {
-    /// The level that counts: the lower one of catalog and proof. Without a proof a row is weak.
+    /// The level that counts: the lower one of catalog and proof. Without a proof a row is weak, or
+    /// has the level of the older check that it replaces.
     ///
     /// A row on links that reads Rust stays weak with any proof. Experiment X3 failed for the uses
     /// of a name there, and the owner has not decided on its calls. A row has one level for all of
@@ -30,16 +31,14 @@ impl Row {
         if self.text.off {
             return Level::Off;
         }
-        if self.starts_as_today() {
-            return self.text.level;
-        }
         let mut languages = self.text.languages.iter();
         let is_rust = languages.any(|own| matches!(own.as_str(), "rust" | "any"));
         if is_rust && self.facts.has(FactGroup::Links) {
             return self.text.level.min(Level::Weak);
         }
-        let shown = self.proof.as_ref().map_or(Level::Weak, |proof| proof.level);
-        self.text.level.min(shown)
+        let kept = self.text.starts.unwrap_or(Level::Weak);
+        let shown = self.proof.as_ref().map_or(kept, |proof| proof.level);
+        self.text.level.min(shown.max(kept))
     }
 
     /// True when it looks at code in `language`.
@@ -72,11 +71,5 @@ impl Row {
         } else {
             LooksAt::Head
         }
-    }
-
-    /// True for a check that ran before the engine.
-    #[must_use]
-    pub fn starts_as_today(&self) -> bool {
-        self.text.starts.is_some()
     }
 }

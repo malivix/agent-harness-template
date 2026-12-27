@@ -4,6 +4,7 @@ pub(super) mod copy_windows;
 pub(super) mod file_gaps;
 pub(super) mod file_reader;
 pub(super) mod hashes;
+mod looped;
 pub(super) mod new_numbers;
 pub(super) mod outline;
 pub(super) mod own_tokens;

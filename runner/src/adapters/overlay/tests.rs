@@ -348,3 +348,26 @@ fn a_link_in_the_copy_leads_nothing_out_of_it() {
         assert_eq!(text, "mine", "{name}");
     }
 }
+
+/// People keep the files of all builds in one folder. Cargo names a crate by its place in the
+/// workspace, so there the sides of the change and other projects would pass for each other.
+#[test]
+fn a_build_folder_for_all_projects_is_not_used() {
+    let shared = Fixture::new("overlay_shared_builds");
+    let settings = format!(
+        "[build]\nbuild-dir = '{0}/build'\ntarget-dir = '{0}/target'\n",
+        shared.root().display()
+    );
+    let files = |result: &str, wanted: i64| {
+        [
+            (".cargo/config.toml", settings.clone()),
+            ("src/lib.rs", code(result)),
+            ("tests/fee_test.rs", test("one", 1, wanted)),
+        ]
+    };
+    let base = files("sum + 1", 2);
+    let both = said_of("shared", "fix: a", &base, &files("sum + 2", 3));
+    assert_eq!(both[0], "clear");
+    let left = std::fs::read_dir(shared.root()).unwrap().count();
+    assert_eq!(left, 0, "a build wrote outside of its room");
+}

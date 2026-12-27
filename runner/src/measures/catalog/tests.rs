@@ -12,7 +12,7 @@ fn catalog() -> Catalog {
 }
 
 #[test]
-fn it_holds_each_of_the_445_rows_once() {
+fn it_holds_each_of_the_446_rows_once() {
     let catalog = catalog();
     let mut seen = BTreeSet::new();
     for row in catalog.rows() {
@@ -22,10 +22,10 @@ fn it_holds_each_of_the_445_rows_once() {
         assert!(seen.insert(row.id.0), "{} twice", row.id);
         assert!(row.reason.ends_with('.'), "{}", row.id);
     }
-    // 445 rows. 19 could never be measured honestly. Each part of the third wave found more: copies 5,
+    // 446 rows. 19 could never be measured honestly. Each part of the third wave found more: copies 5,
     // size and shape 7, history and words 17, coverage and overlay 9.
-    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (388, 57));
-    assert_eq!((seen.len(), UNITS.len()), (445, 48));
+    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (389, 57));
+    assert_eq!((seen.len(), UNITS.len()), (446, 48));
 }
 
 #[test]
@@ -72,11 +72,10 @@ fn a_row_knows_its_unit_and_its_facts() {
 #[test]
 fn nothing_is_stronger_than_its_proof() {
     for row in catalog().rows() {
-        if row.starts_as_today() {
-            assert_eq!(row.level(), row.text.level, "{}", row.id);
-        } else {
-            assert!(row.level() <= Level::Weak, "{} has no proof yet", row.id);
-        }
+        let kept = row.text.starts.unwrap_or(Level::Weak);
+        let wanted = if row.text.off { Level::Off } else { kept };
+        assert_eq!(row.level(), wanted, "{} has no proof yet", row.id);
+        assert!(kept <= row.text.level, "{}", row.id);
     }
     let off = catalog()
         .rows()
@@ -84,6 +83,50 @@ fn nothing_is_stronger_than_its_proof() {
         .filter(|row| row.level() == Level::Off)
         .count();
     assert_eq!(off, 3, "rows about single people");
+}
+
+/// No row has a proof yet. So these are all built rows above weak: each does what a check before the
+/// engine did, and has the level of that check. A new language or a new source of facts is a row of
+/// its own.
+#[test]
+fn only_a_row_that_replaces_an_older_check_is_above_weak() {
+    let catalog = catalog();
+    let rows = catalog.rows().iter().filter(|row| row.is_built());
+    let above: BTreeSet<_> = rows
+        .filter(|row| row.level() > Level::Weak)
+        .map(|row| (row.id.0, row.level()))
+        .collect();
+    let wanted = BTreeSet::from([
+        ("agent-instruction-length", Level::Medium),
+        ("commit-form", Level::Strong),
+        ("generated-equal-source", Level::Strong),
+        ("new-secrets", Level::Strong),
+        ("suppressed-warnings", Level::Medium),
+        ("unsafe-code", Level::Strong),
+    ]);
+    assert_eq!(above, wanted);
+    // The older check read only Rust.
+    assert_eq!(
+        catalog.find("unsafe-code").unwrap().text.languages,
+        ["rust"]
+    );
+}
+
+#[test]
+fn a_proof_lifts_a_row_above_the_level_of_the_older_check() {
+    let mut row = catalog().find("new-dependency-admission").unwrap().clone();
+    assert_eq!(row.level(), Level::Medium);
+    let mut proven = |level| {
+        row.proof = Some(Proof {
+            level,
+            experiment: "X4".to_owned(),
+            shown: String::new(),
+            date: String::new(),
+        });
+        row.level()
+    };
+    assert_eq!(proven(Level::Strong), Level::Strong);
+    assert_eq!(proven(Level::Weak), Level::Medium);
 }
 
 /// Experiment X3 failed for the uses of a name in Rust, and the owner has not decided on its calls.
@@ -100,7 +143,7 @@ fn no_proof_lifts_a_row_on_links_that_reads_rust() {
         let mut languages = row.text.languages.iter();
         let is_rust = languages.any(|own| matches!(own.as_str(), "rust" | "any"));
         if row.facts.has(FactGroup::Links) && is_rust {
-            assert!(!row.starts_as_today(), "{}", row.id);
+            assert!(row.text.starts.is_none(), "{}", row.id);
             assert!(row.level() <= Level::Weak, "{}", row.id);
         } else if !row.text.off {
             assert_eq!(row.level(), row.text.level, "{}", row.id);

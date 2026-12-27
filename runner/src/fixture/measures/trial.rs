@@ -13,6 +13,7 @@ use crate::engine::facts::FactGroup;
 use crate::exit::HarnessError;
 use crate::measures::{Catalog, Judged, LimitKind, MeasureId, Row, Scope, Unit};
 use crate::parsers::facts::{Beside, Case, Expected, RowCases};
+use crate::scaffold::lock;
 use crate::sync;
 
 /// A row that has to prove itself.
@@ -182,7 +183,8 @@ fn place(case: &Case, folder: &Path, room: &Room) -> Result<Option<String>, Harn
         before.write(folder)?;
         let commit = room.repository(folder)?;
         for name in files.keys().filter(|name| !case.files.contains_key(*name)) {
-            std::fs::remove_file(folder.join(name)).map_err(|error| unreadable(folder, &error))?;
+            let path = lock::checked_file(folder, name)?;
+            std::fs::remove_file(path).map_err(|error| unreadable(folder, &error))?;
         }
         Ok(commit)
     });

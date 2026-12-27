@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Asked, Beside, Case, result};
+use super::{Asked, Beside, Case, RowCases, result};
 use crate::adapters::{ADAPTERS, Evidence, OldReports, Request};
 use crate::checks::ProgramOutput;
 use crate::engine::answer::{Outcome, Reason};
@@ -278,4 +278,78 @@ fn a_program_that_fails_or_is_late_is_not_heard() {
     assert_eq!(after(Some(0), 2), both(Reason::Deadline));
     assert_eq!(after(Some(1), 0), both(Reason::ToolFailed));
     assert_eq!(after(None, 0), both(Reason::ToolFailed));
+}
+
+/// Names that lead out of the folder of a case, or into the data of Git, where a file can start
+/// programs.
+fn bad_names(outside: &std::path::Path) -> Vec<String> {
+    let words = [
+        "",
+        ".",
+        "..",
+        "../out",
+        "a/../../out",
+        "/out",
+        ".git/config",
+        "a/.GIT/x",
+    ];
+    let own = words.map(str::to_owned).into_iter();
+    own.chain([outside.join("mine").display().to_string()])
+        .collect()
+}
+
+#[test]
+fn a_file_of_cases_cannot_name_a_place_outside() {
+    let outside = Fixture::new("case_names_outside");
+    for name in bad_names(outside.root()) {
+        for side in ["files", "base", "both"] {
+            for part in ["fault", "lookalike", "beyond", "within"] {
+                let text = format!("[any.{part}.{side}]\n'good' = ''\n'{name}' = 'x'\n");
+                let read = RowCases::read(&text, std::path::Path::new("cases.toml"));
+                let error = read.unwrap_err().to_string();
+                assert!(error.contains("no path inside"), "{side} `{name}`: {error}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_case_with_a_bad_name_writes_nothing_at_all() {
+    let outside = Fixture::new("case_writes_outside");
+    outside.write("mine", "mine");
+    for name in bad_names(outside.root()) {
+        let fixture = Fixture::new("case_writes_nothing");
+        let files = ["a-good-one", &name].map(|name| (name.to_owned(), "other".to_owned()));
+        let good = Case {
+            files: BTreeMap::from(files),
+            ..Case::default()
+        };
+        let folder = fixture.root().join("case");
+        good.write(&folder).unwrap_err();
+        assert!(!folder.exists(), "`{name}`");
+        assert!(!fixture.root().join("out").exists(), "`{name}`");
+    }
+    let text = std::fs::read_to_string(outside.root().join("mine"));
+    assert_eq!(text.unwrap(), "mine");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_case_does_not_follow_a_link_out_of_its_folder() {
+    use std::os::unix::fs::symlink;
+    let outside = Fixture::new("case_link_outside");
+    outside.write("mine", "mine");
+    let fixture = Fixture::new("case_link");
+    symlink(outside.root(), fixture.root().join("folder")).unwrap();
+    symlink(outside.root().join("mine"), fixture.root().join("file")).unwrap();
+    for name in ["folder/mine", "folder/new", "file"] {
+        let case = Case {
+            files: BTreeMap::from([(name.to_owned(), "other".to_owned())]),
+            ..Case::default()
+        };
+        case.write(fixture.root()).unwrap_err();
+    }
+    let text = std::fs::read_to_string(outside.root().join("mine"));
+    assert_eq!(text.unwrap(), "mine");
+    assert!(!outside.root().join("new").exists());
 }

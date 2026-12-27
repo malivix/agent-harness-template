@@ -69,7 +69,7 @@ area = "Tests: result, stability and what they check"
 claim = "absence"
 scope = "project"
 level = "medium"
-starts = "as today"
+starts = "medium"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
@@ -89,7 +89,7 @@ area = "Size and complexity"
 claim = "value"
 scope = "change"
 level = "weak"
-starts = "as today"
+starts = "weak"
 limit = { kind = "percentile", bad = "above", at = 90, least = 30 }
 run = "verify"
 languages = ["any"]

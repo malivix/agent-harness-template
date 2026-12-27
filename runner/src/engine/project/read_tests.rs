@@ -101,6 +101,7 @@ impl Memory {
             root: "".into(),
             files: self.files.clone(),
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: Ok((0..bases).map(|base| base.to_string()).collect()),

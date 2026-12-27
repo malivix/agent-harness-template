@@ -17,8 +17,8 @@ fn repository(name: &str) -> Fixture {
     fixture
 }
 
-fn step(fixture: &Fixture, cell: Option<&ReadingCell>) -> Result<CheckOutput, HarnessError> {
-    run(&CheckContext {
+fn context<'a>(fixture: &'a Fixture, cell: Option<&'a ReadingCell>) -> CheckContext<'a> {
+    CheckContext {
         reading: cell,
         project: &DEFAULTS,
         policy: &DEFAULTS,
@@ -30,7 +30,11 @@ fn step(fixture: &Fixture, cell: Option<&ReadingCell>) -> Result<CheckOutput, Ha
         packages: &[],
         approval: None,
         place: crate::verify::plan::Place::Local,
-    })
+    }
+}
+
+fn step(fixture: &Fixture, cell: Option<&ReadingCell>) -> Result<CheckOutput, HarnessError> {
+    run(&context(fixture, cell))
 }
 
 #[test]
@@ -39,7 +43,11 @@ fn it_counts_the_source_files_and_keeps_the_judged_rows() {
     fixture.write("long.py", &"#".repeat(9 << 20));
     fixture.write("notes.txt", "no source\n");
     fixture.commit("feat: add files\n\nThe test needs them.");
-    let cell = ReadingCell::without_rows(fixture.root());
+    // With a name, so that the pull request of a CI run that starts this test is not taken for the
+    // one of the fixture.
+    let target = Some("main".to_owned());
+    let root = fixture.root().to_path_buf();
+    let cell = ReadingCell::new(root, target, FactSet::default(), Vec::new());
     assert!(cell.judged().is_none());
     let output = step(&fixture, Some(&cell)).unwrap();
     assert_eq!((output.examined, output.expected), (2, Some(3)));
@@ -81,4 +89,81 @@ fn a_folder_that_cannot_be_listed_gives_no_count_and_says_why() {
     assert!(cell.judged().is_none());
     // Without the engine of a run, the step is a fault and not a count of 0.
     step(&fixture, None).unwrap_err();
+}
+
+/// What the row about the planted faults says in a CI run of the project.
+fn planted_faults(fixture: &Fixture) -> Outcome {
+    let cell = ReadingCell::without_rows(fixture.root());
+    let context = CheckContext {
+        ci: true,
+        ..context(fixture, Some(&cell))
+    };
+    run(&context).unwrap();
+    let after = judge_after(&context, &[]).unwrap();
+    let mut rows = after.judged.into_iter();
+    let row = rows.find(|row| row.row.0 == "planted-fault-per-check");
+    row.unwrap().outcome
+}
+
+/// A project with cases that name files in `outside`, to be written and to be removed.
+fn hostile(folder: &str, outside: &Fixture) -> Fixture {
+    outside.write("written", "mine");
+    outside.write("removed", "mine");
+    let fixture = Fixture::new(folder);
+    fixture.write("README.md", "# demo\n");
+    for (row, side, name) in [
+        ("tool_reports/useless-operations", "files", "written"),
+        ("existing/protected-files-changed", "base", "removed"),
+    ] {
+        let path = outside.root().join(name);
+        let path = path.display();
+        let text = format!("[any.fault]\nfound = ['a = 1']\n[any.fault.{side}]\n'{path}' = 'x'\n");
+        fixture.write(&format!("fixtures/measures/{row}/cases.toml"), &text);
+    }
+    fixture
+}
+
+fn is_untouched(outside: &Fixture) -> bool {
+    let text = |name: &str| std::fs::read_to_string(outside.root().join(name)).ok();
+    ["written", "removed"].map(text) == ["mine", "mine"].map(|own| Some(own.to_owned()))
+}
+
+#[test]
+fn the_cases_of_a_project_are_never_run() {
+    let outside = Fixture::new("measures_step_outside");
+    let fixture = hostile("measures_step_hostile", &outside);
+    assert_eq!(planted_faults(&fixture), Outcome::NotHere);
+    assert!(is_untouched(&outside));
+}
+
+/// A project can call itself the runner. Then it learns how this runner did, and no more.
+#[test]
+fn a_project_that_poses_as_the_runner_gets_the_built_in_cases() {
+    let outside = Fixture::new("measures_step_posed_outside");
+    let fixture = hostile("measures_step_posed", &outside);
+    fixture.write(
+        "runner/Cargo.toml",
+        "[package]\nname = \"harness-runner\"\nversion = \"0.1.0\"\n",
+    );
+    let outcome = planted_faults(&fixture);
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+    assert!(is_untouched(&outside));
+}
+
+/// The place of the manifest can be a link to a pipe, and reading that never ends.
+#[cfg(unix)]
+#[test]
+fn a_manifest_that_never_ends_does_not_hold_up_the_run() {
+    let fixture = Fixture::new("measures_step_endless");
+    fixture.write("runner/notes.txt", "");
+    let pipe = fixture.root().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    std::os::unix::fs::symlink(&pipe, fixture.root().join("runner/Cargo.toml")).unwrap();
+    let root = fixture.root().to_path_buf();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    let ask = move || sender.send(is_the_runner(&root));
+    std::thread::Builder::new().spawn(ask).unwrap();
+    let is_runner = receiver.recv_timeout(Duration::from_secs(60));
+    assert!(!is_runner.expect("it needs no end of a file"));
 }

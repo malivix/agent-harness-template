@@ -73,8 +73,8 @@ pub use import_alias::ImportAlias;
 pub use lexer::{LineBreaks, Scanner, tokens};
 pub use limits::Limits;
 pub use links::{
-    CallLinks, ImportEdge, ImportGraph, NameUses, OutsideImport, UnresolvedImport, call_links,
-    imports, name_uses,
+    CallLinks, ImportEdge, ImportGraph, LoadedImport, NameUses, OutsideImport, UnresolvedImport,
+    call_links, imports, name_uses,
 };
 pub(crate) use links::{Family, STANDARD};
 pub use names::NameTable;

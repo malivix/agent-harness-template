@@ -6,7 +6,6 @@ area = "Tests: result, stability and what they check"
 claim = "presence"
 scope = "evidence"
 level = "strong"
-starts = "as today"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]

@@ -25,7 +25,7 @@ use remark::Remark;
 /// The unit.
 pub(super) const UNIT: Marks = Marks;
 
-/// Answers the seven rows.
+/// Answers the eight rows.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Marks;
 
@@ -38,8 +38,9 @@ const ATOM: u16 = 3;
 const NOISE: u16 = 4;
 const UNSAFE: u16 = 5;
 const REPEAT: u16 = 6;
+const PACKAGE: u16 = 7;
 /// The value of a constant. It belongs to no row.
-const CONSTANT: u16 = 7;
+const CONSTANT: u16 = 8;
 
 /// The rows in the order of the numbers above.
 const ROWS: &[MeasureId] = &[
@@ -50,6 +51,7 @@ const ROWS: &[MeasureId] = &[
     MeasureId("comment-noise"),
     MeasureId("unsafe-code"),
     MeasureId("literals-and-clumps"),
+    MeasureId("unsafe-package"),
 ];
 
 /// Something that stands in a file.
@@ -109,10 +111,13 @@ impl Unit for Marks {
     }
 }
 
-/// Python, TypeScript and JavaScript have no unsafe code.
+/// Two rows are about one language alone.
 fn reads(row: MeasureId, record: &FileRecord) -> bool {
-    let has_unsafe = matches!(record.language, SourceLanguage::Rust | SourceLanguage::Go);
-    row != ROWS[usize::from(UNSAFE)] || has_unsafe
+    if row == ROWS[usize::from(UNSAFE)] {
+        record.language == SourceLanguage::Rust
+    } else {
+        row != ROWS[usize::from(PACKAGE)] || record.language == SourceLanguage::Go
+    }
 }
 
 #[cfg(test)]

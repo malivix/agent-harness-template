@@ -15,6 +15,9 @@ pub struct SourceSet {
     pub files: Vec<SourceFile>,
     /// What could not be listed.
     pub gaps: Vec<Gap>,
+    /// The submodules that stand at each merge base with the commit that they have now, and without
+    /// edits. Nobody reads them, and they hide nothing that is new. Any other one is in `gaps`.
+    pub modules: Vec<Gap>,
     /// The change.
     pub change: Change,
 }

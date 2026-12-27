@@ -127,6 +127,7 @@ impl Code {
             root: PathBuf::new(),
             files,
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: Err(Reason::NoMergeBase),

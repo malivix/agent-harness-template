@@ -794,6 +794,42 @@ fn a_repository_inside_this_one_is_a_gap() {
     );
 }
 
+/// With the same commit at the base and no edit inside it holds nothing new.
+#[test]
+fn a_submodule_is_old_only_while_it_stands_as_at_the_base() {
+    let fixture = repository("source_old_module", &[("a.rs", "a\n")]);
+    let inner = Fixture::new("source_old_module_seed");
+    inner.git_init();
+    inner.write("b.rs", "b\n");
+    inner.commit("inner");
+    fs::rename(inner.root(), fixture.root().join("module")).unwrap();
+    fixture.git(&["-c", "advice.addEmbeddedRepo=false", "add", "module"]);
+    fixture.commit("feat: add a submodule");
+    let of = |base: &str| {
+        let set = list(&fixture, base);
+        assert!(changed_since(&set).unwrap().is_empty());
+        let paths = |gaps: &[Gap]| gaps.iter().map(|gap| gap.path.to_path_buf()).collect();
+        let (new, old): (Vec<PathBuf>, Vec<PathBuf>) = (paths(&set.gaps), paths(&set.modules));
+        (new.len(), old.len())
+    };
+    assert_eq!(of("main"), (1, 0));
+    assert_eq!(of("no-such-branch"), (1, 0));
+    fixture.git(&["branch", "-f", "main"]);
+    assert_eq!(of("main"), (0, 1));
+    // Git was told not to look at it, so it says nothing about edits.
+    for (hide, show) in [
+        ("--assume-unchanged", "--no-assume-unchanged"),
+        ("--skip-worktree", "--no-skip-worktree"),
+    ] {
+        fixture.git(&["update-index", hide, "module"]);
+        assert_eq!(of("main"), (1, 0), "{hide}");
+        fixture.git(&["update-index", show, "module"]);
+    }
+    assert_eq!(of("main"), (0, 1));
+    fixture.write("module/new.rs", "n\n");
+    assert_eq!(of("main"), (1, 0));
+}
+
 /// The files of a worktree belong to another task, and a run there looks at them.
 #[test]
 fn a_worktree_inside_this_checkout_is_no_gap() {

@@ -26,7 +26,7 @@ use gaps::{SideGaps, SortedGaps};
 /// | presence or absence, weighed | findings | found | found, at least |
 /// | presence or absence, weighed | nothing | clear | unknown with a gap that can hide something new, else none new |
 /// | value | values | found | "at least" for a count, else unknown |
-/// | value | only values of other places, also when the change has no file for the row | unchanged | unknown |
+/// | value | only values of other places, also when the change has no file for the row | unchanged; unknown when the merge base is not known | unknown |
 /// | any | it did not say that it looked | unknown | unknown |
 ///
 /// "All" is the head. For a row that looks at both sides it is every merge base as well: the
@@ -35,6 +35,7 @@ use gaps::{SideGaps, SortedGaps};
 ///
 /// A row is weighed when its unit looked at each gap and each unclear link and named those that can
 /// hide something new. Without a merge base nothing was there before, so that word does not count.
+/// A link that it does not name cannot change its answer.
 ///
 /// When nothing was expected, or everything was read and held nothing to look at, the outcome is
 /// [`Outcome::NotHere`] and not a pass.
@@ -156,7 +157,7 @@ impl Case<'_> {
         let sides = self.sides();
         self.is_read()
             && self.old_gaps.is_empty()
-            && self.head.is_linked()
+            && (self.is_weighed || self.head.is_linked())
             && self.base_fault().is_none()
             && sides.iter().all(SideCoverage::is_whole)
             && self.has_scope()
@@ -244,14 +245,17 @@ impl Case<'_> {
             open.extend(rest.filter(|gap| named.insert((*gap).clone())).cloned());
         }
         if sure.is_empty() {
-            return if self.is_whole() {
-                self.nothing(examined)
-            } else {
-                Outcome::NoneNew {
-                    examined,
-                    open,
-                    origin: self.origin,
-                }
+            if self.is_whole() {
+                return self.nothing(examined);
+            }
+            // "What was unclear before" needs a name. A loss without one can be new.
+            if open.is_empty() {
+                return self.unknown(open, &[]);
+            }
+            return Outcome::NoneNew {
+                examined,
+                open,
+                origin: self.origin,
             };
         }
         let bound = if self.is_whole() && !has_doubt {
@@ -281,13 +285,21 @@ impl Case<'_> {
             && !self.has_gap
             && self.old_gaps.is_empty()
             && has_base(self.bases);
+        // A value row looks at the head, so `base_fault` does not say this.
+        let no_base: &[Reason] = match self.bases {
+            BaseCoverage::Unknown(reason) => &[*reason],
+            BaseCoverage::Known(sides) if sides.is_empty() => &[Reason::NoMergeBase],
+            BaseCoverage::Known(_) | BaseCoverage::NotNeeded => &[],
+        };
         if !(self.is_whole() || is_beside) {
             // The value that changed can stand in what was not read.
-            return self.unknown(open, &[]);
+            return self.unknown(open, no_base);
         }
         match (examined, others) {
             (0, 0) => Outcome::NotHere,
             (_, 0) => self.unknown(open, &[Reason::NotReported]),
+            // Nobody knows which places the change touches, so each value counts as another one.
+            _ if !no_base.is_empty() => self.unknown(open, no_base),
             _ => Outcome::Unchanged {
                 others,
                 origin: self.origin,

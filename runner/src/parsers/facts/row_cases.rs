@@ -35,7 +35,8 @@ impl RowCases {
     ///
     /// # Errors
     ///
-    /// When its form is wrong, or when one side of a case has a file twice.
+    /// When its form is wrong, when one side of a case has a file twice, or when the name of a file
+    /// leads out of the folder of the case.
     pub fn read(text: &str, path: &Path) -> Result<BTreeMap<String, Self>, HarnessError> {
         let token = concat!("AKIA", "Q7ZP2MX4LRW3TKB6");
         let example = concat!("AKIA", "IOSFODNN7", "EXAMPLE");
@@ -43,11 +44,16 @@ impl RowCases {
         let mut languages: BTreeMap<String, Self> = crate::config::parse_toml(&text, path)?;
         for cases in languages.values_mut() {
             for case in cases.all_mut() {
-                write_out(case).map_err(|twice| HarnessError::Config {
+                let fault = |message| HarnessError::Config {
                     path: path.to_path_buf(),
                     line: None,
-                    message: format!("the file `{twice}` stands there twice"),
-                })?;
+                    message,
+                };
+                write_out(case)
+                    .map_err(|twice| fault(format!("the file `{twice}` stands there twice")))?;
+                if let Some(name) = case.outside() {
+                    return Err(fault(format!("`{name}` is no path inside the case")));
+                }
             }
         }
         Ok(languages)

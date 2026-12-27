@@ -729,6 +729,7 @@ impl SeedChange<'_> {
 }
 
 const GATES: &str = "harness/gates.toml";
+const QUALITY: &str = "harness/quality.toml";
 
 /// Names the steps that the packs give now and the project does not have. Without this line nobody
 /// sees that a new check waits in the copy.
@@ -738,13 +739,25 @@ fn new_steps(root: &Path, defaults: &[SeedChange<'_>]) -> Option<String> {
     let (copy, offered) = gates.copy.as_ref()?;
     let own = step_ids(&std::fs::read_to_string(root.join(GATES)).ok()?)?;
     let new: Vec<String> = step_ids(offered)?.difference(&own).cloned().collect();
-    (!new.is_empty()).then(|| {
-        format!(
-            "upgrade: your gates do not have the steps {}; to turn one on, copy it from {copy}, \
-             and its rows from harness/quality.toml{NEW_SUFFIX}",
-            new.join(", ")
-        )
-    })
+    if new.is_empty() {
+        return None;
+    }
+    let rows = rows_copy(defaults, &new);
+    let rows = rows.map_or_else(String::new, |file| format!(", and its rows from {file}"));
+    Some(format!(
+        "upgrade: your gates do not have the steps {}; to turn one on, copy it from {copy}{rows}",
+        new.join(", ")
+    ))
+}
+
+/// The copy of the quality file, when this upgrade writes one with a row of a step in `steps`.
+fn rows_copy<'a>(defaults: &'a [SeedChange<'_>], steps: &[String]) -> Option<&'a str> {
+    let mut changes = defaults.iter();
+    let quality = changes.find(|change| change.entry.path == QUALITY)?;
+    let (copy, offered) = quality.copy.as_ref()?;
+    let file = crate::config::quality::QualityFile::from_toml(offered).ok()?;
+    let has_row = file.rows.iter().any(|row| steps.contains(&row.step));
+    has_row.then_some(copy.as_str())
 }
 
 /// The IDs of all steps in the text of a gates file. `None` when it is no such file.

@@ -72,7 +72,8 @@ pub(super) fn found(files: &[Changed]) -> Vec<Found> {
             } else {
                 String::new()
             };
-            Found::one(measure, &format!("{path}:{line} `{text}`{more}"))
+            let place = format!("{path}:{line} `{text}`{more}");
+            Found::one(measure, &place).in_source(path.as_ref())
         });
     rows.collect()
 }

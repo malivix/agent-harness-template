@@ -63,8 +63,15 @@ fn an_old_name_sets_the_level_of_its_row() {
     assert_eq!(rows["new-copies"].level, Some(Level::Weak));
     assert_eq!(rows["type-escapes"].level, Some(Level::Off));
     let catalog = Catalog::load().unwrap();
-    for row in OLD_NAMES.iter().filter_map(|(_, row)| *row) {
-        assert!(catalog.find(row).unwrap().starts_as_today(), "{row}");
+    let older = include_str!("../../checks/change_view/measures.toml");
+    let older: BTreeMap<String, OldRule> = toml::from_str(older).unwrap();
+    for (name, row) in OLD_NAMES {
+        let Some(row) = row.map(|row| catalog.find(row).unwrap()) else {
+            continue;
+        };
+        // Without a word in the catalog a row starts weak.
+        let kept = row.text.starts.unwrap_or(Level::Weak);
+        assert_eq!(kept, older[*name].level, "{name}");
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{RowKind, StepEnd, seconds, unknown_fix, unknown_lines};
+use super::{RowKind, StepEnd, log_line, seconds, unknown_fix, unknown_lines};
 use crate::checks::CheckOutput;
 use crate::engine::answer::{Gap, Reason};
 use crate::walk::path_text;
@@ -29,12 +29,17 @@ pub(super) fn unread_row(end: &StepEnd<'_>, output: &CheckOutput) -> (RowKind, V
     (RowKind::Unknown, lines)
 }
 
-/// The row of the step `measures`. It only reports, whatever `harness/gates.toml` says of it. If
-/// it read none of the files that it expected, the engine is broken, and that must be seen.
+/// The row of the step `measures`. It only reports, whatever `harness/gates.toml` says of it. A
+/// project can have no source file that can be read, and then the row names each. When none was
+/// read and one has no reason, the engine is broken, and that must be seen.
 pub(super) fn judge_measures(end: &StepEnd<'_>, output: &CheckOutput) -> (RowKind, Vec<String>) {
     match output.expected {
         Some(0) => (RowKind::Report, vec!["nothing to read".to_owned()]),
-        Some(_) if output.examined == 0 => unread_row(end, output),
+        Some(_) if output.examined == 0 && !is_each_named(output) => {
+            let mut lines = unknown_lines(end, output, "examined nothing", &unknown_fix(end));
+            lines.splice(1..1, unread_lines(output));
+            (RowKind::Unknown, lines)
+        }
         None => {
             let lines = unknown_lines(end, output, "examined nothing", &unknown_fix(end));
             (RowKind::Unknown, lines)
@@ -46,9 +51,21 @@ pub(super) fn judge_measures(end: &StepEnd<'_>, output: &CheckOutput) -> (RowKin
                 grouped(expected),
                 seconds(end.wall)
             );
-            (RowKind::Report, vec![summary])
+            let mut lines = vec![summary];
+            if output.examined == 0 {
+                lines.extend(unread_lines(output));
+                lines.push(log_line(end.log));
+            }
+            (RowKind::Report, lines)
         }
     }
+}
+
+/// True when each thing that was not read is a file with a reason.
+fn is_each_named(output: &CheckOutput) -> bool {
+    let files = output.unread.iter();
+    let files = files.filter(|gap| !gap.path.as_os_str().is_empty());
+    output.missed() <= files.count() as u64
 }
 
 /// The names of what was not read, by reason. Many stand in one line, so a run has room for them.

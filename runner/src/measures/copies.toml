@@ -7,7 +7,7 @@ claim = "presence"
 looks_at = "head"
 scope = "change"
 level = "weak"
-starts = "as today"
+starts = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]

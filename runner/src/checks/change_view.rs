@@ -11,7 +11,7 @@ mod fixes;
 mod source;
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -68,6 +68,8 @@ struct Found {
     measure: &'static str,
     text: String,
     count: usize,
+    /// The source file with the finding, when a reader of its language would see the same.
+    source: Option<PathBuf>,
 }
 
 impl Found {
@@ -76,6 +78,14 @@ impl Found {
             measure,
             text: format!("{measure}: {place}"),
             count: 1,
+            source: None,
+        }
+    }
+
+    fn in_source(self, path: &Path) -> Self {
+        Self {
+            source: Some(path.to_path_buf()),
+            ..self
         }
     }
 }
@@ -92,7 +102,7 @@ struct Changed {
 /// The findings of a change, medium first.
 #[derive(Debug, Default)]
 pub(crate) struct View {
-    rows: Vec<(Level, &'static str, String)>,
+    rows: Vec<(Level, Found)>,
     /// The project's name for the trailer `Test-change`.
     trailer: String,
 }
@@ -130,7 +140,7 @@ impl View {
         for one in found {
             let rule = rules[one.measure];
             if one.count > rule.over && rule.level != Level::Off {
-                rows.push((rule.level, one.measure, one.text));
+                rows.push((rule.level, one));
             }
         }
         rows.sort_by_key(|(level, ..)| *level);
@@ -143,22 +153,23 @@ impl View {
     /// True when the view has every finding of `record`.
     pub(crate) fn holds(&self, record: &StepRecord) -> bool {
         let is_held = |finding: &Finding| {
-            copied(finding).is_some_and(|one| self.rows.iter().any(|(.., row)| *row == one.text))
+            copied(finding).is_some_and(|one| self.rows.iter().any(|(_, row)| row.text == one.text))
         };
         !record.findings.is_empty() && record.findings.iter().all(is_held)
     }
 
     /// The findings for the end of the run, medium first. A medium one says where its reason goes.
     pub(crate) fn findings(&self) -> Vec<Line> {
-        let line = |(level, measure, text): &(Level, &'static str, String)| {
+        let line = |(level, found): &(Level, Found)| {
             let (level, hint) = match level {
-                Level::Medium => (measures::Level::Medium, reason_place(measure)),
+                Level::Medium => (measures::Level::Medium, reason_place(found.measure)),
                 Level::Weak | Level::Off => (measures::Level::Weak, ""),
             };
             Line {
                 level,
-                row: row_of(measure).to_owned(),
-                text: text.clone(),
+                row: row_of(found.measure).to_owned(),
+                text: found.text.clone(),
+                source: found.source.clone(),
                 hint: hint.replace("Test-change", &self.trailer),
             }
         };
@@ -222,7 +233,8 @@ fn copied(finding: &Finding) -> Option<Found> {
     let path = finding.path.as_deref().map_or_default(path_text);
     let line = finding.line.map_or_default(|line| format!(":{line}"));
     let place = format!("{path}{line} {}", finding.message);
-    (finding.qm == duplicates::QM).then(|| Found::one("new copy", &place))
+    let source = finding.path.as_deref().unwrap_or(Path::new(""));
+    (finding.qm == duplicates::QM).then(|| Found::one("new copy", &place).in_source(source))
 }
 
 fn changed_files(ctx: &CheckContext<'_>, base: &str) -> Result<Vec<Changed>, HarnessError> {
@@ -285,6 +297,7 @@ fn changed_lines(files: &[Changed], limit: usize) -> Found {
         measure: "changed lines",
         text: format!("changed lines {count} (limit {limit})"),
         count,
+        source: None,
     }
 }
 

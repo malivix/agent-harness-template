@@ -705,22 +705,22 @@ fn the_view_is_short_and_shows_the_copies() {
     assert_eq!(all.lines().count(), 7, "{all}");
 }
 
-/// Two measures with three lines each, one with two and the title are nine.
+/// A project without the step `measures` sees as many lines as before the engine.
 #[test]
-fn the_view_has_at_most_eight_lines() {
+fn the_view_alone_has_at_most_ten_lines() {
     let found = |measure| {
-        let text = move |at| (Level::Weak, measure, format!("{measure} {at}"));
+        let text = move |at| (Level::Weak, Found::one(measure, &format!("{at}")));
         (0..4).map(text)
     };
     let view = View {
         rows: found("a").chain(found("b")).chain(found("c")).collect(),
         ..View::default()
     };
-    let fixture = Fixture::new("change_view_eight");
+    let fixture = Fixture::new("change_view_ten");
     let log = fixture.root().join("target/change-view.log");
     let lines = shown(&fixture, &view);
-    assert_eq!(lines.len(), 7, "{lines:#?}");
-    assert!(lines[6].starts_with("  and 7 more: "), "{lines:#?}");
+    assert_eq!(lines.len(), 10, "{lines:#?}");
+    assert!(lines[9].starts_with("  and 4 more: "), "{lines:#?}");
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 12);
 }
 

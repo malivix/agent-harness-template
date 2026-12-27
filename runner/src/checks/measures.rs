@@ -4,6 +4,7 @@
 //! judged rows stay in the [`ReadingCell`](super::ReadingCell) for the profile.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{CheckContext, CheckOutput, ProjectFacts, SharedReading};
@@ -11,8 +12,8 @@ use crate::engine::answer::{Gap, Outcome, Reason};
 use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, History, HistoryScope, Limits, Reading, Work, history};
 use crate::exit::HarnessError;
-use crate::fixture::{FixtureReport, run_fixtures};
-use crate::measures::{Catalog, Judged, Row, RunWhen, Runs, UNITS, ViewParts, run};
+use crate::fixture::{FixtureReport, run_planted};
+use crate::measures::{Catalog, Judged, Row, RunWhen, Runs, UNITS, ViewParts, is_changed, run};
 use crate::profile::Results;
 use crate::record::StepRecord;
 use crate::store::{Store, StoreMode};
@@ -25,9 +26,6 @@ const TIME: Duration = Duration::from_secs(20);
 
 /// The time for the rows that are judged after the last step.
 const LATE_TIME: Duration = Duration::from_secs(5);
-
-/// The folder of the planted faults of the runner itself.
-const FIXTURES: &str = "fixtures/measures";
 
 /// Runs the engine for all due rows.
 ///
@@ -145,6 +143,7 @@ pub(crate) struct AfterRun<'a> {
     judged: Vec<Judged>,
     project: &'a ProjectFacts,
     unread: Vec<Gap>,
+    aside: Vec<Arc<Path>>,
 }
 
 impl AfterRun<'_> {
@@ -153,6 +152,7 @@ impl AfterRun<'_> {
             judged: &self.judged,
             catalog: &self.project.catalog,
             unread: &self.unread,
+            aside: &self.aside,
             fault: self.project.fault.as_deref(),
         }
     }
@@ -197,26 +197,51 @@ pub(crate) fn judge_after<'a>(
         judged: all,
         project,
         unread: read_files(&shared.reading).unread,
+        aside: left_out(&shared.reading),
     })
 }
 
-/// How each row does on its planted fault. Only the repository of the runner has the cases.
+/// How each row does on its planted fault. The cases are those that this runner was built with, so
+/// nothing in `root` decides what is written or started. A project that is not the runner has no
+/// row to prove, and its report is empty.
 fn fixtures(root: &Path) -> Result<FixtureReport, Reason> {
-    let folder = root.join(FIXTURES);
-    if !folder.is_dir() {
-        return Err(Reason::NothingDeclared);
+    if !is_the_runner(root) {
+        return Ok(FixtureReport::default());
     }
-    run_fixtures(UNITS, &folder).map_err(|_error| Reason::Unreadable)
+    let report = run_planted(UNITS).map_err(|_error| Reason::Unreadable)?;
+    if report.rows.is_empty() {
+        return Err(Reason::NoProbe);
+    }
+    Ok(report)
+}
+
+/// True for the repository of the runner. Another project can claim to be it. That does no harm:
+/// what it then learns is true for the runner.
+fn is_the_runner(root: &Path) -> bool {
+    let path = root.join("runner").join("Cargo.toml");
+    // A link can lead to a pipe or a device, which never ends.
+    let meta = path.symlink_metadata();
+    let is_text = meta.is_ok_and(|own| own.is_file() && own.len() <= Limits::FILE_BYTES as u64);
+    let text = is_text.then(|| std::fs::read_to_string(path).ok());
+    let manifest = text
+        .flatten()
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    let name = manifest
+        .as_ref()
+        .and_then(|manifest| manifest.get("package")?.get("name")?.as_str());
+    name == Some(env!("CARGO_PKG_NAME"))
 }
 
 /// How many source files were to be read at the head and what was not read. Files that a tool
-/// wrote are left out: no row reports something in them.
+/// wrote are left out: no row reports something in them. So is a link that the change left alone:
+/// it has no code of its own.
 fn read_files(reading: &Reading) -> CheckOutput {
     let set = &reading.sources;
     let mut expected = BitSet::default();
     for (id, file) in set.numbered() {
         let is_source = file.language.is_some() && file.side.has(SideSet::HEAD);
-        if is_source && file.class.may_get_finding() {
+        let is_empty = file.look.is_link() && !is_changed(file);
+        if is_source && file.class.may_get_finding() && !is_empty {
             expected.insert(id.0);
         }
     }
@@ -235,6 +260,16 @@ fn read_files(reading: &Reading) -> CheckOutput {
         unread,
         ..CheckOutput::default()
     }
+}
+
+/// The changed source files that a tool wrote.
+fn left_out(reading: &Reading) -> Vec<Arc<Path>> {
+    let files = reading.sources.files.iter();
+    let files = files.filter(|file| {
+        let is_source = file.language.is_some() && file.side.has(SideSet::HEAD);
+        is_source && is_changed(file) && !file.class.may_get_finding()
+    });
+    files.map(|file| Arc::clone(&file.path)).collect()
 }
 
 /// How many rows have an answer, by its kind. There is no total: a row that is not built is no

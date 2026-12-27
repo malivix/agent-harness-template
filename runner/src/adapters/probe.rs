@@ -4,34 +4,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::room::random_name;
-use super::{Evidence, PlacedProbe, RequestProbe, Room};
+use super::{ADAPTERS, Evidence, PlacedProbe, RequestProbe, Room};
 use crate::exit::HarnessError;
+use crate::fixture;
 use crate::measures::{Catalog, Judged, MeasureId, Row, UNITS};
 use crate::parsers::facts::{Beside, Case, Expected, RowCases, is_seen};
-
-/// The cases of a row, from the folder of its unit.
-macro_rules! cases {
-    ($unit:literal: $($row:literal),+ $(,)?) => {
-        &[$(($row, include_str!(concat!(
-            "../../../fixtures/measures/", $unit, "/", $row, "/cases.toml"
-        )))),+]
-    };
-}
-
-/// The planted cases of the rows that an adapter answers. They are built into the runner, because
-/// it asks the adapters of projects that do not have this folder. A new adapter adds its own.
-const CASES: &[&[(&str, &str)]] = &[
-    cases!("tool_reports":
-        "type-and-lint-findings", "formatter-differences", "useless-operations", "type-coverage",
-        "match-exhaustiveness"),
-    cases!("test_reports":
-        "test-pass-gate", "test-time", "requirement-test-links", "threats-with-test",
-        "examples-that-run", "broken-properties", "generator-discard-share",
-        "generator-label-coverage"),
-    cases!("coverage":
-        "line-coverage", "error-paths-tested", "function-coverage", "branch-coverage", "crap"),
-    cases!("overlay": "fix-red-green", "old-tests-respected"),
-];
 
 /// Puts the fault and the look-alike of each row into two folders of `room` with random names.
 ///
@@ -130,10 +107,10 @@ fn judge_probe(row: &Row, case: &Case, facts: &Evidence) -> Option<Judged> {
 }
 
 fn planted(row: &str) -> Result<[Case; 2], HarnessError> {
-    let mut all = CASES.iter().copied().flatten();
-    let (_, text) = all
-        .find(|(name, _)| *name == row)
-        .ok_or_else(|| no_case(row))?;
+    // The cases are built into the runner: it asks the adapters of projects that have none.
+    let mut units = ADAPTERS.iter().map(|adapter| adapter.name());
+    let text = units.find_map(|unit| fixture::planted(unit, row));
+    let text = text.ok_or_else(|| no_case(row))?;
     let languages = RowCases::read(text, Path::new(row))?;
     let mut both = languages
         .into_values()

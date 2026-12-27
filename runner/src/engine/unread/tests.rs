@@ -34,6 +34,7 @@ fn set() -> SourceSet {
             file("b.rs", everywhere),
         ],
         gaps: vec![gap("listed")],
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

@@ -17,12 +17,12 @@ use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::change_view::{View, one_line};
 use crate::checks::measures::{self as measures_step, AfterRun, judge_after};
 use crate::checks::{self, CHECKS};
+use crate::commands::problem_line;
 use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
-use crate::measures;
+use crate::measures::{self, Judged};
 use crate::profile::{self, Line};
 use crate::record::Finding;
 use crate::verify::plan::{Baseline, History};
-use crate::walk::path_text;
 
 /// A local run should take less time than this.
 const TARGET: Duration = Duration::from_secs(60);
@@ -342,8 +342,9 @@ pub(super) fn left_out(
 }
 
 /// The last lines of a run and its profile. A plain run says what the change made worse. After a
-/// failed step only the place of the profile is shown: the failure comes first. The rows of the
-/// checks whose findings are shown here keep their summary only. It never changes how a row counts.
+/// failed step only the place of the profile is shown: the failure comes first. A finding that the
+/// list has leaves the row of its step. Each other step keeps its row, because nobody knows whether
+/// the change caused what it says. It never changes how a row counts.
 pub(super) fn last_lines(
     run: &RunInput<'_>,
     inputs: &Inputs,
@@ -356,42 +357,31 @@ pub(super) fn last_lines(
         let steps = rows.iter_mut().filter(|row| row.id == measures_step::ID);
         let steps = steps.filter(|row| row.kind == RowKind::Report);
         steps.for_each(|row| row.report_findings = Some(profile::made_worse(results)));
-        // The rows of the engine show what an adapter found. The step keeps its summary.
-        let asks = |row: &&mut Row| {
-            let own = run.planned.iter().find(|own| own.step.id == row.id);
-            row.kind == RowKind::Report && own.is_some_and(|own| asking::is_question(&own.step))
-        };
-        rows.iter_mut()
-            .filter(asks)
-            .for_each(|row| row.lines.truncate(1));
     }
     let finish = |view: Option<&[Line]>| profile::finish(results, run.run_dir, view);
     let is_failed = rows.iter().any(|row| row.kind.fails());
     if options.form != Form::One || is_failed || options.selection != Selection::Tier {
         return finish(None);
     }
+    if let Some(results) = results {
+        // What an adapter found stands in the list when its row does. A weak row is only counted.
+        let asks = |record: &&StepRecord| {
+            let own = run.planned.iter().find(|own| own.step.id == record.step);
+            own.is_some_and(|own| asking::is_question(&own.step))
+        };
+        let asked = records.iter().filter(asks);
+        asked.for_each(|record| {
+            leave_to_list(record, rows, |finding| is_listed(results.judged, finding));
+        });
+    }
     if options.names_steps() {
         return finish(Some(&[]));
     }
     match change_view(run, inputs, records) {
         Ok(Some(view)) => {
-            let mut found = view.findings();
-            for record in records.iter().filter(|record| !record.findings.is_empty()) {
-                let own = rows.iter_mut().filter(|row| row.id == record.step);
-                let is_shown = |row: &&mut Row| row.lines.len() > 1;
-                for row in own.filter(is_shown) {
-                    row.lines.truncate(1);
-                    if !view.holds(record) {
-                        found.extend(
-                            record
-                                .findings
-                                .iter()
-                                .map(|finding| line_of(&record.step, finding)),
-                        );
-                    }
-                }
-            }
-            finish(Some(&found))
+            let held = records.iter().filter(|record| view.holds(record));
+            held.for_each(|record| leave_to_list(record, rows, |_| true));
+            finish(Some(&view.findings()))
         }
         Ok(None) => finish(Some(&[])),
         Err(why) => {
@@ -407,36 +397,42 @@ pub(super) fn last_lines(
     }
 }
 
-/// A finding of a step that only reports, for the one list at the end of the run. A weakened test
-/// needs a repair or a reason. One that has its reason, and all others, are for the reader.
-fn line_of(step: &str, finding: &Finding) -> Line {
-    let place = finding.path.as_deref().map_or_default(path_text);
-    let line = finding.line.map_or_default(|line| format!(":{line}"));
-    let is_weakened = finding.qm.starts_with("QM-40") && !finding.qm.ends_with(".disclosed");
-    let level = if is_weakened {
-        measures::Level::Medium
-    } else {
-        measures::Level::Weak
-    };
-    Line {
-        level,
-        row: step.to_owned(),
-        text: format!("{place}{line} {}", finding.message)
-            .trim()
-            .to_owned(),
-        hint: if finding.fix.is_empty() || finding.qm.ends_with(".disclosed") {
-            String::new()
-        } else {
-            format!(" ({})", finding.fix)
-        },
+/// True for a finding of an adapter whose row has lines of its own in the list. The parser `facts`
+/// starts each message with the name of the row.
+fn is_listed(judged: &[Judged], finding: &Finding) -> bool {
+    let name = finding.message.split(':').next();
+    let mut rows = judged
+        .iter()
+        .filter(|own| own.level >= measures::Level::Medium);
+    rows.any(|own| Some(own.row.0) == name)
+}
+
+/// Takes the findings of `record` that the list has out of its row. The row keeps what no list has:
+/// each other finding, that the step did not finish, or which files it did not read, with the place
+/// of its log.
+fn leave_to_list(record: &StepRecord, rows: &mut [Row], is_listed: impl Fn(&Finding) -> bool) {
+    let missed = record.expected.is_some_and(|all| all > record.examined);
+    let is_whole = record.unread.is_empty() && !missed && record.findings.iter().all(&is_listed);
+    for row in rows.iter_mut().filter(|row| row.id == record.step) {
+        if row.did_not_finish || row.kind.fails() {
+            continue;
+        }
+        if is_whole {
+            row.lines.truncate(1);
+            continue;
+        }
+        let findings = record.findings.iter().filter(|one| is_listed(one));
+        let listed: Vec<String> = findings.map(|one| problem_line(&row.id, one)).collect();
+        row.lines.retain(|line| !listed.contains(line));
     }
 }
 
-/// Puts the last lines before the line that counts the rows. A failed run can be full: its rows
-/// count more, and the profile is written anyway.
+/// Puts the last lines before the line that counts the rows. The report of a failed run can be
+/// full: its rows count more, and the profile is written anyway.
 pub(super) fn add_view(report: &mut Report, view: Vec<String>) {
     let last = report.lines.len().saturating_sub(1);
-    if report.lines.len() + view.len() < render::RUN_MAX {
+    let fits = report.lines.len() + view.len() < render::RUN_MAX;
+    if fits || report.code == ExitCode::Success {
         report.lines.splice(last..last, view);
     }
 }
@@ -548,6 +544,51 @@ mod tests {
         let mut slow = report(1, ExitCode::Failed);
         add_scorecard(&mut slow, Duration::from_secs(75), &[], (None, None));
         assert_eq!(slow.lines[0], "FAIL in 75.0 s, over the 60 s target.");
+    }
+
+    /// A medium row has its lines in the list, and a weak one only a number.
+    #[test]
+    fn the_row_of_an_adapter_keeps_what_the_list_only_counts() {
+        let finding = |row: &str| Finding {
+            qm: "QM-01".to_owned(),
+            path: Some("a.py".into()),
+            line: Some(1),
+            value: None,
+            limit: None,
+            message: format!("{row}: F841: never used"),
+            fix: "fix the cause".to_owned(),
+        };
+        let judged = [
+            ("strong-one", measures::Level::Medium),
+            ("weak-one", measures::Level::Weak),
+        ];
+        let judged = judged.map(|(row, level)| Judged {
+            row: measures::MeasureId(row),
+            level,
+            outcome: crate::engine::answer::Outcome::NotHere,
+            crossings: Vec::new(),
+        });
+        let left = |names: &[&str]| {
+            let record = StepRecord {
+                findings: names.iter().map(|name| finding(name)).collect(),
+                ..StepRecord::new("lint", crate::record::StepState::Ok)
+            };
+            let lines = record.findings.iter().map(|one| problem_line("lint", one));
+            let first = std::iter::once("summary".to_owned());
+            let mut rows = [Row {
+                lines: first.chain(lines).collect(),
+                id: "lint".to_owned(),
+                kind: RowKind::Report,
+                report_findings: None,
+                did_not_finish: false,
+            }];
+            leave_to_list(&record, &mut rows, |one| is_listed(&judged, one));
+            let [row] = rows;
+            row.lines
+        };
+        assert_eq!(left(&["strong-one"]), ["summary"]);
+        let weak = problem_line("lint", &finding("weak-one"));
+        assert_eq!(left(&["strong-one", "weak-one"]), ["summary", &weak]);
     }
 
     /// QM-102: a failing run prints at most [`render::RUN_MAX`] lines.

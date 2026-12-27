@@ -50,8 +50,9 @@ use crate::git::{self, Commit, partial};
 /// commit that the change goes to; without one it is found as `verify` finds it.
 ///
 /// A repository without a base, with too many or with no Git is no error: `Change::bases` says so.
-/// Another repository inside this one is a gap: its files are not listed. So is a file of Git LFS
-/// that has the right size and is too large to compare.
+/// Another repository inside this one is a gap: its files are not listed. A submodule that the change
+/// left alone stands in `SourceSet::modules`. A file of Git LFS that has the right size and is too
+/// large to compare is a gap too.
 ///
 /// # Errors
 ///
@@ -74,6 +75,7 @@ fn sources_with(
     let Listing {
         joined,
         modules,
+        still,
         change,
     } = if has_git(root)? {
         from_git(root, target, limits, vars)?
@@ -90,6 +92,7 @@ fn sources_with(
         Listing {
             joined: versions::only_heads(root, heads),
             modules: Vec::new(),
+            still: Vec::new(),
             change,
         }
     };
@@ -103,6 +106,10 @@ fn sources_with(
         root: root.to_path_buf(),
         files: joined.files,
         gaps: gaps.collect(),
+        modules: still
+            .iter()
+            .map(|path| Gap::file(path, Reason::PartUnread))
+            .collect(),
         change: Change {
             files: joined.changed,
             ..change
@@ -142,7 +149,8 @@ pub fn changed_since(set: &SourceSet) -> Result<Unread, HarnessError> {
         .zip(new_looks)
         .filter(|(_, look)| *look != FileLook::Absent);
     let new = new.map(|(listed, _)| &listed.path);
-    let is_known = |path: &&Arc<Path>| set.gaps.iter().any(|gap| gap.path == **path);
+    let others_before = set.gaps.iter().chain(&set.modules);
+    let is_known = |path: &&Arc<Path>| others_before.clone().any(|gap| gap.path == **path);
     let new = new.chain(others.iter().filter(|path| !is_known(path)));
     let gap = |path: &Arc<Path>| Gap::file(path, Reason::ChangedMeanwhile);
 
@@ -242,8 +250,10 @@ fn heads(root: &Path, list: Vec<Listed>, looks: &[FileLook], threads: usize) -> 
 #[derive(Debug)]
 struct Listing {
     joined: Joined,
-    /// The other repositories inside this one.
+    /// The other repositories inside this one that can hold something new.
     modules: Vec<Arc<Path>>,
+    /// Those that are the same at each base.
+    still: Vec<Arc<Path>>,
     /// Without the changed files: `joined` has them.
     change: Change,
 }
@@ -272,7 +282,9 @@ fn from_git(
     let filters = Filters::of(words.map(|word| word == Word::Converted));
     let started = Differences::start(root, &goal, filters)?;
     let heads = heads(root, list.files, &looks, limits.threads);
-    let (bases, joined) = match started.finish(root)? {
+    let mut still: HashSet<Arc<Path>> = list.modules.into_iter().collect();
+    still.retain(|path| !list.hidden_modules.contains(path));
+    let (bases, joined) = match started.finish(root, &mut still)? {
         Ok(differences) => {
             let joined = versions::join(root, heads, &differences, &mut objects)?;
             let bases = goal
@@ -280,8 +292,12 @@ fn from_git(
                 .map(|bases| bases.iter().map(ObjectId::to_string).collect());
             (bases, joined)
         }
-        Err(why) => (Err(why), versions::only_heads(root, heads)),
+        Err(why) => {
+            still.clear();
+            (Err(why), versions::only_heads(root, heads))
+        }
     };
+    let (still, modules) = modules.into_iter().partition(|path| still.contains(path));
     let change = Change {
         head: goal.head.map(|head| head.to_string()),
         bases,
@@ -291,6 +307,7 @@ fn from_git(
     Ok(Listing {
         joined,
         modules,
+        still,
         change,
     })
 }
@@ -374,8 +391,13 @@ impl Differences {
     }
 
     /// The answers. A partial clone can lack the old texts that show a rename with edits. There
-    /// only a rename of equal text is found, and without the old folders there is no base.
-    fn finish(self, root: &Path) -> Result<Result<Vec<Vec<Difference>>, Reason>, HarnessError> {
+    /// only a rename of equal text is found, and without the old folders there is no base. The
+    /// submodules that differ from a base leave `still`.
+    fn finish(
+        self,
+        root: &Path,
+        still: &mut HashSet<Arc<Path>>,
+    ) -> Result<Result<Vec<Vec<Difference>>, Reason>, HarnessError> {
         let running = match self.running {
             Ok(running) => running,
             Err(why) => return Ok(Err(why)),
@@ -395,6 +417,11 @@ impl Differences {
                 }
             };
             all.push(lists::changes(&answer)?);
+            if !still.is_empty() {
+                for module in lists::changed_modules(&answer)? {
+                    still.remove(&module);
+                }
+            }
         }
         Ok(Ok(all))
     }

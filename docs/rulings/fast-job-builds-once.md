@@ -1,0 +1,1 @@
+- fast-job-builds-once: **Proposed.** In the job `fast`, the install, clippy and the tests build without the optimizer and in one folder. `ci-branch.py` builds in the `harness-<hash>` folder that `verify` gives to the checkout. A person's own build keeps `opt-level = 1`.

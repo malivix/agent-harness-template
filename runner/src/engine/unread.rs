@@ -23,7 +23,7 @@ impl Unread {
         let stands_there = |id| set.file(id).is_none_or(|file| file.side.has(side));
         let files = self.files.iter().filter(|(id, _)| stands_there(*id));
         let files = files.map(|(_, gap)| gap);
-        let lists = set.gaps.iter().chain(&self.list);
+        let lists = set.gaps.iter().chain(&set.modules).chain(&self.list);
         lists.chain(files).cloned().collect()
     }
 

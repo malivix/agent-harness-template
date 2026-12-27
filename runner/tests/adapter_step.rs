@@ -253,8 +253,13 @@ tool = "harness"
         write(&root, "in/lint.base.sarif", &log(""));
         let (row, text) = verify(&root, &[]);
         assert!(row.contains("never used"), "{row}\n{text}");
-        assert!(text.contains("never used at src/a.txt:1 F841"), "{text}");
-        assert_eq!(text.matches("never used").count(), 1, "one place: {text}");
+        // Both rows are weak, so the list only counts them. The row of the step names each once.
+        for name in ["type-and-lint-findings", "useless-operations"] {
+            let line = format!("src/a.txt:1: lint-report: {name}: F841: never used");
+            assert_eq!(text.matches(&line).count(), 1, "one place: {text}");
+        }
+        assert_eq!(text.matches("never used").count(), 2, "{text}");
+        assert!(text.contains("  weak   2 more in the profile"), "{text}");
 
         // The step that wrote the report has a pass for the same files, so the report counts.
         let (again, reused) = verify(&root, &[]);
@@ -268,6 +273,18 @@ tool = "harness"
         assert!(lines.contains("lint-report: examined nothing"), "{lines}");
         assert!(lines.contains("could read no report"), "{lines}");
         assert!(!lines.contains("request_hash"), "{lines}");
+    }
+
+    /// The run of a tier has no list, so the row of the adapter keeps what it found.
+    #[test]
+    fn what_an_adapter_found_is_named_where_no_list_is() {
+        let root = project();
+        write(&root, "in/lint.sarif", &log(FOUND));
+        write(&root, "in/lint.base.sarif", &log(""));
+        let (_, text) = verify(&root, &["fast"]);
+        assert!(!text.contains("more in the profile"), "{text}");
+        let line = "src/a.txt:1: lint-report: useless-operations: F841: never used";
+        assert!(text.contains(line), "{text}");
     }
 
     /// The file that is gone has no time that could tell that the report is older.

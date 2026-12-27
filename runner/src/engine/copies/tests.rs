@@ -68,6 +68,7 @@ fn project(language: SourceLanguage, texts: &Texts) -> Project {
             root: PathBuf::new(),
             files,
             gaps: Vec::new(),
+            modules: Vec::new(),
             change: Change {
                 head: None,
                 bases: Ok(Vec::new()),

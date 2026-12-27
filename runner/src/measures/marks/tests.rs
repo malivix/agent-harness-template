@@ -13,7 +13,7 @@ use crate::fixture::Fixture;
 use crate::measures::{Catalog, Judged, RunWhen, UNITS};
 use crate::parsers::facts::{Beside, Case};
 
-const ROWS: [&str; 10] = [
+const ROWS: [&str; 11] = [
     "swallowed-errors",
     "commented-code-and-stubs",
     "suppressed-warnings",
@@ -21,6 +21,7 @@ const ROWS: [&str; 10] = [
     "lost-cause",
     "overbroad-handler",
     "unsafe-code",
+    "unsafe-package",
     "literals-and-clumps",
     "atoms-of-confusion",
     "comment-noise",
@@ -511,7 +512,7 @@ fn a_sign_says_what_a_word_says() {
 
 #[test]
 fn the_package_unsafe_of_go_has_other_names_too() {
-    let row = "unsafe-code";
+    let row = "unsafe-package";
     tells(&[
         (
             row,

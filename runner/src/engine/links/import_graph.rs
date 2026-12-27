@@ -1,9 +1,9 @@
 //! The `ImportGraph` type.
 
 use super::super::facts::FileId;
-use super::{ImportEdge, OutsideImport, UnresolvedImport};
+use super::{ImportEdge, LoadedImport, OutsideImport, UnresolvedImport};
 
-/// Which file imports which. Each import is in exactly one of the three lists.
+/// Which file imports which. Each import is in exactly one of the first three lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportGraph {
     /// Imports of files of the project, sorted.
@@ -13,6 +13,9 @@ pub struct ImportGraph {
     /// Imports that fit nothing. A row that says "no cycle" or "not
     /// used" counts them as missing links.
     pub unresolved: Vec<UnresolvedImport>,
+    /// Modules that a call loads together with its file, sorted. They stand in none of the three
+    /// lists, and only a row about what happens at load asks for them.
+    pub loaded: Vec<LoadedImport>,
 }
 
 impl ImportGraph {

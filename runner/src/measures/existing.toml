@@ -42,7 +42,7 @@ area = "Trust in the checks"
 claim = "presence"
 scope = "run"
 level = "strong"
-starts = "as today"
+starts = "strong"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["any"]
@@ -62,7 +62,7 @@ claim = "presence"
 scope = "run"
 looks_at = "head"
 level = "medium"
-starts = "as today"
+starts = "medium"
 limit = { kind = "new" }
 run = "verify"
 languages = ["any"]
@@ -82,7 +82,7 @@ area = "Trust in the checks"
 claim = "presence"
 scope = "run"
 level = "strong"
-starts = "as today"
+starts = "strong"
 limit = { kind = "fixed" }
 run = "verify"
 languages = ["any"]
@@ -102,7 +102,7 @@ claim = "presence"
 looks_at = "head"
 scope = "run"
 level = "strong"
-starts = "as today"
+starts = "strong"
 limit = { kind = "new" }
 run = "verify"
 languages = ["any"]

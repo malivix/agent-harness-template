@@ -39,6 +39,9 @@ pub(in crate::engine) fn change_names(
         change(&mut name.name);
         change(&mut name.here);
     }
+    for load in &mut record.loads {
+        load.path.as_mut().map(&mut change);
+    }
     record.callee_names.iter_mut().for_each(&mut change);
     for argument in &mut record.arguments {
         argument.name.as_mut().map(&mut change);

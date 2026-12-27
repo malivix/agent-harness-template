@@ -615,6 +615,26 @@ fn a_change_that_touches_no_value_has_an_answer() {
     assert_eq!(why(&part), [Reason::TooLarge]);
 }
 
+/// Without a merge base every place counts as one of the others, also one that the change touches.
+#[test]
+fn without_a_base_nobody_knows_that_a_value_is_unchanged() {
+    let others = || RowAnswers {
+        others: 500,
+        ..silent()
+    };
+    let of = |bases| {
+        let coverage = Coverage::new(side(Read::All, CLEAR), bases, Origin::Fresh);
+        judge(Claim::Value, others(), &coverage)
+    };
+    for reason in [Reason::NoMergeBase, Reason::ShallowHistory] {
+        assert_eq!(why(&of(BaseCoverage::Unknown(reason))), [reason]);
+    }
+    let none = of(BaseCoverage::Known(Vec::new()));
+    assert_eq!(why(&none), [Reason::NoMergeBase]);
+    let base = of(BaseCoverage::Known(vec![side(Read::All, CLEAR)]));
+    assert!(matches!(base, Outcome::Unchanged { others: 500, .. }));
+}
+
 #[test]
 fn a_moved_item_loses_its_bound_with_the_file_it_came_from() {
     let of = |pair, from: Option<&str>| {
@@ -869,6 +889,32 @@ fn an_old_doubt_that_only_the_unit_knows_is_named_and_never_clear() {
         panic!("it can be new");
     };
     assert_eq!(open, [old]);
+}
+
+/// The unit looked at each unclear link, and one that it does not name cannot change its answer.
+#[test]
+fn a_link_that_the_unit_ruled_out_is_no_doubt() {
+    let base = BaseCoverage::Known(vec![side(Read::All, CLEAR)]);
+    let coverage = Coverage::new(unlinked(), base, Origin::Fresh);
+    for claim in [Claim::Presence, Claim::Absence] {
+        let of = |findings| judge(claim, weighed(findings, Vec::new()), &coverage);
+        assert!(is_clear(&of(Vec::new())));
+        let one = of(vec![finding(CLEAR, vec![BaseMatch::NotThere])]);
+        assert_eq!(size(&one), Some((1, Bound::Exact)));
+        assert!(!is_clear(&judge(claim, silent(), &coverage)));
+    }
+}
+
+/// "Nothing new" names what was unclear. A loss without a name is no old one.
+#[test]
+fn a_weighed_row_with_a_file_that_nobody_names_is_unknown() {
+    let expected: BitSet = [0, 1].into_iter().collect();
+    let read = [0].into_iter().collect();
+    let head = SideCoverage::new(expected, read, Vec::new(), CLEAR);
+    let base = BaseCoverage::Known(vec![side(Read::All, CLEAR)]);
+    let coverage = Coverage::new(head, base, Origin::Fresh);
+    let outcome = judge(Claim::Presence, weighed(Vec::new(), Vec::new()), &coverage);
+    assert_eq!(why(&outcome), [Reason::PartUnread]);
 }
 
 /// Each gap of the coverage is looked up beside those of the unit.

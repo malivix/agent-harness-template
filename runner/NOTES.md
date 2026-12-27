@@ -51,11 +51,11 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 - To build a unit, replace the constant `UNIT` in `src/measures/<unit>.rs`. Its rows are in `src/measures/<unit>.toml`, and it can use only the facts that they name. When some of its rows stay planned, `Unit::builds` says false for them.
 - A join that goes through all files uses `in_runs` (`src/engine/project/workers.rs`). Each thread has its own `Work`, and the steps are added up afterwards, so neither the result nor the limit depends on the number of threads.
 - Rows are judged in one place, `measures::run`. The step, the fixtures and the answer of an adapter all go through it.
-- The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them. Write many alike files or lines as numbers, `m@01..29@.py`, and what the change leaves alone under `both`; `RowCases::read` says how.
+- The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them. Write many alike files or lines as numbers, `m@01..29@.py`, and what the change leaves alone under `both`; `RowCases::read` says how. The cases are built into the runner: name a new folder in `src/fixture/planted.rs`, and build the runner again after an edit of a case. Never run cases from the project that is checked: they name files that are written, and some are run.
 - Findings reach the screen only through `profile::finish`. Do not print a second list.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
 - After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.
-- Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it. A row on `links` that reads Rust stays weak all the same, see `Row::level`.
+- Raise the level of a row only in `src/measures/proof.toml`, with the experiment that showed it. `starts` in the catalog is only for what an older check really did, with its level. A row on `links` that reads Rust stays weak all the same, see `Row::level`.
 - A reader in `src/formats` that looks again at text it has read, or repeats a name for each row, draws work for it. Add such a text to the tests in `src/formats/tests.rs`.
 
 ## Messages
@@ -74,7 +74,8 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 ## Traps
 
 - `git::show` remembers files below `harness/` at a full commit ID, for one process. Never do this for a branch name or the index: both can change during a run.
-- The tests are built with `opt-level = 1`, because without it they take 1.6 times the user time. CI uses 0, since it builds everything anew and that takes four times the work with 1.
+- The tests are built with `opt-level = 1`, because without it they take 1.6 times the user time. CI uses 0 for the install, clippy and the tests, since it builds everything anew and that takes four times the work with 1. `ci-branch.py` and `ci_env` of these steps name the level, and it must be the same: else Cargo builds all crates again.
+- `ci-branch.py` builds in the folder that `verify` later gives to the checkout, `harness-<hash>` below the target folder, see `src/verify/build_folder.rs`. In another folder no step finds that build.
 - A test never compares times: that breaks on a busy machine. Count starts of Git or steps. `counted::assert_linear` counts what the budgets draw and what calls `counted::add`. A search or comparison that draws no budget calls `add`, else the test does not see it. The work must stay on the thread of the test, as `Case::judge` does it.
 - The number of Git starts sets the time of the test suite: the system starts about 1,000 in a second, on any number of threads. `Fixture::branch` makes a branch without one. It writes no reflog, so `git switch -` does not know the branch before it.
 - Two fixtures that exist at once need two names, else the tests write into the files of each other. `Fixture::new` refuses the second one.

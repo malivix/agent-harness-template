@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::*;
 use crate::config::gates::Step;
@@ -838,6 +839,29 @@ fn the_step_measures_says_how_many_files_it_read_and_never_passes() {
     // The engine is broken.
     assert_eq!(read(0, Some(3)).kind, RowKind::Unknown);
     assert_eq!(read(0, None).kind, RowKind::Unknown);
+}
+
+/// A file that nobody can read is no fault of the engine. One that nobody names is.
+#[test]
+fn the_step_measures_names_the_files_when_none_can_be_read() {
+    let row = |paths: &[&str], expected| {
+        let gap = |path: &&str| Gap::file(&Arc::from(Path::new(*path)), Reason::NotText);
+        measures_row(CheckOutput {
+            expected: Some(expected),
+            unread: paths.iter().map(gap).collect(),
+            ..CheckOutput::default()
+        })
+    };
+    let named = row(&["a.py", "b.py"], 2);
+    assert_eq!(named.kind, RowKind::Report);
+    assert_eq!(named.lines[0], "0 of 2 files read in 1.5 s");
+    assert_eq!(named.lines[1], "not readable as text: a.py, b.py");
+    assert!(named.lines[2].starts_with("log: "), "{named:?}");
+    for broken in [row(&["a.py"], 2), row(&[""], 1)] {
+        assert_eq!(broken.kind, RowKind::Unknown);
+        let has_wrong_fix = |line: &String| line.contains("[duplicates]");
+        assert!(!broken.lines.iter().any(has_wrong_fix), "{broken:?}");
+    }
 }
 
 /// A project can forget `report_only`. The step still only reports.

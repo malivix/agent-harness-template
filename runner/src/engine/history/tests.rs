@@ -20,6 +20,7 @@ fn sources(root: &Path, head: &str, bases: Result<Vec<String>, Reason>) -> Sourc
         root: root.to_owned(),
         files: Vec::new(),
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: Some(head.to_owned()),
             bases,

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::behind::Behind;
 use super::known::{Known, Packages};
 use super::names::{Names, package_of};
 use super::optional;
@@ -344,10 +345,11 @@ fn judge(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let moved = renames(view.sources());
     let old = view.bases().unwrap_or_default().iter();
     let old = old.zip(view.base_formats().unwrap_or_default()).enumerate();
+    let mut behind = Behind::new(view);
     let steady = old.map(|(at, (base, old))| {
         let meaning = Meaning::new(view, base, at);
         let set = (view.sources(), meaning);
-        Ok(Steady::new(view.formats()?, (old, at), &moved, set))
+        Steady::new(view.formats()?, (old, at), &moved, set, &mut behind)
     });
     let steady: Vec<_> = steady.collect::<Result<_, Reason>>()?;
     let bases: Vec<_> = bases.into_iter().zip(steady).collect();

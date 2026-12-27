@@ -7,12 +7,14 @@ mod fixture_state;
 #[cfg(test)]
 mod folder;
 mod measures;
+mod planted;
 mod random;
 
 pub use fixture_report::FixtureReport;
 pub use fixture_result::FixtureResult;
 pub use fixture_state::FixtureState;
-pub use measures::run_fixtures;
+pub use measures::run_planted;
+pub(crate) use planted::planted;
 pub use random::Random;
 
 #[cfg(test)]

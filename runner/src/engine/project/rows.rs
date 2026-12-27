@@ -2,11 +2,12 @@
 
 use super::super::answer::{LineRange, Reason};
 use super::super::facts::{
-    Argument, BodyKey, Call, CallForm, Counts, FieldUse, FileRecord, FileText, Function,
-    FunctionFlags, FunctionMark, Import, ImportName, ImportNameMark, Item, Literal, Member, NameId,
-    Node, Parameter, RowId, Rows, SourceLanguage, TokenKind, TokenSpan, TypeDecl,
+    Argument, BodyKey, Call, CallForm, CallMark, Counts, FieldUse, FileRecord, FileText, Function,
+    FunctionFlags, FunctionMark, Import, ImportName, ImportNameMark, Item, Literal, Load, Member,
+    NameId, Node, Parameter, RowId, Rows, SourceLanguage, TokenKind, TokenSpan, TypeDecl,
 };
 use super::super::names::{Texts, TokenMarks};
+use super::looped::looped;
 use super::token_facts::TokenFacts;
 use super::value_form::value_form;
 
@@ -27,6 +28,7 @@ impl RowMaker<'_, '_, '_> {
         record.field_uses = self.field_uses()?;
         self.imports(record)?;
         self.calls(record)?;
+        record.loads = self.loads()?;
         record.arguments = self.arguments()?;
         record.literals = self.literals()?;
         Ok(())
@@ -197,6 +199,102 @@ impl RowMaker<'_, '_, '_> {
         Ok(())
     }
 
+    fn loads(&mut self) -> Result<Box<[Load]>, Reason> {
+        let (tree, tokens) = (self.file.tree, self.file.tokens);
+        let loads = tree.calls.iter().filter_map(|call| {
+            let arguments = call.arguments.of(&tree.arguments);
+            let first = arguments.first()?;
+            let place = tree.nodes.get(call.node.index())?.token;
+            // `import_module(package=a, name=b)`: the order is free.
+            let is_name = |token: u32| tokens.text(token, self.file.text) == b"name";
+            let named = arguments.iter().find(|own| own.name.is_some_and(is_name));
+            let path = named.or_else(|| first.name.is_none().then_some(first));
+            self.is_load(call)
+                .then_some((place, path.map(|own| own.value)))
+        });
+        let loads: Vec<(u32, Option<TokenSpan>)> = loads.collect();
+        if loads.is_empty() {
+            return Ok(Box::default());
+        }
+        // Where each function without a name starts, and how far those up to it reach.
+        let mut closures: Vec<_> = tree.closures.iter().map(|own| own.span).collect();
+        closures.sort_unstable_by_key(|span| span.first);
+        let mut most = 0;
+        for span in &mut closures {
+            most = most.max(span.last);
+            span.last = most;
+        }
+        let mut found = Vec::new();
+        for (place, value) in loads {
+            let before = closures.partition_point(|span| span.first <= place);
+            if before > 0 && closures[before - 1].last >= place {
+                continue;
+            }
+            let line = self.line(place);
+            let Some(value) = value else {
+                found.push(Load { path: None, line });
+                continue;
+            };
+            let is_text = value.first == value.last
+                && tokens.kind.get(value.first as usize) == Some(&TokenKind::Text);
+            if is_text && self.file.language != SourceLanguage::Python {
+                // It has its row as an import.
+                continue;
+            }
+            let is_single = value.first == value.last;
+            let names = if is_text {
+                Some(vec![value.first])
+            } else if is_single && self.file.language == SourceLanguage::Python {
+                looped(self.file, value.first)
+            } else {
+                None
+            };
+            let names = names.filter(|names| names.iter().all(|name| self.is_module(*name)));
+            let Some(names) = names else {
+                found.push(Load { path: None, line });
+                continue;
+            };
+            for name in names {
+                let path = Some(self.texts.unquoted(name)?);
+                found.push(Load { path, line });
+            }
+        }
+        Ok(found.into())
+    }
+
+    /// True for a text in plain quotes with the whole name of a module. What `.a` starts from is
+    /// another argument.
+    fn is_module(&self, token: u32) -> bool {
+        let is_part = |sign: &u8| sign.is_ascii_alphanumeric() || matches!(sign, b'_' | b'.');
+        match self.file.tokens.text(token, self.file.text) {
+            [b'"' | b'\'', name @ .., b'"' | b'\''] => {
+                !matches!(name, [] | [b'.', ..]) && name.iter().all(is_part)
+            }
+            _ => false,
+        }
+    }
+
+    /// True for a call that loads a module, and that stands in no function with a name.
+    fn is_load(&self, call: &CallMark) -> bool {
+        let tree = self.file.tree;
+        if call.function.is_some() || call.is_partial {
+            return false;
+        }
+        let text = |token: &u32| self.file.tokens.text(*token, self.file.text);
+        let callee = call.callee.of(&tree.segments);
+        match self.file.language {
+            SourceLanguage::Python => match callee {
+                [name] => matches!(text(name), b"import_module" | b"__import__"),
+                [module, name] => text(module) == b"importlib" && text(name) == b"import_module",
+                _ => false,
+            },
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                matches!(callee, [name] if matches!(text(name), b"require" | b"import"))
+            }
+            SourceLanguage::Rust | SourceLanguage::Go => false,
+        }
+    }
+
     fn arguments(&mut self) -> Result<Box<[Argument]>, Reason> {
         let marks = self.file.tree.arguments.iter();
         let rows = marks.map(|mark| {
@@ -268,7 +366,7 @@ impl RowMaker<'_, '_, '_> {
     }
 }
 
-fn position(length: usize) -> u32 {
+pub(super) fn position(length: usize) -> u32 {
     // A file has at most 2 million tokens, and each name is one.
     u32::try_from(length).unwrap_or(u32::MAX)
 }

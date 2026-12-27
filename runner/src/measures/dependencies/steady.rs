@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use super::behind::{Behind, Shift};
 use super::known::OTHERS;
+use crate::engine::answer::Reason;
 use crate::engine::facts::SourceSet;
 use crate::formats::{FormatKind, Formats};
 use crate::measures::meaning::{Meaning, is_same_at};
@@ -25,7 +27,8 @@ impl<'a> Steady<'a> {
         (base, at): (&'a Formats, usize),
         moved: &'a HashMap<PathBuf, PathBuf>,
         (set, meaning): (&'a SourceSet, Meaning<'a>),
-    ) -> Self {
+        behind: &mut Behind<'_, 'a>,
+    ) -> Result<Self, Reason> {
         let now_of: HashMap<&Path, &Path> = moved
             .iter()
             .map(|(now, old)| (old.as_path(), now.as_path()))
@@ -51,10 +54,16 @@ impl<'a> Steady<'a> {
             .collect();
         let mut changed = set.files.iter().filter(|file| !is_same_at(file, at));
         let is_touched = changed.any(|file| is_other(&file.path) || damaged.contains(&*file.path));
-        Self {
-            is_open: !has_all || is_touched || !meaning.keeps_paths(),
-            meaning,
+        let mut is_open = !has_all || is_touched || !meaning.keeps_paths();
+        if !is_open {
+            // Such a list can point to one that is another now.
+            let others = set.files.iter().map(|file| &*file.path);
+            let others: BTreeSet<&Path> = others.filter(|path| is_other(path)).collect();
+            for path in damaged.union(&others) {
+                is_open |= behind.shift(path, at)? == Shift::Other;
+            }
         }
+        Ok(Self { is_open, meaning })
     }
 
     /// True when the change cannot have given `import` another meaning.

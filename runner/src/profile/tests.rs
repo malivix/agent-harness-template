@@ -17,6 +17,7 @@ fn results<'a>(judged: &'a [Judged], catalog: &'a Catalog) -> Results<'a> {
         judged,
         catalog,
         unread: &[],
+        aside: &[],
         fault: None,
     }
 }
@@ -237,6 +238,7 @@ fn the_screen_has_at_most_eight_lines_and_the_page_two_hundred() {
         level: Level::Medium,
         row: format!("old {at}"),
         text: format!("old {at}: a.rs"),
+        source: None,
         hint: String::new(),
     };
     let view: Vec<Line> = (0..6).map(older).collect();
@@ -263,6 +265,7 @@ fn a_row_with_an_answer_speaks_for_the_older_check() {
         level: Level::Medium,
         row: row.to_owned(),
         text: format!("old {row}"),
+        source: None,
         hint: String::new(),
     });
     let shown = |level, outcome| {
@@ -308,6 +311,69 @@ fn a_row_with_an_answer_speaks_for_the_older_check() {
     assert_eq!(lines.len(), 3, "{lines:?}");
 }
 
+/// A row says nothing about a file in a language that it does not read, also when it is clear.
+#[test]
+fn a_clear_row_leaves_the_finding_in_a_file_that_it_does_not_read() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_other_language");
+    let view = ["src/P.vue", "src/a.ts"].map(|file| Line {
+        level: Level::Medium,
+        row: "suppressed-warnings".to_owned(),
+        text: format!("blanket suppression: {file}:3"),
+        source: Some(file.into()),
+        hint: String::new(),
+    });
+    let clear = Outcome::Clear {
+        examined: 3,
+        origin: Origin::Fresh,
+    };
+    for outcome in [clear, found(vec![(cycle(4), Newness::New)])] {
+        let row = judged(&catalog, "suppressed-warnings", Level::Medium, outcome);
+        let lines = finish(Some(results(&[row], &catalog)), fixture.root(), Some(&view));
+        let has = |part: &str| lines.iter().any(|line| line.contains(part));
+        assert!(
+            has("  medium blanket suppression: src/P.vue:3"),
+            "{lines:?}"
+        );
+        assert!(!has("src/a.ts"), "{lines:?}");
+    }
+}
+
+/// No row reports something in a file that a tool wrote, so a clear one says nothing about it.
+#[test]
+fn a_clear_row_leaves_the_finding_in_a_file_that_it_left_out() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("profile_left_out");
+    let view = ["vendor/a.ts", "src/a.ts"].map(|file| Line {
+        level: Level::Medium,
+        row: "suppressed-warnings".to_owned(),
+        text: format!("blanket suppression: {file}:3"),
+        source: Some(file.into()),
+        hint: String::new(),
+    });
+    let clear = Outcome::Clear {
+        examined: 3,
+        origin: Origin::Fresh,
+    };
+    let row = [judged(
+        &catalog,
+        "suppressed-warnings",
+        Level::Medium,
+        clear,
+    )];
+    let results = Results {
+        aside: &[path("vendor/a.ts")],
+        ..results(&row, &catalog)
+    };
+    let lines = finish(Some(results), fixture.root(), Some(&view));
+    let has = |part: &str| lines.iter().any(|line| line.contains(part));
+    assert!(
+        has("  medium blanket suppression: vendor/a.ts:3"),
+        "{lines:?}"
+    );
+    assert!(!has("src/a.ts"), "{lines:?}");
+}
+
 /// A step that only reports and the row can name one fault. What only the step says stays.
 #[test]
 fn a_row_and_a_step_with_the_same_words_are_one_line() {
@@ -317,6 +383,7 @@ fn a_row_and_a_step_with_the_same_words_are_one_line() {
         level: Level::Weak,
         row: "agents-md".to_owned(),
         text: text.to_owned(),
+        source: None,
         hint: String::new(),
     };
     let view = [

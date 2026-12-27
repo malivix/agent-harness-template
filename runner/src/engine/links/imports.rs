@@ -25,7 +25,7 @@ use super::super::answer::Reason;
 use super::super::facts::{FileId, Import, NameId, SourceLanguage};
 use super::super::project::workers::in_runs;
 use super::super::{Project, ProjectSettings, Work};
-use super::{ImportEdge, ImportGraph, OutsideImport, UnresolvedImport};
+use super::{ImportEdge, ImportGraph, LoadedImport, OutsideImport, UnresolvedImport};
 use bound_names::BoundNames;
 pub(crate) use packages::Family;
 use packages::Packages;
@@ -111,6 +111,23 @@ pub fn imports(
                     };
                     add(&mut found, record.file, (row, import), (target, files));
                 }
+                for load in &record.loads {
+                    part.draw(1)?;
+                    let to = match load.path {
+                        Some(path) => match python.load(record.file, project.name(path), part)? {
+                            python::Loaded::File(to) => Some(to),
+                            python::Loaded::Unclear => None,
+                            python::Loaded::Nothing => continue,
+                        },
+                        None => None,
+                    };
+                    found.loaded.push(LoadedImport {
+                        from: record.file,
+                        line: load.line,
+                        path: load.path,
+                        to,
+                    });
+                }
             }
             Ok(found)
         },
@@ -120,11 +137,13 @@ pub fn imports(
         graph.edges.append(&mut run.edges);
         graph.outside.append(&mut run.outside);
         graph.unresolved.append(&mut run.unresolved);
+        graph.loaded.append(&mut run.loaded);
     }
     // Records come in the order of their files and imports in the order of their rows, so this
     // finds sorted lists. It holds the promise also for a record that was built another way.
     graph.edges.sort_unstable();
     graph.outside.sort_unstable();
+    graph.loaded.sort_unstable();
     Ok(graph)
 }
 

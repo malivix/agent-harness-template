@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -166,14 +168,13 @@ pub(super) fn question<'a>(
     asked.map(|(asked, cell)| Question { asked, cell, when })
 }
 
-/// A name for the files of the head: the commit and the text of each changed file.
+/// A name for the files of the head: the commit and what stands at the place of each changed file.
 fn tree_of(set: &SourceSet) -> String {
     let mut words = set.change.head.clone().unwrap_or_default();
     for file in &set.change.files {
-        let text = std::fs::read(set.root.join(&file.path)).unwrap_or_default();
         for word in [
             "\n",
-            &sha256::hex(&text),
+            &content_of(&set.root.join(&file.path)),
             " ",
             &crate::walk::path_text(&file.path),
         ] {
@@ -181,6 +182,26 @@ fn tree_of(set: &SourceSet) -> String {
         }
     }
     sha256::hex(words.as_bytes())
+}
+
+/// A word for what stands at `path`. A link is only what it says: it can lead to a pipe, which never
+/// ends, or to a private file outside of the project.
+fn content_of(path: &Path) -> String {
+    let Ok(meta) = path.symlink_metadata() else {
+        return "absent".to_owned();
+    };
+    if meta.is_symlink() {
+        let target = std::fs::read_link(path).unwrap_or_default();
+        let target = sha256::hex(target.as_os_str().as_encoded_bytes());
+        return format!("link {target}");
+    }
+    if !meta.is_file() {
+        return "no file".to_owned();
+    }
+    // Not more than it had, also when somebody writes to it at the same time.
+    let text = File::open(path).map(|file| file.take(meta.len()));
+    let text = text.and_then(|text| sha256::reader_hex(text, &mut Vec::new()));
+    text.unwrap_or_else(|_error| "unreadable".to_owned())
 }
 
 fn changed_lines(file: &ChangedFile) -> ChangedLines {
@@ -194,3 +215,7 @@ fn changed_lines(file: &ChangedFile) -> ChangedLines {
             .collect(),
     }
 }
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests;

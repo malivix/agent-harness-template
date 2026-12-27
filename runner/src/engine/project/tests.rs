@@ -27,6 +27,7 @@ fn project() -> Project {
         root: PathBuf::new(),
         files: vec![file("a.rs"), file("b.md"), file("c.rs")],
         gaps: Vec::new(),
+        modules: Vec::new(),
         change: Change {
             head: None,
             bases: Err(Reason::NoMergeBase),

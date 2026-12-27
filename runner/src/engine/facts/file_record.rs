@@ -2,7 +2,7 @@
 
 use super::{
     Argument, Call, CopyMark, FieldUse, FileId, Function, Import, ImportName, Item, LineCounts,
-    Literal, Member, NameId, NameUse, Note, Parameter, SourceLanguage, TypeDecl,
+    Literal, Load, Member, NameId, NameUse, Note, Parameter, SourceLanguage, TypeDecl,
 };
 use crate::engine::answer::Gap;
 use crate::measures::UnitName;
@@ -43,6 +43,8 @@ pub struct FileRecord {
     /// Names that a script hands out under another name: `export { a as b }`. One with a path
     /// behind it is an import.
     pub exports: Box<[ImportName]>,
+    /// Modules that a call loads while this file is loaded.
+    pub loads: Box<[Load]>,
     /// Calls.
     pub calls: Box<[Call]>,
     /// The names of what is called.
@@ -79,6 +81,7 @@ impl FileRecord {
             + size_of_val(&*self.imports)
             + size_of_val(&*self.import_names)
             + size_of_val(&*self.exports)
+            + size_of_val(&*self.loads)
             + size_of_val(&*self.calls)
             + size_of_val(&*self.callee_names)
             + size_of_val(&*self.arguments)
@@ -116,6 +119,7 @@ impl FileRecord {
             imports: Box::default(),
             import_names: Box::default(),
             exports: Box::default(),
+            loads: Box::default(),
             calls: Box::default(),
             callee_names: Box::default(),
             arguments: Box::default(),

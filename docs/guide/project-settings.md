@@ -177,11 +177,13 @@ After a pass, a plain `harness verify` lists what the change made worse. It neve
 
 These are the defaults. Only the copy at the merge base counts, so a change cannot loosen its own rows.
 
-A name of the [full list](../research/measures-full.md) works too, with `level`, `run` and, for a measure with a number, `limit`. A level can only go down. The lengths of the files for agents are set below `[agents]` in `harness/project.toml`. The step `measures` computes these rows and never fails a run. `profile.md` in the run folder has every row with its number, or says why there is none.
+The name of a measure of the step `measures` works too: `row` in `profile.json`, such as `function-length`. It takes `level`, `run` and, for a measure with a number, `limit`. A level can only go down. The lengths of the files for agents are set below `[agents]` in `harness/project.toml`. The step `measures` never fails a run because of what it finds or cannot read.
+
+Nearly all new measures are weak today, because none has passed its trial yet. The last lines of a run give only the number of their findings, such as "4 more in the profile". `profile.md` in the run folder names the findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
 
 ## Bring a report into the measures
 
-A linter or a test run that writes a report can feed the rows about it. Write the report in one step and read it in the next:
+A linter or a test run that writes a report can feed the rows about it. No language pack has such a step, so without your own step these rows are not set up. Write the report in one step and read it in the next:
 
 ```toml
 [[fast]]
@@ -202,7 +204,7 @@ A report that is missing, broken or of another kind never counts as a pass: the 
 
 The adapter `coverage` reads lcov files (`.info`, `.lcov`) and the profile of `go test -coverprofile` (`.out`). It says which changed lines, functions and error paths no test ran. Make the report from the same commit: when its lines are shifted and still fit the file, nobody can see that it is about another one.
 
-The adapter `overlay` reads no report, so its step has no `reports`: it runs the tests itself.
+The adapter `overlay` reads no report, so its step has no `reports`: it runs the tests itself, in Rust, Go and Python. It does not run tests of TypeScript.
 
 Use the runner version that knows `reports`, because an older one refuses the key.
 

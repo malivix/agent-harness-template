@@ -27,10 +27,10 @@ mv "$status.part" "$status"
 exec sleep 86400
 "#;
 
-/// Waits for a word or for the end of the adapter.
+/// Waits for a word or for the end of the adapter. `kill -KILL --` is an error in `dash`.
 const GUARD: &str = r#"
 read -r word
-kill -KILL -- "-$1" 2>/dev/null
+kill -s KILL -- "-$1" 2>/dev/null
 if [ "$word" != keep ]; then
     rm -rf -- "$2"
     sleep 1
@@ -118,7 +118,11 @@ fn say(child: &mut Child, word: &str) {
 }
 
 fn shell(script: &str) -> Command {
-    let mut command = Command::new("/bin/sh");
+    shell_at("/bin/sh", script)
+}
+
+fn shell_at(program: &str, script: &str) -> Command {
+    let mut command = Command::new(program);
     command.args(["-c", script, "sh"]).stdin(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
@@ -178,25 +182,40 @@ mod tests {
         assert!(is_gone(&child));
     }
 
+    /// `/bin/sh` is another program on each system, and `dash` of Ubuntu knows fewer forms.
     #[test]
     fn without_the_adapter_the_guard_removes_program_and_folder() {
+        let shells = ["/bin/sh", "/bin/dash", "/bin/bash"];
+        for program in shells.into_iter().filter(|path| Path::new(path).exists()) {
+            guard_alone(program);
+        }
+    }
+
+    fn guard_alone(program: &str) {
         let fixture = Fixture::new("overlay_guard_killed");
         let room = fixture.root().join("room");
         std::fs::create_dir(&room).unwrap();
         let number = fixture.root().join("number");
-        let mut leader = script("sleep 600");
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut leader, 0);
-        let mut leader = leader.spawn().unwrap();
+        let mut leader = shell("sleep 600").spawn().unwrap();
         std::fs::write(&number, leader.id().to_string()).unwrap();
-        let mut guard = shell(GUARD);
+        let mut guard = shell_at(program, GUARD);
         guard.arg(leader.id().to_string()).arg(&room);
         let mut guard = guard.spawn().unwrap();
         // The system closes the input of a guard whose adapter is gone.
         drop(guard.stdin.take());
         guard.wait().unwrap();
-        assert!(!leader.wait().unwrap().success());
-        assert!(is_gone(&number));
-        assert!(!room.exists());
+        let limit = Duration::from_secs(10);
+        let start = Instant::now();
+        let ended = child::poll_until(
+            || limit.saturating_sub(start.elapsed()),
+            || leader.try_wait(),
+            std::thread::sleep,
+        );
+        // A program that the guard forgot must not hold up the test, nor outlive it.
+        let _reaped = child::stop_child(&mut leader);
+        let status = ended.unwrap().expect("the guard stops the program");
+        assert!(!status.success(), "{program}");
+        assert!(is_gone(&number), "{program}");
+        assert!(!room.exists(), "{program}");
     }
 }

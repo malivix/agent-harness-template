@@ -1,0 +1,10 @@
+error[lint]: the price is negative
+  --> src/a.txt:1
+
+error[other-heavy]: `sh` ended with exit code 3
+  | cannot open the database
+  = note: full log: .artifacts/verify/<time>/other-heavy.log
+
+help: run only these checks again: `harness verify lint other-heavy`
+error: verify failed: lint (1 finding), other-heavy (exit code 3); 1 check passed in <seconds> s
+exit code: 1

@@ -86,16 +86,16 @@ exit 1
     fn a_failed_build_does_not_show_the_failures_of_the_last_run() {
         let root = project(&["unit"], "");
         let first = verify(&root);
-        assert!(first.contains("unit: test  unit failed"), "{first}");
+        assert!(first.contains("error[unit]: test `unit` failed"), "{first}");
         write(&root, "broken-unit", "");
         let second = verify(&root);
         assert!(second.contains("error: it does not build"), "{second}");
-        assert!(!second.contains("test  unit failed"), "{second}");
-        let why = "note: `junit.xml` is older than this step, so it was not read";
+        assert!(!second.contains("test `unit` failed"), "{second}");
+        let why = "  = note: `junit.xml` is older than this check, so it was not read";
         assert!(second.contains(why), "{second}");
         std::fs::remove_file(root.join("broken-unit")).unwrap();
         let third = verify(&root);
-        assert!(third.contains("unit: test  unit failed"), "{third}");
+        assert!(third.contains("error[unit]: test `unit` failed"), "{third}");
         assert!(!third.contains("is older than"), "{third}");
     }
 
@@ -106,9 +106,15 @@ exit 1
             let root = project(&["one", "two"], keys);
             write(&root, "broken-two", "");
             let text = verify(&root);
-            assert!(text.contains("one: test  one failed"), "{keys}{text}");
-            assert!(text.contains("two: the program exited with 1"), "{text}");
-            assert!(!text.contains("two: test"), "{keys}{text}");
+            assert!(
+                text.contains("error[one]: test `one` failed"),
+                "{keys}{text}"
+            );
+            assert!(
+                text.contains("error[two]: `sh` ended with exit code 1"),
+                "{text}"
+            );
+            assert!(!text.contains("error[two]: test"), "{keys}{text}");
         }
     }
 
@@ -126,8 +132,26 @@ rm \"on-$1\"
 ";
         write(&root, "tests.sh", &format!("{meet}{TESTS}"));
         let text = verify(&root);
-        assert!(text.contains("one: test  one failed"), "{text}");
-        assert!(text.contains("two: test  two failed"), "{text}");
+        assert!(text.contains("error[one]: test `one` failed"), "{text}");
+        assert!(text.contains("error[two]: test `two` failed"), "{text}");
         assert!(!root.join("met").exists(), "{text}");
+    }
+
+    /// A program that is stopped can leave half a report.
+    #[test]
+    fn a_report_that_ends_early_says_so() {
+        let root = project(&["half"], "");
+        write(
+            &root,
+            "tests.sh",
+            "printf '<testsuite tests=\"2\"><testcase name=\"a\"/>' > junit.xml\nexit 1\n",
+        );
+        let text = verify(&root);
+        assert!(
+            text.contains("error[half]: `sh` ended with exit code 1"),
+            "{text}"
+        );
+        let why = "  = note: `junit.xml` is incomplete or contradicts itself, so it was not read";
+        assert!(text.contains(why), "{text}");
     }
 }

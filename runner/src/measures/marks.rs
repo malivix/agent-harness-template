@@ -103,6 +103,9 @@ impl Unit for Marks {
             own.retain(|one| {
                 one.row != CONSTANT && (one.row != UNSAFE || !allowed.has(record.file))
             });
+            for one in own.iter_mut().filter(|one| one.row == STUB) {
+                one.kind = stubs::open_kind(view.head().name(one.name));
+            }
             own
         };
         let words = |one: &seen::Seen| view.head().name(one.name).to_owned();

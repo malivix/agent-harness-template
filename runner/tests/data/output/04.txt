@@ -1,0 +1,37 @@
+error[secrets]: new environment file
+  --> .env.local
+  = help: move it out of the project or add it to .gitignore
+  = help: if it is a false alarm, add the commit trailer `Not-a-secret: .env.local <why, at least 8 words>`
+
+error[links]: the link target `docs/nothing.md` does not exist
+  --> README.md:23
+  = help: correct the path, or remove the link
+
+error[links]: the link target `docs/gone.md` does not exist
+  --> README.md:24
+  = help: correct the path, or remove the link
+
+error[generated-drift]: this file differs from what `harness sync` writes
+  --> .github/workflows/scheduled.yml
+  = help: to get the generated file back, delete it and run `harness sync`
+
+error[py-lint]: Expected a parameter or the end of the parameter list
+  --> src/extra.py:4
+
+error[py-lint]: Expected `)`, found newline
+  --> src/extra.py:5
+
+error[py-test]: test `test_add` failed: assert -1 == 3, where -1 = add(1, 2)
+  --> tests/test_calc.py:9
+
+error[py-test]: test `test_twice` failed: assert 0 == 8, where 0 = twice(4)
+  --> tests/test_calc.py:13
+
+error[py-test]: test `test_name` failed: {'age': 36} != {'age': 37}
+  --> tests/test_calc.py:17
+
+note: did not run: commits (nothing to compare with: you are on `main`, and origin/HEAD is not set)
+note: did not run: py-format (not set up in this project)
+help: run only these checks again: `harness verify links generated-drift secrets py-lint py-test`
+error: verify failed: links (2 findings), generated-drift (1 finding), secrets (1 finding), py-lint (2 findings), py-test (3 of 3 tests); 3 checks passed in 1.6 s
+exit code: 1

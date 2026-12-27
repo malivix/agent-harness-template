@@ -10,7 +10,7 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::verify::crates::Crate;
 use crate::verify::packages::{has_library, step_dir, unit_folders};
-use crate::verify::render::{Row, RowKind};
+use crate::verify::render::{Row, RowKind, Shown};
 use crate::verify::uses::{Uses, uses};
 use crate::walk;
 
@@ -113,19 +113,20 @@ pub(super) fn row(
                  harness/gates.toml"
             .to_owned(),
     };
+    let what = format!(
+        "no step checks the code: {} code files, such as {}",
+        files.len(),
+        first.display()
+    );
+    let fact = what.replacen("no step", "no result: no check", 1);
+    let help = fix.strip_prefix("fix: ").unwrap_or(&fix);
     Ok(Some(Row {
         report_findings: None,
         did_not_finish: false,
         id: ID.to_owned(),
         kind: RowKind::Unknown,
-        lines: vec![
-            format!(
-                "no step checks the code: {} code files, such as {}",
-                files.len(),
-                first.display()
-            ),
-            fix,
-        ],
+        shown: Shown::new(ID, "no result", &fact, help),
+        lines: vec![what, fix],
     }))
 }
 

@@ -86,12 +86,14 @@ mod tests {
             .unwrap();
         let program_output = ProgramOutput {
             status: output.status.code(),
+            signal: None,
             stdout: output.stdout.clone(),
             stderr: output.stderr,
         };
         let context = ParseContext {
             spec: &harness_runner::config::gates::ParseSpec::NONE,
             root: &folder,
+            folder: &folder,
             started: SystemTime::now(),
             old: None,
             merge_base: None,

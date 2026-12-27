@@ -95,6 +95,7 @@ pub(super) fn run(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> 
             row: REPEAT,
             line: own.line,
             name: own.text,
+            kind: None,
         });
         seen.collect()
     };

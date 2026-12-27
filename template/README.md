@@ -10,7 +10,7 @@ Read [AGENTS.md](AGENTS.md) before you make a change.
 
 1. Run `harness doctor`. Check the tool versions. Look for `doctor: ok`.
 2. Run `harness check-harness`. Look for `harness: ok`.
-3. Run `harness verify`. Look for `0 failed, 0 unknown`. Read which steps only CI runs.
+3. Run `harness verify`. Look for `verify passed` in the last line. Read which checks only CI runs.
 
 At a workspace root, check the count after `workspace: PASS`. Zero runs give no evidence.
 

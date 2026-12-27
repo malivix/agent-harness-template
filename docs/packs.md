@@ -26,7 +26,7 @@ A pack adds the checks, files and tool settings of one language or topic. [pack.
 2. Check the name and folder of each new unit, and merge each `.harness-new` file.
 3. Run `harness tools install`, then `harness verify`.
 
-An `UNKNOWN` row with the ID `code` names code that no gating program step checks.
+A result `error[code]` names code that no gating program step checks.
 
 ## Write `pack.toml`
 
@@ -35,7 +35,7 @@ version = 1
 
 [pack]
 name = "python"                    # equals the folder name
-version = "0.5.0"
+version = "0.6.0"
 description = "One sentence."
 detect = ["pyproject.toml"]        # marks the folder of a unit
 per_unit = true
@@ -56,7 +56,7 @@ pattern = '^(?P<name>\S+::\S+)$'
 [[gates.fast]]                     # in harness/gates.toml
 id = "py-test"
 program = "pytest"
-args = ["-q", "--junitxml", "{junit}"]
+args = ["-v", "--junitxml", "{junit}"]
 parser = "junit"
 measure = "QM-38"
 timeout_s = 75
@@ -112,6 +112,8 @@ The other step keys are in [harness.md section 5](../packs/standards/docs/harnes
 | `dir` | The folder the program runs in, relative to the root |
 | `uses` | [When the step applies](#when-a-step-applies-uses). Default: always |
 
+For a test step, choose an output that names each test when it starts, such as `pytest -v`. After a time limit there is no report, and only this text says which test never ended. `verify` reads the text of `cargo test`, `cargo nextest`, pytest, `unittest`, `go test` and vitest without a `pattern`.
+
 ### Placeholders
 
 | Placeholder | Where | Value |
@@ -123,7 +125,7 @@ The other step keys are in [harness.md section 5](../packs/standards/docs/harnes
 
 ### When a step applies: `uses`
 
-One entry that holds is enough. Without one, the row is `SKIP`, or `UNKNOWN` when an entry held at the merge base (R-242).
+One entry that holds is enough. Without one, the check does not run, or gives no result when an entry held at the merge base (R-242).
 
 | Entry | Holds when |
 | --- | --- |
@@ -200,8 +202,8 @@ env_passthrough = ["TEST_SERVICE_URL"]
 
 `parser = "test-output"` reads the counts of Node.js, Vitest, Jest and Mocha.
 
-- A failed command, or a failure in the summary, is `FAIL`.
-- Success with zero tests is `UNKNOWN`. Without a known count, the exit code decides and a note says so.
+- A failed command, or a failure in the summary, fails.
+- Success with zero tests gives no result. Without a known count, the exit code decides and a note says so.
 
 ### Isolate JUnit reports
 
@@ -214,7 +216,7 @@ Add `"--tool-config-file", "{nextest-junit}"` before any `--`, with the parser `
 
 - Pass one `--profile NAME`. Omit `measure` and `report`.
 - Keep the JUnit path of that profile at `junit.xml`, and leave `store.dir` unset.
-- The runner reads only `.junit-<step>/<profile>/junit.xml`. A missing report after a successful exit is `UNKNOWN`.
+- The runner reads only `.junit-<step>/<profile>/junit.xml`. A missing report after a successful exit gives no result.
 
 ## Check Svelte components
 

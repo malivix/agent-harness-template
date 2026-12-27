@@ -1,0 +1,1 @@
+- commit-form-where-it-is-used: **Proposed.** `commit-form` speaks only where the project keeps its rules: `harness/project.toml` is there at the merge base, or at least 80 of the last 100 headers before the change break none of them, the length included. In the trial all 20 findings were useless, most of them in projects that never used it.

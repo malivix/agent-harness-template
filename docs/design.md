@@ -102,7 +102,7 @@ flowchart LR
 
 | Layout | Behavior |
 | --- | --- |
-| Folder without Git | Each tier compares with its own snapshot in `.harness/state/`. Checks that need history give `SKIP`, and the last line says `advisory: no VCS`. |
+| Folder without Git | Each tier compares with its own snapshot in `.harness/state/`. Checks that need history do not run, and `gate.json` says `advisory: no VCS`. |
 | Repository | Checks compare with the merge base of the default branch. |
 | Monorepo | A changed file selects its `[[unit]]`. A shared build input selects all units. `--all-units` repeats a step for every unit (R-115). |
 | Multi-repo | `harness/workspace.toml` lists each `[[repo]]`, and each has its own gates. `harness workon <repo> <branch>` makes a worktree. No hook blocks an edit elsewhere (R-93). |
@@ -126,10 +126,12 @@ flowchart LR
 **What binds a change.**
 
 - Prefer a generic parser: `exit-code`, `junit`, `sarif`, `lines` or `test-output`.
-- A step that should examine inputs and examines none is `UNKNOWN`, never a pass (HAR-09).
-- Code without a gating program step gives an `UNKNOWN` row with the ID `code` (R-98).
+- A step that should examine inputs and examines none gives `no result`, never a pass (HAR-09).
+- Code without a gating program step gives the result `error[code]` (R-98).
 - `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. `test-integrity` compares the tests and assertions in the changed files. Neither proves that a test ran. With open edits on the default branch, both compare with `HEAD`.
 - `secrets` reads each new or changed file for private keys and provider tokens, also a file that Git does not track yet. A value that the file had at the merge base is no finding. A `Not-a-secret: <path> <why>` commit trailer turns a false alarm into a report line (R-391). With no merge base, the check compares with `HEAD` and reads the trailers of the last 10 commits.
+- Every text of `verify` goes through one module, `runner/src/message.rs`: problem, place, note, help, and a last line that names each failed check and is never cut (`output-form`). `gate.json`, `failures.json` and the ledger keep their own words.
+- A failed test has its name, place and reason, read by `runner/src/parsers/evidence.rs` from a report or from the text of its runner. After a time limit the tests that never ended stand first (`evidence-of-failed-tests`).
 - `duplicates` lists each block of code in the change that the project holds a second time (QM-22). One small reader covers the languages of the packs, C, C++, C# and Java. It only reports (R-385).
 
 ### D-6 Autonomy by reversibility

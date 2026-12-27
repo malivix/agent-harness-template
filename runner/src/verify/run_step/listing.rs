@@ -152,6 +152,7 @@ pub(crate) fn capture_output(
         return Ok(match command.output() {
             Ok(output) => Listing::Output(ProgramOutput {
                 status: output.status.code(),
+                signal: super::signal_of(output.status),
                 stdout: output.stdout,
                 stderr: output.stderr,
             }),
@@ -208,6 +209,7 @@ pub(crate) fn bounded_output(
     check_time(deadline)?;
     Ok(Listing::Output(ProgramOutput {
         status: run.output.status,
+        signal: run.output.signal,
         stdout,
         stderr,
     }))

@@ -1,0 +1,8 @@
+error[novel]: no result: `bash` ended with exit code 0, but wrote no test report that can be read
+  = note: the command was: bash -c "echo checked nothing"
+  = note: it printed: checked nothing
+  = help: write a fresh JUnit file without links. Check the path, test results and suite failure and error counts
+
+help: run only this check again: `harness verify novel`
+error: verify failed: novel (no result); 0 checks passed in 0.7 s
+exit code: 1

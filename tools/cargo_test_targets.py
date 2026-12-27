@@ -123,7 +123,10 @@ def plans(targets, cargo, cargo_args, test_args):
 
 
 def describe(code):
-    return f"signal {-code}" if code < 0 else f"exit {code}"
+    """The words of Cargo for a signal, so that `harness` finds its number."""
+    if code >= 0:
+        return f"exit {code}"
+    return f"signal: {-code}, {signal.Signals(-code).name}"
 
 
 def emit(text, output=b""):

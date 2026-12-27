@@ -12,7 +12,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base"]
 trust = "approximate: stubs by known names are close to exact; code in comments is a guess from token shape"
-computes = "New comment runs whose tokens look like statements (end marks, brackets, assignments in 2 or more lines); new TODO without an issue; new todo!, unimplemented!, NotImplementedError outside of a class, panic and throw with that text; O(tokens)."
+computes = "New comment runs whose tokens look like statements (end marks, brackets, assignments in 2 or more lines); new TODO without an issue; new todo!, unimplemented!, NotImplementedError outside of a class, panic and throw with that text; a marker of the same kind in the same file that shares half of its words is old; O(tokens)."
 threshold = "0 new stubs"
 unknown_when = "no merge base; file unread"
 fault = "A new product function whose body is only NotImplementedError."
@@ -27,15 +27,16 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base"]
 trust = "approximate: patterns are exact as syntax; that they confuse was shown for C and only in part for others"
-computes = "A ternary directly inside of another one, and && beside || without brackets, new against base; O(tokens)."
+computes = "A ternary inside of another one without a bracket between them, and && beside || without brackets, new against base; O(tokens)."
 threshold = "0 new against the merge base, for the patterns proven in the language"
 unknown_when = "no merge base; file unread"
 fault = "A new nested ternary in TypeScript."
-lookalike = "A ternary in a call argument beside another one, not nested."
+lookalike = "A ternary in a call argument beside another one, not nested, or one in brackets of its own."
 proof = "smoke"
 
 [comment-noise]
@@ -46,6 +47,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base", "word-lists"]
@@ -66,11 +68,12 @@ scope = "change"
 level = "weak"
 starts = "weak"
 limit = { kind = "new" }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base"]
 trust = "approximate: written forms are exact; an alias of any and any from a library are missed; few new ones were useful (77)"
-computes = "New comments that turn type checking off, any, as unknown as, cast, transmute and *_unchecked calls outside of tests and without a reason; moved ones paired by their text; O(tokens)."
+computes = "New comments that turn type checking off, any (in Go in a field or in a parameter of an exported function), as unknown as, cast, transmute and *_unchecked calls outside of tests and without a reason; moved ones paired by their text; O(tokens)."
 threshold = "0 new without a reason"
 unknown_when = "no merge base; file unread"
 fault = "A new as any in a changed function."

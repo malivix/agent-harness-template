@@ -1,0 +1,14 @@
+
+running 9 tests
+test tests::is_positive ... FAILED
+test tests::adds_with_words ... FAILED
+test tests::adds ... FAILED
+test tests::multi ... FAILED
+test tests::must_panic - should panic ... FAILED
+test tests::must_say - should panic ... FAILED
+test tests::passes ... ok
+test tests::returns ... FAILED
+test tests::never_ends has been running for over 60 seconds
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/build/demo/5f2044ef31f98a34/out/demo-5f2044ef31f98a34)

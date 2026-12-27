@@ -1,49 +1,60 @@
-//! The last lines of `verify`.
+//! What the end of `verify` says about the measures.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use super::Results;
-use super::line::{self, Line, MOST, MOST_ALONE, plural};
+use super::line::{self, Line};
 use super::standing::{self, Standing};
+use super::{Finished, Results};
 use crate::engine::answer::{Finding, Gap, Outcome, Place, Reason};
 use crate::engine::facts::SourceLanguage;
 use crate::exit::HarnessError;
 use crate::measures::{Catalog, Judged, Level, Row};
 use crate::walk::path_text;
 
-const TITLE: &str = "What this change made worse. Repair each strong and medium one or say in the \
-                     pull request why it stays:";
-
-const OPEN_TITLE: &str = "Found, and nobody knows whether this change made it worse:";
-
 /// The most reasons in the line about what is not known.
 const REASONS: usize = 3;
 
-/// Gives the last lines of a run, at most eight, or ten without the step `measures`, and writes the
-/// profile into `folder`. `results` is `None` when no row was judged: then there is no profile.
-/// `view` holds the findings of the checks that ran before the engine, or `None` when a step failed
-/// or a tier ran: then only what limits all rows and the place of the profile are shown.
+/// Gives what the end of a run says, and writes the profile into `folder`. `results` is `None` when
+/// no row was judged: then there is no profile. `view` holds the findings of the checks that ran
+/// before the engine, or `None` when a step failed or a tier ran: then no finding is given, only
+/// what limits all rows and the place of the profile.
 #[must_use]
-pub fn finish(results: Option<Results<'_>>, folder: &Path, view: Option<&[Line]>) -> Vec<String> {
-    // The profile does not have the findings of the older checks.
-    let log = folder.join("change-view.log");
+pub fn finish(results: Option<Results<'_>>, folder: &Path, view: Option<&[Line]>) -> Finished {
     let shown = match (view, results) {
-        (Some(view), _) => lines(view, results, &log),
-        (None, Some(results)) => Ok(Doubt::of(results).line().into_iter().collect()),
-        (None, None) => Ok(Vec::new()),
+        (Some(view), _) => findings(view, results),
+        (None, Some(results)) => Ok(Finished {
+            doubt: Doubt::of(results).line(),
+            ..Finished::default()
+        }),
+        (None, None) => Ok(Finished::default()),
     };
-    let mut shown = shown.unwrap_or_else(|error| vec![format!("Not shown: {error}")]);
-    if let Some(results) = results {
-        shown.extend(results.fault.map(settings_fault));
-        shown.push(match super::write_profile(results, folder) {
-            Ok(()) => format!("Profile: {}", folder.join("profile.md").display()),
-            Err(error) => format!("Profile: not written, {error}"),
-        });
+    let mut done = shown.unwrap_or_else(|error| Finished {
+        faults: vec![format!("the measures are not shown: {error}")],
+        ..Finished::default()
+    });
+    if !done.found.is_empty() {
+        // The profile does not have the findings of the older checks.
+        let log = folder.join("change-view.log");
+        match line::write_all(&done.found, &log) {
+            Ok(()) => done.log = Some(log),
+            Err(error) => done
+                .faults
+                .push(format!("cannot write {}: {error}", log.display())),
+        }
     }
-    shown.iter().map(|line| line::clean(line)).collect()
+    if let Some(results) = results {
+        done.faults.extend(results.fault.map(settings_fault));
+        match super::write_profile(results, folder) {
+            Ok(()) => done.profile = Some(folder.join("profile.md")),
+            Err(error) => done
+                .faults
+                .push(format!("the profile is not written: {error}")),
+        }
+    }
+    done
 }
 
 /// The line about a file of settings with a fault. The levels in it do not count, so it must be
@@ -60,6 +71,16 @@ pub(crate) fn made_worse(results: Results<'_>) -> usize {
     rows.into_iter()
         .map(|(row, judged)| worse(row, judged))
         .sum()
+}
+
+/// How many findings of the medium and strong rows the change made worse. The weak ones are only in
+/// the profile.
+pub(crate) fn shown_worse(results: Results<'_>) -> usize {
+    let rows = rows(results.judged, results.catalog).unwrap_or_default();
+    let strong = rows
+        .into_iter()
+        .filter(|(_, own)| own.level >= Level::Medium);
+    strong.map(|(row, judged)| worse(row, judged)).sum()
 }
 
 /// How many findings of one row the change made worse.
@@ -110,11 +131,7 @@ fn older(view: &[Line], answers: &[(&Row, &Judged)], aside: &[Arc<Path>]) -> Vec
     left
 }
 
-fn lines(
-    view: &[Line],
-    results: Option<Results<'_>>,
-    log: &Path,
-) -> Result<Vec<String>, HarnessError> {
+fn findings(view: &[Line], results: Option<Results<'_>>) -> Result<Finished, HarnessError> {
     let answers = results.map_or(Ok(Vec::new()), |own| rows(own.judged, own.catalog))?;
     let aside = results.map_or(&[][..], |own| own.aside);
     let mut found = older(view, &answers, aside);
@@ -124,7 +141,7 @@ fn lines(
     for part in [&mut found, &mut open] {
         part.sort_by_key(|line| Reverse(line.level));
     }
-    let title = if found.is_empty() { OPEN_TITLE } else { TITLE };
+    let worse_count = found.len();
     found.append(&mut open);
 
     let mut doubt = results.map_or_else(Doubt::default, Doubt::of);
@@ -134,24 +151,14 @@ fn lines(
     for (row, judged) in strong {
         doubt.add(row, judged);
     }
-    let weak: usize = weak
-        .into_iter()
-        .map(|(row, judged)| worse(row, judged))
-        .sum();
-    let mut notes: Vec<String> = doubt.line().into_iter().collect();
-    if weak > 0 {
-        notes.push(format!("  weak   {weak} more in the profile"));
-    }
-    let fault = usize::from(results.is_some_and(|results| results.fault.is_some()));
-    let more = |count| line::write_all(&found, log, count);
-    let room = match results {
-        // One line is for the place of the profile.
-        Some(_) => MOST - 1 - fault - notes.len(),
-        None => MOST_ALONE,
-    };
-    let mut lines = line::screen(title, &found, room, more);
-    lines.append(&mut notes);
-    Ok(lines)
+    let weak = weak.into_iter().map(|(row, judged)| worse(row, judged));
+    Ok(Finished {
+        found,
+        worse: worse_count,
+        weak: weak.sum(),
+        doubt: doubt.line(),
+        ..Finished::default()
+    })
 }
 
 /// Adds the findings of the medium and strong rows that stand to the change as `wanted` says.
@@ -255,14 +262,31 @@ impl<'a> Doubt<'a> {
         let row = self.rows.first().map(|row| (*row).to_owned());
         let file = self.files.first().map(|file| path_text(file));
         let parts = [
-            (self.rows.len(), "measure without an answer", row),
-            (self.files.len(), "file not read in full", file),
+            (
+                self.rows.len(),
+                "quality measure",
+                ["has", "have"],
+                "no answer",
+                row,
+            ),
+            (
+                self.files.len(),
+                "file",
+                ["was", "were"],
+                "not read in full",
+                file,
+            ),
         ];
         let mut named = Vec::new();
-        for (count, what, first) in parts {
+        for (count, what, verbs, state, first) in parts {
             if let Some(first) = first {
-                let such = if count == 1 { ":" } else { ", such as" };
-                named.push(format!("{}{such} {first}", plural(count, what)));
+                let (such, verb) = if count == 1 {
+                    (":", verbs[0])
+                } else {
+                    (", such as", verbs[1])
+                };
+                let what = crate::message::count(count, what);
+                named.push(format!("{what} {verb} {state}{such} {first}"));
             }
         }
         if named.is_empty() {
@@ -273,10 +297,6 @@ impl<'a> Doubt<'a> {
         if self.reasons.len() > REASONS {
             shown.push("and more");
         }
-        Some(format!(
-            "  unknown {} ({})",
-            named.join("; "),
-            shown.join(", ")
-        ))
+        Some(format!("{} ({})", named.join("; "), shown.join(", ")))
     }
 }

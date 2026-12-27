@@ -27,6 +27,7 @@ pub mod language;
 pub mod ledger;
 pub mod markdown;
 pub mod measures;
+pub mod message;
 pub mod output;
 pub mod own_paths;
 pub mod pack;

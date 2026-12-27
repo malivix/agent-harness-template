@@ -30,6 +30,12 @@ const AT_ONCE: usize = 4;
 /// The one check that starts programs of the project, which can write files.
 const STARTS_PROGRAMS: &str = "test-lists";
 
+/// The tests that never ended in a step that stopped at its time limit.
+fn stopped_at(row: &Row) -> Option<&[String]> {
+    let (title, tests) = row.shown.problems.first()?.lists.first()?;
+    (title == render::ENDLESS).then_some(tests)
+}
+
 /// How one step ended.
 pub(super) struct Ended {
     pub(super) row: Row,
@@ -318,6 +324,8 @@ impl Runner<'_> {
                 if let (Ok(second), Ok(first)) = (&mut again.ended, &done[at].ended) {
                     let note = "note: timed out beside other steps, so it ran again alone";
                     second.row.lines.splice(1..1, [note.to_owned()]);
+                    let said = second_try(&first.row, &second.row);
+                    second.row.shown.notes.push(said);
                     second.time.wall_ms += first.time.wall_ms;
                 }
                 done[at].ended = again.ended;
@@ -325,4 +333,18 @@ impl Runner<'_> {
         }
         Ok(())
     }
+}
+
+/// What the screen says about a step that ran again alone after `first`.
+fn second_try(first: &Row, second: &Row) -> String {
+    if !second.kind.fails() {
+        return "it ran twice: it hit its time limit beside other checks and passed alone"
+            .to_owned();
+    }
+    let said = "this was the second try, with no other check running";
+    let tests = stopped_at(second);
+    if tests.is_some() && tests == stopped_at(first) {
+        return format!("{said}; the first stopped at the same tests");
+    }
+    said.to_owned()
 }

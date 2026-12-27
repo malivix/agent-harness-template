@@ -1,0 +1,22 @@
+
+running 2301 tests
+test adapters::coverage::tests::a_path_that_fits_two_folders_names_no_file ... ok
+test adapters::coverage::tests::a_go_profile_names_files_by_their_module ... ok
+test adapters::coverage::tests::a_missing_report_is_unknown_and_so_is_none_at_all ... ok
+test adapters::overlay::tests::a_doubt_stays_beside_a_finding ... FAILED
+test adapters::overlay::tests::a_fix_in_a_file_without_a_language_is_judged_as_well ... FAILED
+test adapters::overlay::tests::a_fix_needs_a_test_that_fails_without_it ... FAILED
+test adapters::overlay::tests::a_test_file_without_a_test_that_runs_is_unknown ... FAILED
+test adapters::overlay::tests::a_module_of_helpers_beside_a_module_with_tests_is_a_doubt ... FAILED
+test adapters::overlay::tests::an_old_test_that_fails_now_is_named ... FAILED
+test adapters::overlay::guarded::tests::nothing_that_a_test_started_stays ... FAILED
+test adapters::overlay::tests::a_tree_that_does_not_build_is_neither_red_nor_green ... FAILED
+test checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows ... FAILED
+test engine::flow::tests::random::all_of_go_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_python_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_rust_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test engine::flow::tests::random::all_of_typescript_equals_the_slow_version ... ignored, the long form; the step runner-test-long runs it
+test adapters::overlay::guarded::tests::without_the_adapter_the_guard_removes_program_and_folder has been running for over 60 seconds
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (/home/me/branch.build/target/harness-19c918ae48b465cc/debug/build/harness-runner/28cfcbe3bf0f7efb/out/harness_runner-28cfcbe3bf0f7efb)

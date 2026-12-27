@@ -336,6 +336,66 @@ impl Scanner {
         }
         hits
     }
+
+    /// `text` with the name of its form in place of each value that [`Scanner::scan`] finds.
+    pub(super) fn hide(&self, text: &str) -> String {
+        let mut out = text.to_owned();
+        for hit in self.scan(text.as_bytes()) {
+            let name = format!("[hidden: {}]", hit.shape);
+            out = out.replace(secret_part(&hit.value), &name);
+        }
+        hide_marked_lines(out)
+    }
+}
+
+/// `text` without the lines of a private key that have other text before them, such as the name of
+/// a container or a time. The form of a private key does not find those.
+fn hide_marked_lines(text: String) -> String {
+    /// A full line of a key has at least so many characters.
+    const FULL: usize = 40;
+    /// The last line of a key can be shorter. A shorter rest than this one tells nothing.
+    const REST: usize = 16;
+    /// So many other lines can stand between two lines of a key, as its headers do.
+    const OTHERS: u32 = 10;
+    if !text.contains("PRIVATE KEY") {
+        return text;
+    }
+    let in_word = |char: char| char.is_ascii_alphanumeric() || "+/=".contains(char);
+    let mut out = String::with_capacity(text.len());
+    let (mut others, mut wanted) = (OTHERS, FULL);
+    for line in text.split_inclusive('\n') {
+        let names_key = line.contains("PRIVATE KEY");
+        if names_key && line.contains("-----BEGIN ") {
+            (others, wanted) = (0, FULL);
+        } else if names_key && line.contains("-----END ") {
+            others = OTHERS;
+        } else if others < OTHERS {
+            let mut words = line.split(|char| !in_word(char));
+            let word = words.rfind(|word| word.len() >= wanted && !is_placeholder(word.as_bytes()));
+            if let Some(word) = word {
+                out.push_str(&line.replace(word, "[hidden: private key]"));
+                (others, wanted) = (0, REST);
+                continue;
+            }
+            (others, wanted) = (others + 1, FULL);
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+/// The part of a value that is secret. The form of a private key also takes the plain words behind
+/// it, so what follows its last long word is not a part of it.
+fn secret_part(value: &str) -> &str {
+    const LONG: usize = 16;
+    if !value.contains('\n') {
+        return value;
+    }
+    let in_word = |char: char| char.is_ascii_alphanumeric() || "+/=".contains(char);
+    let mut words = value.split(|char| !in_word(char));
+    let last = words.rfind(|word| word.len() >= LONG);
+    let end = last.and_then(|word| Some(value.rfind(word)? + word.len()));
+    &value[..end.unwrap_or(value.len())]
 }
 
 /// True for a value that a person wrote to stand for a secret: its longest word contains

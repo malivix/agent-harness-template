@@ -1,0 +1,5 @@
+note: did not run: commits, duplicates, test-integrity (nothing to compare with: you are on `main`, and origin/HEAD is not set)
+note: did not run: py-lint (not set up in this project)
+note: only CI runs: py-audit, protected-diff
+verify passed: 8 checks in 0.9 s
+exit code: 0

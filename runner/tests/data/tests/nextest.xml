@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="9" skipped="0" failures="8" errors="0" uuid="64f665fc-eb7e-427c-9fcc-2aeac79fb4b1" timestamp="2026-12-27T17:23:52.380+01:00" time="0.029">
+    <testsuite name="demo" tests="9" skipped="0" errors="0" failures="8">
+        <testcase name="tests::adds_with_words" classname="demo" timestamp="2026-12-27T17:23:52.380+01:00" time="0.010">
+            <failure message="thread &apos;tests::adds_with_words&apos; (557932812) panicked at src/lib.rs:11:36" type="test failure with exit code 101">thread &apos;tests::adds_with_words&apos; (557932812) panicked at src/lib.rs:11:36:
+assertion `left == right` failed: one and two
+  left: -1
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::adds_with_words ... FAILED
+
+failures:
+
+failures:
+    tests::adds_with_words
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::adds_with_words&apos; (557932812) panicked at src/lib.rs:11:36:
+assertion `left == right` failed: one and two
+  left: -1
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::is_positive" classname="demo" timestamp="2026-12-27T17:23:52.380+01:00" time="0.013">
+            <failure message="thread &apos;tests::is_positive&apos; (557932817) panicked at src/lib.rs:12:32" type="test failure with exit code 101">thread &apos;tests::is_positive&apos; (557932817) panicked at src/lib.rs:12:32:
+assertion failed: add(1, 2) &gt; 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::is_positive ... FAILED
+
+failures:
+
+failures:
+    tests::is_positive
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::is_positive&apos; (557932817) panicked at src/lib.rs:12:32:
+assertion failed: add(1, 2) &gt; 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::aborts" classname="demo" timestamp="2026-12-27T17:23:52.380+01:00" time="0.013">
+            <failure message="process aborted with signal 6 (SIGABRT)" type="test abort">process aborted with signal 6 (SIGABRT)</failure>
+            <system-out>
+running 1 test
+</system-out>
+            <system-err></system-err>
+        </testcase>
+        <testcase name="tests::adds" classname="demo" timestamp="2026-12-27T17:23:52.380+01:00" time="0.014">
+            <failure message="thread &apos;tests::adds&apos; (557932821) panicked at src/lib.rs:10:25" type="test failure with exit code 101">thread &apos;tests::adds&apos; (557932821) panicked at src/lib.rs:10:25:
+assertion `left == right` failed
+  left: -1
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::adds ... FAILED
+
+failures:
+
+failures:
+    tests::adds
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::adds&apos; (557932821) panicked at src/lib.rs:10:25:
+assertion `left == right` failed
+  left: -1
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::multi" classname="demo" timestamp="2026-12-27T17:23:52.390+01:00" time="0.010">
+            <failure message="thread &apos;tests::multi&apos; (557932828) panicked at src/lib.rs:13:26" type="test failure with exit code 101">thread &apos;tests::multi&apos; (557932828) panicked at src/lib.rs:13:26:
+first line
+second line
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::multi ... FAILED
+
+failures:
+
+failures:
+    tests::multi
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::multi&apos; (557932828) panicked at src/lib.rs:13:26:
+first line
+second line
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::must_panic" classname="demo" timestamp="2026-12-27T17:23:52.394+01:00" time="0.011">
+            <failure message="note: test did not panic as expected at src/lib.rs:15:32" type="test failure with exit code 101">note: test did not panic as expected at src/lib.rs:15:32</failure>
+            <system-out>
+running 1 test
+test tests::must_panic - should panic ... FAILED
+
+failures:
+
+---- tests::must_panic stdout ----
+note: test did not panic as expected at src/lib.rs:15:32
+
+failures:
+    tests::must_panic
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err></system-err>
+        </testcase>
+        <testcase name="tests::must_say" classname="demo" timestamp="2026-12-27T17:23:52.394+01:00" time="0.011">
+            <failure message="thread &apos;tests::must_say&apos; (557932836) panicked at src/lib.rs:16:64" type="test failure with exit code 101">thread &apos;tests::must_say&apos; (557932836) panicked at src/lib.rs:16:64:
+bang
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::must_say - should panic ... FAILED
+
+failures:
+
+---- tests::must_say stdout ----
+note: panic did not contain expected string
+      panic message: &quot;bang&quot;
+ expected substring: &quot;boom&quot;
+
+failures:
+    tests::must_say
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::must_say&apos; (557932836) panicked at src/lib.rs:16:64:
+bang
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::passes" classname="demo" timestamp="2026-12-27T17:23:52.394+01:00" time="0.012"/>
+        <testcase name="tests::returns" classname="demo" timestamp="2026-12-27T17:23:52.400+01:00" time="0.009">
+            <failure message="Error: &quot;no such file&quot;" type="test failure with exit code 101">Error: &quot;no such file&quot;</failure>
+            <system-out>
+running 1 test
+test tests::returns ... FAILED
+
+failures:
+
+failures:
+    tests::returns
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>Error: &quot;no such file&quot;
+</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -249,6 +249,7 @@ fn after_install(root: &Path, error: HarnessError) -> HarnessError {
         }
         other @ (HarnessError::Config { .. }
         | HarnessError::PendingCopy(_)
+        | HarnessError::Unmet(_)
         | HarnessError::Usage(_)) => other,
     }
 }
@@ -276,7 +277,8 @@ fn before_writing(error: HarnessError) -> HarnessError {
             what: format!("{what}. init wrote nothing"),
             install: format!("{install}, then run `harness init` again"),
         },
-        other @ (HarnessError::Usage(_) | HarnessError::PendingCopy(_)) => other,
+        other
+        @ (HarnessError::Usage(_) | HarnessError::PendingCopy(_) | HarnessError::Unmet(_)) => other,
     }
 }
 

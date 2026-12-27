@@ -1,0 +1,1 @@
+- cycles-inside-a-crate: **Proposed.** Files of one Rust crate that use each other are no new cycle, because the compiler builds the crate as one and its parts often name each other. `largest-cyclic-group` still counts them.

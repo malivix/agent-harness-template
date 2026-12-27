@@ -90,6 +90,7 @@ mod tests {
         ParseContext {
             spec: &NONE,
             root,
+            folder: root,
             started: std::time::SystemTime::now(),
             old: None,
             merge_base: None,

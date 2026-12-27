@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 use crate::config::gates::Action;
 use crate::config::tools::{self, Installed, ToolsFile};
 use crate::exit::HarnessError;
+use crate::message::Unmet;
 use crate::verify::plan::{Place, PlannedStep, Verdict};
 
 /// The variable that lets a local run use tools other than the pinned copies.
@@ -66,6 +67,16 @@ impl<'a> Runtime<'a> {
     }
 }
 
+/// What stands at the place of a pinned tool.
+enum Pin {
+    /// The pinned version.
+    Holds,
+    /// Another one, and this run may use it. The note names it.
+    Other(String),
+    /// Not the pinned version, and the step cannot run.
+    Missing(Unmet),
+}
+
 /// Checks the pin of each program step that runs and names a `tool`.
 ///
 /// The pins come from `harness/tools.toml` under `root`, and the installed copies from
@@ -75,8 +86,8 @@ impl<'a> Runtime<'a> {
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Environment`], exit 4, for a tool that is missing or reports
-/// another version under [`Policy::Pinned`], and [`HarnessError::Config`] for a `tool` with no
+/// Returns [`HarnessError::Unmet`], exit 4, for the tools that are missing or report another
+/// version under [`Policy::Pinned`], and [`HarnessError::Config`] for a `tool` with no
 /// row in `harness/tools.toml`.
 pub(super) fn check(
     root: &Path,
@@ -102,7 +113,7 @@ pub(super) fn check(
         return Ok(unpinned);
     }
     let file = ToolsFile::load(root)?;
-    let probe = |step: &str, key: &str, seconds| -> Result<Option<String>, HarnessError> {
+    let probe = |step: &str, key: &str, seconds| -> Result<Pin, HarnessError> {
         let tool = file.tool(key).ok_or_else(|| HarnessError::Config {
             path: Path::new("harness").join("gates.toml"),
             line: None,
@@ -118,36 +129,63 @@ pub(super) fn check(
         );
         let binary = tools::binary_path(tools_root, key);
         let recover = || recovery(root, tools_root, tool);
-        let found = match pinned_before(&binary, tool, deadline, recover)? {
-            Installed::Version(version) if version == tool.version => return Ok(None),
-            Installed::Version(version) => format!("reports {version}"),
-            Installed::Unreadable => "reports no version".to_owned(),
-            Installed::Absent => "is missing".to_owned(),
+        let version = &tool.version;
+        let fact = match pinned_before(&binary, tool, deadline, recover)? {
+            Installed::Version(found) if found == *version => return Ok(Pin::Holds),
+            Installed::Version(found) => {
+                format!("{key} reports {found}, and harness/tools.toml wants {version}")
+            }
+            Installed::Unreadable => format!("{key} reports no version, not {version}"),
+            Installed::Absent => format!("{key} {version} is not installed"),
         };
         if policy == Policy::Pinned {
-            return Err(HarnessError::Environment {
-                what: format!(
-                    "step {step} needs {key} {}, and {} {found}",
-                    tool.version,
-                    binary.display()
-                ),
-                install: recovery(root, tools_root, tool),
-            });
+            return Ok(missing_pin((root, tools_root), tool, fact));
         }
         let ran = running_version(tools_root, tool, runtime.path, deadline)?;
-        Ok(Some(format!("UNPINNED {key} {ran} (pin {})", tool.version)))
+        Ok(Pin::Other(format!("UNPINNED {key} {ran} (pin {version})")))
     };
     let mut probe_results = BTreeMap::new();
+    let mut missing = Vec::new();
     for (step, key, seconds) in wanted {
-        let note = match probe_results.entry(key) {
+        let pin = match probe_results.entry(key) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(probe(step, key, seconds)?),
+            Entry::Vacant(entry) => match probe(step, key, seconds) {
+                Ok(pin) => entry.insert(pin),
+                // The first fault decides how the run ends.
+                Err(_) if !missing.is_empty() => break,
+                Err(error) => return Err(error),
+            },
         };
-        if let Some(note) = note {
-            unpinned.insert(step.to_owned(), note.clone());
+        match pin {
+            Pin::Holds => {}
+            Pin::Other(note) => {
+                unpinned.insert(step.to_owned(), note.clone());
+            }
+            Pin::Missing(one) => missing.push(Unmet {
+                check: step.to_owned(),
+                ..one.clone()
+            }),
         }
     }
+    if !missing.is_empty() {
+        return Err(HarnessError::Unmet(missing));
+    }
     Ok(unpinned)
+}
+
+/// The tool that a step needs and that is not there, as `fact` says. The step gets its name later.
+fn missing_pin((root, tools_root): (&Path, &Path), tool: &tools::Tool, fact: String) -> Pin {
+    let folder = tools::bin_folder(tools_root);
+    let place = folder.strip_prefix(root).unwrap_or(&folder);
+    Pin::Missing(Unmet {
+        check: String::new(),
+        fact,
+        place: place.display().to_string(),
+        help: match recovery(root, tools_root, tool) {
+            help if help == INSTALL => format!("install the tools: `{INSTALL}`"),
+            help => help,
+        },
+    })
 }
 
 /// Check the shared recipe only after a pin fails. A reinstall cannot resolve

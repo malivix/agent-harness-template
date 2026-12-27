@@ -425,7 +425,7 @@ fn go_race_checks_each_module_in_full_only() {
             args,
             &[
                 "--format",
-                "dots",
+                "standard-verbose",
                 "--junitfile",
                 "{junit}",
                 "--",

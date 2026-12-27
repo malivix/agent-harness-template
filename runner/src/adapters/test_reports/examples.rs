@@ -18,12 +18,14 @@ const PACKAGE: &str = "Doc-tests ";
 /// packages are items, and the request says which ones there must be.
 pub(super) fn read(text: &str) -> Result<Seen, Reason> {
     let output = ProgramOutput {
+        signal: None,
         status: Some(0),
         stdout: text.as_bytes().to_vec(),
         stderr: Vec::new(),
     };
     let context = ParseContext {
         root: Path::new(""),
+        folder: Path::new(""),
         started: SystemTime::UNIX_EPOCH,
         old: None,
         merge_base: None,

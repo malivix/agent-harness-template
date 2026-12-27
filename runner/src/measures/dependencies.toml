@@ -64,10 +64,11 @@ claim = "value"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
+counted = "always"
 run = "verify"
-languages = ["rust", "python", "typescript", "go"]
+languages = ["rust", "python", "typescript"]
 facts = ["formats", "base"]
-trust = "exact: for Cargo, npm, pnpm and uv; go.sum and requirements files have no edges, then unknown"
+trust = "exact: for Cargo, npm, pnpm and uv; a requirements file has no edges and so no longest path; go.sum is not read, because it keeps the hashes of old versions"
 computes = "Parse the lock file graph, count direct, total, longest path (after condensing cycles) and names with several versions; O(V+E)."
 threshold = "show the change"
 unknown_when = "no merge base"

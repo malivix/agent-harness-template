@@ -1,0 +1,23 @@
+error[rs-test]: stopped at its time limit of 30 s: 1 of 9 tests never ended, and 7 failed
+  never ended: demo tests::never_ends
+  failed, first of 7: demo tests::adds_with_words (src/lib.rs:11): assertion `left == right` failed (left: -1, right: 3): one and two
+  = help: repair the tests that never ended first; a higher `timeout_s` in harness/gates.toml needs the owner
+
+error[py-test]: stopped at its time limit of 30 s: 1 of 4 tests never ended, and 1 failed
+  never ended: test_slow.py::test_slow
+  failed: test_slow.py::test_bad
+  = help: repair the tests that never ended first; a higher `timeout_s` in harness/gates.toml needs the owner
+
+error[go-test]: stopped at its time limit of 30 s: 1 of 2 tests never ended, and 1 failed
+  never ended: TestSlow
+  failed: TestBad (s_test.go:8): bad
+  = help: repair the tests that never ended first; a higher `timeout_s` in harness/gates.toml needs the owner
+
+error[ts-test]: stopped at its time limit of 30 s, and 3 tests had failed
+  failed, first of 3: src/calc.test.ts > adds: expected 1 to be +0 // Object.is equality
+  = help: find the slow part in the log; a higher `timeout_s` in harness/gates.toml needs the owner
+
+note: this text is cut; each check has its log: .artifacts/verify/20261227T121522.288Z/<check>.log
+help: run only these checks again: `harness verify rs-test py-test go-test ts-test`
+error: verify failed: rs-test (time limit; 7 tests failed, 1 never ended), py-test (time limit; 1 test failed, 1 never ended), go-test (time limit; 1 test failed, 1 never ended), ts-test (time limit; 3 tests failed); 0 checks passed in 30.0 s
+exit code: 1

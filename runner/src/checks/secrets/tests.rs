@@ -633,3 +633,31 @@ fn a_file_that_cannot_be_read_is_a_finding() {
     assert_eq!(places(&output), [("a.txt".to_owned(), None, QM)]);
     assert_eq!(places(&named), [("a.txt".to_owned(), None, QM_DISCLOSED)]);
 }
+
+/// `docker compose` and CI logs put a name or a time before each line.
+#[test]
+fn a_key_with_text_before_each_line_is_hidden() {
+    let body: Vec<String> = (0..20).map(|_| mixed(64)).chain([mixed(30)]).collect();
+    let kind = "PRIVATE";
+    for before in [
+        "web-1  | ",
+        "2026-12-27T19:24:58.920Z ",
+        "[build 12] INFO: ",
+    ] {
+        let text = format!(
+            "-----BEGIN RSA {kind} KEY-----\n{}\n-----END RSA {kind} KEY-----\nsee src/checks/secrets/tests/more\n",
+            body.join("\n")
+        );
+        let lines: Vec<String> = text.lines().map(|line| format!("{before}{line}")).collect();
+        let shown = hidden(&lines.join("\n"));
+        let seen = body.iter().find(|part| shown.contains(&part[..12]));
+        assert_eq!(seen, None, "{shown}");
+        assert!(shown.contains("[hidden: private key]"), "{shown}");
+        assert!(
+            shown.contains("see src/checks/secrets/tests/more"),
+            "{shown}"
+        );
+    }
+    let only_named = format!("no -----BEGIN {kind} KEY----- in\nsrc/checks/secrets/tests/more\n");
+    assert_eq!(hidden(&only_named), only_named);
+}

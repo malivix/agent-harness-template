@@ -50,6 +50,25 @@ pub struct History {
     pub origin: Origin,
 }
 
+/// The first lines of at most `most` commits before the change, newest first. A merge has none: a tool
+/// wrote it. Nothing of it is stored.
+///
+/// # Errors
+///
+/// As [`history`] with [`HistoryScope::ThisChange`].
+pub fn headers_before(
+    sources: &SourceSet,
+    most: usize,
+    work: &Work,
+) -> Result<Vec<String>, Reason> {
+    let bases = sources.change.bases.as_ref().map_err(|reason| *reason)?;
+    let first = bases.first().ok_or(Reason::NoMergeBase)?;
+    let base = ObjectId::parse(first).ok_or(Reason::Unreadable)?;
+    let headers = Repository::open(&sources.root, &base)?.headers(&base, most)?;
+    work.draw(headers.len() as u64)?;
+    Ok(headers)
+}
+
 const DAY: i64 = 24 * 60 * 60;
 /// How far back [`HistoryScope::Year`] goes, from the newest commit and not from now: so the same
 /// head has the same history on each day.

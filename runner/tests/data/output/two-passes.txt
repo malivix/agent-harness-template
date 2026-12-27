@@ -1,0 +1,11 @@
+error[links]: the link target `docs/nothing.md` does not exist
+  --> README.md:23
+  = note: found by the checks of `main`
+  = help: correct the path, or remove the link
+
+error[fmt]: the file is not formatted
+  = help: run `cargo fmt`
+
+help: run only these checks again: `harness verify links fmt`
+error: verify failed: links (1 finding), fmt (1 finding); 5 checks passed in 61.3 s
+exit code: 1

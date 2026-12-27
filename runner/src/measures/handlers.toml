@@ -12,7 +12,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "text", "base"]
 trust = "approximate: an empty handler is exact as syntax; whether the error matters is not known; results that Go and Rust ignore in other ways need result types"
-computes = "New handlers with no statement and no reason comment, but for Python errors whose kind says all, such as KeyError; .catch(() => {}) but for a cleanup call, .ok(); as a statement, and in Go if err != nil that returns a fixed value; moved code paired; O(tokens)."
+computes = "New handlers with no statement and no reason comment, but for Python errors whose kind says all, such as KeyError; .catch(() => {}) but for a cleanup call, .ok(); as a statement, and in Go if err != nil that returns a fixed value, but no bare return where the error is a named result; moved code paired; O(tokens)."
 threshold = "0 new"
 unknown_when = "no merge base; file unread"
 fault = "A new except Exception: pass."
@@ -50,7 +50,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "text", "base"]
 trust = "approximate: within the handler only; a logged cause is not a lost one for a reader but is counted"
-computes = "In each handler: throw new, errors.New, fmt.Errorf and raise from None without the caught error or a value made from it, unless a condition around it asks what the error is; and in Rust map_err(|_| ..), but for errors that say no more than that the call failed; O(tokens)."
+computes = "In each handler: throw new, errors.New, fmt.Errorf and raise from None without the caught error or a value made from it, unless a condition around it asks what the error is; and in Rust map_err(|_| ..), but for errors that say no more than that the call failed, as one Python kind such as KeyError does; O(tokens)."
 threshold = "new = 0, except at public borders where detail must stay inside"
 unknown_when = "no merge base; file unread"
 fault = 'catch (e) { throw new Error("failed") }.'

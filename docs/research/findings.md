@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-25
 Recheck: 2027-03-25
 
-This page sums up the experiments E1 to E144 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E145 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
 > **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83, E87 to E94, E96 to E98 and E100 to E115 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E144 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E145 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -184,6 +184,7 @@ Limits:
 | 90 | **Stored commits save less than the rule asked at 1,000 commits, and much more in busy projects.** Six public projects, 20 pairs each, against `git log` in up to 8 processes. At about 1,000 commits the median saving was 91 ms for commits (42 to 155) and 101 ms for changed lines (49 to 174). The rule asked for 100, so the first fails and the second is too close to call. With 1,789 to 5,000 commits in a year each saved 0.4 to 1.2 s. Nothing is deleted before the owner decides. *Medium* for the first, *low* for the second | E142 |
 | 91 | **Links between names are true enough without a compiler, except the uses of a name in Rust.** 2,001 certain and 1,002 other links per language and kind, against the index of the compiler. At least 99.8 % of the certain links were right in all four languages. Of the others at most 0.7 % led to a target that the engine did not name, where the rule allowed 1 %. Uses in Rust missed 2.2 %, and 12 of these 22 are the `poll` behind `.await`. Rust uses and TypeScript had failed before a repair, so they were judged on new links. Most of the 1,002 lead to no target in the project. Of the calls that do, 1.36 % (4 of 294) were outside in Rust and 0.96 % (5 of 521) in TypeScript, so rows on Rust calls stay weak until the owner decides. *Medium* | E143 |
 | 92 | **No simple rule tells an unusual step of a value from ordinary commits.** 199 commits of each of 8 public projects, nine values, four rules. None found a step of 3 times the usual spread in 90 % of the tries. The quietest rule marked at most 6.5 % of ordinary commits for values of the code, and found 46 to 65 %. The bar was high: on made noise the best rule found 81 %. So trend rows show their value and get no mark. *Medium* for these values, not known for those that wait for wave 3 | E144 |
+| 93 | **Most findings of the new measures are true, and nobody would act on them. Only misspelled words were mostly worth a repair.** Two blind trials on real changes of 16 public projects. First 30 of 453 findings were useful (7 %) and 24 wrong. After repairs, on other changes, 40 of 201 were useful (20 %, 95 % interval 15 to 26) and 16 wrong (8 %, 5 to 13). A part of that gain only comes from rows that no longer speak: without them the first trial had 29 of 218 useful (13 %). No row met the rule for the screen (20 judged, half useful, at most 2 wrong). `spelling` had 10 of 10 useful, and 5 of 5 before, but too few to pass. `weakened-tests` was wrong in 8 of 20, after 13 of 20. *Low*: the owner has not checked the marks, and the judges are models | E145 |
 
 ## Not measured
 

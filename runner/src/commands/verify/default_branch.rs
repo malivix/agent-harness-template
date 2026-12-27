@@ -156,17 +156,20 @@ pub(super) fn first_run_reason(
     };
     if git::current_branch(root)?.as_deref() == Some(name.as_str()) {
         return Ok(Some(format!(
-            "the default branch {name} is the current branch and no origin/HEAD names it"
+            "you are on `{name}`, and origin/HEAD is not set"
         )));
     }
     let Some(commit) = commit else {
         return Ok(None);
     };
     let [head, second] = git::resolve_all(root, ["HEAD", "HEAD^2"])?;
-    for (found, what) in [(head, "HEAD"), (second, "HEAD's second parent")] {
+    for (found, what) in [
+        (head, "the commit that you are on"),
+        (second, "merged into the commit that you are on"),
+    ] {
         if found.as_deref() == Some(commit.as_str()) {
             return Ok(Some(format!(
-                "the default branch {name} is {what} and no origin/HEAD names it"
+                "`{name}` is {what}, and origin/HEAD is not set"
             )));
         }
     }
@@ -275,6 +278,7 @@ fn gates_at(root: &Path, name: &str, commit: &git::ObjectId) -> Result<DefaultCo
         },
         other @ (HarnessError::Usage(_)
         | HarnessError::PendingCopy(_)
+        | HarnessError::Unmet(_)
         | HarnessError::Environment { .. }) => other,
     })?;
     if file.default_branch == name {

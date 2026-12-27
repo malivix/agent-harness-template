@@ -1,0 +1,37 @@
+--- FAIL: TestBad (0.00s)
+    s_test.go:8: bad
+panic: test timed out after 1s
+	running tests:
+		TestSlow (1s)
+
+goroutine 33 [running]:
+testing.(*M).startAlarm.func1()
+	/opt/go/src/testing/testing.go:2961 +0x2c4
+created by time.goFunc
+	/opt/go/src/time/sleep.go:182 +0x38
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x8fd03a5e008, {0x104fd9b6c?, 0x8fd039f2a88?}, 0x105143740)
+	/opt/go/src/testing/testing.go:2268 +0x3cc
+testing.runTests.func1(0x8fd03a5e008)
+	/opt/go/src/testing/testing.go:2744 +0x38
+testing.tRunner(0x8fd03a5e008, 0x8fd039f2bb8)
+	/opt/go/src/testing/testing.go:2195 +0xc4
+testing.runTests({0x104fdbe35, 0x10}, {0x104fdd7d3, 0x15}, 0x8fd03a2a078, {0x105162610, 0x2, 0x2}, {0x8fd039f2c58?, 0x8fd03a2e1a0?, ...})
+	/opt/go/src/testing/testing.go:2742 +0x400
+testing.(*M).Run(0x8fd03a18140)
+	/opt/go/src/testing/testing.go:2602 +0x578
+main.main()
+	_testmain.go:48 +0x80
+
+goroutine 20 [sleep]:
+time.Sleep(0x8bb2c97000)
+	/opt/go/src/runtime/time.go:368 +0x150
+example.com/demo/slow.TestSlow(0x8fd03a5e488?)
+	<root>/slow/s_test.go:9 +0x28
+testing.tRunner(0x8fd03a5e488, 0x105143740)
+	/opt/go/src/testing/testing.go:2195 +0xc4
+created by testing.(*T).Run in goroutine 1
+	/opt/go/src/testing/testing.go:2260 +0x3b8
+FAIL	example.com/demo/slow	1.182s
+FAIL

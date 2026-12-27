@@ -1,0 +1,136 @@
+✖ adds (0.663209ms)
+✔ passes (0.056166ms)
+▶ group
+  ✖ has the same shape (0.508541ms)
+  ✖ throws in a helper (0.039584ms)
+  ✔ passes too (0.030625ms)
+✖ group (0.71375ms)
+✖ says why (0.0755ms)
+✖ rejects (0.358542ms)
+✖ too slow (52.254292ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<root>/test/gone.js' imported from <root>/test/load.test.js
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file://<root>/test/gone.js'
+}
+
+Node.js v26.15.1
+✖ test/load.test.js (30.072625ms)
+ℹ tests 9
+ℹ suites 1
+ℹ pass 2
+ℹ fail 6
+ℹ cancelled 1
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2051.523625
+
+✖ failing tests:
+
+test at test/calc.test.js:4:1
+✖ adds (0.663209ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  2 !== 3
+  
+      at TestContext.<anonymous> (file://<root>/test/calc.test.js:4:29)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/calc.test.js:7:3
+✖ has the same shape (0.508541ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   age: 36
+  -   age: 37
+    }
+  
+      at TestContext.<anonymous> (file://<root>/test/calc.test.js:7:43)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at node:internal/test_runner/test:1949:81
+      at node:internal/per_context/primordials:567:39
+      at new Promise (<anonymous>)
+      at node:internal/per_context/primordials:558:3
+      at Suite.run (node:internal/test_runner/test:1949:23)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { age: 36 },
+    expected: { age: 37 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/calc.test.js:8:3
+✖ throws in a helper (0.039584ms)
+  Error: not built yet
+      at twice (file://<root>/help.js:1:33)
+      at TestContext.<anonymous> (file://<root>/test/calc.test.js:8:36)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+
+test at test/calc.test.js:11:1
+✖ says why (0.0755ms)
+  AssertionError [ERR_ASSERTION]: the sum is wrong
+      at TestContext.<anonymous> (file://<root>/test/calc.test.js:11:33)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Suite.postRun (node:internal/test_runner/test:1588:19)
+      at Suite.run (node:internal/test_runner/test:1967:10)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/calc.test.js:12:1
+✖ rejects (0.358542ms)
+  TypeError [Error]: no such user
+      at TestContext.<anonymous> (file://<root>/test/calc.test.js:12:37)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7)
+
+test at test/calc.test.js:13:1
+✖ too slow (52.254292ms)
+  'test timed out after 50ms'
+
+test at test/load.test.js:1:1
+✖ test/load.test.js (30.072625ms)
+  'test failed'

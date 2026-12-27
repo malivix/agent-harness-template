@@ -16,7 +16,7 @@ description: Get an independent review of a finished change and act on it. Use w
      { cat .agents/agents/reviewer.md; echo "${brief:?}"; cat "$diff"; } | codex exec --sandbox read-only --ephemeral -
    ```
 
-4. Fix both lists at once: the FAIL and UNKNOWN rows, and the findings. Repeat a failed step alone first: tests of the reviewer ran in the same folder. Check each finding against the code. Fix every confirmed one, minor ones too, unless the fix is larger than the change. Fix a blocker in every case. Reject a wrong finding with evidence. When you dispute a blocker, add it to `docs/owner-queue.md` and do not merge.
+4. Fix both lists at once: each `error[<check>]` of `harness verify`, and the findings. Repeat a failed check alone first: tests of the reviewer ran in the same folder. Check each finding against the code. Fix every confirmed one, minor ones too, unless the fix is larger than the change. Fix a blocker in every case. Reject a wrong finding with evidence. When you dispute a blocker, add it to `docs/owner-queue.md` and do not merge.
    A finding is one case of a class: fix every other place with the same fault.
 5. Prove each fix with a test that fails without it. Run `harness verify` and commit. Review a change once: start a second review only when your fixes replaced the approach or added behavior.
 

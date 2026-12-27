@@ -22,6 +22,8 @@ Run these in `runner/`. Cargo started elsewhere does not find `rust-toolchain.to
 - Dependencies are pinned with `=`. A new one is the owner's decision. Cargo refuses a crate version younger than 7 days.
 - `unsafe` code is forbidden. `clippy.toml` bans some standard functions and gives the rule ID for each.
 - Write to stdout and stderr only through `src/output.rs`.
+- A text of `verify` is a `Problem`, `Block` or `RunText` of `src/message.rs`. `Row.shown` holds what the screen says, `Row.lines` what `gate.json` and the ledger say. Do not print a row's lines. Tool output goes into `Problem::quote`: no line of it can then start a CI command, and a cut run keeps the line of it that says why. `RunText::lines` hides known tokens (`checks::secrets::hidden`); do not print a problem another way.
+- Whole outputs are in `tests/data/output/`. A failing comparison prints the new text; read it before you copy it into the file.
 - Two test runs in one checkout can delete each other's fixtures (OQ-003). Use separate checkouts for concurrent runs.
 - Integration tests take a folder from `tests/support` (`Scratch`). Unit tests use `fixture::Fixture`.
 
@@ -36,8 +38,10 @@ Of the `[paths]` keys, the code reads only `scratch`. The other folders are fixe
 ## Change a check
 
 - `CheckContext` has two project files. Judge a change by `policy`, the trusted copy. `project` is the branch's copy, which the change can edit.
-- A finding needs a quality row for its QM ID. A step that examined nothing is `UNKNOWN`, so set the examined count.
+- A finding needs a quality row for its QM ID. A step that examined nothing gives `no result`, so set the examined count.
 - A step without `parser` uses the parser with the name of its ID. Generic parsers are in `GENERIC` and all others in `PARSERS`, both in `src/parsers.rs`.
+- `src/parsers/evidence.rs` reads what a test runner prints: one reader per runner, for a whole run and for one that a time limit cut. A reader takes the lines it understands, so that the next one does not read the output of an inner run. Its test data in `tests/data/tests` is real output; record a new version of a runner there. After a time limit only this module reads the output, because a report can be cut.
+- `evidence` never changes whether a step fails. A missing report keeps `examined = 0`.
 - A parser that reads a file takes it through `new_report` in `src/parsers.rs`. Do not compare the time of a file with a clock: that let a report of the last run count.
 - A check that compares with the merge base and can judge open edits on the default branch goes into `HEAD_CHECKS` in `src/verify/plan.rs`. It then gets `HEAD` as the merge base.
 - Add a check that must survive a branch that deletes it to `CORE_CHECKS` in `src/verify/plan.rs` (R-28).
@@ -54,6 +58,7 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 - A join that goes through all files uses `in_runs` (`src/engine/project/workers.rs`). Each thread has its own `Work`, and the steps are added up afterwards, so neither the result nor the limit depends on the number of threads.
 - Rows are judged in one place, `measures::run`. The step, the fixtures and the answer of an adapter all go through it.
 - The fault, the look-alike and the limit of a row are cases in `../fixtures/measures/<unit>/<row>/cases.toml`. The test `every_built_row_proves_itself` runs them all and refuses a built row without them. Write many alike files or lines as numbers, `m@01..29@.py`, and what the change leaves alone under `both`; `RowCases::read` says how. The cases are built into the runner: name a new folder in `src/fixture/planted.rs`, and build the runner again after an edit of a case. Never run cases from the project that is checked: they name files that are written, and some are run.
+- `counted` in the text of a row says that its findings are never called worse, always or up to a value. `Standing::Counted` in `src/profile/standing.rs` decides it, also for values of the whole project. A row that is medium or has a limit of the project (`has_own_limit`) is never only counted.
 - Findings reach the screen only through `profile::finish`. Do not print a second list.
 - Draw from `Fuel` in a reader and from `Work` in a join or a unit before each loop over more than the input.
 - After a change to a lexer or a tree reader, compare `cargo run --release --example engine_dump -- <language> <folder>` with the second reader in `../tools/engine-oracle/`. The example `engine_path` runs all built parts over one folder and prints counts and times.

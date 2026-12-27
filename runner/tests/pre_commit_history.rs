@@ -163,7 +163,7 @@ mod tests {
         let out = harness(&root, &["verify", "fast", "--staged"]);
         let text = String::from_utf8_lossy(&out.stdout);
         assert_eq!(out.status.code(), Some(1), "{text}");
-        assert!(text.contains("FAIL      commits:"), "{text}");
+        assert!(text.contains("error[commits]: "), "{text}");
         let whole = harness(&root, &["verify", "fast"]);
         assert_eq!(whole.status.code(), Some(1), "{whole:?}");
     }
@@ -194,7 +194,7 @@ mod tests {
             "src/new.rs",
             &format!("fn keep() {{}}\nfn new() {{\n{body}}}\n"),
         );
-        let shown = "src/new.rs:3: duplicates: lines 3-11 repeat src/old.rs:2-10 (9 lines)";
+        let shown = "warning[duplicates]: lines 3-11 repeat src/old.rs:2-10 (9 lines)\n  --> src/new.rs:3\n";
         for (flags, literal) in [
             (&[][..], "0"),
             (&["--staged", "--pre-commit"], "0"),
@@ -262,13 +262,19 @@ mod tests {
         for (step, _) in steps {
             let check = harness(&root, &["check", step]);
             let shown = String::from_utf8_lossy(&check.stdout).into_owned();
-            let place = format!(": {step}: ");
-            let found: Vec<&str> = shown.lines().filter(|line| line.contains(&place)).collect();
+            // `check` writes `place: step: fact; fix`, and `verify` has a line for each part.
+            let name = format!(": {step}: ");
+            let found: Vec<_> = shown
+                .lines()
+                .filter_map(|line| line.split_once(&name))
+                .collect();
             assert!(!found.is_empty(), "{check:?}");
             let done = harness(&root, &["verify", step]);
             let text = String::from_utf8_lossy(&done.stdout);
-            for line in found {
-                assert!(text.contains(line), "{step}: {line}\n{text}");
+            for (place, said) in found {
+                for part in said.split("; ").chain([place]) {
+                    assert!(text.contains(part), "{step}: {part}\n{text}");
+                }
             }
             assert_eq!(done.status.code(), check.status.code(), "{shown}\n{text}");
         }

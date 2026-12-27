@@ -2,6 +2,37 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.6.0
+
+**Before you upgrade**
+
+- The text of `harness verify` is new. A script or hook that searches it for `FAIL`, `UNKNOWN`, `INCOMPLETE` or `0 failed` finds nothing any more. Use the exit code, which stays the same, or `gate.json` and `failures.json` in the run folder. For text, search for `^(error: )?verify (passed|failed|incomplete|did not run|did not finish)`.
+- A wrong setting and a missing tool are now reported on stdout, like every other result. Only a wrong command line and the progress of a CI run are on stderr.
+- The CI lines `Step results` and `Slowest steps` are gone. `gate.json` and `timing.json` have the same facts. All that the checks of the default branch printed is in `target/merge-base.log`, or in `.harness/out/merge-base.log` with an installed runner.
+- Install the 0.6.0 program first, then set `runner_version = "0.6.0"` in `harness/project.toml`. If your CI installs a fixed version, the upgrade takes two pull requests, and `harness upgrade --check` says what goes into the first.
+- The upgrade does not touch your own `harness/gates.toml`. To see the name of each test after a time limit, take the new test commands from `harness/gates.toml.harness-new`.
+
+**What is new**
+
+- `harness verify` says each problem in one form: `error[<check>]`, what is wrong, where, and what to do. The last line names every failed check and is never cut, and the line before it is the command that runs only the failed checks again.
+- Each failed test shows its name, its place and why it failed, with the expected and the actual value. This works for `cargo test`, `cargo nextest`, pytest, `unittest`, `go test`, vitest and `node --test`, with a JUnit report and without one. For another runner, such as jest, the end of its output is shown.
+- When a test step hits its time limit, the text names the tests that never ended first, then those that had failed. It says how long compiling took, when that was a tenth of the time or more.
+- With many failed checks there is no room for all that their programs printed. Each still shows the one line that says why, and the text names the log of each check.
+- A build that fails shows its first error with the place, not only the end of the log.
+- A known token or private key that a tool prints is not on the screen: `[hidden: GitHub token]` stands there. The log in the run folder keeps it. Links, titles and marks that turn the reading direction around are taken out too.
+- `harness verify | head -1` keeps the exit code of the run and prints no error about the pipe.
+- A wrong setting in a staged file names the file of your project, not a copy that is gone.
+- A crash names the signal, for example `signal 11 (SIGSEGV)`, and the test when the output names it.
+- More than 6 failed tests are one list with up to 20 names.
+- New projects run pytest with `-v`, `gotestsum` with `--format standard-verbose` and nextest with `fail-fast = false`. Then a step that is stopped can name the test that still ran, and one run names all failed tests. An existing project can copy this into `harness/gates.toml` and `.config/nextest.toml`.
+- A problem in `harness/gates.toml` shows the line, and a mistyped key, check or option gets the name that it resembles.
+- All missing tools are named at once, each with its check.
+- A pull request in CI has one last line for both passes. A problem that the checks of the default branch found says so.
+- What your change made worse is one warning with the first findings and the file that has all of them.
+- `profile.md` starts with what you may want to act on. Pure numbers, such as the length of a function or a total of the project, are in its last table and are never called worse. To be told about one, set your own limit for it.
+- A test counts as weaker only when a check is surely lost. A stricter check, or a test that you split, renamed or moved with its checks, is not named.
+- The form of commit messages is judged only in projects that use it.
+
 ## 0.5.0
 
 **Before you upgrade**

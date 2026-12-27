@@ -7,6 +7,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, over = 50, grown = true, step = 2 }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "tree", "base"]
@@ -27,6 +28,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above", over = 5 }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]
@@ -46,6 +48,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "new", over = 500 }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "base"]
@@ -65,6 +68,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above", over = 20 }
+counted = "always"
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["text", "base"]

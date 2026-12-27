@@ -1,0 +1,10 @@
+
+running 9 tests
+
+   Compiling demo v0.1.0 (<root>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/debug/build/demo/ba3e110a9300d070/out/demo-ba3e110a9300d070)
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `<root>/target/debug/build/demo/ba3e110a9300d070/out/demo-ba3e110a9300d070` (signal: 6, SIGABRT: process abort signal)

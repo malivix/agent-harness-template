@@ -253,6 +253,13 @@ fn a_handler_is_judged_by_its_own_words() {
             "fn a() {\n    b(); // the first of them\n    remove(p).ok();\n}\n",
             &["a.rs:3 an error that nobody sees: `remove(p).ok`"],
         ),
+        // It writes a file and no message.
+        (
+            row,
+            "a.rs",
+            "fn a() {\n    fs::write(p, b).ok();\n}\n",
+            &["a.rs:2 an error that nobody sees: `fs::write(p, b).ok`"],
+        ),
         // A kind that says all does not cover the root beside it.
         (
             row,
@@ -313,6 +320,19 @@ fn a_new_error_needs_the_cause_itself() {
             "a.ts",
             "try {\n  a();\n} catch ({ message }) {\n  throw new Error(message);\n}\n",
             &[],
+        ),
+        // One kind says what went wrong, and of two nobody learns which one it was.
+        (
+            row,
+            "a.py",
+            "try:\n    a()\nexcept KeyError:\n    raise No(\"b\") from None\n",
+            &[],
+        ),
+        (
+            row,
+            "a.py",
+            "try:\n    a()\nexcept (KeyError, ValueError):\n    raise No(\"b\") from None\n",
+            &["a.py:4 a new error without its cause: `raise No(\"b\") from None`"],
         ),
         // The condition asks what the error is, and behind it nobody knows.
         (
@@ -473,6 +493,119 @@ fn an_escape_is_known_by_its_import_and_its_reason() {
             "a.ts",
             "import { any } from 'b';\nconst a = any(1) as unknown as C;\n",
             &["a.ts:2 as unknown as"],
+        ),
+    ]);
+}
+
+/// Two parameters of one type are the same two as before when somebody writes the type once.
+#[test]
+fn an_escape_of_go_has_the_name_of_its_field_or_parameter() {
+    let of = |old: &str, now: &str| {
+        let [old, now] = [old, now].map(|text| format!("package a\n\n{text}\n"));
+        new(&judged(
+            "type-escapes",
+            &case(Some(&[("a.go", &old)]), &[("a.go", &now)]),
+        ))
+    };
+    let old = "func Set(key any, value any) {}";
+    assert_eq!(of(old, "func Set(key, value any) {}"), [""; 0]);
+    let fields = "type Event struct {\n\tName string\n\tPayload any\n}";
+    assert_eq!(of("", fields), ["a.go:5 Payload any"]);
+    let table = "func Send(extra map[string]any) {}";
+    assert_eq!(of("", table), ["a.go:3 extra map[string]any"]);
+    assert_eq!(of("", "func send(extra map[string]any) {}"), [""; 0]);
+}
+
+/// Somebody who words an old mark better leaves no new work.
+#[test]
+fn a_mark_of_open_work_with_other_words_is_old() {
+    let row = "commented-code-and-stubs";
+    let of = |old: &str, now: &str| {
+        new(&judged(
+            row,
+            &case(Some(&[("a.rs", old)]), &[("a.rs", now)]),
+        ))
+    };
+    let old = "// FIXME: we udpate it\nfn a() {}\n";
+    assert_eq!(of(old, "// FIXME: we update it\nfn a() {}\n"), [""; 0]);
+    // A second one is new, and so is one of another kind.
+    let two = of(
+        old,
+        "// FIXME: we update it\nfn a() {}\n// FIXME: b\nfn b() {}\n",
+    );
+    assert_eq!(two.len(), 1, "{two:?}");
+    let kept = of(
+        old,
+        "// FIXME: we udpate it\nfn a() {}\n// FIXME: b\nfn b() {}\n",
+    );
+    assert_eq!(kept, ["a.rs:3 FIXME without an issue: `FIXME: b`"]);
+    let other = of(old, "// TODO: update it\nfn a() {}\n");
+    assert_eq!(other, ["a.rs:1 TODO without an issue: `TODO: update it`"]);
+}
+
+/// Whoever finishes one thing and leaves another open leaves new work.
+#[test]
+fn a_mark_of_other_open_work_is_new() {
+    let of = |old: &str, now: &str| {
+        let case = case(Some(&[("a.rs", old)]), &[("a.rs", now)]);
+        new(&judged("commented-code-and-stubs", &case))
+    };
+    let old = "// TODO: read the settings of the user\nfn a() {}\n";
+    let other = of(old, "// TODO: encrypt the password\nfn a() {}\n");
+    assert_eq!(
+        other,
+        ["a.rs:1 TODO without an issue: `TODO: encrypt the password`"]
+    );
+    let same = "// TODO: read the settings of each user\nfn a() {}\n";
+    assert_eq!(of(old, same), [""; 0]);
+    // The mark alone says nothing, so words behind it are better words.
+    assert_eq!(of("// TODO\nfn a() {}\n", same), [""; 0]);
+}
+
+/// A bare `return` gives the named result to the caller, and so the error in it.
+#[test]
+fn a_bare_return_with_a_named_error_tells_the_caller() {
+    let go = |result: &str| {
+        format!(
+            "package a\n\nfunc read() {result} {{\n\tn, err := f()\n\tif err != nil {{\n\t\treturn\n\t}}\n\tg()\n\treturn\n}}\n"
+        )
+    };
+    let row = "swallowed-errors";
+    tells(&[(row, "a.go", &go("(n int, err error)"), &[])]);
+    let all = case(
+        Some(&[("a.go", "package a\n")]),
+        &[("a.go", &go("(n int, other error)"))],
+    );
+    assert_eq!(new(&judged(row, &all)).len(), 1);
+}
+
+#[test]
+fn a_stub_can_say_first_what_is_missing() {
+    let row = "commented-code-and-stubs";
+    let stub = |text: &str| format!("def a():\n    raise NotImplementedError(\"{text}\")\n");
+    let said =
+        |text: &str| format!("a.py:2 not written yet: `raise NotImplementedError(\"{text}\")`");
+    let missing = "export is not implemented yet";
+    let method = "export function a() {\n  throw new Error('Method not implemented.');\n}\n";
+    tells(&[
+        (row, "a.py", &stub(missing), &[&said(missing)]),
+        (
+            row,
+            "a.py",
+            &stub("Not implemented for it"),
+            &[&said("Not implemented for it")],
+        ),
+        (
+            row,
+            "a.py",
+            &stub("lists are not implemented for bytes"),
+            &[],
+        ),
+        (
+            row,
+            "a.ts",
+            method,
+            &["a.ts:2 not written yet: `throw new Error('Method not implemented.')`"],
         ),
     ]);
 }
@@ -660,6 +793,25 @@ fn a_generated_file_does_not_hide_a_new_escape() {
     );
 }
 
+/// The comment of an item of Go starts with its name, and one in a function does not.
+#[test]
+fn a_go_comment_that_repeats_its_line_is_noise_only_in_a_function() {
+    tells(&[
+        (
+            "comment-noise",
+            "a.go",
+            "package a\n\n// Close file\nfunc Close(file F) {}\n\ntype A struct {\n\t// Name string\n\tName string\n}\n",
+            &[],
+        ),
+        (
+            "comment-noise",
+            "a.go",
+            "package a\n\nfunc a() {\n\t// Close the file\n\tdefer file.Close()\n}\n",
+            &["a.go:4 the comment says what its line says: `Close the file`"],
+        ),
+    ]);
+}
+
 /// Real projects have all of these, and nobody would change them.
 #[test]
 fn what_is_only_noise_is_not_said() {
@@ -733,8 +885,8 @@ fn what_is_only_noise_is_not_said() {
         (
             "type-escapes",
             "a.go",
-            "package a\n\nfunc A(b, c any) {}\n",
-            &["a.go:3 b, c any"],
+            "package a\n\nfunc A(b, c any, d ...any) {}\n",
+            &["a.go:3 b any", "a.go:3 c any"],
         ),
     ]);
 }

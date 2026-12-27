@@ -30,6 +30,7 @@
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
+use std::sync::LazyLock;
 
 use crate::checks::{CheckContext, CheckOutput};
 use crate::config::project::Commits;
@@ -165,6 +166,14 @@ pub(crate) struct Secret {
     /// What it is. It never shows the value.
     pub(crate) what: String,
     value: Option<String>,
+}
+
+/// `text` without the tokens and keys that it holds. A tool can print one, and the log of a CI run
+/// can be public. The log of the step in the run folder keeps what the tool printed.
+pub(crate) fn hidden(text: &str) -> String {
+    static SCANNER: LazyLock<Option<Scanner>> = LazyLock::new(|| Scanner::new().ok());
+    let hide = SCANNER.as_ref().map(|scanner| scanner.hide(text));
+    hide.unwrap_or_else(|| text.to_owned())
 }
 
 impl SecretReader {

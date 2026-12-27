@@ -4,6 +4,10 @@
 use super::{Action, Step, TAIL_LINES, run_step};
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::path::Path;
+
+use crate::message::{Problem, count as counted};
+use crate::verify::render::{Shown, short_path};
 
 /// Match the shipped step. Leave other parsers, directories and CLI options alone.
 pub(super) fn supports(step: &Step) -> bool {
@@ -36,7 +40,7 @@ pub(super) enum Console {
     Positions,
 }
 
-const UNAVAILABLE: &str = "Link locations unavailable.";
+const UNAVAILABLE: &str = "the places of the links are not known";
 
 /// What the console shows in place of the raw streams.
 pub(super) struct Report {
@@ -63,6 +67,30 @@ impl Report {
             "fix: run cargo xtask verify scheduled --step links-online at this commit"
         } else {
             "fix: correct the link at each position; the log holds its URL and status"
+        }
+    }
+
+    /// What the run says about the links. A timeout is no finding that blocks.
+    pub(super) fn shown(&self, id: &str, code: i32, log: &Path) -> Shown {
+        let fact = format!("`lychee` ended with exit code {code}: {}", self.line);
+        let mut problem = Problem::new(id, fact);
+        problem.quote.clone_from(&self.positions);
+        let problem = problem.note(format!("full log: {}", short_path(log)));
+        let (result, problem) = if let Some(number) = self.timeouts_only {
+            (
+                counted(number, "timeout"),
+                problem
+                    .note("a timeout does not show a dead link")
+                    .help("check these links if they time out again"),
+            )
+        } else {
+            let help = self.fix().trim_start_matches("fix: ");
+            (format!("exit code {code}"), problem.help(help))
+        };
+        Shown {
+            result,
+            problems: vec![problem],
+            ..Shown::default()
         }
     }
 
@@ -127,7 +155,11 @@ fn parse(bytes: &[u8]) -> Option<Report> {
         ));
     }
     Some(Report {
-        line: format!("{timeouts} timeouts, {errors} errors"),
+        line: format!(
+            "{}, {}",
+            counted(timeouts, "timeout"),
+            counted(errors, "error")
+        ),
         positions,
         timeouts_only: (errors == 0).then_some(timeouts),
     })

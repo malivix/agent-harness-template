@@ -1,0 +1,4 @@
+error: no such check: `py-tset`; nothing ran
+help: a check with a similar name exists: `harness verify py-test`
+help: the checks of this project: py-lint, py-test
+exit code: 2

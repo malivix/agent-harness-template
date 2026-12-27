@@ -154,7 +154,7 @@ class TargetRunner(unittest.TestCase):
         self.target("demo", "lib", body="kill -ABRT $$")
         result = self.run_script("--jobs", "2")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("failed: demo (signal 6)", result.stdout)
+        self.assertIn("failed: demo (signal: 6, SIGABRT)", result.stdout)
 
     def test_test_arguments_follow_the_cargo_separator(self):
         self.target("demo", "lib")

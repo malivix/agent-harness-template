@@ -11,6 +11,7 @@ pub mod clippy;
 pub mod deps_policy;
 pub mod diff_coverage;
 pub mod doctest;
+pub mod evidence;
 pub mod facts;
 pub mod fmt;
 pub mod generic;
@@ -130,12 +131,25 @@ pub(crate) fn new_report(
     Ok(std::fs::read_to_string(context.root.join(report)).ok())
 }
 
-/// Says that `report` was not read because the program left the old one there.
-pub(crate) fn old_note(context: &ParseContext<'_>, report: Option<&str>) -> Option<String> {
-    let report = report.filter(|report| is_old(context, report))?;
-    Some(format!(
-        "`{report}` is older than this step, so it was not read"
-    ))
+/// Says that `report` was not read because the program left the old one there, or a broken one.
+/// When the program did not fail, the missing result already says that the report is broken.
+pub(crate) fn unread_note(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+    report: Option<&str>,
+) -> Option<String> {
+    let report = report?;
+    let has_failed = output.status != Some(0);
+    let why = if is_old(context, report) {
+        "older than this check"
+    } else if has_failed && context.root.join(report).is_file() {
+        "incomplete or contradicts itself"
+    } else {
+        return None;
+    };
+    let short = Path::new(report).strip_prefix(context.root);
+    let short = short.unwrap_or_else(|_| Path::new(report)).display();
+    Some(format!("`{short}` is {why}, so it was not read"))
 }
 
 fn is_old(context: &ParseContext<'_>, report: &str) -> bool {
@@ -203,6 +217,7 @@ pub(crate) mod sample {
     pub(crate) fn output(status: i32, stdout: &[u8], stderr: &[u8]) -> ProgramOutput {
         ProgramOutput {
             status: Some(status),
+            signal: None,
             stdout: stdout.to_vec(),
             stderr: stderr.to_vec(),
         }
@@ -214,6 +229,7 @@ pub(crate) mod sample {
         ParseContext {
             spec: &NONE,
             root,
+            folder: root,
             started: SystemTime::now(),
             old: None,
             merge_base: None,

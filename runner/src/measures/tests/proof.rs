@@ -1,6 +1,8 @@
 //! The rows in real repositories: more forms of each language, damaged input, and the check
 //! `test-integrity` of another author beside the row `weakened-tests`.
 
+mod lost;
+
 use crate::checks::ReadingCell;
 use crate::checks::measures::judge_rows;
 use crate::checks::test_integrity::weakens;
@@ -644,4 +646,66 @@ fn a_test_without_a_check_is_found_beside_a_file_that_nobody_read() {
     // The new text itself was not read.
     let torn = ("tests/test_d.py", "def test_d():\n    x = = holds(\n");
     assert_eq!(of("torn", &[], &[torn]), "unknown");
+}
+
+/// The code has to know a standard as its test does, and `\\uD800` in a text is one sign.
+#[test]
+fn a_standard_and_a_sign_are_no_values_of_a_test() {
+    let row = "code-knows-test";
+    let said = |name: &str, value: &str| {
+        let code =
+            format!("def f(kind):\n    if kind == '{value}':\n        return 1\n    return 2\n");
+        let test =
+            format!("from src.a import f\n\n\ndef test_f():\n    assert f('{value}') == 1\n");
+        let files = [("src/a.py", "", &*code), ("tests/test_a.py", "", &*test)];
+        all_found(name, row, &files)
+    };
+    for (name, value) in [
+        ("sha", "SHA-512"),
+        ("aes", "aes-256-gcm"),
+        ("sign", "\\uD800"),
+    ] {
+        assert_eq!(said(name, value), ["clear"], "{value}");
+    }
+    // The planted value of a test is none, also when it has a number.
+    assert_ne!(said("order", "ORDER-512"), ["clear"]);
+}
+
+/// A folder of helpers has no name of a test, and its files import the library of the tests.
+#[test]
+fn a_helper_in_a_file_that_imports_a_test_library_is_a_check() {
+    let test = "from app.checking import holds\n\n\ndef test_a():\n    holds(f())\n";
+    let helper = |import: &str| format!("{import}\n\n\ndef holds(x):\n    assert x == 1\n");
+    let said = |name: &str, import: &str| {
+        let helper = helper(import);
+        let files = [
+            ("tests/test_a.py", "", test),
+            ("app/checking.py", &*helper, &*helper),
+        ];
+        all_found(name, "tests-without-check", &files)
+    };
+    assert_eq!(said("library", "import pytest"), ["clear"]);
+}
+
+/// The function that is tested has the name of a helper somewhere else.
+#[test]
+fn a_call_of_the_tested_function_is_no_helper_with_its_name() {
+    let code = "pub fn decode(b: &[u8]) -> u8 {\n    b.len() as u8\n}\n\n#[cfg(test)]\nmod tests {\n    \
+                use super::*;\n\n    #[test]\n    fn short_input() {\n        \
+                let _ = decode(&[]);\n    }\n}\n";
+    let helper = "fn decode(b: &[u8]) {\n    assert_eq!(b.len(), 2);\n}\n\n#[test]\nfn two() {\n    \
+                  decode(&[1, 2]);\n}\n";
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"a\"\n",
+            "[package]\nname = \"a\"\n",
+        ),
+        ("src/lib.rs", "pub mod decode;\n", "pub mod decode;\n"),
+        ("src/decode.rs", "", code),
+        ("tests/form.rs", helper, helper),
+    ];
+    let found = all_found("tested", "tests-without-check", &files);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("src/decode.rs:"), "{found:?}");
 }

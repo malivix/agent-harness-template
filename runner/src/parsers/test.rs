@@ -30,14 +30,14 @@ use std::time::{Duration, SystemTime};
 
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
-use crate::parsers::{exit_finding, new_report, old_note, relative};
+use crate::parsers::{evidence, exit_finding, new_report, unread_note};
 use crate::record::Finding;
 
 /// The measure of a failing test.
 const QM: &str = "QM-38";
 
 /// The fix line of a failing test.
-const FIX: &str = "fix the test or the code; never delete the test";
+const FIX: &str = super::generic::TEST_FIX;
 
 /// The fix line of a run that found no test.
 const NO_TEST_FIX: &str = "add a test to the changed crate";
@@ -98,11 +98,15 @@ pub(crate) fn missing(
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
     let report = context.spec.report.as_deref();
-    Ok(CheckOutput {
-        findings: exit_finding(output, &[], QM, exit_fix(output))
+    let seen = evidence::findings(output, context, QM).map(|(parsed, _)| parsed.findings);
+    let exit = || {
+        exit_finding(output, &[], QM, exit_fix(output))
             .into_iter()
-            .collect(),
-        note: old_note(context, report.or(Some(REPORT))),
+            .collect()
+    };
+    Ok(CheckOutput {
+        findings: seen.unwrap_or_else(exit),
+        note: unread_note(output, context, report.or(Some(REPORT))),
         ..CheckOutput::default()
     })
 }
@@ -181,19 +185,52 @@ fn end_of_report(mut rest: &str) -> Option<()> {
 pub(crate) struct TestCase<'a> {
     pub(crate) tag: &'a str,
     pub(crate) failure: Option<(FailureKind, &'a str)>,
+    /// The start tag of that failure.
+    failure_tag: &'a str,
+    stdout: &'a str,
     stderr: &'a str,
+}
+
+impl TestCase<'_> {
+    /// The message of the failure.
+    pub(crate) fn said(&self) -> String {
+        attribute(self.failure_tag, "message").unwrap_or_default()
+    }
+
+    /// The text of the failure. When a panic had the wrong words, only the test harness of Rust
+    /// knows it, and nextest leaves its note in the output.
+    pub(crate) fn words(&self) -> String {
+        let Some((_, text)) = self.failure else {
+            return String::new();
+        };
+        let text = diagnostic_text(text);
+        if self
+            .stdout
+            .contains("panic did not contain expected string")
+        {
+            return format!("{text}\n{}", diagnostic_text(self.stdout));
+        }
+        text
+    }
 }
 
 /// Keep the start of the selected diagnostic. A regular failure takes precedence over retries.
 impl<'a> TestCase<'a> {
-    fn observe(&mut self, name: &str, tag: &str, rest: &'a str) {
+    fn observe(&mut self, name: &str, tag: &'a str, rest: &'a str) {
         let text = if tag.ends_with('/') { "" } else { rest };
         match name {
-            "failure" | "error" => self.failure = Some((FailureKind::Regular, text)),
+            "failure" | "error" => {
+                self.failure = Some((FailureKind::Regular, text));
+                self.failure_tag = tag;
+            }
             "flakyFailure" | "flakyError" | "rerunFailure" | "rerunError" => {
-                self.failure.get_or_insert((FailureKind::Retry, text));
+                if self.failure.is_none() {
+                    self.failure = Some((FailureKind::Retry, text));
+                    self.failure_tag = tag;
+                }
             }
             "system-err" => self.stderr = text,
+            "system-out" => self.stdout = text,
             _ => {}
         }
     }
@@ -215,6 +252,8 @@ fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>
     let mut case = TestCase {
         tag,
         failure: None,
+        failure_tag: "",
+        stdout: "",
         stderr: "",
     };
     // GoogleTest lists a disabled test this way.
@@ -425,15 +464,9 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let cases = test_cases(tag, rest)?;
     let examined = verified_count(tag, &cases).unwrap_or(0);
     let findings = cases
-        .into_iter()
-        .filter_map(|case| {
-            let (kind, body) = case.failure?;
-            let mut diagnostic = diagnostic_text(body);
-            if !diagnostic.contains("panicked at ") {
-                diagnostic = diagnostic_text(case.stderr);
-            }
-            Some(failure(context, case.tag, kind, &diagnostic))
-        })
+        .iter()
+        .filter(|case| case.failure.is_some())
+        .map(|case| failure(context, case))
         .collect();
     Some(CheckOutput {
         expected: None,
@@ -445,33 +478,40 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     })
 }
 
-/// Split from the right so drive letters and other colons stay in the path.
-fn panic_location(place: &str) -> Option<(&str, u32)> {
-    let mut parts = place.strip_suffix(':').unwrap_or(place).rsplitn(3, ':');
-    let column = parts.next()?.parse::<u32>().ok()?;
-    let line = parts.next()?.parse::<u32>().ok()?;
-    let path = parts.next()?;
-    (!path.trim().is_empty() && line > 0 && column > 0).then_some((path, line))
-}
-
-/// The finding of one test case with a failed attempt, placed at its panic when the output
-/// names one.
-fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str) -> Finding {
-    let [binary, name] = case_identity(tag).map(Option::unwrap_or_default);
-    let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
-    let mut lines = panic.map(str::lines).into_iter().flatten();
-    let place = lines.next().and_then(panic_location);
-    let mut message = match kind {
-        FailureKind::Regular => format!("test {binary} {name} failed"),
-        FailureKind::Retry => format!("test {binary} {name} failed before or on a retry"),
-    };
-    if let Some(reason) = lines.next().filter(|reason| !reason.trim().is_empty()) {
-        message = format!("{message}: {}", reason.trim());
+/// The finding of one test case with a failed attempt, placed at its panic when the output names one.
+fn failure(context: &ParseContext<'_>, case: &TestCase<'_>) -> Finding {
+    let [binary, name] = case_identity(case.tag).map(Option::unwrap_or_default);
+    let retried = matches!(case.failure, Some((FailureKind::Retry, _)));
+    let words = case.words();
+    let stderr = diagnostic_text(case.stderr);
+    let mut cause = evidence::cause_in(context, &binary, (&case.said(), &words));
+    if cause.line.is_none() {
+        // The failure names the signal, and the output can name the place.
+        let printed = evidence::cause_in(context, &binary, ("", &stderr));
+        if printed.line.is_some() || cause.reason.is_empty() {
+            let signal = words
+                .trim_start()
+                .starts_with("process aborted with signal");
+            let reason = std::mem::take(&mut cause.reason);
+            cause = printed;
+            if signal {
+                cause.reason = format!("{reason}: {}", cause.reason);
+            }
+        } else if stderr.contains("has overflowed its stack") {
+            cause.reason.push_str(": it overflowed its stack");
+        }
+    }
+    let mut message = format!("test {binary} {name} failed");
+    if retried {
+        message.push_str(" before or on a retry");
+    }
+    if !cause.reason.is_empty() {
+        message = format!("{message}: {}", cause.reason);
     }
     Finding {
         qm: QM.to_owned(),
-        path: place.map(|(path, _)| relative(context.root, path)),
-        line: place.map(|(_, line)| line),
+        path: cause.path,
+        line: cause.line,
         value: None,
         limit: None,
         message,
@@ -547,13 +587,40 @@ pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     Some(unescape(&value[..value.find('"')?]))
 }
 
-/// `text` with the five predefined XML escapes undone.
+/// `text` with the XML escapes undone: the five names, and a character by its number (`&#10;`).
+/// Each is read once, so `&amp;#10;` gives the text `&#10;`.
 fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let known = rest.split_once(';').and_then(|(name, after)| {
+            let char = match &name[1..] {
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "amp" => '&',
+                other => character(other.strip_prefix('#')?)?,
+            };
+            Some((char, after))
+        });
+        let (char, after) = known.unwrap_or(('&', &rest[1..]));
+        out.push(char);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The character of an XML number, such as `10` or `xA`.
+fn character(number: &str) -> Option<char> {
+    let code = match number.strip_prefix('x') {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => number.parse(),
+    };
+    char::from_u32(code.ok()?)
 }
 
 #[cfg(test)]
@@ -680,6 +747,20 @@ expected 4 &amp; got 5</failure>"#,
         assert_eq!(found.path, Some(PathBuf::from("src/lib.rs")));
         assert_eq!(found.line, Some(4));
         assert_eq!(found.message, "test calc sum failed: expected 4 & got 5");
+    }
+
+    /// `node --test` and vitest write a line break in an attribute as `&#10;`.
+    #[test]
+    fn a_character_number_is_the_character() {
+        assert_eq!(unescape("a&#10;b&#xA;c&#x1F600;"), "a\nb\nc\u{1f600}");
+        assert_eq!(
+            unescape("&amp;#10; &amp;lt; &lt;&gt;&quot;&apos;"),
+            "&#10; &lt; <>\"'"
+        );
+        assert_eq!(
+            unescape("a & b; &#; &#x110000; &other; &"),
+            "a & b; &#; &#x110000; &other; &"
+        );
     }
 
     #[test]

@@ -73,11 +73,12 @@ In CI, use disposable workers without other credentials and with one writer; mos
 
 ## T-08
 
-**The CI status line prints private text or shows a report as a pass** (information disclosure, tampering).
+**The text of a run prints private text, starts a CI command or shows a report as a pass** (information disclosure, tampering).
 
-- Control: the line uses typed results. It replaces unit names and long IDs with positions, and it is left out when it does not fit.
-- Code and test: [step_results.rs](runner/src/commands/verify/step_results.rs), [ci_base.rs](runner/tests/ci_base.rs)
-- Open: a step ID can appear in the log, so keep private data out of IDs. The line does not prove that a step ran.
+- Control: one module writes every line. It removes control characters and line breaks from the text of tools and file names. The last line counts typed results and names what only warns or did not run.
+- Code: [message.rs](runner/src/message.rs), [clean.rs](runner/src/message/clean.rs)
+- Test: [tests.rs](runner/src/commands/verify/text/tests.rs)
+- Open: the output quotes the last lines of a failed program and names IDs and units, so keep private data out of them.
 
 ## T-09
 

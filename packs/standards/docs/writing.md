@@ -17,7 +17,7 @@ These rules cover text that an agent reads: instructions, skills, plans, error m
 - **ATE-07** Forbid only a concrete act. Delete advice such as "be careful".
 - **ATE-09** State each rule and fact in one place. Link to it.
 - **ATE-10** Write full sentences with articles. Shorten by removing rules, not words.
-- **ATE-13** In an error message, say what is wrong, where, and the exact next command: `links: docs/a.md:4: no file b.md; fix the path or restore the file`.
+- **ATE-13** In an error message, say what is wrong, where, and what to do, each on its own line: `error[links]: the file b.md does not exist`, `--> docs/a.md:4`, `= help: correct the path, or restore the file`.
 - **ATE-14** Start a skill description with what the skill does, then "Use when ..." with words that a user or a check prints.
 - **ATE-15** In a report, give each feature one line, in plain words for a reader without context: what it does for the user, and whether it is merged. Then name what was checked, what was not, each failure and each unrequested choice. Leave out file lists, counts and internal names.
 - **ATE-16** Keep at most 12 rules in one text, as a list and not a table. Remove one before you add one. Put a rule in the file that the agent reads when the rule applies.

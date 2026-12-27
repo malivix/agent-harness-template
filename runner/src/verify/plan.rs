@@ -30,6 +30,7 @@ use crate::config::gates::{
 };
 use crate::config::project::Project;
 use crate::exit::HarnessError;
+use crate::message;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
 use crate::verify::uses::{Uses, lost, uses};
 use crate::walk;
@@ -401,14 +402,19 @@ fn harness_step(id: &str) -> Step {
 fn check_filter(filter: &[String], known: &[&str]) -> Result<(), HarnessError> {
     for id in filter {
         if !known.contains(&id.as_str()) {
-            return Err(HarnessError::Usage(format!(
-                "unknown step `{id}`; known steps: {}",
-                if known.is_empty() {
-                    "none".to_owned()
-                } else {
-                    known.join(", ")
-                }
-            )));
+            let mut helps = Vec::new();
+            if let Some(near) = message::near(id, known.iter().copied()) {
+                helps.push(format!(
+                    "a check with a similar name exists: `cargo xtask verify {near}`"
+                ));
+            }
+            helps.push(if known.is_empty() {
+                "harness/gates.toml has no check that can run here".to_owned()
+            } else {
+                format!("the checks of this project: {}", known.join(", "))
+            });
+            let fact = format!("no such check: `{id}`");
+            return Err(HarnessError::Usage(message::wrong_command(&fact, &helps)));
         }
     }
     Ok(())

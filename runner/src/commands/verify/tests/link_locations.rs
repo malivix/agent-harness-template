@@ -12,7 +12,10 @@ fn check(name: &str, data: &str, flags: &[&str]) -> String {
     let report = verify(name, data, flags);
     assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
     let text = report.lines.join("\n");
-    assert!(text.contains("links-online: exited with 2"), "{text}");
+    assert!(
+        text.starts_with("error[links-online]: `lychee` ended with exit code 2"),
+        "{text}"
+    );
     text
 }
 
@@ -72,7 +75,9 @@ exit 2
     let mut environment = vars(&[("GITHUB_EVENT_NAME", "schedule")]);
     environment.push(("PATH".into(), std::env::var_os("PATH").unwrap_or_default()));
     let options = parse_options(&args(flags)).unwrap();
-    run_in(fixture.root(), &options, &environment, Instant::now()).unwrap()
+    run_in(fixture.root(), &options, &environment, Instant::now())
+        .unwrap()
+        .report()
 }
 
 fn assert_redacted(text: &str) {
@@ -94,13 +99,17 @@ fn scheduled_locations_print_each_position_and_no_private_text() {
     let rows: Vec<&str> = text.lines().collect();
     assert_eq!(
         rows[0],
-        "FAIL      links-online: exited with 2. 1 timeouts, 2 errors"
+        "error[links-online]: `lychee` ended with exit code 2: 1 timeout, 2 errors"
     );
     assert_eq!(
-        rows[2..5],
-        ["README.md:1:1", "README.md:3:1", "README.md:2:1 (timeout)"]
+        rows[1..4],
+        [
+            "  | README.md:1:1",
+            "  | README.md:3:1",
+            "  | README.md:2:1 (timeout)"
+        ]
     );
-    assert!(rows[5].starts_with("log: ") && rows[5].ends_with("links-online.log"));
+    assert!(rows[4].starts_with("  = note: full log: ") && rows[4].ends_with("links-online.log"));
     assert_redacted(&text);
     let local = check(
         "local_locations",
@@ -123,7 +132,10 @@ fn scheduled_locations_reject_incomplete_reports() {
     .enumerate()
     {
         let text = check(&format!("private_scheduled_bad_{index}"), data, CI);
-        assert!(text.contains("Link locations unavailable"), "{text}");
+        assert!(
+            text.contains("the places of the links are not known"),
+            "{text}"
+        );
         assert!(!text.contains("README.md:"), "{text}");
         assert_redacted(&text);
     }
@@ -140,9 +152,7 @@ fn scheduled_locations_stay_in_the_row_of_a_gate() {
     assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
     let text = report.lines.join("\n");
     assert!(
-        text.contains(
-            "1 timeouts, 2 errors; README.md:1:1; README.md:3:1; README.md:2:1 (timeout)"
-        ),
+        text.contains("1 timeout, 2 errors; README.md:1:1; README.md:3:1; README.md:2:1 (timeout)"),
         "{text}"
     );
     assert_redacted(&text);
@@ -162,7 +172,9 @@ fn scheduled_locations_count_what_they_leave_out() {
     assert!(text.contains("0 timeouts, 307 errors"), "{text}");
     assert_eq!(text.matches("README.md:").count(), 20, "{text}");
     assert!(
-        text.contains("README.md:20:1\n... 287 more; the log holds them\nlog: "),
+        text.contains(
+            "  | README.md:20:1\n  | ... 287 more; the log holds them\n  = note: full log: "
+        ),
         "{text}"
     );
 }
@@ -191,14 +203,16 @@ fn scheduled_timeouts_without_an_error_report_and_pass() {
     let text = report.lines.join("\n");
     assert_eq!(report.code, ExitCode::Success, "{text}");
     assert!(
-        text.contains("REPORT    links-online: 2 timeouts, 0 errors\n"),
+        text.starts_with("warning[links-online]: ") && text.contains(": 2 timeouts, 0 errors\n"),
         "{text}"
     );
     assert!(
-        text.contains("README.md:1:1 (timeout)\nREADME.md:2:1 (timeout)\nlog: "),
+        text.contains(
+            "  | README.md:1:1 (timeout)\n  | README.md:2:1 (timeout)\n  = note: full log: "
+        ),
         "{text}"
     );
-    assert!(!text.contains("FAIL"), "{text}");
+    assert!(!text.contains("error["), "{text}");
     assert_redacted(&text);
 }
 
@@ -211,13 +225,15 @@ fn scheduled_timeouts_still_fail_with_an_error_or_an_unproven_report() {
     );
     let both = check("scheduled_timeouts_and_error", &with_error, CI);
     assert!(
-        both.contains("README.md:3:1\nREADME.md:1:1 (timeout)\nREADME.md:2:1 (timeout)"),
+        both.contains(
+            "  | README.md:3:1\n  | README.md:1:1 (timeout)\n  | README.md:2:1 (timeout)"
+        ),
         "{both}"
     );
     let miscounted = TIMEOUTS.replace("\"timeouts\":2", "\"timeouts\":3");
     let unproven = check("scheduled_timeouts_miscounted", &miscounted, CI);
     assert!(
-        unproven.contains("Link locations unavailable"),
+        unproven.contains("the places of the links are not known"),
         "{unproven}"
     );
     let hidden = TIMEOUTS.replace(
@@ -226,7 +242,7 @@ fn scheduled_timeouts_still_fail_with_an_error_or_an_unproven_report() {
     );
     let unlisted = check("scheduled_timeouts_hidden_error", &hidden, CI);
     assert!(
-        unlisted.contains("Link locations unavailable"),
+        unlisted.contains("the places of the links are not known"),
         "{unlisted}"
     );
     check(

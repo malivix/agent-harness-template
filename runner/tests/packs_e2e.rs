@@ -271,12 +271,12 @@ mod tests {
         demo.red(
             "src/lib.rs",
             &lib.replace("(result, 4)", "(result, 5)"),
-            &["FAIL      test", "it_works"],
+            &["error[test]: ", "it_works"],
         );
         demo.red(
             "src/lib.rs",
             &format!("{lib}\nfn unused() {{}}\n"),
-            &["FAIL      clippy", "unused"],
+            &["error[clippy]: ", "unused"],
         );
         demo.red(
             "src/lib.rs",
@@ -286,7 +286,7 @@ mod tests {
         demo.red(
             "src/lib.rs",
             &format!("/// ```\n/// assert_eq!(demo::add(1, 1), 3);\n/// ```\n{lib}"),
-            &["FAIL      doctest"],
+            &["error[doctest]: "],
         );
         // `verify full` is not asserted: cargo-deny refuses a crate with no license, and the
         // license policy is the owner's.
@@ -332,17 +332,17 @@ mod tests {
         demo.red(
             "backend/src/main.rs",
             &main.replace("left + right", "left * 3 + right"),
-            &["FAIL      test-backend", "it_adds"],
+            &["error[test-backend]: ", "it_adds"],
         );
         demo.red(
             "backend/src/main.rs",
             &format!("{main}\nfn unused() {{}}\n"),
-            &["FAIL      clippy-backend", "unused"],
+            &["error[clippy-backend]: ", "unused"],
         );
         demo.red(
             "backend/src/main.rs",
             &main.replace("    left", "  left"),
-            &["FAIL      fmt-backend"],
+            &["error[fmt-backend]: "],
         );
         demo.commit("build: add the harness");
         demo.ok("git", &["switch", "--quiet", "--create", "feat/x"]);
@@ -377,14 +377,14 @@ mod tests {
         demo.red(
             "src/add.mjs",
             "export const add = (a, b) => a - b;\n",
-            &["FAIL      ts-test", "adds two numbers"],
+            &["error[ts-test]: ", "adds two numbers"],
         );
         // A run of no test is not green.
         for none in [
             test.replace("test('adds", "test.skip('adds"),
             "import './add.mjs';\n".to_owned(),
         ] {
-            let says = ["UNKNOWN   ts-test", "ran no test"];
+            let says = ["error[ts-test]: no result", "ran no test"];
             demo.red("src/add.test.mjs", &none, &says);
         }
         demo.full_is_green_on_a_branch();
@@ -394,7 +394,7 @@ mod tests {
                 "package.json",
                 now,
                 &[
-                    "UNKNOWN   ts-test",
+                    "error[ts-test]: no result",
                     "package.json#scripts.test",
                     "harness/gates.toml",
                 ],
@@ -442,9 +442,8 @@ exit 1
         );
         let result = demo.harness(&["verify", "fast", "--step", "ts-svelte"]);
         let report = text(&result);
-        assert!(report.contains("FAIL      ts-svelte"), "{report}");
         assert!(
-            report.contains("src/Trial view.svelte:2: ts-svelte: Type mismatch"),
+            report.contains("error[ts-svelte]: Type mismatch\n  --> src/Trial view.svelte:2\n"),
             "{report}"
         );
         assert_eq!(result.status.code(), Some(1));
@@ -464,7 +463,7 @@ exit 1
         demo.red(
             "src/cart.ts",
             &format!("{cart}\nexport const bad: number = 'a';\n"),
-            &["FAIL      ts-types-build", "src/cart.ts:10", "TS2322"],
+            &["error[ts-types-build]: ", "src/cart.ts:10", "TS2322"],
         );
 
         // Projects that reference each other, from a clean checkout.
@@ -492,7 +491,7 @@ exit 1
         demo.red(
             "app/two.ts",
             &two.replace("number", "string"),
-            &["FAIL      ts-types-build", "app/two.ts", "TS2322"],
+            &["error[ts-types-build]: ", "app/two.ts", "TS2322"],
         );
     }
 
@@ -545,22 +544,22 @@ exit 1
         demo.red(
             "test/cart.test.ts",
             &test.replace("toBe(6)", "toBe(7)"),
-            &["FAIL      ts-test", "totals a cart"],
+            &["error[ts-test]: ", "totals a cart"],
         );
         demo.red(
             "test/cart.test.ts",
             &test.replace("test('", "test.skip('"),
-            &["UNKNOWN   ts-test", "ran no test"],
+            &["error[ts-test]: no result", "ran no test"],
         );
         demo.red(
             "src/cart.ts",
             &format!("{cart}\nexport const bad: number = 'a';\n"),
-            &["FAIL      ts-types", "src/cart.ts:10", "TS2322"],
+            &["error[ts-types]: ", "src/cart.ts:10", "TS2322"],
         );
         demo.red(
             "src/cart.ts",
             &format!("{cart}\nexport function any(x: any) {{\n  return x;\n}}\n"),
-            &["FAIL      ts-lint", "Unexpected any"],
+            &["error[ts-lint]: ", "Unexpected any"],
         );
         demo.full_is_green_on_a_branch();
 
@@ -568,7 +567,7 @@ exit 1
 
         std::fs::remove_file(demo.path("tsconfig.json")).unwrap();
         let output = text(&demo.harness(&["verify", "fast"]));
-        assert!(output.contains("UNKNOWN   ts-types"), "{output}");
+        assert!(output.contains("error[ts-types]: no result"), "{output}");
     }
 
     const PY_SOURCE: &str = "import click\n\n\ndef ok() -> bool:\n    return bool(click.Command)\n";
@@ -606,23 +605,23 @@ exit 1
         demo.red(
             "src/demo/__init__.py",
             &PY_SOURCE.replace("bool(click.Command)", "not click.Command"),
-            &["FAIL      py-test", "test_ok"],
+            &["error[py-test]: ", "test_ok"],
         );
         demo.red(
             "src/demo/__init__.py",
             &format!("{PY_SOURCE}\n\nbad = nope\n"),
-            &["FAIL      py-lint", "nope"],
+            &["error[py-lint]: ", "nope"],
         );
         demo.red(
             "src/demo/__init__.py",
             &format!("{PY_SOURCE}\n\nbad: int = \"a\"\n"),
-            &["FAIL      py-types", "src/demo/__init__.py:8"],
+            &["error[py-types]: ", "src/demo/__init__.py:8"],
         );
         demo.full_is_green_on_a_branch();
         demo.red(
             "pyproject.toml",
             &python_project(""),
-            &["UNKNOWN   py-types", "pyproject.toml#tool.mypy"],
+            &["error[py-types]: no result", "pyproject.toml#tool.mypy"],
         );
 
         // With no environment, the failing row says what ran instead and what to do.
@@ -656,12 +655,12 @@ exit 1
         demo.red(
             "greet.py",
             &module.replace("hello", "bye"),
-            &["FAIL      py-test", "test_greet"],
+            &["error[py-test]: ", "test_greet"],
         );
         demo.red(
             "greet.py",
             &format!("{module}nope(1)\n"),
-            &["FAIL      py-lint", "nope"],
+            &["error[py-lint]: ", "nope"],
         );
     }
 
@@ -689,17 +688,17 @@ exit 1
         demo.red(
             "calc.go",
             &calc.replace("a / b", "a * b"),
-            &["FAIL      go-test", "TestDiv"],
+            &["error[go-test]: ", "TestDiv"],
         );
         demo.red(
             "calc_test.go",
             &test.replace("got %d", "got %s"),
-            &["FAIL      go-vet", "calc_test.go:15"],
+            &["error[go-vet]: ", "calc_test.go:15"],
         );
         demo.red(
             "calc.go",
             &calc.replace("a / b, nil", "\"a\", nil"),
-            &["FAIL      go-vet", "calc.go:13"],
+            &["error[go-vet]: ", "calc.go:13"],
         );
         check_go_race(&demo);
         demo.full_is_green_on_a_branch();
@@ -710,7 +709,7 @@ exit 1
         let printed = text(&output);
         assert!(output.status.success(), "{printed}");
         assert!(
-            printed.contains("1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped."),
+            printed.contains("verify passed: 1 check in ") && !printed.contains("did not run"),
             "{printed}"
         );
     }
@@ -744,14 +743,14 @@ func TestSharedCounter(t *testing.T) {
         let printed = text(&output);
         assert_eq!(output.status.code(), Some(1), "{printed}");
         assert!(
-            printed.contains("FAIL      go-race") && printed.contains("TestSharedCounter"),
+            printed.contains("error[go-race]: ") && printed.contains("TestSharedCounter"),
             "{printed}"
         );
         let path_to_log = printed
             .lines()
-            .find_map(|line| line.strip_prefix("log: "))
+            .find_map(|line| line.strip_prefix("  = note: full log: "))
             .expect("go-race failure log");
-        let log = std::fs::read_to_string(path_to_log).unwrap();
+        let log = std::fs::read_to_string(demo.path(path_to_log)).unwrap();
         assert!(log.contains("WARNING: DATA RACE"), "{log}");
         let fixed = demo
             .read(path)
@@ -775,7 +774,7 @@ func TestSharedCounter(t *testing.T) {
         let printed = text(&output);
         assert_eq!(output.status.code(), Some(1), "{printed}");
         assert!(
-            printed.contains("UNKNOWN   code: no step checks the code"),
+            printed.contains("error[code]: no result: no check checks the code"),
             "{printed}"
         );
         assert!(
@@ -802,7 +801,7 @@ func TestSharedCounter(t *testing.T) {
         }
         // The new steps are planned: the run now wants their pinned tools.
         let planned = text(&demo.harness(&["verify", "fast"]));
-        assert!(planned.contains("needs ruff"), "{planned}");
+        assert!(planned.contains("did not run: ruff "), "{planned}");
 
         // A second run adds nothing, and there is nothing left to settle.
         let gates = demo.read("harness/gates.toml");

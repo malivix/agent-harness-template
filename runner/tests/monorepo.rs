@@ -193,14 +193,14 @@ tool = "harness"
             [row("PASS", "check@api"), row("PASS", "check@web")]
         );
         assert!(
-            both.contains("budget: the planned fast steps allow 600 s"),
+            both.contains("the time limits of these checks are 600 s together"),
             "{both}"
         );
-        assert!(both.contains("Largest: check 2 x 300 s."), "{both}");
+        assert!(both.contains("largest: check 2 x 300 s"), "{both}");
         write(&root, "apps/web/index.ts", "export const x = 1;\n");
         let one = run();
         assert_eq!(recorded_rows(&root), [row("PASS", "check@web")]);
-        assert!(!one.contains("budget:"), "{one}");
+        assert!(!one.contains("time limits of these checks"), "{one}");
     }
 
     #[test]

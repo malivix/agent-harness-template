@@ -160,6 +160,34 @@ fn commits_that_the_clone_does_not_hold_are_unknown() {
     assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
 }
 
+/// A form that the project does not use is no rule for a change.
+#[test]
+fn commits_have_a_form_only_where_the_project_uses_it() {
+    let row = "commit-form";
+    let long = format!("docs: say {}", "more ".repeat(20));
+    let form = |name: &str, others: u32, other: &str, has_settings: bool| {
+        let fixture = folder(name);
+        fixture.git_init();
+        if has_settings {
+            fixture.write("harness/project.toml", "");
+        }
+        for at in 0..10 {
+            fixture.write("notes.txt", &format!("{at}\n"));
+            fixture.commit(if at < others { other } else { "docs: say it" });
+        }
+        fixture.branch("feat");
+        fixture.write("notes.txt", "more\n");
+        fixture.commit("Say more");
+        words(&judged(&fixture, row).outcome).join("; ")
+    };
+    assert!(form("used", 2, "Notes", false).contains("the header `Say more`"));
+    assert_eq!(form("not_used", 3, "Notes", false), "not here");
+    // They have types and never agreed on a length.
+    assert_eq!(form("long", 3, &long, false), "not here");
+    // The harness has the rule, whatever stood before it.
+    assert!(form("settings", 10, "Notes", true).contains("the header `Say more`"));
+}
+
 #[test]
 fn a_renamed_gate_file_is_found_under_its_old_name() {
     let row = "protected-files-changed";

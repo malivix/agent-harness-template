@@ -7,11 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::time::Duration;
 
+use super::text::Measured;
 use super::{
-    CrateScope, ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Row, RowKind,
-    Rows, RunInput, Selection, StepRecord, StepTime, Tier, Verdict, asking, render, usage,
+    CrateScope, HarnessError, Inputs, Level, Options, PlannedStep, Row, RowKind, RunInput,
+    Selection, StepRecord, Tier, Verdict, asking, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::change_view::{View, one_line};
@@ -23,9 +23,10 @@ use crate::measures::{self, Judged};
 use crate::profile::{self, Line};
 use crate::record::Finding;
 use crate::verify::plan::{Baseline, History};
+use crate::verify::render::{problem_of, result_of};
 
-/// A local run should take less time than this.
-const TARGET: Duration = Duration::from_secs(60);
+/// The step that judges the measures.
+pub(super) const MEASURES: &str = measures_step::ID;
 
 /// How the command line names the steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,10 +213,14 @@ fn forge_only(step: &Step) -> bool {
 
 /// The named steps that examined nothing or did not finish, each with the reason. The rows decide,
 /// since a check can skip itself after it started. A caller who names a step must not read a pass
-/// of nothing. A gate run fails on some of these rows, and those need no second line.
-pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) -> Option<String> {
+/// of nothing. A row that fails says so itself.
+pub(super) fn not_run(
+    options: &Options,
+    planned: &[PlannedStep],
+    rows: &[Row],
+) -> Vec<(String, String)> {
     if !options.names_steps() {
-        return None;
+        return Vec::new();
     }
     let of = |row: &Row, id: &str| {
         let rest = row.id.strip_prefix(id);
@@ -226,10 +231,7 @@ pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) 
     for id in options.filter.iter().filter(|id| seen.insert(*id)) {
         let idle =
             |row: &Row| matches!(row.kind, RowKind::Skip | RowKind::Defer | RowKind::GateDiff);
-        let open = |row: &&Row| {
-            let open = row.did_not_finish || row.kind == RowKind::Unknown;
-            of(row, id) && open && (options.rows == Rows::ReportOnly || !row.kind.fails())
-        };
+        let open = |row: &&Row| of(row, id) && row.did_not_finish && !row.kind.fails();
         let unfinished = rows.iter().find(open);
         let mut own = rows.iter().filter(|row| of(row, id));
         if unfinished.is_none() && own.any(|row| !idle(row)) {
@@ -251,9 +253,9 @@ pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) 
         } else {
             "this run left it out"
         };
-        steps.push(format!("{id} ({why})"));
+        steps.push((id.clone(), why.to_owned()));
     }
-    (!steps.is_empty()).then(|| format!("Not run: {}.", steps.join(", ")))
+    steps
 }
 
 /// Selects every unit when the change selects none, for a run of named steps. The caller asked
@@ -268,19 +270,25 @@ pub(super) fn select_units(options: &Options, inputs: &mut Inputs) {
     }
 }
 
-/// The start of the line that tells what to run when no CI does.
-pub(super) const NO_CI: &str = "Not run, and no CI runs them: run ";
+/// What a run leaves out that the change needs.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum LeftOut {
+    /// CI runs these.
+    ForCi(Vec<String>),
+    /// Nobody else runs these.
+    ForNobody(Vec<String>),
+}
 
-/// The line that names the steps that this change needs and this run leaves out, in the order of
-/// the gates file. `None` for a run of named steps. Without CI, or while `ci_is_down`, nobody else
-/// runs them, so the line gives the command; `protected-diff` reads approvals on a forge and has
-/// no use there. Without Git nothing records which of them saw this change, so it names each.
+/// The steps that this change needs and this run leaves out, in the order of the gates file. `None`
+/// for a run of named steps. Without CI, or while `ci_is_down`, nobody else runs them;
+/// `protected-diff` reads approvals on a forge and has no use there. Without Git nothing records
+/// which of them saw this change, so it names each.
 pub(super) fn left_out(
     root: &Path,
     inputs: &Inputs,
     options: &Options,
     (planned, ci_is_down): (&[PlannedStep], bool),
-) -> Result<Option<String>, HarnessError> {
+) -> Result<Option<LeftOut>, HarnessError> {
     if options.names_steps() || options.selection != Selection::Tier {
         return Ok(None);
     }
@@ -330,27 +338,23 @@ pub(super) fn left_out(
     if ids.is_empty() {
         return Ok(None);
     }
-    if has_ci {
-        return Ok(Some(format!("Only CI runs: {}.", ids.join(", "))));
-    }
-    let words = ids.iter().map(|id| match Tier::parse(id) {
-        Some(_) => format!(" --step {id}"),
-        None => format!(" {id}"),
-    });
-    let words = words.collect::<String>();
-    Ok(Some(format!("{NO_CI}`cargo xtask verify{words}`.")))
+    Ok(Some(if has_ci {
+        LeftOut::ForCi(ids)
+    } else {
+        LeftOut::ForNobody(ids)
+    }))
 }
 
-/// The last lines of a run and its profile. A plain run says what the change made worse. After a
-/// failed step only the place of the profile is shown: the failure comes first. A finding that the
+/// What the measures say, and the profile. A plain run says what the change made worse. After a
+/// failed step it is only counted: the failure comes first. A finding that the
 /// list has leaves the row of its step. Each other step keeps its row, because nobody knows whether
 /// the change caused what it says. It never changes how a row counts.
-pub(super) fn last_lines(
+pub(super) fn measured(
     run: &RunInput<'_>,
     inputs: &Inputs,
     options: &Options,
     (records, rows): (&[StepRecord], &mut [Row]),
-) -> Vec<String> {
+) -> Measured {
     let after = judge_after(run.context, records);
     let results = after.as_ref().map(AfterRun::results);
     if let Some(results) = results {
@@ -358,7 +362,18 @@ pub(super) fn last_lines(
         let steps = steps.filter(|row| row.kind == RowKind::Report);
         steps.for_each(|row| row.report_findings = Some(profile::made_worse(results)));
     }
-    let finish = |view: Option<&[Line]>| profile::finish(results, run.run_dir, view);
+    let finish = |view: Option<&[Line]>| {
+        let finished = profile::finish(results, run.run_dir, view);
+        let count = match view {
+            Some(_) => finished.found.len(),
+            None => results.map_or(0, profile::shown_worse),
+        };
+        Measured {
+            finished,
+            count,
+            unknown: None,
+        }
+    };
     let is_failed = rows.iter().any(|row| row.kind.fails());
     if options.form != Form::One || is_failed || options.selection != Selection::Tier {
         return finish(None);
@@ -384,16 +399,10 @@ pub(super) fn last_lines(
             finish(Some(&view.findings()))
         }
         Ok(None) => finish(Some(&[])),
-        Err(why) => {
-            let what = match results {
-                // The rows go on without them.
-                Some(_) => "The older checks of the change",
-                None => "What this change made worse",
-            };
-            let mut lines = vec![format!("{what}: not measured, {why}")];
-            lines.extend(finish(Some(&[])));
-            lines
-        }
+        Err(why) => Measured {
+            unknown: (!super::text::is_told(rows)).then_some(why),
+            ..finish(Some(&[]))
+        },
     }
 }
 
@@ -419,21 +428,22 @@ fn leave_to_list(record: &StepRecord, rows: &mut [Row], is_listed: impl Fn(&Find
         }
         if is_whole {
             row.lines.truncate(1);
+            row.shown.result.clear();
+            row.shown.problems.clear();
             continue;
         }
         let findings = record.findings.iter().filter(|one| is_listed(one));
-        let listed: Vec<String> = findings.map(|one| problem_line(&row.id, one)).collect();
-        row.lines.retain(|line| !listed.contains(line));
-    }
-}
-
-/// Puts the last lines before the line that counts the rows. The report of a failed run can be
-/// full: its rows count more, and the profile is written anyway.
-pub(super) fn add_view(report: &mut Report, view: Vec<String>) {
-    let last = report.lines.len().saturating_sub(1);
-    let fits = report.lines.len() + view.len() < render::RUN_MAX;
-    if fits || report.code == ExitCode::Success {
-        report.lines.splice(last..last, view);
+        let lines: Vec<String> = findings.map(|one| problem_line(&row.id, one)).collect();
+        row.lines.retain(|line| !lines.contains(line));
+        let (listed, left): (Vec<_>, Vec<_>) =
+            record.findings.iter().partition(|one| is_listed(one));
+        let problems: Vec<_> = listed.iter().map(|one| problem_of(&row.id, one)).collect();
+        row.shown.problems.retain(|one| !problems.contains(one));
+        let is_count =
+            row.shown.result.ends_with("finding") || row.shown.result.ends_with("findings");
+        if is_count {
+            row.shown.result = result_of(&left, record.examined);
+        }
     }
 }
 
@@ -460,91 +470,11 @@ fn change_view(
     view.map(Some).map_err(|error| one_line(&error.to_string()))
 }
 
-/// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes
-/// into that line.
-pub(super) fn add_scorecard(
-    report: &mut Report,
-    wall: Duration,
-    steps: &[StepTime],
-    (not_run, left_out): (Option<String>, Option<String>),
-) {
-    let result = match (report.code, &not_run) {
-        (ExitCode::Success, None) => "PASS",
-        (ExitCode::Success, Some(_)) => "INCOMPLETE",
-        _ => "FAIL",
-    };
-    let limit = TARGET.as_secs();
-    let target = if wall > TARGET {
-        format!("over the {limit} s target")
-    } else {
-        format!("target {limit} s")
-    };
-    // Of equal times the first counts.
-    let slowest = steps.iter().rev().max_by_key(|step| step.wall_ms);
-    let slowest = slowest.map_or_else(String::new, |slowest| {
-        let ms = u64::try_from(slowest.wall_ms).unwrap_or(u64::MAX);
-        let seconds = Duration::from_millis(ms).as_secs_f64();
-        format!(" Slowest: {} {seconds:.1} s.", slowest.step)
-    });
-    let wall = wall.as_secs_f64();
-    let mut lines = vec![format!("{result} in {wall:.1} s, {target}.{slowest}")];
-    lines.extend(not_run);
-    lines.extend(left_out);
-    let Some(total) = report.lines.pop() else {
-        report.lines = lines;
-        return;
-    };
-    if report.lines.len() + lines.len() < render::RUN_MAX {
-        report.lines.append(&mut lines);
-        report.lines.push(total);
-    } else {
-        report.lines.push(format!("{} {total}", lines.join(" ")));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn report(lines: usize, code: ExitCode) -> Report {
-        Report {
-            lines: (0..lines).map(|line| format!("line {line}")).collect(),
-            code,
-        }
-    }
-
-    fn step(id: &str, wall_ms: u128) -> StepTime {
-        StepTime {
-            step: id.to_owned(),
-            wall_ms,
-            reused: false,
-            deadline_before_start: false,
-        }
-    }
-
-    #[test]
-    fn the_scorecard_stands_before_the_counts() {
-        let steps = [step("lint", 900), step("test", 12_340), step("doc", 12_340)];
-        let mut passed = report(1, ExitCode::Success);
-        let ci = Some("Only CI runs: heavy, audit.".to_owned());
-        add_scorecard(
-            &mut passed,
-            Duration::from_millis(15_600),
-            &steps,
-            (None, ci),
-        );
-        assert_eq!(
-            passed.lines,
-            [
-                "PASS in 15.6 s, target 60 s. Slowest: test 12.3 s.",
-                "Only CI runs: heavy, audit.",
-                "line 0"
-            ]
-        );
-        let mut slow = report(1, ExitCode::Failed);
-        add_scorecard(&mut slow, Duration::from_secs(75), &[], (None, None));
-        assert_eq!(slow.lines[0], "FAIL in 75.0 s, over the 60 s target.");
-    }
+    use crate::message::count;
+    use crate::verify::render::Shown;
 
     /// A medium row has its lines in the list, and a weak one only a number.
     #[test]
@@ -581,27 +511,27 @@ mod tests {
                 kind: RowKind::Report,
                 report_findings: None,
                 did_not_finish: false,
+                shown: Shown {
+                    result: count(names.len(), "finding"),
+                    problems: record
+                        .findings
+                        .iter()
+                        .map(|one| problem_of("lint", one))
+                        .collect(),
+                    ..Shown::default()
+                },
             }];
             leave_to_list(&record, &mut rows, |one| is_listed(&judged, one));
             let [row] = rows;
-            row.lines
+            (row.lines, row.shown)
         };
-        assert_eq!(left(&["strong-one"]), ["summary"]);
+        let (lines, shown) = left(&["strong-one"]);
+        assert_eq!(lines, ["summary"]);
+        assert_eq!(shown, Shown::default());
         let weak = problem_line("lint", &finding("weak-one"));
-        assert_eq!(left(&["strong-one", "weak-one"]), ["summary", &weak]);
-    }
-
-    /// QM-102: a failing run prints at most [`render::RUN_MAX`] lines.
-    #[test]
-    fn a_full_page_keeps_its_length() {
-        let mut full = report(render::RUN_MAX, ExitCode::Failed);
-        let ci = Some("Only CI runs: heavy.".to_owned());
-        add_scorecard(&mut full, Duration::from_secs(1), &[], (None, ci));
-        assert_eq!(full.lines.len(), render::RUN_MAX);
-        let last = full.lines.last().unwrap();
-        assert!(
-            last.starts_with("FAIL in 1.0 s") && last.ends_with("line 39"),
-            "{last}"
-        );
+        let (kept, stays) = left(&["strong-one", "weak-one"]);
+        assert_eq!(kept, ["summary", &weak]);
+        assert_eq!(stays.result, "1 finding");
+        assert_eq!(stays.problems, [problem_of("lint", &finding("weak-one"))]);
     }
 }

@@ -29,6 +29,8 @@ pub struct Question<'a> {
 pub struct ParseContext<'a> {
     /// The checkout the step ran in.
     pub root: &'a Path,
+    /// The folder in it that the program ran in, from which it names files.
+    pub folder: &'a Path,
     /// When the step started.
     pub started: SystemTime,
     /// The report file of the step as it was before the program started, `None` when there was

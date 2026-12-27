@@ -59,9 +59,7 @@ pub(super) fn finish_check(
             .err()
             .map_or_else(String::new, |error| error.to_string());
         write_log(log, &format!("xtask check {id}: timeout\n{detail}\n"))?;
-        return Ok(Ending::TimedOut {
-            limit: deadline.limit,
-        });
+        return Ok(super::out_of_time(deadline.limit));
     }
     let output = result?;
     let mut text = format!("xtask check {id}: {} examined\n", output.examined);

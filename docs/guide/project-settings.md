@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.5.0"           # `doctor` reports another version, and `verify --ci` refuses it
+# runner_version = "0.6.0"           # `doctor` reports another version, and `verify --ci` refuses it
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 
@@ -179,7 +179,14 @@ These are the defaults. Only the copy at the merge base counts, so a change cann
 
 The name of a measure of the step `measures` works too: `row` in `profile.json`, such as `function-length`. It takes `level`, `run` and, for a measure with a number, `limit`. A level can only go down. The lengths of the files for agents are set below `[agents]` in `harness/project.toml`. The step `measures` never fails a run because of what it finds or cannot read.
 
-Nearly all new measures are weak today, because none has passed its trial yet. The last lines of a run give only the number of their findings, such as "4 more in the profile". `profile.md` in the run folder names the findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
+Nearly all new measures are weak today, because none has passed its trial yet. The end of a run does not count them. `profile.md` in the run folder names their findings and their places, as far as 200 lines hold them. `profile.json` has every measure with its value, or says why there is none.
+
+Measures of size and shape, such as `function-length`, are only counted: they stand in the last table of `profile.md` and are never called worse. To be told about one, give it your own limit in `harness/measures.toml`. This one names a function that grew, has more than 80 lines and is among the longest 5 % of the project:
+
+```toml
+["function-length"]
+limit = { kind = "percentile", bad = "above", at = 95, least = 80, over = 50, grown = true }
+```
 
 ## Bring a report into the measures
 

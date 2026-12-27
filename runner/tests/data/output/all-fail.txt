@@ -1,0 +1,39 @@
+error[check-1]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-1.log
+error[check-2]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-2.log
+error[check-3]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-3.log
+error[check-4]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-4.log
+error[check-5]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-5.log
+error[check-6]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-6.log
+error[check-7]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-7.log
+error[check-8]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-8.log
+error[check-9]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-9.log
+error[check-10]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-10.log
+error[check-11]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-11.log
+error[check-12]: 9 findings
+  --> docs/guide.md:1: the link target `1.md` does not exist
+  = note: 8 more: .artifacts/verify/20261227T121522.288Z/check-12.log
+note: this text is cut; each check has its log: .artifacts/verify/20261227T121522.288Z/<check>.log
+error: verify failed: check-1 (9 findings), check-2 (9 findings), check-3 (9 findings), check-4 (9 findings), check-5 (9 findings), check-6 (9 findings), check-7 (9 findings), check-8 (9 findings), check-9 (9 findings), check-10 (9 findings), check-11 (9 findings), check-12 (9 findings); 0 checks passed in 5.2 s
+exit code: 1

@@ -119,6 +119,7 @@ fn finding(row: &Row, (found, newness, standing): (&Finding, &Newness, Standing)
         "worse": match standing {
             Standing::Worse => "yes",
             Standing::Open => "not known",
+            Standing::Counted => "only counted",
             Standing::Fine => "no",
         },
         "new": match newness {

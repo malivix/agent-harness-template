@@ -3,7 +3,7 @@
 A harness that lets coding agents work alone and still deliver checked changes.
 `harness`, a Rust program, installs project instructions, checks and CI workflows. Claude Code and Codex share them.
 
-**Status:** version 0.5.0, experimental. Try it in a disposable project first. See the [open risks](docs/plans/active/next-steps.md).
+**Status:** version 0.6.0, experimental. Try it in a disposable project first. See the [open risks](docs/plans/active/next-steps.md).
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ harness tools install --tier fast
 harness verify
 ```
 
-Expect `0 failed, 0 unknown`. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
+Expect `verify passed` in the last line. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
 
 Next, follow [the owner's job](docs/guide/README.md#5-the-owners-job) to protect the default branch. To use only the instruction text, without the runner, see the [text-only start](docs/guide/text-only-start.md).
 

@@ -39,4 +39,4 @@
 
 ## Done means
 
-`{{runner}} verify` shows no FAIL row and the runner's tests, clippy, fmt and doc pass. Report the commits and each check that did not run, with its reason.
+The last line of `{{runner}} verify` starts with `verify passed` and the runner's tests, clippy, fmt and doc pass. Report the commits and each check that did not run, with its reason.

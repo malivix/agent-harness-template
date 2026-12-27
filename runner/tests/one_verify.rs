@@ -180,32 +180,83 @@ timeout_s = 30
         let (code, text, ran) = verify(&root, &[]);
         assert_eq!((code, ran), (Some(0), vec!["lint".to_owned()]), "{text}");
         let lines: Vec<&str> = text.lines().rev().take(3).collect();
-        assert!(lines[0].contains("0 failed"), "{text}");
+        assert!(lines[0].starts_with("verify passed: "), "{text}");
         assert!(
-            lines[1..].contains(&"Only CI runs: audit, protected-diff, heavy, fast."),
+            lines[1..].contains(&"note: only CI runs: audit, protected-diff, heavy, fast"),
             "{text}"
         );
-        assert!(text.starts_with("PASS in "), "{text}");
-        assert!(text.contains(" s, target 60 s. Slowest: "), "{text}");
         let record = root.join(".harness/out/quality/test-integrity.json");
         assert!(record.is_file(), "a built-in check of [[full]] runs too");
 
         let (_, again, reran) = verify(&root, &[]);
         assert!(
-            reran.is_empty() && again.contains("reused the pass of lint"),
+            reran.is_empty() && again.contains("so not run again: lint"),
             "{again}"
         );
     }
 
     #[test]
-    fn a_failed_run_ends_with_the_same_scorecard() {
+    fn a_failed_run_names_the_check_last() {
         let root = project();
         let gates = GATES.replace("echo lint", "echo oops; exit 3; echo lint");
         write(&root, "harness/gates.toml", &gates);
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(1), "{text}");
-        assert!(text.contains("\nFAIL in "), "{text}");
-        assert!(text.contains("\nOnly CI runs: "), "{text}");
+        let last = text.lines().last().unwrap();
+        assert!(
+            last.starts_with("error: verify failed: lint (exit code 3); "),
+            "{text}"
+        );
+        assert!(
+            text.contains("\nhelp: run only this check again: `harness verify lint`\n"),
+            "{text}"
+        );
+        assert!(text.contains("\nnote: only CI runs: "), "{text}");
+    }
+
+    /// The text of a real run, byte for byte. Only the time and the folder of the run differ.
+    #[track_caller]
+    fn assert_whole(name: &str, code: Option<i32>, text: &str) {
+        let run = regex::Regex::new(r"verify/[0-9]{8}T[0-9]{6}\.[0-9]{3}Z").unwrap();
+        let time = regex::Regex::new(r" in [0-9]+\.[0-9] s").unwrap();
+        let text = run.replace_all(text, "verify/<time>");
+        let text = time.replace_all(&text, " in <seconds> s");
+        let text = format!("{text}exit code: {}\n", code.unwrap());
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/output");
+        let path = format!("{folder}/{name}.txt");
+        let wanted = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(text, wanted, "{path} differs; the new text is:\n{text}");
+    }
+
+    #[test]
+    fn a_real_run_prints_the_agreed_text() {
+        let root = project();
+        let (passed, text, _) = verify(&root, &[]);
+        assert_whole("real-passed", passed, &text);
+
+        let findings = "echo 'src/a.txt:1: the price is negative'; exit 1; echo lint";
+        let gates = GATES
+            .replace("echo lint", findings)
+            .replacen(
+                "\"exit-code\"",
+                "\"lines\"\npattern = '^(?P<path>[^:]+):(?P<line>[0-9]+): (?P<msg>.+)$'",
+                1,
+            )
+            .replace(
+                "echo other-heavy",
+                "echo 'cannot open the database' >&2; exit 3; echo x",
+            );
+        write(&root, "harness/gates.toml", &gates);
+        let (failed, errors, _) = verify(&root, &["lint", "other-heavy", "heavy"]);
+        assert_whole("real-failed", failed, &errors);
+
+        write(
+            &root,
+            "harness/gates.toml",
+            &gates.replace("[[scheduled]]", "[[sheduled]]"),
+        );
+        let (stopped, reason, _) = verify(&root, &[]);
+        assert_whole("real-stopped", stopped, &reason);
     }
 
     #[test]
@@ -214,15 +265,18 @@ timeout_s = 30
         let (code, text, ran) = verify(&root, &["heavy", "lint", "weekly"]);
         assert_eq!(code, Some(0), "{text}");
         assert_eq!(ran, ["lint", "heavy", "weekly"], "{text}");
-        assert!(text.contains("3 passed"), "{text}");
-        assert!(!text.contains("Only CI runs"), "{text}");
+        assert!(text.contains("verify passed: 3 checks in "), "{text}");
+        assert!(!text.contains("only CI runs"), "{text}");
         // A scheduled step looks outside the checkout, so it runs each time.
         assert_eq!(verify(&root, &["weekly", "lint"]).2, ["weekly"]);
         assert_eq!(verify(&root, &["--step", "fast"]).2, ["named-fast"]);
         // The caller asked for it, so it does not wait for CI and then count as a pass.
         let (_, deferred, audit) = verify(&root, &["audit"]);
         assert_eq!(audit, ["audit"], "{deferred}");
-        assert!(deferred.contains("1 passed"), "{deferred}");
+        assert!(
+            deferred.contains("verify passed: 1 check in "),
+            "{deferred}"
+        );
     }
 
     /// Without CI, nobody runs the steps that a plain run leaves out.
@@ -235,9 +289,9 @@ timeout_s = 30
         git(&root, &["commit", "-q", "-a", "-m", "chore: no forge"]);
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
-        assert!(!text.contains("Only CI runs"), "{text}");
+        assert!(!text.contains("only CI runs"), "{text}");
         let (_, rest) = text
-            .split_once("no CI runs them: run `harness verify ")
+            .split_once("no CI runs these checks, so run them yourself: `harness verify ")
             .unwrap();
         let ids: Vec<&str> = rest.split_once('`').unwrap().0.split(' ').collect();
         assert!(
@@ -307,27 +361,28 @@ timeout_s = 30
         write(&root, "harness/gates.toml", &gates);
         let (code, text, ran) = verify(&root, &["lint"]);
         assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
-        let reason = "Not run: lint (this branch removed it).";
+        let reason = "note: did not run: lint (this branch removed it)";
         assert!(
-            text.contains(reason) && text.contains("INCOMPLETE in"),
+            text.contains(reason)
+                && text.contains("\nverify incomplete: 1 check did not run (lint); "),
             "{text}"
         );
-        assert!(!text.contains("PASS in"), "{text}");
+        assert!(!text.contains("verify passed"), "{text}");
 
         for (args, said) in [
             // The check skips itself after it started: this project has no policy file.
             (
                 &["generated-drift"][..],
-                "Not run: generated-drift (no harness/policy.toml",
+                "did not run: generated-drift (no harness/policy.toml",
             ),
             (
                 &["heavy", "--pre-commit"],
-                "Not run: heavy (`--pre-commit` leaves it out).",
+                "did not run: heavy (`--pre-commit` leaves it out)",
             ),
         ] {
             let (_, output, _) = verify(&root, args);
             assert!(
-                output.contains(said) && !output.contains("PASS in"),
+                output.contains(said) && !output.contains("verify passed"),
                 "{output}"
             );
         }
@@ -352,9 +407,9 @@ timeout_s = 30
             let (code, text, _) = verify(&root, args);
             assert_eq!(code, Some(0), "{text}");
             assert!(
-                text.contains("INCOMPLETE")
-                    && text.contains("Not run: lint (DID NOT FINISH")
-                    && !text.contains("PASS in"),
+                text.contains("verify incomplete: 1 check did not run (lint); ")
+                    && text.contains("[lint]: did not finish, so it checked nothing")
+                    && !text.contains("verify passed"),
                 "{text}"
             );
         }
@@ -362,7 +417,8 @@ timeout_s = 30
         with("echo Found: one; exit 1");
         let (_, found, _) = verify(&root, &["lint"]);
         assert!(
-            found.contains("PASS in") && !found.contains("Not run"),
+            found.contains("verify passed with warnings: lint (1 finding); ")
+                && !found.contains("did not run: lint"),
             "{found}"
         );
         // A tier keeps its output.
@@ -370,7 +426,7 @@ timeout_s = 30
         let (code, tier, _) = verify(&root, &["fast", "--step", "lint", "--report-only"]);
         assert_eq!(code, Some(0), "{tier}");
         assert!(
-            !tier.contains("INCOMPLETE") && !tier.contains("Not run"),
+            !tier.contains("incomplete") && !tier.contains("did not run: lint"),
             "{tier}"
         );
     }
@@ -379,59 +435,62 @@ timeout_s = 30
     #[test]
     fn a_report_only_run_names_a_step_without_a_result() {
         let root = project();
-        let skipped = "Not run: generated-drift (no harness/policy.toml";
+        let skipped = "did not run: generated-drift (no harness/policy.toml";
         let (code, text, _) = verify(&root, &["generated-drift", "--report-only"]);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains(skipped) && text.contains("INCOMPLETE"),
+            text.contains(skipped) && text.contains("verify incomplete: "),
             "{text}"
         );
         let gates = GATES.replacen("program = \"sh\"", "program = \"no-such-tool\"", 1);
         write(&root, "harness/gates.toml", &gates);
         let (_, absent, _) = verify(&root, &["lint", "--report-only"]);
-        assert!(absent.contains("INCOMPLETE. Not run: lint ("), "{absent}");
+        assert!(
+            absent.contains("verify failed: lint (did not start); "),
+            "{absent}"
+        );
         write(&root, "harness/gates.toml", GATES);
         let (_, ran, _) = verify(&root, &["lint", "--report-only"]);
-        assert!(!ran.contains("INCOMPLETE"), "{ran}");
+        assert!(ran.contains("verify passed: 1 check in "), "{ran}");
     }
 
-    /// The counts beside `INCOMPLETE` say how each step ended, so none without a result passed.
+    /// The last line says how each step ended, so none without a result passed.
     #[test]
     fn a_step_without_a_result_is_not_counted_as_passed() {
         let root = project();
         let lint = |from: &str, to: &str| GATES.replacen(from, to, 1);
         let run = "echo lint >> .harness/runs";
         let slow = lint(run, "sleep 20").replacen("timeout_s = 30", "timeout_s = 1", 1);
-        for (gates, step, counts) in [
-            (slow, "lint", "1 passed, 1 failed, 0 unknown"),
+        for (gates, result) in [
+            (slow, "verify failed: lint (time limit); "),
             (
                 lint("program = \"sh\"", "program = \"no-such-tool\""),
-                "lint",
-                "1 passed, 1 failed, 0 unknown",
+                "verify failed: lint (did not start); ",
             ),
             (
                 lint(run, "kill -9 $$"),
-                "lint",
-                "1 passed, 1 failed, 0 unknown",
+                "verify failed: lint (stopped by signal 9 (SIGKILL)); ",
             ),
             (
                 lint("id = \"lint\"", "id = \"lint-2\""),
-                "lint",
-                "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped",
+                "verify incomplete: 1 check did not run (lint); ",
             ),
             (
                 GATES.to_owned(),
-                "generated-drift",
-                "1 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped",
+                "verify incomplete: 1 check did not run (generated-drift); ",
             ),
         ] {
             write(&root, "harness/gates.toml", &gates);
+            let step = if result.contains("lint") {
+                "lint"
+            } else {
+                "generated-drift"
+            };
             let (code, text, _) = verify(&root, &[step, "heavy", "--report-only"]);
             assert_eq!(code, Some(0), "{text}");
             let last = text.lines().last().unwrap();
             assert!(
-                last.starts_with(&format!("INCOMPLETE. Not run: {step} ("))
-                    && last.contains(counts),
+                last.starts_with(result) && last.contains("; 1 check passed in "),
                 "{text}"
             );
         }
@@ -446,7 +505,9 @@ timeout_s = 30
         let done = run.env("HARNESS_CI_UNAVAILABLE", "1").output().unwrap();
         let text = String::from_utf8(done.stdout).unwrap();
         assert!(
-            text.contains("no CI runs them: run `harness verify audit heavy"),
+            text.contains(
+                "no CI runs these checks, so run them yourself: `harness verify audit heavy"
+            ),
             "{text}"
         );
     }
@@ -457,7 +518,7 @@ timeout_s = 30
         let (code, text, ran) = verify(&root, &["--skip", "lint", "--skip", "agents-md"]);
         assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
         assert!(
-            text.contains("\nOnly CI runs: audit, protected-diff, heavy, fast."),
+            text.contains("note: only CI runs: audit, protected-diff, heavy, fast\n"),
             "{text}"
         );
     }
@@ -479,10 +540,10 @@ timeout_s = 30
         for _ in 0..3 {
             let (code, text, _) = verify(&root, &[]);
             assert_eq!(code, Some(0), "{text}");
-            let line = text.lines().find(|line| line.contains("no CI runs them"));
+            let line = text.lines().find(|line| line.contains("no CI runs these"));
             let line = line.unwrap_or_default();
             assert!(
-                line.contains("run `tool verify ") && line.contains(" heavy"),
+                line.contains(": `tool verify ") && line.contains(" heavy"),
                 "{text}"
             );
         }
@@ -497,11 +558,13 @@ timeout_s = 30
         write(&root, "harness/gates.toml", &gates);
         let (_, text, ran) = verify(&root, &[]);
         assert!(ran.is_empty(), "{text}");
-        let line = text.lines().find(|line| line.starts_with("Only CI runs: "));
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("note: only CI runs: "));
         assert!(line.is_some_and(|line| line.contains(" lint")), "{text}");
     }
 
-    /// `PASS` must not stand on a named step that examined nothing.
+    /// A pass must not stand on a named step that examined nothing.
     #[test]
     fn a_named_step_runs_when_no_changed_file_selects_it() {
         let root = project();
@@ -518,7 +581,9 @@ timeout_s = 30
         write(&root, "harness/gates.toml", &gates);
         let (_, text, ran) = verify(&root, &[]);
         assert!(ran.is_empty(), "{text}");
-        let line = text.lines().find(|line| line.starts_with("Only CI runs: "));
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("note: only CI runs: "));
         assert!(line.is_some_and(|line| line.contains(" lint")), "{text}");
     }
 
@@ -527,7 +592,10 @@ timeout_s = 30
         let root = project();
         let (code, text, _) = verify(&root, &["lnit"]);
         assert_eq!(code, Some(2), "{text}");
-        assert!(text.contains("unknown step `lnit`"), "{text}");
+        assert!(
+            text.contains("no such check: `lnit`; nothing ran"),
+            "{text}"
+        );
         assert!(text.contains("heavy") && text.contains("weekly"), "{text}");
         for args in [&["--ci"][..], &["lint", "--ci"], &["--staged", "fast"]] {
             let (other, said, ran) = verify(&root, args);
@@ -541,7 +609,7 @@ timeout_s = 30
         let (_, fast, ran) = verify(&root, &["fast"]);
         assert_eq!(ran, ["lint"], "{fast}");
         assert!(
-            !fast.contains("target 60 s") && !fast.contains("Only CI"),
+            fast.contains("only CI runs: audit\n") && !fast.contains("slowest checks"),
             "{fast}"
         );
         let (_, full, all) = verify(&root, &["full"]);
@@ -551,7 +619,11 @@ timeout_s = 30
         assert_eq!(verify(&root, &["fast", "--step", "heavy"]).0, Some(2));
     }
 
-    const WORSE: &str = "What this change made worse";
+    /// Stands in each line about what the change made worse.
+    const WORSE: &str = "warning: new type escape: ";
+
+    /// How a run says that it cannot judge the change.
+    const UNKNOWN: &str = "note: what this change made worse is not known: ";
 
     /// The word and the exit code stay: the view informs, it does not judge.
     #[test]
@@ -565,8 +637,14 @@ timeout_s = 30
         let lines: Vec<&str> = text.lines().collect();
         let at = lines.iter().position(|line| line.starts_with(WORSE));
         let at = at.unwrap_or_else(|| panic!("{text}"));
-        assert_eq!(lines[at + 1], "  weak   new type escape: src/a.ts:1 `any`");
-        assert!(lines[at + 2].starts_with("PASS in "), "{text}");
+        assert_eq!(lines[at], "warning: new type escape: src/a.ts:1 `any`");
+        assert!(
+            lines
+                .last()
+                .unwrap()
+                .starts_with("verify passed with warnings: this change (1 finding); "),
+            "{text}"
+        );
         for args in [&["lint"][..], &["fast"], &["full"]] {
             let (_, other, _) = verify(&root, args);
             assert!(!other.contains(WORSE), "{args:?}: {other}");
@@ -594,13 +672,15 @@ timeout_s = 30
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
         let lines: Vec<&str> = text.lines().collect();
-        let at = lines.iter().position(|line| line.starts_with(WORSE));
-        let at = at.unwrap_or_else(|| panic!("{text}"));
+        let about = |line: &&&str| line.contains("harness/measures.toml");
+        let named: Vec<_> = lines.iter().filter(about).collect();
+        assert_eq!(named.len(), 1, "{text}");
+        assert!(named[0].starts_with(UNKNOWN), "{text}");
+        assert!(!text.contains(WORSE), "{text}");
         assert!(
-            lines[at].contains("not measured, harness/measures.toml"),
+            lines.last().unwrap().starts_with("verify passed: "),
             "{text}"
         );
-        assert!(lines[at + 1].starts_with("PASS in "), "{text}");
     }
 
     /// Without a commit to compare with, silence would look like a good change.
@@ -613,10 +693,22 @@ timeout_s = 30
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "feat: other history"]);
         let (_, text, _) = verify(&root, &[]);
-        let shown: Vec<&str> = text.lines().filter(|line| line.contains(WORSE)).collect();
-        assert_eq!(shown.len(), 1, "{text}");
-        assert!(shown[0].contains(": not measured, "), "{text}");
-        assert!(!text.contains("medium"), "{text}");
+        let why = "(nothing to compare with: no merge base with main)";
+        assert_eq!(text.matches(why).count(), 1, "{text}");
+        assert!(!text.contains(WORSE), "{text}");
+
+        // Without a check that says it, the run does.
+        let integrity = "[[full]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n";
+        let gates = GATES.replace(integrity, "");
+        for branch in ["main", "feat/b"] {
+            git(&root, &["switch", "-q", branch]);
+            write(&root, "harness/gates.toml", &gates);
+            git(&root, &["commit", "-q", "-a", "-m", "ci: drop a check"]);
+        }
+        let (_, alone, _) = verify(&root, &[]);
+        let shown = alone.lines().filter(|line| line.starts_with(UNKNOWN));
+        assert_eq!(shown.count(), 1, "{alone}");
+        assert!(!alone.contains(WORSE), "{alone}");
     }
 
     /// One more step of `[[fast]]`, with the row of its measure.
@@ -645,11 +737,10 @@ timeout_s = 30
         git(root, &["commit", "-q", "-a", "-m", "feat: next"]);
     }
 
-    /// The lines of the list, without its title.
+    /// The findings about the change itself, which no check has.
     fn listed(text: &str) -> Vec<&str> {
-        let lines = text.lines().skip_while(|line| !line.starts_with(WORSE));
-        let own = lines.skip(1).take_while(|line| line.starts_with("  "));
-        own.collect()
+        let own = |line: &&str| line.starts_with("warning: ") && !line.contains("do not block");
+        text.lines().filter(own).collect()
     }
 
     const VET: &str = "id = \"vet\"\nprogram = \"sh\"\nargs = [\"vet.sh\"]\nparser = \"lines\"\n\
@@ -667,16 +758,16 @@ timeout_s = 30
         write(&root, "src/a.ts", "export const a = b as any;\n");
         let (code, text, _) = verify(&root, &["--rerun"]);
         assert_eq!(code, Some(0), "{text}");
-        assert!(text.contains("REPORT    vet: 5 findings, "), "{text}");
-        assert!(text.contains("src/a.txt:3: vet: weak part 3"), "{text}");
+        assert!(text.contains("warning[vet]: 5 findings\n"), "{text}");
+        assert!(text.contains("  --> src/a.txt:3: weak part 3\n"), "{text}");
         assert!(text.contains("vet.log"), "{text}");
-        let new = ["  weak   new type escape: src/a.ts:1 `any`"];
+        let new = ["warning: new type escape: src/a.ts:1 `any`"];
         assert_eq!(listed(&text), new, "{text}");
 
         write(&root, "vet.sh", "echo cannot reach the service; exit 1\n");
         let (broken_code, broken, _) = verify(&root, &["--rerun"]);
         assert_eq!(broken_code, Some(0), "{broken}");
-        let row = "REPORT    vet: DID NOT FINISH, so it checked nothing";
+        let row = "warning[vet]: did not finish, so it checked nothing";
         assert!(
             broken.contains(row) && broken.contains("vet.log"),
             "{broken}"
@@ -710,7 +801,8 @@ timeout_s = 30
         write(&root, "src/k.py", &key);
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
-        assert!(text.contains("src/k.py:1: secrets: new secret"), "{text}");
+        assert!(text.contains("warning[secrets]: new secret"), "{text}");
+        assert!(text.contains("  --> src/k.py:1\n"), "{text}");
         assert!(text.contains("trailer calls this a false alarm"), "{text}");
         assert!(listed(&text).is_empty(), "{text}");
     }
@@ -746,14 +838,17 @@ fn load(root: &Path) -> Vec<String> {
         let (_, whole, _) = verify(&root, &[]);
         let copies = |text: &str| text.matches("new copy: ").count();
         assert_eq!(copies(&whole), 1, "{whole}");
-        assert!(!whole.contains("duplicates: "), "said twice: {whole}");
+        assert!(!whole.contains("[duplicates]"), "said twice: {whole}");
 
         write(&root, "src/big.py", &"#".repeat(9 << 20));
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
         assert_eq!(copies(&text), 1, "{text}");
-        assert!(!text.contains(": duplicates: "), "said twice: {text}");
-        assert!(text.contains("REPORT    duplicates: "), "{text}");
+        assert_eq!(text.matches("[duplicates]: ").count(), 1, "{text}");
+        assert!(
+            text.contains("warning[duplicates]: 1 of 3 files was not read\n"),
+            "{text}"
+        );
         assert!(text.contains("too large: src/big.py"), "{text}");
         assert!(text.contains("duplicates.log"), "{text}");
     }
@@ -791,13 +886,68 @@ fn load(root: &Path) -> Vec<String> {
             write(&root, "notes.md", "# Notes\n\nA note.\n");
             let (code, text, _) = verify(&root, &[]);
             assert_eq!(code, Some(0), "{named}: {text}");
-            assert!(text.contains(named), "{named}: {text}");
+            let note = named
+                .split_once(": ")
+                .map_or_else(String::new, |(why, file)| {
+                    format!("1 file was not read in full: {file} ({why}); more: ")
+                });
+            assert!(text.contains(&note), "{named}: {text}");
             assert_eq!(
-                text.contains("REPORT    measures"),
+                text.contains("not read in full"),
                 !named.is_empty(),
                 "{text}"
             );
             assert!(!text.contains("[duplicates] skip"), "{named}: {text}");
         }
+    }
+
+    /// `harness verify | head -1` closes the pipe early. The exit code still says how the run ended.
+    #[test]
+    fn a_reader_that_leaves_changes_no_exit_code() {
+        let root = project();
+        for (check, wanted) in [("lint", 0), ("broken", 1)] {
+            let gates = GATES.replace(
+                "id = \"other-files\"\nprogram = \"sh\"\nargs = [\"-c\", \"echo other",
+                "id = \"broken\"\nprogram = \"sh\"\nargs = [\"-c\", \"exit 1; echo other",
+            );
+            write(&root, "harness/gates.toml", &gates);
+            let mut run = Command::new(env!("CARGO_BIN_EXE_harness"));
+            run.args(["verify", check])
+                .current_dir(&root)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            let mut child = run.spawn().unwrap();
+            drop(child.stdout.take());
+            let done = child.wait_with_output().unwrap();
+            let said = String::from_utf8(done.stderr).unwrap();
+            assert_eq!((done.status.code(), &*said), (Some(wanted), ""), "{check}");
+        }
+    }
+
+    /// A staged run reads a copy that is gone afterwards. A person needs the file in the project, and
+    /// the line that is staged.
+    #[test]
+    fn a_wrong_staged_setting_names_the_file_of_the_project() {
+        let root = project();
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replacen("program", "progam", 1),
+        );
+        git(&root, &["add", "-A"]);
+        write(&root, "harness/gates.toml", GATES);
+        let (code, text, _) = verify(&root, &["--staged"]);
+        assert_eq!(code, Some(3), "{text}");
+        assert!(
+            text.contains("  --> harness/gates.toml:6:1\n  |\n6 | progam = \"sh\"\n"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with("verify did not run: harness/gates.toml is not valid\n"),
+            "{text}"
+        );
+        assert!(!text.contains("harness-staged"), "{text}");
     }
 }

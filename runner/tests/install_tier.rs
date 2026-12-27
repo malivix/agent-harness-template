@@ -664,15 +664,18 @@ tool = "ruff"
         let success = verify();
         assert!(success.status.success(), "{success:?}");
         assert!(
-            String::from_utf8_lossy(&success.stdout).contains("1 passed"),
+            String::from_utf8_lossy(&success.stdout).contains("verify passed: 1 check in "),
             "{success:?}"
         );
 
         std::fs::write(local, pins.replace("1.2.3", "1.2.4")).unwrap();
         let failure = verify();
         assert_eq!(failure.status.code(), Some(4), "{failure:?}");
-        let report = String::from_utf8_lossy(&failure.stderr);
-        assert!(report.contains("ruff 1.2.4"), "{failure:?}");
+        let report = String::from_utf8_lossy(&failure.stdout);
+        assert!(
+            report.contains("ruff reports 1.2.3, and harness/tools.toml wants 1.2.4"),
+            "{failure:?}"
+        );
         assert!(report.contains("main checkout pins ruff 1.2.3"), "{report}");
         assert!(!report.contains("tools install"), "{report}");
         assert_eq!(

@@ -139,7 +139,7 @@ tool = "git harness"
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(1), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stdout).contains("FAIL      check:"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("error[check]: "));
         assert!(String::from_utf8_lossy(&output.stdout).contains("private copy of the index"));
         assert!(!root.join("broken").exists());
         git(&root, &["cat-file", "-e", ":broken"]);
@@ -468,7 +468,10 @@ tool = "git harness"
     fn assert_first_run(root: &Path) {
         let (code, text, rows) = verify(root);
         assert_eq!(code, Some(0), "{text}");
-        assert!(text.contains("first run"), "{text}");
+        assert!(
+            text.contains("did not run: commits (nothing to compare with: "),
+            "{text}"
+        );
         assert_eq!(label_of(&rows, "check"), Some("PASS"), "{rows:?}");
         assert_eq!(label_of(&rows, "agents-md"), Some("PASS"), "{rows:?}");
         // `commits` reads the merge base: a first run skips it with a reason.

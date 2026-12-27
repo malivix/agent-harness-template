@@ -223,18 +223,23 @@ fn calling<'a>(all: &[SeenFile<'a>], checking: &Helpers<'a>) -> Helpers<'a> {
 }
 
 /// The functions of the tests of one side in which something can fail.
-struct Failing<'a> {
+pub(super) struct Failing<'a> {
     checking: Helpers<'a>,
     calling: Helpers<'a>,
 }
 
 impl<'a> Failing<'a> {
-    fn of(all: &[SeenFile<'a>]) -> Self {
+    pub(super) fn of(all: &[SeenFile<'a>]) -> Self {
         let checking = checking(all);
         Self {
             calling: calling(all, &checking),
             checking,
         }
+    }
+
+    /// The name of each one.
+    pub(super) fn names(&self) -> impl Iterator<Item = NameId> {
+        self.checking.all.iter().chain(&self.calling.all).copied()
     }
 
     /// The name and the folder of each one.

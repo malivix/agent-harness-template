@@ -9,14 +9,14 @@
 //! - a git repo changed when it has a commit past its merge base with the default branch, or an
 //!   uncommitted or untracked change;
 //! - a repo with no git changed when files differ from the selected tier's snapshot;
-//! - an unchanged main checkout prints one `SKIP` line, an unchanged worktree none;
+//! - one line names the unchanged main checkouts, and none the unchanged worktrees;
 //!   `--repo <name>` (repeatable) runs only the named repos and their worktrees, changed or
 //!   not, and `--all-repos` runs every checkout;
-//! - a repo whose run stops on a config or environment error is a `FAIL` section naming the
+//! - a repo whose run stops on a config or environment error is a failed section naming the
 //!   error, and the other repos still run.
 //!
-//! The exit code is the worst of the repos. Any `FAIL` fails the workspace; a repo whose verdict
-//! is advisory (no VCS) makes the verdict say so.
+//! The exit code is the worst of the repos. The last line names each failed repo with its failed
+//! checks.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -26,13 +26,14 @@ use super::{Options, parse_options, run_lock, run_recorded};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::exit::{ExitCode, HarnessError};
+use crate::message::{self, Ending, RunText, count, named_list, plain};
 use crate::verify::plan::Tier;
 use crate::workspace::{RepoAt, Workspace};
 use crate::{git, snapshot};
 
 /// The usage of the workspace form.
-const USAGE: &str = "usage: harness verify [<step>...] [--repo <name>]... [--all-repos] \
-                     [other verify flags] (at a workspace root)";
+const USAGE: &str = "use it like this: `harness verify [<step>...] [--repo <name>]... [--all-repos] \
+                     [other verify flags]` at a workspace root";
 
 /// Which repos run.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -53,8 +54,9 @@ fn split_args(args: &[String]) -> Result<(Selection, Vec<String>), HarnessError>
             "--repo" => match words.next() {
                 Some(name) if !name.starts_with('-') => selection.names.push(name.clone()),
                 Some(_) | None => {
-                    return Err(HarnessError::Usage(format!(
-                        "`--repo` needs a repo name\n{USAGE}"
+                    return Err(HarnessError::Usage(message::wrong_command(
+                        "`--repo` needs a repo name",
+                        &[USAGE.to_owned()],
                     )));
                 }
             },
@@ -68,12 +70,9 @@ fn split_args(args: &[String]) -> Result<(Selection, Vec<String>), HarnessError>
 /// What one repo's section says.
 #[derive(Debug)]
 struct Section {
-    lines: Vec<String>,
+    /// `None` for a repo without a change, which did not run.
+    text: Option<RunText>,
     code: ExitCode,
-    ran: bool,
-    advisory: bool,
-    /// The steps without a result.
-    not_run: Option<String>,
 }
 
 /// Runs the workspace form at `root`.
@@ -81,10 +80,10 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
     let (selection, rest) = split_args(args)?;
     let options = parse_options(&rest)?;
     if options.ci {
-        return Err(HarnessError::Usage(
-            "`--ci` runs in one repo's own CI; run it inside the repo, not at the workspace root"
-                .to_owned(),
-        ));
+        return Err(HarnessError::Usage(message::wrong_command(
+            "`--ci` runs in one repo's own CI",
+            &["run it inside the repo, not at the workspace root".to_owned()],
+        )));
     }
     let workspace = Workspace::load(root)?;
     for name in &selection.names {
@@ -94,10 +93,9 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
                 .into_iter()
                 .map(|repo| repo.name)
                 .collect();
-            return Err(HarnessError::Usage(format!(
-                "no repo named `{name}` in harness/workspace.toml; known: {}",
-                known.join(", ")
-            )));
+            let fact = format!("no such repo in harness/workspace.toml: `{name}`");
+            let help = format!("the known ones: {}", known.join(", "));
+            return Err(HarnessError::Usage(message::wrong_command(&fact, &[help])));
         }
     }
     let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
@@ -121,7 +119,10 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             let section = if wanted {
                 run_repo(&checkout, &options, &vars)
             } else if main {
-                skipped(&checkout, "unchanged")
+                Section {
+                    text: None,
+                    code: ExitCode::Success,
+                }
             } else {
                 continue;
             };
@@ -129,15 +130,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             sections.push((checkout.name, section));
         }
     }
-    let idle = options.names_steps() && !sections.iter().any(|(_, section)| section.ran);
-    let mut report = render(&sections);
-    if idle && let Some(last) = report.lines.last_mut() {
-        *last = format!(
-            "workspace: INCOMPLETE; not run: {} (no repo changed; add `--repo <name>`)",
-            options.filter.join(", ")
-        );
-    }
-    Ok(report)
+    Ok(render(&sections, &options.filter))
 }
 
 /// The checkouts of `repo`: its main checkout, then each linked worktree of a git repo, named
@@ -176,17 +169,7 @@ fn changed(repo: &RepoAt, tier: Tier) -> Result<bool, HarnessError> {
     Ok(!git::changed_files(&repo.dir, None, git::Changes::WorkingTree)?.is_empty())
 }
 
-fn skipped(repo: &RepoAt, why: &str) -> Section {
-    Section {
-        lines: vec![format!("SKIP  {} ({why})", repo.name)],
-        code: ExitCode::Success,
-        ran: false,
-        advisory: false,
-        not_run: None,
-    }
-}
-
-/// Runs one repo's verify in process; an error becomes that repo's `FAIL` section.
+/// Runs one repo's verify in process; an error becomes that repo's section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
     // Load and validate the project only after the lock is held.
     let result = crate::own_paths::check(&repo.dir)
@@ -195,32 +178,20 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
             super::ledger_rows::record_error(&repo.dir, None, options.tier, error, vars);
         })
         .and_then(|_lock| run_recorded(&repo.dir, options, vars, Instant::now()));
-    // The command names steps that another repo need not have.
-    let in_repo = |line: String| {
-        let Some((start, command)) = line.split_once(super::one::NO_CI) else {
-            return line;
-        };
-        let command = command.replacen("`.", &format!("` in {}.", repo.dir.display()), 1);
-        format!("{start}{}{command}", super::one::NO_CI)
+    let (mut text, code) = match result {
+        Ok(done) => (done.text, done.code),
+        Err(error) => (
+            message::stopped(&error, Some(&repo.dir)),
+            worst(ExitCode::Failed, error.exit_code()),
+        ),
     };
-    match result {
-        Ok(super::Outcome { report, not_run }) => Section {
-            not_run,
-            advisory: report
-                .lines
-                .last()
-                .is_some_and(|line| line.contains("advisory")),
-            lines: report.lines.into_iter().map(in_repo).collect(),
-            code: report.code,
-            ran: true,
-        },
-        Err(error) => Section {
-            lines: vec![format!("FAIL  {}: {error}", repo.name)],
-            code: worst(ExitCode::Failed, error.exit_code()),
-            ran: true,
-            advisory: false,
-            not_run: None,
-        },
+    // A command names steps that another repo need not have.
+    for help in text.helps.iter_mut().chain(&mut text.after) {
+        *help = format!("{help} (in {})", repo.dir.display());
+    }
+    Section {
+        text: Some(text),
+        code,
     }
 }
 
@@ -233,54 +204,80 @@ fn worst(left: ExitCode, right: ExitCode) -> ExitCode {
     }
 }
 
-/// The report: a heading and the lines of each section, then the verdict line.
-fn render(sections: &[(String, Section)]) -> Report {
+/// The report: a heading and the text of each repo that ran, then the last line. `named` are the
+/// steps that somebody asked for.
+fn render(sections: &[(String, Section)], named: &[String]) -> Report {
     let mut lines = Vec::new();
     let mut code = ExitCode::Success;
-    let mut failed = Vec::new();
-    let mut advisory = Vec::new();
-    let mut incomplete = Vec::new();
-    let mut ran = 0;
+    let mut unchanged = Vec::new();
+    let (mut failed, mut incomplete, mut warned) = (Vec::new(), Vec::new(), Vec::new());
     for (name, section) in sections {
+        let Some(text) = &section.text else {
+            unchanged.push(name.as_str());
+            continue;
+        };
         lines.push(format!("== repo {name} =="));
-        lines.extend(section.lines.iter().cloned());
+        lines.extend(text.lines());
+        lines.push(String::new());
         code = worst(code, section.code);
-        if section.code != ExitCode::Success {
-            failed.push(name.clone());
+        let verdict = &text.verdict;
+        match &verdict.ending {
+            Ending::DidNotRun(why) | Ending::DidNotFinish(why) => {
+                failed.push(format!("{name}: did not run, {why}"));
+                continue;
+            }
+            Ending::Judged | Ending::OnlyReported => {}
         }
-        if section.advisory {
-            advisory.push(name.clone());
+        if !verdict.failed.is_empty() {
+            failed.push(format!("{name}: {}", named_list(&verdict.failed)));
+        } else if !verdict.not_run.is_empty() {
+            incomplete.push(format!("{name}: {}", verdict.not_run.join(", ")));
+        } else if !verdict.warned.is_empty() {
+            warned.push(format!("{name}: {}", named_list(&verdict.warned)));
         }
-        if section.not_run.is_some() {
-            incomplete.push(name.clone());
-        }
-        ran += usize::from(section.ran);
     }
-    let verdict = match (failed.is_empty(), incomplete.is_empty()) {
-        (false, _) => "FAIL",
-        (true, false) => "INCOMPLETE",
-        (true, true) => "PASS",
+    let ran = sections.len() - unchanged.len();
+    if !unchanged.is_empty() {
+        let all = unchanged.join(", ");
+        lines.push(format!(
+            "note: did not run: {all} (no change in these repos)"
+        ));
+    }
+    let of_all = format!("{ran} of {} ran", count(sections.len(), "repo"));
+    let start = if code == ExitCode::Success {
+        ""
+    } else {
+        "error: "
     };
-    let mut last = format!(
-        "workspace: {verdict}; {ran} of {} repos ran",
-        sections.len()
-    );
-    if !failed.is_empty() {
-        last = format!("{last}; failed: {}", failed.join(", "));
-    }
-    if !incomplete.is_empty() {
-        last = format!("{last}; incomplete: {}", incomplete.join(", "));
-    }
-    if !advisory.is_empty() {
-        last = format!("{last}; advisory (no VCS): {}", advisory.join(", "));
-    }
-    lines.push(last);
+    let last = if !failed.is_empty() {
+        format!("{start}verify failed: {}; {of_all}", failed.join("; "))
+    } else if ran == 0 && !named.is_empty() {
+        lines.push("help: name a repo to run them there: `--repo <name>`".to_owned());
+        format!(
+            "verify incomplete: no repo changed, so these checks did not run: {}",
+            named.join(", ")
+        )
+    } else if !incomplete.is_empty() {
+        format!(
+            "verify incomplete: did not run: {}; {of_all}",
+            incomplete.join("; ")
+        )
+    } else if !warned.is_empty() {
+        format!(
+            "verify passed with warnings: {}; {of_all}",
+            warned.join("; ")
+        )
+    } else {
+        format!("verify passed: {of_all}")
+    };
+    lines.push(plain(&last));
     Report { lines, code }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Verdict;
 
     fn words(list: &[&str]) -> Vec<String> {
         list.iter().map(|word| (*word).to_owned()).collect()
@@ -301,37 +298,73 @@ mod tests {
         split_args(&words(&["fast", "--repo", "--staged"])).unwrap_err();
     }
 
-    fn section(code: ExitCode, last: &str) -> Section {
-        Section {
-            lines: vec![last.to_owned()],
-            code,
-            ran: true,
-            advisory: last.contains("advisory"),
-            not_run: None,
-        }
+    fn section(verdict: Verdict, code: ExitCode) -> (String, Section) {
+        let text = RunText {
+            verdict,
+            ..RunText::default()
+        };
+        let text = Some(text);
+        (format!("repo{}", code as u8), Section { text, code })
     }
 
     #[test]
-    fn one_failing_repo_fails_the_workspace() {
-        let report = render(&[
-            ("a".to_owned(), section(ExitCode::Failed, "1 failed")),
-            (
-                "b".to_owned(),
-                section(ExitCode::Success, "2 passed; advisory: no VCS"),
-            ),
-        ]);
-        assert_eq!(report.code, ExitCode::Failed);
+    fn the_last_line_names_each_failed_repo_with_its_checks() {
+        let pair = |name: &str, what: &str| vec![(name.to_owned(), what.to_owned())];
+        let failed = Verdict {
+            failed: pair("lint", "2 findings"),
+            ..Verdict::default()
+        };
+        let warned = Verdict {
+            warned: pair("audit", "1 finding"),
+            passed: 1,
+            ..Verdict::default()
+        };
+        let idle = Section {
+            text: None,
+            code: ExitCode::Success,
+        };
+        let broken = Verdict::did_not_run("harness/gates.toml is not valid");
+        let report = render(
+            &[
+                section(failed, ExitCode::Failed),
+                section(warned, ExitCode::Success),
+                section(broken, ExitCode::Config),
+                ("idle".to_owned(), idle),
+            ],
+            &[],
+        );
+        assert_eq!(report.code, ExitCode::Config);
         assert_eq!(
             report.lines,
             [
-                "== repo a ==",
-                "1 failed",
-                "== repo b ==",
-                "2 passed; advisory: no VCS",
-                "workspace: FAIL; 2 of 2 repos ran; failed: a; advisory (no VCS): b"
+                "== repo repo1 ==",
+                "error: verify failed: lint (2 findings); 0 checks passed in 0.0 s",
+                "",
+                "== repo repo0 ==",
+                "warning: findings that do not block: audit (1 finding)",
+                "verify passed with warnings: audit (1 finding); 1 check in 0.0 s",
+                "",
+                "== repo repo3 ==",
+                "error: verify did not run: harness/gates.toml is not valid",
+                "",
+                "note: did not run: idle (no change in these repos)",
+                "error: verify failed: repo1: lint (2 findings); repo3: did not run, \
+                 harness/gates.toml is not valid; 3 of 4 repos ran"
             ]
         );
-        let config = render(&[("a".to_owned(), section(ExitCode::Config, "bad"))]);
-        assert_eq!(config.code, ExitCode::Config);
+    }
+
+    #[test]
+    fn a_named_check_that_no_repo_ran_is_no_pass() {
+        let idle = || Section {
+            text: None,
+            code: ExitCode::Success,
+        };
+        let report = render(&[("a".to_owned(), idle())], &["lint".to_owned()]);
+        assert_eq!(
+            report.lines.last().unwrap(),
+            "verify incomplete: no repo changed, so these checks did not run: lint"
+        );
+        assert_eq!(report.code, ExitCode::Success);
     }
 }

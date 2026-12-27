@@ -22,4 +22,4 @@ A folder with no git in the multi-repo fixture. Standards come from the workspac
 
 ## Done means
 
-`harness verify fast` shows no FAIL row.
+`harness verify fast` ends with `verify passed`.

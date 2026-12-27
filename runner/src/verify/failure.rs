@@ -79,6 +79,7 @@ mod tests {
             id: id.to_owned(),
             kind,
             lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            shown: crate::verify::render::Shown::default(),
         };
         let report = row("other", RowKind::Report, &["a report"]);
         Failure::write_all(fixture.root(), std::slice::from_ref(&report)).unwrap();

@@ -2,12 +2,15 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.5.0
 
 **Before you upgrade**
 
 - Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
 - Install the new program first. 0.4.0 does not know the step `measures` and the key `reports`, and stops with an error when your `harness/gates.toml` has one of them.
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it.
+- After the upgrade, set `runner_version = "0.5.0"` in `harness/project.toml`. If your CI installs a fixed version, the first pull request already does this.
+- Merge `harness/gates.toml.harness-new` and `harness/quality.toml.harness-new` into your own files, then delete them. Without the merge, an existing project does not get the step `measures`.
 
 **What is new**
 

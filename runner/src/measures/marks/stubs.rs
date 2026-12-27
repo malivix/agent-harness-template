@@ -1,5 +1,8 @@
 //! The row `commented-code-and-stubs`: code that is missing, and code that nobody runs.
 
+use std::collections::BTreeSet;
+
+use super::super::word_list::words_of;
 use super::code::Code;
 use super::remark::Remark;
 use super::{Mark, STUB};
@@ -16,8 +19,14 @@ const MISSING: &[&str] = &[
 /// Words that mark open work.
 const OPEN: &[&str] = &["TODO", "FIXME", "XXX", "HACK"];
 
+/// What a mark of open work says behind its word.
+const WITHOUT: &str = " without an issue";
+
 /// Names of standards that look like a ticket: `UTF-8`.
 const STANDARDS: &[&str] = &["UTF", "SHA", "ISO", "RFC", "ES"];
+
+/// What can follow the words at the end of a text.
+const AFTER: &[&str] = &[" yet", " so far", " here"];
 
 /// How many functions back the one around a statement is looked for.
 const NEAR: usize = 16;
@@ -43,7 +52,7 @@ pub(super) fn find(code: &Code<'_>, remarks: &[Remark<'_>], marks: &mut Vec<Mark
     }
     for remark in remarks {
         if let Some(word) = open_work(remark.text) {
-            let text = format!("{word} without an issue: `{}`", short(remark.text));
+            let text = format!("{word}{WITHOUT}: `{}`", short(remark.text));
             marks.push(Mark::new(STUB, remark.line, &text));
         }
     }
@@ -85,7 +94,12 @@ fn says_missing(code: &Code<'_>, token: u32) -> bool {
     let small = text.to_lowercase();
     // An app can have a todo list.
     let is_todo = has_word(text, "TODO") || small == "todo" || small.starts_with("todo:");
-    let is_missing = is_todo || MISSING.iter().any(|start| small.starts_with(start));
+    // `export is not implemented yet`, but not `not implemented for bytes`: that is an answer.
+    let end = small.trim_end_matches(['.', '!']);
+    let end = AFTER.iter().find_map(|word| end.strip_suffix(word));
+    let end = end.unwrap_or(small.trim_end_matches(['.', '!']));
+    let is_missing = |words: &&str| small.starts_with(words) || end.ends_with(words);
+    let is_missing = is_todo || MISSING.iter().any(is_missing);
     code.kind(token) == TokenKind::Text && is_missing
 }
 
@@ -135,6 +149,24 @@ fn is_abstract(code: &Code<'_>, token: u32) -> bool {
     let owner = around.and_then(|own| own.owner);
     let owner = owner.and_then(|owner| tree.items.get(owner as usize));
     owner.is_some_and(|owner| owner.kind == ItemKind::Type)
+}
+
+/// True when the marks `old` and `now` share at least half of the words of the shorter one. One without
+/// words can have meant anything.
+pub(super) fn is_reworded(old: &str, now: &str) -> bool {
+    let words = |text: &str| -> BTreeSet<String> {
+        let own = text.split_once(WITHOUT).map_or(text, |(_, rest)| rest);
+        // The first one is the mark.
+        words_of(own).skip(1).collect()
+    };
+    let (old, now) = (words(old), words(now));
+    old.intersection(&now).count() * 2 >= old.len().min(now.len())
+}
+
+/// The first words of a mark of open work. The words behind them can change without new work.
+pub(super) fn open_kind(text: &str) -> Option<&'static str> {
+    let word = OPEN.iter().find(|word| has_word(text, word))?;
+    text[word.len()..].starts_with(WITHOUT).then_some(word)
 }
 
 /// The word of open work without an issue, a link or a ticket.

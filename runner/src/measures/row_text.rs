@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{Level, Limit, RunWhen, Scope};
+use super::{Counted, Level, Limit, RunWhen, Scope};
 use crate::engine::answer::{Claim, LooksAt};
 use crate::engine::facts::FactGroup;
 
@@ -49,6 +49,12 @@ pub struct RowText {
     pub proof: String,
     /// The made input that shows both sides of its limit.
     pub limit_test: Option<String>,
+    /// Whether a finding beyond the limit is only counted, or from which value on it is not. For weak
+    /// rows on whose findings nobody acted when people judged them. The limit stays as it is.
+    pub counted: Option<Counted>,
+    /// The project set the limit itself, so it wants to hear of what is beyond.
+    #[serde(skip)]
+    pub has_own_limit: bool,
     /// It never runs unless a project turns it on.
     #[serde(default)]
     pub off: bool,

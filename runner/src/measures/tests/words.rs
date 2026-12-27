@@ -182,6 +182,21 @@ pub(super) fn may_fail(name: &str) -> bool {
     words.iter().any(fails) || words.windows(2).any(is_test)
 }
 
+/// True when the name says so in a word that code of a product hardly has: `assert_same`.
+pub(super) fn surely_fails(name: &str) -> bool {
+    const WORDS: &[&str] = &["assert", "expect", "fail", "require", "should"];
+    words_of(name).any(|word| WORDS.iter().any(|start| word.starts_with(start)))
+}
+
+/// The packages that run tests. Product code does not import them.
+pub(super) const RUNNERS: &[&str] = &[
+    "pytest",
+    "testing",
+    "vitest",
+    "@jest/globals",
+    "@playwright/test",
+];
+
 /// Settings that a test runner makes, by which product code can tell that a test runs.
 pub(super) const RUNNER_NAMES: &[&str] = &[
     "PYTEST_CURRENT_TEST",

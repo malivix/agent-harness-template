@@ -9,7 +9,7 @@ use super::super::marks::remark::{Remark, is_explained};
 use super::super::word_list::words_of;
 use super::caught::Caught;
 use super::{BROAD, LOST, SWALLOWED};
-use crate::engine::facts::{Keyword, Operator, SourceLanguage, TokenKind};
+use crate::engine::facts::{Keyword, Operator, SourceLanguage, TokenKind, TokenSpan};
 
 /// How the words of a name start that tell somebody of the error.
 #[rustfmt::skip]
@@ -43,8 +43,11 @@ const CLEANUP: &[&str] = &[
 /// Rules of linters that forbid a wide handler. A comment that names one is a decision.
 const WAIVED: &[&str] = &["BLE001", "E722", "broad-except", "broad-exception-caught"];
 
-/// Calls whose failure is no news: a message that nobody can read, and a receiver that is gone.
-const UNHEARD: &[&str] = &["write", "writeln", "send", "inspect_err"];
+/// Calls whose failure is no news: a receiver that is gone, and an error that was looked at.
+const UNHEARD: &[&str] = &["send", "inspect_err"];
+
+/// Macros whose failure is no news: a message that nobody can read. `fs::write` is none of them.
+const MESSAGES: &[&str] = &["write", "writeln"];
 
 /// The most tokens of a chain that are read.
 const FAR: u32 = 400;
@@ -82,8 +85,11 @@ pub(super) fn judge(code: &Code<'_>, own: &Caught<'_>, remarks: &[Remark<'_>]) -
             &format!("{what}: `{quote}`"),
         ))
     };
-    let is_plain =
-        !own.is_root && (own.first..own.body.start).any(|at| PLAIN.contains(&code.text(at)));
+    let head = own.first..own.body.start;
+    let plain = head.filter(|&at| PLAIN.contains(&code.text(at))).count();
+    let is_plain = !own.is_root && plain > 0;
+    // Of two kinds nobody learns which one it was.
+    let says_all = is_plain && plain == 1;
     if does == Does::Nothing && (is_plain || is_cleanup(code, own.first)) {
         return None;
     }
@@ -99,7 +105,7 @@ pub(super) fn judge(code: &Code<'_>, own: &Caught<'_>, remarks: &[Remark<'_>]) -
         }
         new_error(code, own, at).filter(|_| at > asked)
     });
-    if let Some(error) = errors.find(|error| !is_plain && !holds(error.clone())) {
+    if let Some(error) = errors.find(|error| !says_all && !holds(error.clone())) {
         let quote = code.quote(error.start, error.end);
         let text = format!("a new error without its cause: `{quote}`");
         return Some(Mark::new(LOST, code.line(error.start), &text));
@@ -109,7 +115,7 @@ pub(super) fn judge(code: &Code<'_>, own: &Caught<'_>, remarks: &[Remark<'_>]) -
     }
     let is_go = code.file.language == SourceLanguage::Go;
     // A `false` tells the caller that it failed.
-    let is_told = || body().any(|at| code.text(at) == "false");
+    let is_told = || body().any(|at| code.text(at) == "false") || gives_named(code, own);
     if is_go && does == Does::Default && own.is_own && !is_told() {
         return mark(SWALLOWED, "an error becomes a normal result");
     }
@@ -124,6 +130,30 @@ pub(super) fn judge(code: &Code<'_>, own: &Caught<'_>, remarks: &[Remark<'_>]) -
         return mark(BROAD, "takes every error and tells nobody");
     }
     None
+}
+
+/// True for a bare `return` in a function of Go that has the error as a named result.
+fn gives_named(code: &Code<'_>, own: &Caught<'_>) -> bool {
+    let mut words = own.body.clone();
+    let mut words = words
+        .by_ref()
+        .filter(|&at| code.kind(at) != TokenKind::LineEnd);
+    let is_bare = words
+        .next()
+        .is_some_and(|at| code.is_word(at, Keyword::Return));
+    if !is_bare || words.next().is_some() {
+        return false;
+    }
+    let functions = code.file.tree.functions.iter();
+    let around =
+        functions.filter(|mark| mark.span.first <= own.first && own.first <= mark.span.last);
+    // The innermost one starts last.
+    let result = around
+        .max_by_key(|mark| mark.span.first)
+        .and_then(|mark| mark.result);
+    result.is_some_and(|TokenSpan { first, last }| {
+        (first..=last).any(|at| own.names.contains(&code.text(at)))
+    })
 }
 
 /// True for `.cancel().catch(`.
@@ -264,12 +294,17 @@ pub(super) fn dropped(code: &Code<'_>, remarks: &[Remark<'_>], marks: &mut Vec<M
                 // This error has no place for a cause.
                 && code.quote(token + 5, token + 8) != "fmt::Error"
         };
+        let is_unheard = |at: u32| {
+            let own = code.text(at);
+            let is_macro = || code.is(at + 1, Operator::Not);
+            UNHEARD.contains(&own) || (MESSAGES.contains(&own) && is_macro())
+        };
         let is_dropped = || {
             let before = code.text(first.wrapping_sub(1));
             word == "ok"
                 && code.is(token + 3, Operator::Semicolon)
                 && matches!(before, ";" | "{" | "}" | "")
-                && !near.clone().any(|at| UNHEARD.contains(&code.text(at)))
+                && !near.clone().any(is_unheard)
         };
         let (kind, what) = if is_lost() {
             (LOST, "a new error without its cause")

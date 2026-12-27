@@ -25,6 +25,7 @@ claim = "presence"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
+counted = "always"
 run = "ci"
 languages = ["any"]
 facts = ["change", "settings"]
@@ -89,7 +90,7 @@ languages = ["any"]
 facts = ["history", "change", "settings"]
 trust = "exact against the written rule"
 computes = "One regular expression for the header and a trailer parser per commit from merge base to head; O(commits x message length)."
-threshold = "0; header at most 72 characters"
+threshold = "0; header at most 72 characters; only where harness/project.toml or 80 of the last 100 headers keep the rules"
 unknown_when = "shallow or partial clone"
 fault = "A header of 73 characters."
 lookalike = "A header of 72 characters with a letter of several bytes."

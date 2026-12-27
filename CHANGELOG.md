@@ -12,6 +12,9 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 **What is new**
 
 - `harness verify` also computes measures about your change in the new step `measures`. It only reports. An upgrade names the steps that your `harness/gates.toml` lacks and where to copy them from. Nearly all new measures are weak so far: the last lines of a run give only the number of their findings, and `profile.md` in the run folder names them.
+- `profile.md` starts with what you may want to act on. Pure numbers, such as the length of a function or a total of the project, are in its last table and are never called worse. To be told about one, set your own limit for it.
+- A test counts as weaker only when a check is surely lost. A stricter check, or a test that you split, renamed or moved with its checks, is not named.
+- The form of commit messages is judged only in projects that use it.
 - With the step `measures`, what your change made worse takes at most 8 lines, not 10.
 - A copied-code check that cannot read a file, for example one above 8 MiB, names the file and does not fail the run. Leave such a file out with `[duplicates] skip` in `harness/project.toml`.
 - A line break in a file name cannot start a line of its own in the output of a check.

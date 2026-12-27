@@ -777,6 +777,81 @@ fn what_a_setup_program_reads_or_imports_is_behind_it() {
     assert_eq!(below("pkg/core.py", "y = 2\n"), NONE_NEW);
 }
 
+/// Each form of an import leads to the file that it names.
+#[test]
+fn each_form_of_an_import_in_a_setup_program_is_followed() {
+    let deps = ("deps.py", "NEEDS = ['requests']\n");
+    let asks = |import: &str| {
+        let program =
+            format!("from setuptools import setup\n{import}\nsetup(install_requires=N)\n");
+        behind(
+            &[("setup.py", &program), deps],
+            &[("deps.py", "NEEDS = ['flask']\n")],
+        )
+    };
+    for import in [
+        "from deps import (VERSION,\n    NEEDS)",
+        "from deps import (\n    VERSION,  # its own\n    NEEDS,\n)",
+        "from deps import VERSION, \\\n    NEEDS",
+        "from deps \\\n    import NEEDS",
+        "import os; from deps import NEEDS",
+        "try: from deps import NEEDS\nexcept ImportError: pass",
+        "from deps import(NEEDS)",
+        "from  deps\timport  NEEDS",
+        "from . import deps",
+        "from .deps import NEEDS",
+        "import os, \\\n    deps",
+        "from importlib import import_module\nN = import_module('deps').NEEDS",
+        "import importlib\nN = importlib.import_module( \"deps\" ).NEEDS",
+        "N = __import__('deps').NEEDS",
+        // The name only has the letters of `version` in it.
+        "from deps import conversions",
+        "import deps\nN = deps.conversions",
+    ] {
+        assert_eq!(asks(import), UNKNOWN, "{import}");
+    }
+    for import in [
+        "from deps import (VERSION,\n    get_version)",
+        "from deps import __version__",
+        "import deps\nV = deps.version",
+        "fromdeps = 1\nimporter = 2",
+    ] {
+        assert_eq!(asks(import), NONE_NEW, "{import}");
+    }
+}
+
+/// A name can start with a digit, as a version does.
+#[test]
+fn a_package_whose_name_starts_with_a_digit_is_a_name() {
+    let of = |old: &str, now: &str| {
+        let before = [("requirements.txt", "-r base.txt\n"), ("base.txt", old)];
+        behind(&before, &[("base.txt", now)])
+    };
+    for name in ["2captcha-python", "3to2", "4suite-xml", "7zip"] {
+        assert_eq!(of("requests\n", &format!("{name}\n")), UNKNOWN, "{name}");
+    }
+    for version in [
+        "2.1",
+        "2.0rc1",
+        "2.0.0-beta.1",
+        "1.0.post1.dev3",
+        "3.x",
+        "2024.1",
+    ] {
+        let now = format!("requests=={version}\n");
+        assert_eq!(of("requests==1.0\n", &now), NONE_NEW, "{version}");
+    }
+}
+
+/// `go.sum` has a line for each version that somebody once asked for.
+#[test]
+fn the_hashes_of_go_are_not_counted_as_packages() {
+    let line = |version| format!("example.com/a v{version} h1:AAAA=\n");
+    let (old, now) = (line("1.0.0"), line("1.0.0") + &line("1.1.0"));
+    let case = case(&[("go.sum", &old)], &[("go.sum", &now)]);
+    assert_eq!(words("dependency-graph-counts", &case), ["not here"]);
+}
+
 /// Each text is read once, and each changed list is looked at once for a program.
 #[test]
 fn many_files_behind_a_setup_program_take_linear_work() {

@@ -8,7 +8,9 @@ use super::code::Code;
 use super::remark::{Remark, has_words};
 use super::{ESCAPE, Mark, SILENCE};
 use crate::checks::change_view::escapes::{BLANKETS, ESCAPES};
-use crate::engine::facts::{FunctionFlags, Keyword, Operator, SourceLanguage, TokenSpan};
+use crate::engine::facts::{
+    FunctionFlags, Keyword, MemberKind, Operator, SourceLanguage, TokenSpan,
+};
 
 /// The fewest words of a reason.
 const REASON: usize = 3;
@@ -185,25 +187,38 @@ fn python(code: &Code<'_>, found: &mut Vec<Mark>) {
     }
 }
 
-/// `any` as the type of a parameter that other packages see.
+/// `any` in the type of a parameter that other packages see, and in the type of a field.
 fn go(code: &Code<'_>, found: &mut Vec<Mark>) {
     let tree = code.file.tree;
+    let mut check = |name: Option<u32>, written: Option<TokenSpan>| {
+        let Some(TokenSpan { first, last }) = written else {
+            return;
+        };
+        // `args ...any` takes what a text is made of.
+        let is_any = |at: u32| {
+            code.text(at) == "any" && code.text(at.wrapping_sub(1)) != "..."
+                || code.text(at) == "interface" && code.mate(at + 1) == Some(at + 2)
+        };
+        if (first..=last).any(is_any) && !code.is_test(first) {
+            // `a, b any` are two names with the type of `a any` and `b any`.
+            let name = name.map_or("", |name| code.text(name));
+            let quoted = code.quote(first, last + 1);
+            let text = format!("{name} {quoted}");
+            found.push(Mark::new(ESCAPE, code.line(first), text.trim_start()));
+        }
+    };
     let functions = tree.functions.iter();
     for own in functions.filter(|own| own.flags.has(FunctionFlags::PUBLIC)) {
-        let mut last_type = None;
         for parameter in own.parameters.of(&tree.parameters) {
-            let Some(TokenSpan { first, last }) = parameter.written else {
-                continue;
-            };
-            let is_any = first == last && code.text(first) == "any"
-                || last == first + 2 && code.text(first) == "interface";
-            // `a, b any` is one type for two names.
-            let is_same = last_type.replace(first) == Some(first);
-            if is_any && !is_same && !code.is_test(first) {
-                let text = code.quote(parameter.name.unwrap_or(first), last + 1);
-                found.push(Mark::new(ESCAPE, code.line(first), &text));
-            }
+            check(parameter.name, parameter.written);
         }
+    }
+    for own in tree
+        .members
+        .iter()
+        .filter(|own| own.kind == MemberKind::Field)
+    {
+        check(Some(own.name), own.written);
     }
 }
 

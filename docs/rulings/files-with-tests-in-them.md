@@ -1,0 +1,1 @@
+- files-with-tests-in-them: **Proposed.** A file that imports a test library, such as pytest, `testing` or vitest, is test code wherever it lies. So a helper in it can assert for a test, and its values are not values of the product.

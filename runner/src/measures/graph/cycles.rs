@@ -5,6 +5,9 @@
 //! two old groups: with only old imports and imports inside of old groups, every group would be a
 //! part of an old one. So each finding has the line that closed the circle. One more import between
 //! two files that needed each other before is no new cycle.
+//!
+//! In Rust only files of one crate can form a circle, and the compiler reads a crate as a whole. So no
+//! such circle is reported there. The size of the largest group counts it.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -15,7 +18,7 @@ use super::twins::{Twins, renames};
 use crate::engine::answer::{
     BaseMatch, BaseValue, Finding, Gap, Place, Reason, Rests, Sides, Value,
 };
-use crate::engine::facts::SideSet;
+use crate::engine::facts::{SideSet, SourceLanguage};
 use crate::engine::{Components, Graph, Grouped, Project, Work};
 use crate::measures::meaning::Meaning;
 use crate::measures::{Answers, MeasureId, View};
@@ -66,6 +69,12 @@ impl<'a> Groups<'a> {
     /// True when a certain way leads from `from` to `to`.
     fn leads(&self, from: u32, to: u32, work: &Work) -> Result<bool, Reason> {
         Ok(self.graph.reach_from(&[from], work)?.contains(to))
+    }
+
+    /// True for a module whose circles are no fault: one of a Rust crate.
+    fn is_free(&self, module: u32) -> bool {
+        let path = self.side.path(module);
+        path.and_then(SourceLanguage::of) == Some(SourceLanguage::Rust)
     }
 
     /// The size of the largest group, or 0 without any cycle.
@@ -120,11 +129,13 @@ impl<'a> Before<'a> {
     fn new_way<'h>(&self, head: &'h Groups<'_>, work: &Work) -> Result<Option<&'h Gap>, Reason> {
         let edges = head.side.edges.iter();
         let joins = edges
+            .filter(|edge| !head.is_free(edge.from))
             .filter(|edge| self.is_closed_by(**edge) && head.of(edge.from) != head.of(edge.to));
         let (mut to, mut from): (Vec<u32>, Vec<u32>) =
             joins.map(|edge| (edge.from, edge.to)).unzip();
-        to.extend(&self.fresh);
-        from.extend(&self.fresh);
+        let fresh = self.fresh.iter().filter(|module| !head.is_free(**module));
+        to.extend(fresh.clone());
+        from.extend(fresh);
         head.open_way(&from, &to, work)
     }
 
@@ -178,9 +189,13 @@ fn new_cycles(
     out: &mut Answers<'_>,
 ) -> Result<(), Reason> {
     let work = view.work();
-    out.looked(NEW, head.side.edges.len() as u64);
+    let asked = || {
+        let edges = head.side.edges.iter();
+        edges.filter(|edge| !head.is_free(edge.from))
+    };
+    out.looked(NEW, asked().count() as u64);
     let mut inside: HashMap<u32, Vec<Edge>> = HashMap::new();
-    for edge in &head.side.edges {
+    for edge in asked() {
         if let Some(part) = head
             .of(edge.from)
             .filter(|&part| head.of(edge.to) == Some(part))

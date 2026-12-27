@@ -1,13 +1,13 @@
 //! The `Seen` type, and what of it is new.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::super::changed::{Pool, change_of, changed};
 use super::super::{Answers, MeasureId, UnitName, View};
-use crate::engine::Project;
 use crate::engine::answer::{BaseMatch, Finding, LineRange, Place, Reason, Sides, Value};
-use crate::engine::facts::{FileRecord, NameId, SideSet, SourceFile};
+use crate::engine::facts::{FileRecord, NameId};
 
 /// Something that a row found in one version of a file.
 #[derive(Clone, Copy, Debug)]
@@ -25,12 +25,6 @@ type Group<'a> = (&'a Arc<Path>, u16, NameId, Vec<bool>);
 /// Makes the text of a finding.
 type Words<'a> = dyn Fn(&Seen) -> String + 'a;
 
-/// True for a version that the change made or replaced. The others hold nothing new.
-pub(in crate::measures) fn is_changed(file: &SourceFile) -> bool {
-    let bases = (0..4).fold(SideSet::default(), |all, at| all.with(SideSet::base(at)));
-    !(file.side.has(SideSet::HEAD) && file.side.has(bases))
-}
-
 /// What `unit` noted for the row at `row` or, without one, for all rows.
 pub(in crate::measures) fn noted(unit: UnitName, record: &FileRecord) -> Vec<Seen> {
     let seen = record.notes_of(unit).iter().filter_map(|note| {
@@ -43,18 +37,6 @@ pub(in crate::measures) fn noted(unit: UnitName, record: &FileRecord) -> Vec<See
     seen.collect()
 }
 
-/// The records of changed files of one side. One that a tool wrote or that comes from elsewhere has no
-/// finding, so what it had at a base must not pay for one either.
-pub(in crate::measures) fn changed<'a>(
-    view: &View<'a>,
-    side: &'a Project,
-) -> impl Iterator<Item = (&'a SourceFile, &'a FileRecord)> {
-    let set = view.sources();
-    let records = side.records().iter();
-    let files = records.filter_map(|record| Some((set.file(record.file)?, &**record)));
-    files.filter(|(file, _)| is_changed(file) && file.class.may_get_finding())
-}
-
 /// Reports what `seen` finds in the changed files of the head. What a merge base had anywhere in
 /// the changed files is old, so code that only moved is not new.
 pub(in crate::measures) fn report(
@@ -64,23 +46,21 @@ pub(in crate::measures) fn report(
     words: &Words<'_>,
     out: &mut Answers<'_>,
 ) -> Result<(), Reason> {
-    let mut pools: Vec<HashMap<(u16, NameId), u32>> = Vec::new();
+    let mut pools = Vec::new();
     for base in view.bases()? {
-        let mut pool = HashMap::new();
+        let mut pool = Pool::new();
         for (_, record) in changed(view, base) {
             let own = seen(record);
             view.work().draw(own.len() as u64)?;
             for one in own {
-                *pool.entry((one.row, one.name)).or_default() += 1;
+                pool.add((one.row, one.name));
             }
         }
         pools.push(pool);
     }
-    let files = &view.sources().change.files;
     let mut here: Vec<(bool, &Arc<Path>, Seen)> = Vec::new();
     for (file, record) in changed(view, view.head()) {
-        let change = files.binary_search_by(|own| own.path.cmp(&file.path));
-        let change = change.ok().and_then(|at| files.get(at));
+        let change = change_of(view.sources(), &file.path);
         let own = seen(record);
         view.work().draw(own.len() as u64)?;
         here.extend(own.into_iter().map(|one| {
@@ -94,10 +74,8 @@ pub(in crate::measures) fn report(
     // The same thing in one file is one finding with its number of places.
     let mut groups: BTreeMap<Group<'_>, (Seen, u64)> = BTreeMap::new();
     for (_, path, one) in here {
-        let old = pools.iter_mut().map(|pool| {
-            let left = pool.get_mut(&(one.row, one.name)).filter(|left| **left > 0);
-            left.map(|left| *left -= 1).is_some()
-        });
+        let old = pools.iter_mut();
+        let old = old.map(|pool| pool.take(&(one.row, one.name)) == BaseMatch::There);
         let key = (path, one.row, one.name, old.collect());
         let group = groups.entry(key).or_insert((one, 0));
         group.0.line = group.0.line.min(one.line);

@@ -3,6 +3,7 @@
 //! runner was built from.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::exit::HarnessError;
 
@@ -51,6 +52,15 @@ impl Source {
     /// empty when there is none.
     #[must_use]
     pub fn origin(&self) -> (String, String) {
+        // The folder that this runner was built from is asked once.
+        static BUILT_IN: OnceLock<(String, String)> = OnceLock::new();
+        if self.dir == built_in() {
+            return BUILT_IN.get_or_init(|| self.ask_origin()).clone();
+        }
+        self.ask_origin()
+    }
+
+    fn ask_origin(&self) -> (String, String) {
         let url = self.origin_url();
         let commit = (!url.is_empty()).then(|| self.commit_on_origin());
         (url, commit.flatten().unwrap_or_default())

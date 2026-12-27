@@ -1,0 +1,276 @@
+# Each `if` is one more. The look-alike gains five exits that only pass on an error.
+
+[rust.fault]
+found = ["src/a.rs:1 run = 14"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..13@
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..8@
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 9"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..8@
+    work()?; // @1..5@
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..8@
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 11"]
+[rust.beyond.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..10@
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..9@
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 run = 10"]
+[rust.within.files]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..9@
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+fn run() {
+    if ready { work(); } // @1..8@
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 run = 14"]
+[python.fault.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..13@
+'''
+[python.fault.base]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..8@
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 run = 9"]
+[python.lookalike.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..8@
+    try: work()
+    except Exception: raise
+    try: work()
+    except Exception: raise
+    try: work()
+    except Exception: raise
+    try: work()
+    except Exception: raise
+    try: work()
+    except Exception: raise
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..8@
+'''
+
+[python.beyond]
+found = ["src/a.py:1 run = 11"]
+[python.beyond.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..10@
+'''
+[python.beyond.base]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..9@
+'''
+
+[python.within]
+found = ["src/a.py:1 run = 10"]
+[python.within.files]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..9@
+'''
+[python.within.base]
+"src/a.py" = '''
+def run():
+    if ready: work() # @1..8@
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 14"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..13@
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..8@
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 9"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..8@
+  try { work(); } catch (e) { throw e; } // @1..5@
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..8@
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 11"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..10@
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..9@
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 run = 10"]
+[typescript.within.files]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..9@
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+function run() {
+  if (ready) { work(); } // @1..8@
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 run = 14"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..13@
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..8@
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 run = 9"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..8@
+	if err := work(); err != nil {
+		return err
+	}
+	if err := work(); err != nil {
+		return err
+	}
+	if err := work(); err != nil {
+		return err
+	}
+	if err := work(); err != nil {
+		return err
+	}
+	if err := work(); err != nil {
+		return err
+	}
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..8@
+}
+'''
+
+[go.beyond]
+found = ["src/a.go:3 run = 11"]
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..10@
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..9@
+}
+'''
+
+[go.within]
+found = ["src/a.go:3 run = 10"]
+[go.within.files]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..9@
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+func run() {
+	if ready { work() } // @1..8@
+}
+'''

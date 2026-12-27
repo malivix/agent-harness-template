@@ -12,6 +12,7 @@ use super::known::{Known, Packages};
 use super::names::{Names, package_of};
 use super::optional;
 use super::steady::Steady;
+use crate::counted;
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Reason};
 use crate::engine::facts::{
     FileId, ImportKind, NameId, PathClass, SideSet, SourceFile, SourceLanguage,
@@ -38,6 +39,9 @@ struct First {
     place: Place,
     is_test: bool,
 }
+
+/// Whether a file lists its packages itself. A file with one text on both sides is one file.
+type Scripts = HashMap<FileId, bool>;
 
 /// The path, the import, whether it stands in a test, and when it counts.
 type Mark<'p> = (&'p Path, NameId, bool, ImportKind);
@@ -73,6 +77,7 @@ impl Doubt<'_> {
 
     /// What a doubt has on both sides, when its file had the path `path` at the base.
     fn mark<'p>(&self, path: &'p Path) -> Mark<'p> {
+        counted::add(1);
         (path, self.import, self.is_test, self.kind)
     }
 
@@ -94,14 +99,13 @@ impl<'a> Loose<'a> {
         project: &'a Project,
         (formats, side): (&Formats, SideSet),
         view: &View<'a>,
+        scripts: &mut Scripts,
     ) -> Result<Self, Reason> {
         let graph = project.imports(view.work())?;
         let mut packages = Packages::new(formats, view.sources(), side);
         packages.hear(&python_imports(project, graph));
         let mut cache: HashMap<(&Path, &str), Known> = HashMap::new();
         let mut optional: (Option<FileId>, HashSet<u32>) = Default::default();
-        // Whether the last file lists its packages itself.
-        let mut script: Option<(FileId, bool)> = None;
         let unread = Unread::of(view, (project, side), |file| {
             is_judged(file) && file.language != Some(SourceLanguage::Rust)
         })?;
@@ -156,11 +160,11 @@ impl<'a> Loose<'a> {
                 kind: import.kind,
                 line: import.line,
             };
-            let is_script = match script.filter(|(last, _)| *last == from) {
-                Some((_, is_script)) => is_script,
+            let is_script = match scripts.get(&from) {
+                Some(is_script) => *is_script,
                 None => family == Family::Python && names_its_own(view, file)?,
             };
-            script = Some((from, is_script));
+            scripts.insert(from, is_script);
             if is_script {
                 continue;
             }
@@ -328,12 +332,14 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
 }
 
 fn judge(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let head = Loose::new(view.head(), (view.formats()?, SideSet::HEAD), view)?;
+    let mut scripts = Scripts::new();
+    let now = (view.formats()?, SideSet::HEAD);
+    let head = Loose::new(view.head(), now, view, &mut scripts)?;
     let bases = view.bases().unwrap_or_default().iter();
     let bases = bases.zip(view.base_formats().unwrap_or_default());
-    let bases = bases
-        .enumerate()
-        .map(|(at, (base, formats))| Loose::new(base, (formats, SideSet::base(at)), view));
+    let bases = bases.enumerate().map(|(at, (base, formats))| {
+        Loose::new(base, (formats, SideSet::base(at)), view, &mut scripts)
+    });
     let bases: Vec<_> = bases.collect::<Result<_, _>>()?;
     let moved = renames(view.sources());
     let old = view.bases().unwrap_or_default().iter();

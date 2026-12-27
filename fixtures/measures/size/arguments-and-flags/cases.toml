@@ -1,0 +1,245 @@
+# The look-alike is a method with five parameters and the value that it is called on.
+
+[rust.fault]
+found = ["src/a.rs:1 open = 6"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8, a4: u8, deep: bool) {
+    work();
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8, a4: u8) {
+    work();
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:2 open = 5"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+impl Door {
+    fn open(&self, a0: u8, a1: u8, a2: u8, a3: u8, a4: u8) {}
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+impl Door {
+    fn open(&self, a0: u8, a1: u8, a2: u8, a3: u8) {}
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 open = 6"]
+[rust.beyond.files]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8, a4: u8, a5: u8) {
+    work();
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8, a4: u8) {
+    work();
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 open = 5"]
+[rust.within.files]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8, a4: u8) {
+    work();
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+fn open(a0: u8, a1: u8, a2: u8, a3: u8) {
+    work();
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 open = 6"]
+[python.fault.files]
+"src/a.py" = '''
+def open(a0, a1, a2, a3, a4, deep=False):
+    work()
+'''
+[python.fault.base]
+"src/a.py" = '''
+def open(a0, a1, a2, a3, a4):
+    work()
+'''
+
+[python.lookalike]
+found = ["src/a.py:2 open = 5"]
+[python.lookalike.files]
+"src/a.py" = '''
+class Door:
+    def open(self, a0, a1, a2, a3, a4): pass
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+class Door:
+    def open(self, a0, a1, a2, a3): pass
+'''
+
+[python.beyond]
+found = ["src/a.py:1 open = 6"]
+[python.beyond.files]
+"src/a.py" = '''
+def open(a0, a1, a2, a3, a4, a5):
+    work()
+'''
+[python.beyond.base]
+"src/a.py" = '''
+def open(a0, a1, a2, a3, a4):
+    work()
+'''
+
+[python.within]
+found = ["src/a.py:1 open = 5"]
+[python.within.files]
+"src/a.py" = '''
+def open(a0, a1, a2, a3, a4):
+    work()
+'''
+[python.within.base]
+"src/a.py" = '''
+def open(a0, a1, a2, a3):
+    work()
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 open = 6"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number, a4: number, deep: boolean) {
+  work();
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number, a4: number) {
+  work();
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:2 open = 5"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+class Door {
+  open(a0: number, a1: number, a2: number, a3: number, a4: number) {}
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+class Door {
+  open(a0: number, a1: number, a2: number, a3: number) {}
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 open = 6"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number) {
+  work();
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number, a4: number) {
+  work();
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 open = 5"]
+[typescript.within.files]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number, a4: number) {
+  work();
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+function open(a0: number, a1: number, a2: number, a3: number) {
+  work();
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 open = 6"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int, a4 int, deep bool) {
+	work()
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int, a4 int) {
+	work()
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:3 open = 5"]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+func (d *Door) open(a0 int, a1 int, a2 int, a3 int, a4 int) {}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+func (d *Door) open(a0 int, a1 int, a2 int, a3 int) {}
+'''
+
+[go.beyond]
+found = ["src/a.go:3 open = 6"]
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int, a4 int, a5 int) {
+	work()
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int, a4 int) {
+	work()
+}
+'''
+
+[go.within]
+found = ["src/a.go:3 open = 5"]
+[go.within.files]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int, a4 int) {
+	work()
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+func open(a0 int, a1 int, a2 int, a3 int) {
+	work()
+}
+'''

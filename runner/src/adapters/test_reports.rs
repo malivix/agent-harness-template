@@ -23,6 +23,10 @@ impl Adapter for TestReports {
         "test_reports"
     }
 
+    fn reads_reports(&self) -> bool {
+        true
+    }
+
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
         Ok(answer(request, |row, report| match (row, report.form) {
             (

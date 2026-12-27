@@ -60,7 +60,7 @@ fn project(name: &str, base: &[(&str, &str)], files: &[(&str, &str)]) -> Fixture
         fixture.write(file, text);
     }
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     for (file, text) in files {
         fixture.write(file, text);
     }
@@ -137,7 +137,7 @@ fn an_edit_that_does_not_fit_the_other_copy_is_silent() {
     assert_eq!(of("fits", &fixed, &two), ["b.py:5 new"]);
     // Lines above the other copy move it.
     assert_eq!(
-        of("moved", &fixed, &format!("x = 1\n\n\n{two}")),
+        of("shifted", &fixed, &format!("x = 1\n\n\n{two}")),
         ["b.py:8 new"]
     );
     assert_eq!(of("gone", &fixed, "x = 1\n"), ["clear"]);

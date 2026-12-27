@@ -25,7 +25,7 @@ fn repository(name: &str, files: &[(&str, &str)]) -> Fixture {
         fixture.write(path, text);
     }
     fixture.commit("base");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture
 }
 
@@ -385,7 +385,7 @@ fn the_base_of_random_changes_equals_the_commit() {
             fixture.write(name, &short_text(&mut random));
         }
         let base = fixture.commit("base");
-        fixture.git(&["checkout", "-q", "-b", "feat"]);
+        fixture.branch("feat");
         for step in 0..14 {
             let path = fixture.root().join(random.pick(&names).unwrap());
             match random.below(8) {
@@ -566,6 +566,7 @@ fn a_change_cannot_take_its_files_out_of_view() {
         ("a.go", "package a\n"),
         ("made.go", made.as_str()),
         ("b.go", "package b\n\nfunc F() {}\n"),
+        ("vendor/old.go", "package v\n\nfunc V() {}\n"),
     ];
     let fixture = repository("source_generated", &files);
     fixture.write("a.go", &format!("{mark}package a\n"));
@@ -597,15 +598,29 @@ fn a_change_cannot_take_its_files_out_of_view() {
     assert_eq!(class("vendor/sub/new.go"), (PathClass::Vendored, None));
 
     fixture.write("made.go", "package a\n\nfunc G() {}\n");
+    fixture.git(&["mv", "vendor/old.go", "own.go"]);
     let later = list(&fixture, "main");
-    let old_mark = versions(&later, "made.go");
+    // Somebody writes it by hand now. What stood there before is old, so both versions count.
+    for (path, old) in [("made.go", "made.go"), ("own.go", "vendor/old.go")] {
+        let head = versions(&later, path)[0];
+        assert_eq!(
+            (head.class, head.new_class),
+            (PathClass::Product, None),
+            "{path}"
+        );
+        let old = versions(&later, old).pop().unwrap();
+        assert!(!old.side.has(SideSet::HEAD));
+        assert_eq!(
+            (old.class, old.new_class),
+            (PathClass::Product, None),
+            "{path}"
+        );
+    }
+    fixture.git(&["rm", "-q", "-f", "own.go"]);
+    let gone = list(&fixture, "main");
     assert_eq!(
-        (old_mark[0].class, old_mark[0].new_class),
-        (PathClass::Generated, Some(PathClass::Product))
-    );
-    assert_eq!(
-        (old_mark[1].class, old_mark[1].new_class),
-        (PathClass::Generated, None)
+        versions(&gone, "vendor/old.go")[0].class,
+        PathClass::Vendored
     );
 
     let alone = sources_with(fixture.root(), Some("nope"), &Limits::gate(), &|_| None).unwrap();

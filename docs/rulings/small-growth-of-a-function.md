@@ -1,0 +1,3 @@
+- small-growth-of-a-function: **Proposed.** `function-length` marks a function that was there before only when it grew by more than 2 lines. A new function over the limit is marked as before.
+  - Of 482 marks for growth in 700 commits of 7 public projects, 155 were for one or two lines. 14 % of those had a new branch, against 40 % at three lines. Without them 571 of 726 marks are left.
+  - Growth by two lines in each of many changes stays silent. In the same commits 9 of 456 functions grew only that way.

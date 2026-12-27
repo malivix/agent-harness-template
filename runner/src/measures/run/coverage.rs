@@ -1,6 +1,6 @@
 //! What the answer of a row rests on, from the scope of the row.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::engine::answer::{
@@ -8,6 +8,7 @@ use crate::engine::answer::{
 };
 use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, CallLinks, Limits, NameUses, Project, Work};
+use crate::formats::FormatKind;
 use crate::measures::{Row, Scope, ViewParts};
 
 /// Nobody looked at anything.
@@ -20,8 +21,8 @@ pub(super) fn nothing(why: Reason) -> Coverage {
 pub(super) struct Scopes<'a> {
     parts: &'a ViewParts<'a>,
     limits: &'a Limits,
-    /// The paths of the change, old ones too.
-    changed: BTreeSet<&'a Path>,
+    /// The files at a path of the change, old ones too. Each row asks about each file.
+    changed: BitSet,
 }
 
 impl<'a> Scopes<'a> {
@@ -30,10 +31,13 @@ impl<'a> Scopes<'a> {
         let paths = files
             .iter()
             .flat_map(|file| [Some(&file.path), file.old_path.as_ref()]);
+        let paths: BTreeSet<&Path> = paths.flatten().map(|path| &**path).collect();
+        let all = parts.reading.sources.numbered();
+        let changed = all.filter(|(_, file)| paths.contains(&*file.path));
         Self {
             parts,
             limits,
-            changed: paths.flatten().map(|path| &**path).collect(),
+            changed: changed.map(|(id, _)| id.0).collect(),
         }
     }
 
@@ -93,19 +97,22 @@ impl<'a> Scopes<'a> {
         for (id, file) in set.numbered() {
             let is_in_scope = row.text.scope == Scope::Project
                 || near.contains(id.0)
-                || self.changed.contains(&*file.path);
+                || self.changed.contains(id.0);
             // A file that a tool wrote can hold the only user of an item.
             let counts = file.class.may_get_finding() || row.text.claim == Claim::Absence;
             // A file in a language that the row does not read holds nothing for it.
             let is_read = file.language.is_some_and(|language| row.reads(language));
             let is_source = file.side.has(side) && is_read;
             // A link that the change left alone hides nothing.
-            let is_empty = file.look.is_link() && !self.changed.contains(&*file.path);
+            let is_empty = file.look.is_link() && !self.changed.contains(id.0);
             if is_source && is_in_scope && counts && !is_empty {
                 expected.insert(id.0);
             }
         }
         let mut read = BitSet::default();
+        if row.facts.has(FactGroup::Documents) {
+            self.documents(row, side, (&mut expected, &mut read), &mut gaps);
+        }
         for record in project.records() {
             if expected.contains(record.file.0) {
                 read.insert(record.file.0);
@@ -122,12 +129,44 @@ impl<'a> Scopes<'a> {
         SideCoverage::new(expected, read, gaps, links)
     }
 
+    /// The documents in the scope of a row that reads them. No record stands for one.
+    fn documents(
+        &self,
+        row: &Row,
+        side: SideSet,
+        (expected, read): (&mut BitSet, &mut BitSet),
+        gaps: &mut Vec<Gap>,
+    ) {
+        let bases = self.parts.base_formats.into_iter().flatten().enumerate();
+        let mut bases = bases.filter(|(at, _)| side == SideSet::base(*at));
+        let formats = match self.parts.formats {
+            Ok(formats) if side == SideSet::HEAD => Some(formats),
+            _ => bases.next().map(|(_, formats)| formats),
+        };
+        let gaps_of = formats.into_iter().flat_map(|formats| &formats.gaps);
+        let unread: BTreeMap<&Path, &Gap> = gaps_of.map(|gap| (&*gap.path, gap)).collect();
+        for (id, file) in self.parts.reading.sources.numbered() {
+            let is_document = FormatKind::of(&file.path) == Some(FormatKind::Document);
+            let is_in_scope = row.text.scope == Scope::Project || self.changed.contains(id.0);
+            let is_own = file.side.has(side) && file.class.may_get_finding();
+            if !(is_document && is_in_scope && is_own) {
+                continue;
+            }
+            expected.insert(id.0);
+            match unread.get(&*file.path) {
+                Some(gap) => gaps.push((*gap).clone()),
+                None if formats.is_some() => _ = read.insert(id.0),
+                None => {}
+            }
+        }
+    }
+
     /// The changed files and those that import them or are imported by them.
     fn neighbours(&self, side: SideSet, project: &Project) -> Result<BitSet, Reason> {
         let set = &self.parts.reading.sources;
         let changed: BitSet = set
             .numbered()
-            .filter(|(_, file)| file.side.has(side) && self.changed.contains(&*file.path))
+            .filter(|(id, file)| file.side.has(side) && self.changed.contains(id.0))
             .map(|(id, _)| id.0)
             .collect();
         let mut near = changed.clone();

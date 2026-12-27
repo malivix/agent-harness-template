@@ -458,3 +458,19 @@ fn the_base_is_covered_only_when_each_fact_brings_it() {
     let bases: Vec<_> = both.facts.iter().map(|fact| fact.base).collect();
     assert_eq!(bases, [Some(9.0), Some(10.0)]);
 }
+
+#[test]
+fn a_coverage_report_goes_to_the_rows_about_coverage_only() {
+    let rows = [
+        "line-coverage",
+        "error-paths-tested",
+        "function-coverage",
+        "branch-coverage",
+        "crap",
+    ];
+    for path in ["out/lcov.info", "a.lcov", "cover.out"] {
+        assert!(rows.iter().all(|row| super::can_read(row, path)), "{path}");
+        assert!(!super::can_read("useless-operations", path), "{path}");
+    }
+    assert!(!super::can_read("crap", "out/lint.sarif"));
+}

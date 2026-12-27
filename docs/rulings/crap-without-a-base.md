@@ -1,0 +1,1 @@
+- crap-without-a-base: **Proposed.** `crap` marks only a function that is new. For an older one the profile says "not known", because no report tells its score at the merge base. Before, each touched function over the limit was called worse, also when it had been so before.

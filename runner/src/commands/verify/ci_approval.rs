@@ -153,7 +153,7 @@ mod tests {
         fixture.write("a.txt", "a\n");
         fixture.git_init();
         fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         fixture.write("b.txt", "b\n");
         fixture.commit("feat: b");
         fixture.git(&["switch", "--quiet", "main"]);

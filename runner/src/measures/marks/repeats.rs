@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use super::super::changed::changed;
 use super::super::{Answers, MeasureId, View};
 use super::code::Code;
-use super::seen::{self, Seen, changed};
+use super::seen::{self, Seen};
 use super::{CONSTANT, NAME, REPEAT, ROWS};
 use crate::engine::answer::Reason;
 use crate::engine::facts::{

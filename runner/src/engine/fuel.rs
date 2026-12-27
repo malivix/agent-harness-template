@@ -1,6 +1,7 @@
 //! The `Fuel` type.
 
 use super::answer::Reason;
+use crate::counted;
 
 /// The steps that a reader may take for one file or one function. It grows with the size of the
 /// input, so a reader that does more than linear work stops with [`Reason::OutOfFuel`]. That is
@@ -49,6 +50,7 @@ impl Fuel {
     /// [`Reason::OutOfFuel`] when fewer are left, now and at each later call.
     #[inline]
     pub fn draw(&mut self, steps: u64) -> Result<(), Reason> {
+        counted::add(steps);
         if let Some(left) = self.left.checked_sub(steps) {
             self.left = left;
             self.spent += steps;

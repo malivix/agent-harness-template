@@ -542,7 +542,7 @@ fn a_test_change_trailer_moves_the_findings() {
     fixture.write("a_test.py", "def test_a():\n    assert x() == 1\n");
     fixture.git_init();
     let base = fixture.commit("base");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("a_test.py", "def test_a():\n    assert x() == 2\n");
     let files = [PathBuf::from("a_test.py")];
     for (message, wanted) in [

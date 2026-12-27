@@ -1,0 +1,63 @@
+# A new guard returns an error. In the look-alike a test sends the bad value.
+
+[any.fault]
+found = ["src/pay.go:6 Pay = 1"]
+[any.fault.files]
+"src/pay.go" = '''
+package pay
+
+import "errors"
+func Pay(sum int) (int, error) {
+	if sum < 0 {
+		return 0, errors.New("below zero")
+	}
+	return sum, nil
+}
+'''
+"unit.info" = '''
+SF:src/pay.go
+DA:4,2
+DA:5,2
+DA:6,0
+DA:8,2
+end_of_record
+'''
+[any.fault.base]
+"src/pay.go" = '''
+package pay
+
+func Pay(sum int) (int, error) {
+	return sum, nil
+}
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"src/pay.go" = '''
+package pay
+
+import "errors"
+func Pay(sum int) (int, error) {
+	if sum < 0 {
+		return 0, errors.New("below zero")
+	}
+	return sum, nil
+}
+'''
+"unit.info" = '''
+SF:src/pay.go
+DA:4,2
+DA:5,2
+DA:6,1
+DA:8,1
+end_of_record
+'''
+[any.lookalike.base]
+"src/pay.go" = '''
+package pay
+
+func Pay(sum int) (int, error) {
+	return sum, nil
+}
+'''

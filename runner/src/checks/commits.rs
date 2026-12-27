@@ -202,7 +202,7 @@ mod tests {
         fixture.write("README.md", "base\n");
         fixture.git_init();
         let base = fixture.commit("chore: start");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 

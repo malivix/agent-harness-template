@@ -165,10 +165,10 @@ fn add(lines: &mut Vec<Line>, answers: &[(&Row, &Judged)], wanted: Standing) {
                 level: judged.level,
                 row: row.id.0.to_owned(),
                 text: text(row, finding),
-                hint: if wanted == Standing::Open {
-                    " (not known if new)".to_owned()
-                } else {
-                    format!(" (limit: {})", row.text.threshold)
+                hint: match standing::limit(row) {
+                    _ if wanted == Standing::Open => " (not known if new)".to_owned(),
+                    "" => String::new(),
+                    limit => format!(" (limit: {limit})"),
                 },
             });
         }

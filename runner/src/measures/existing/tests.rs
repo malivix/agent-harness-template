@@ -44,7 +44,7 @@ fn project(row: &str, name: &str) -> Fixture {
         fixture.write(file, text);
     }
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     for (file, _) in case.base.iter().flatten() {
         std::fs::remove_file(fixture.root().join(file)).unwrap();
     }
@@ -180,7 +180,7 @@ fn a_protected_list_that_cannot_be_read_is_unknown() {
     fixture.git_init();
     fixture.write("harness/policy.toml", "[[protected]\n");
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.write("a.sh", "echo a\n");
     assert_eq!(
         words(&judged(&fixture, row).outcome),
@@ -211,7 +211,7 @@ fn a_token_that_moved_with_its_file_is_old() {
     let text = format!("A = 1\nB = 2\nC = 3\nD = 4\nKEY = \"{}\"\n", token());
     fixture.write("config.py", &text);
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.git(&["mv", "config.py", "settings.py"]);
     fixture.write("settings.py", &format!("{text}E = 5\n"));
     fixture.commit("refactor: move it");
@@ -272,7 +272,7 @@ fn a_step_that_does_not_say_all_leaves_the_row_open() {
     };
     assert_eq!(
         of("step = 'lint'\nexamined = 3\nstate = 'ok'"),
-        ["unknown: it did not say what it read"]
+        ["unknown: nothing was reported about it"]
     );
     let some = "step = 'lint'\nexamined = 3\nexpected = 5\nstate = 'ok'\nunread = ['b.py']";
     assert_eq!(of(some), ["unknown: a part was not read"]);
@@ -304,7 +304,7 @@ fn a_map_that_was_too_long_is_old_until_it_grows() {
     fixture.git_init();
     fixture.write("AGENTS.md", &"- b\n".repeat(130));
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.write("src/a.txt", "a\n");
     let crossing = || judged(&fixture, LENGTH).crossings;
     assert_eq!(crossing(), [Crossing::Within]);

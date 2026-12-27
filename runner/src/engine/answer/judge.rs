@@ -26,7 +26,7 @@ use gaps::{SideGaps, SortedGaps};
 /// | presence or absence, weighed | findings | found | found, at least |
 /// | presence or absence, weighed | nothing | clear | unknown with a gap that can hide something new, else none new |
 /// | value | values | found | "at least" for a count, else unknown |
-/// | value | only values of other places | unchanged | unknown |
+/// | value | only values of other places, also when the change has no file for the row | unchanged | unknown |
 /// | any | it did not say that it looked | unknown | unknown |
 ///
 /// "All" is the head. For a row that looks at both sides it is every merge base as well: the
@@ -52,6 +52,9 @@ pub fn judge(
         answers.gaps.append(&mut answers.old_gaps);
     }
     let is_silent = answers.is_silent();
+    // What the whole row waits for. Until it is there nobody asks, so no file leaves a doubt.
+    let is_awaited = |gap: &&Gap| gap.path.as_os_str().is_empty() && gap.reason.is_not_set_up();
+    let awaited = answers.gaps.iter().find(is_awaited).cloned();
     let case = Case {
         claim,
         looks_at: if claim == Claim::Value {
@@ -79,6 +82,13 @@ pub fn judge(
         open.extend(case.sides().iter().flat_map(SideCoverage::gaps).cloned());
     }
     let Some(examined) = answers.examined else {
+        if let Some(gap) = awaited {
+            return Outcome::Unknown {
+                why: vec![gap.reason],
+                open: vec![gap],
+                origin: case.origin,
+            };
+        }
         // What is missing for the whole row, such as its tool, says why the unit was silent.
         let is_explained = open.iter().any(|gap| gap.path.as_os_str().is_empty());
         let silent: &[Reason] = if is_explained {
@@ -266,7 +276,12 @@ impl Case<'_> {
 
     /// A value row that gave no value of its own.
     fn without_value(&self, open: Vec<Gap>, examined: u64, others: u64) -> Outcome {
-        if !self.is_whole() {
+        // A change without a file for this row leaves each value as it was.
+        let is_beside = self.head.is_whole()
+            && !self.has_gap
+            && self.old_gaps.is_empty()
+            && has_base(self.bases);
+        if !(self.is_whole() || is_beside) {
             // The value that changed can stand in what was not read.
             return self.unknown(open, &[]);
         }

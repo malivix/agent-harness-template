@@ -1,6 +1,7 @@
 //! Reads the text of a paragraph: takes the marks away and collects the links.
 
 use super::super::DocumentLink;
+use crate::counted;
 use crate::engine::Work;
 use crate::engine::answer::Reason;
 
@@ -54,6 +55,7 @@ impl<'a> Inline<'a> {
     }
 
     fn step(&mut self, sign: char, work: &Work) -> Result<(), Reason> {
+        counted::add(1);
         let rest = self.rest();
         let next = rest[sign.len_utf8()..].chars().next();
         match sign {
@@ -115,6 +117,7 @@ impl<'a> Inline<'a> {
         let rest = self.rest();
         let near = rest.floor_char_boundary(LINK_BYTES);
         let near = &rest[..near];
+        counted::add(1);
         if near.starts_with('[') {
             let end = near
                 .find([']', '\n'])
@@ -137,6 +140,7 @@ impl<'a> Inline<'a> {
         let is_tag = next.is_some_and(|next| next.is_ascii_alphabetic() || "/!".contains(next));
         let end = if is_tag && !self.no_tag {
             let end = self.rest().find('>');
+            counted::add(end.unwrap_or(self.rest().len()) as u64);
             self.no_tag = end.is_none();
             end
         } else {
@@ -181,6 +185,7 @@ impl<'a> Inline<'a> {
 fn code_end(text: &str, ticks: usize) -> Option<usize> {
     let mut at = 0;
     while let Some(start) = text[at..].find('`') {
+        counted::add(1 + start as u64);
         let start = at + start;
         let rest = &text[start..];
         let length = rest.len() - rest.trim_start_matches('`').len();

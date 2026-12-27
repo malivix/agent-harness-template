@@ -407,7 +407,7 @@ fn findings_that_can_be_old_come_after_those_that_are_new() {
     write_profile(results(&rows, &catalog), fixture.root()).unwrap();
     let page = std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
     let (_, open) = page.split_once("## Found, and nobody knows").unwrap();
-    assert!(open.contains("src/price.rs:4") && open.contains("src/price.rs:5"));
+    assert!(open.contains("lines 4, 5: "), "{open}");
 }
 
 /// A failed step hides the findings, and both files are there all the same.
@@ -427,7 +427,7 @@ fn both_files_are_written_after_a_failed_step() {
     assert_eq!(row["found"][0]["path"], "src/price.rs");
     assert_eq!(row["found"][0]["key"].as_str().unwrap().len(), 64);
     assert!(row["trust"].as_str().unwrap().len() > 10);
-    assert_eq!(json["not_built"].as_array().unwrap().len(), 24);
+    assert_eq!(json["not_built"].as_array().unwrap().len(), 57);
     // Without a folder nothing is lost in silence.
     let gone = finish(
         Some(results(&rows, &catalog)),
@@ -458,7 +458,7 @@ fn sample_findings() -> Vec<Sample> {
         ("new-dependency-cycle", Level::Medium, new(cycle(4))),
         ("suppressed-warnings", Level::Medium, new(mark)),
         ("function-length", Level::Weak, found(long)),
-        ("erosion-and-verbosity", Level::Weak, copied),
+        ("prime-path-coverage", Level::Weak, copied),
         ("type-escapes", Level::Weak, known),
     ]
 }
@@ -483,11 +483,7 @@ fn sample_others() -> Vec<Sample> {
             Level::Weak,
             missing(Reason::NothingDeclared),
         ),
-        (
-            "requirement-smells",
-            Level::Weak,
-            missing(Reason::NoTaskText),
-        ),
+        ("unasked-surface", Level::Weak, missing(Reason::NoTaskText)),
         ("queries-off-schema", Level::Weak, Outcome::NotHere),
     ]
 }
@@ -517,4 +513,87 @@ fn a_sample_has_each_part() {
     }
     let screen = finish(Some(results(&rows, &catalog)), fixture.root(), Some(&[]));
     assert!(screen.len() <= MOST, "{screen:#?}");
+}
+
+fn page(name: &str, rows: &[Judged], catalog: &Catalog) -> String {
+    let fixture = Fixture::new(name);
+    write_profile(results(rows, catalog), fixture.root()).unwrap();
+    std::fs::read_to_string(fixture.root().join("profile.md")).unwrap()
+}
+
+/// A reader goes to a place once and then sees all that is wrong there.
+#[test]
+fn a_place_that_several_rows_name_is_there_once() {
+    let catalog = Catalog::load().unwrap();
+    let within = |name: &str, first, last, text: &str| {
+        let lines = LineRange { first, last };
+        let place = Place::lines(&path("src/a.rs"), lines).named(name);
+        (Finding::new(place, text), Newness::New)
+    };
+    let mut long = grown("src/a.rs", 90, 40);
+    long.0.place = Place::lines(&path("src/a.rs"), LineRange { first: 7, last: 97 }).named("total");
+    let one = |row, level, all| judged(&catalog, row, level, found(all));
+    let rows = [
+        one("function-length", Level::Weak, vec![long]),
+        one(
+            "line-coverage",
+            Level::Medium,
+            vec![
+                within("total", 9, 9, "one"),
+                within("total", 20, 21, "one"),
+                within("total", 30, 30, "two"),
+                within("other", 200, 201, "three"),
+            ],
+        ),
+    ];
+    let page = page("profile_places", &rows, &catalog);
+    let (_, worse) = page.split_once("made worse\n\n").unwrap();
+    let (worse, _) = worse.split_once("\n\n").unwrap();
+    let limit = "Limit: over 50 lines, above the project's own 95th percentile, and new or more than 2 \
+                 lines longer; lines that only pass on an error are left out.";
+    let wanted = [
+        "- **medium** src/a.rs:7 total".to_owned(),
+        format!("  - Function length: 90, before 40. {limit}"),
+        "  - Statement or line coverage, lines 9, 20: one".to_owned(),
+        "  - Statement or line coverage, line 30: two".to_owned(),
+        "- **medium** src/a.rs:200 other: Statement or line coverage: three".to_owned(),
+    ];
+    assert_eq!(worse.lines().collect::<Vec<_>>(), wanted);
+}
+
+/// What has nothing to say is counted and takes no line of a table.
+#[test]
+fn the_tables_hold_only_what_says_something() {
+    let catalog = Catalog::load().unwrap();
+    let rows = [
+        judged(
+            &catalog,
+            "function-length",
+            Level::Weak,
+            found(vec![grown("same.rs", 9, 9), grown("other.rs", 8, 9)]),
+        ),
+        judged(
+            &catalog,
+            "file-length",
+            Level::Weak,
+            found(vec![grown("same.rs", 9, 9)]),
+        ),
+        judged(
+            &catalog,
+            "queries-off-schema",
+            Level::Weak,
+            unknown(&[Reason::NotBuilt], Vec::new()),
+        ),
+    ];
+    let page = page("profile_tables", &rows, &catalog);
+    assert!(page.contains("| 8 (and 1 more) | 9 |"), "{page}");
+    assert!(
+        page.contains("- 1 measure has the value of before"),
+        "{page}"
+    );
+    assert!(
+        page.contains("- 1 area has nothing set up or nothing to look at"),
+        "{page}"
+    );
+    assert!(!page.contains("| Databases |"), "{page}");
 }

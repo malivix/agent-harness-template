@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::super::manifest::{PathName, TargetKind};
 use super::super::{Formats, Manifest, ManifestKind};
 use super::{Files, below, is_script_config};
+use crate::counted;
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::SourceLanguage;
 use crate::engine::{EntryKind, ImportAlias, PackageEntry, ProjectSettings, SourcePackage};
@@ -189,6 +190,7 @@ fn shared(packages: &[&Manifest], files: &Files<'_>, foreign: &HashSet<&str>) ->
 
 /// True when `pattern` also fits the names that `other` fits.
 fn covers(pattern: &str, other: &str) -> bool {
+    counted::add(1);
     match pattern.split_once('*') {
         Some((start, end)) => {
             other.len() >= pattern.len() - 1 && other.starts_with(start) && other.ends_with(end)
@@ -213,6 +215,7 @@ fn path_names(package: &Manifest, files: &Files<'_>, sign: char) -> Vec<ImportAl
     let wide = all.iter().filter(|own| own.name.contains('*'));
     let wide: Vec<&&PathName> = wide.collect();
     let found = all.iter().filter_map(|own| {
+        counted::add(1);
         let targets = own.targets.iter().filter(|target| target.starts_with("./"));
         let targets = targets.filter_map(|target| below(package.folder(), target));
         let targets = targets.filter(|target| match target.split_once('*') {
@@ -236,8 +239,10 @@ fn path_names(package: &Manifest, files: &Files<'_>, sign: char) -> Vec<ImportAl
             format!("{name}{}", own.name.strip_prefix('.')?)
         };
         // A name with `null` or without its file leads nowhere, also when a wider one fits it.
-        let is_wider =
-            |other: &&&PathName| other.name != own.name && covers(&other.name, &own.name);
+        let is_wider = |other: &&&PathName| {
+            counted::add(1);
+            other.name != own.name && covers(&other.name, &own.name)
+        };
         let is_kept = is_there || wide.iter().any(is_wider);
         (is_kept && pattern.matches('*').count() < 2).then(|| ImportAlias {
             folder: package.folder().to_owned(),

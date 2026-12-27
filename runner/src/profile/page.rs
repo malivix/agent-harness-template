@@ -1,7 +1,7 @@
 //! `profile.md`: the same for people, short.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use super::Results;
@@ -16,15 +16,24 @@ use crate::walk::path_text;
 /// The most lines of the page.
 const MOST: usize = 200;
 
-/// The most lines for what got worse, for what can be worse, for unknown reasons and for unread files. All of them, the
+/// The most lines for what got worse, for what can be worse, for unknown reasons and for the reasons of unread files. All of them, the
 /// headings and one line for each of the 35 areas leave room for more than 60 values.
 const WORSE: usize = 40;
 const OPEN: usize = 10;
+/// The most findings of one place.
+const PARTS: usize = 9;
+/// The most lines that one of them names.
+const LINES: usize = 10;
 const REASONS: usize = 10;
 const FILES: usize = 10;
+/// The most files that one reason names.
+const NAMES: usize = 3;
 
 /// The most characters of one cell or text.
 const CELL: usize = 160;
+
+/// A finding with its row.
+type Shown<'a> = (&'a Row, &'a Judged, &'a Finding);
 
 type Rows<'a> = [(&'a Row, &'a Judged)];
 
@@ -49,24 +58,30 @@ fn head(rows: &Rows<'_>, catalog: &Catalog) -> Vec<String> {
         counts.add(&judged.outcome);
     }
     let not_due = catalog.rows().len().saturating_sub(rows.len());
-    vec![
+    let parts = [
+        (counts.found, "found something"),
+        (counts.clear, "found nothing"),
+        (
+            counts.none_new,
+            "found nothing new beside what was unclear before",
+        ),
+        (counts.unknown, "have no answer"),
+        (counts.not_here, "have nothing to look at here"),
+        (counts.not_set_up, "are not set up"),
+        (not_due, "did not run"),
+    ];
+    let parts = parts.iter().filter(|(count, _)| *count > 0);
+    let mut lines = vec![
         "# Profile".to_owned(),
         String::new(),
-        format!(
-            "{} measures: {} found something, {} found nothing, {} found nothing new \
-             beside what was unclear before, {} have no answer, {} are not \
-             set up, {} have nothing to look at here, {not_due} did not run.",
-            catalog.rows().len(),
-            counts.found,
-            counts.clear,
-            counts.none_new,
-            counts.unknown,
-            counts.not_set_up,
-            counts.not_here,
-        ),
         "There is no total. Each value with its trust and each finding is in `profile.json`."
             .to_owned(),
-    ]
+        String::new(),
+        format!("Of {} measures:", catalog.rows().len()),
+        String::new(),
+    ];
+    lines.extend(parts.map(|(count, what)| format!("- {count} {what}")));
+    lines
 }
 
 /// How many rows have which outcome.
@@ -82,6 +97,11 @@ struct Counts {
 }
 
 impl Counts {
+    /// It has more than rows that wait for something and rows without anything to look at.
+    fn says_something(&self) -> bool {
+        self.found + self.clear + self.none_new + self.unknown > 0
+    }
+
     fn add(&mut self, outcome: &Outcome) {
         let count = match outcome {
             Outcome::Found { .. } => &mut self.found,
@@ -96,8 +116,8 @@ impl Counts {
 }
 
 fn worse(rows: &Rows<'_>) -> Vec<String> {
-    let mut found: Vec<(&Row, &Judged, &Finding)> = Vec::new();
-    let mut open: Vec<(&Row, &Judged, &Finding)> = Vec::new();
+    let mut found: Vec<Shown<'_>> = Vec::new();
+    let mut open: Vec<Shown<'_>> = Vec::new();
     for (row, judged) in rows {
         for (finding, _, standing) in standing::findings(row, judged) {
             match standing {
@@ -107,15 +127,11 @@ fn worse(rows: &Rows<'_>) -> Vec<String> {
             }
         }
     }
-    for part in [&mut found, &mut open] {
-        part.sort_by_key(|(_, judged, _)| Reverse(judged.level));
-    }
     let mut lines = heading("What the change made worse");
     if found.is_empty() {
         lines.push("Nothing was found. What nobody knows is below.".to_owned());
     }
-    lines.extend(found.iter().take(WORSE).map(of_finding));
-    lines.extend(left_out(found.len(), WORSE));
+    lines.extend(places(found, WORSE));
     if open.is_empty() {
         return lines;
     }
@@ -123,35 +139,115 @@ fn worse(rows: &Rows<'_>) -> Vec<String> {
         "Found, and nobody knows whether the change made it worse",
     ));
     // As on the screen. The weak ones are only counted.
-    let shown = open
-        .iter()
-        .filter(|(_, judged, _)| judged.level >= Level::Medium);
-    let shown: Vec<String> = shown.take(OPEN).map(of_finding).collect();
-    let more = open.len() - shown.len();
-    lines.extend(shown);
-    if more > 0 {
+    let all = open.len();
+    open.retain(|(_, judged, _)| judged.level >= Level::Medium);
+    let weak = all - open.len();
+    lines.extend(places(open, OPEN));
+    if weak > 0 {
         lines.push(format!(
-            "- {more} more have `\"worse\": \"not known\"` in `profile.json`"
+            "- {} in `profile.json`",
+            plural(weak, "finding of weak measures,")
         ));
     }
     lines
 }
 
-fn of_finding((row, judged, finding): &(&Row, &Judged, &Finding)) -> String {
-    let place = at(&finding.place);
-    let place = if place.is_empty() {
-        "the project"
-    } else {
-        &place
+/// The findings by file and name, the strong ones first, in at most `most` lines and one for the rest.
+/// So a reader goes to each place once.
+fn places(findings: Vec<Shown<'_>>, most: usize) -> Vec<String> {
+    let count = findings.len();
+    let mut numbers: HashMap<_, usize> = HashMap::new();
+    let mut all: Vec<Vec<Shown<'_>>> = Vec::new();
+    for one in findings {
+        let place = &one.2.place;
+        let known = place.path.as_ref().map(|path| {
+            let next = all.len();
+            *numbers.entry((path, &place.name)).or_insert(next)
+        });
+        match known.and_then(|at| all.get_mut(at)) {
+            Some(own) => own.push(one),
+            None => all.push(vec![one]),
+        }
+    }
+    all.sort_by_key(|own| Reverse(level_of(own)));
+    let mut lines = Vec::new();
+    let mut shown = 0;
+    for own in all {
+        let of_place = of_place(&own);
+        if lines.len() + of_place.len() > most {
+            break;
+        }
+        shown += own.len();
+        lines.extend(of_place);
+    }
+    lines.extend(left_out(count, shown));
+    lines
+}
+
+fn level_of(findings: &[Shown<'_>]) -> Level {
+    let levels = findings.iter().map(|(_, judged, _)| judged.level);
+    levels.max().unwrap_or(Level::Off)
+}
+
+/// One line for a finding that stands alone, else one for the place and one for each thing found there.
+fn of_place(findings: &[Shown<'_>]) -> Vec<String> {
+    let line_of = |finding: &Finding| finding.place.lines.map(|own| own.first);
+    let first = findings.iter().min_by_key(|(.., own)| line_of(own));
+    let Some((.., first)) = first else {
+        return Vec::new();
     };
-    format!(
-        "- **{}** {}: {} ({}). Limit: {}.",
-        level(judged.level),
-        cell(&row.text.name),
-        cell(&what(row, finding)),
-        cell(place),
-        cell(row.text.threshold.trim_end_matches('.')),
-    )
+    let head = format!("- **{}** ", level(level_of(findings)));
+    let place = cell(&at(&first.place));
+    if let [one] = findings {
+        let place = if place.is_empty() {
+            place
+        } else {
+            format!("{place}: ")
+        };
+        return vec![format!("{head}{place}{}", of_finding(one, &[]))];
+    }
+    // The same words of one row are one line with all their places.
+    let mut parts: Vec<(&Shown<'_>, Vec<u32>)> = Vec::new();
+    for one in findings {
+        let line = line_of(one.2);
+        match parts.last_mut() {
+            Some((own, lines))
+                if own.0.id == one.0.id && what(own.0, own.2) == what(one.0, one.2) =>
+            {
+                lines.extend(line);
+            }
+            _ => parts.push((one, line.into_iter().collect())),
+        }
+    }
+    let own_line: Vec<u32> = line_of(first).into_iter().collect();
+    for (_, lines) in parts.iter_mut().filter(|(_, lines)| *lines == own_line) {
+        // The place says it.
+        lines.clear();
+    }
+    let more = left_out(parts.len(), PARTS).map(|more| format!("  {more}"));
+    let parts = parts.iter().take(PARTS);
+    let parts = parts.map(|(one, lines)| format!("  - {}", of_finding(one, lines)));
+    std::iter::once(format!("{head}{place}"))
+        .chain(parts)
+        .chain(more)
+        .collect()
+}
+
+/// What was found, with the lines where that is not the one of its place.
+fn of_finding((row, _, finding): &Shown<'_>, lines: &[u32]) -> String {
+    let limit = match standing::limit(row) {
+        "" => String::new(),
+        limit => format!(". Limit: {}.", cell(limit)),
+    };
+    let names: Vec<String> = lines.iter().take(LINES).map(u32::to_string).collect();
+    let more = if lines.len() > LINES { " and more" } else { "" };
+    let at = match lines {
+        [] => String::new(),
+        [one] => format!(", line {one}"),
+        _ => format!(", lines {}{more}", names.join(", ")),
+    };
+    let what = cell(&what(row, finding));
+    format!("{}{at}: {what}{limit}", cell(&row.text.name))
 }
 
 fn unknown(rows: &Rows<'_>, unread: &[Gap]) -> Vec<String> {
@@ -184,10 +280,27 @@ fn unknown(rows: &Rows<'_>, unread: &[Gap]) -> Vec<String> {
         ));
     }
     lines.extend(left_out(reasons.len(), REASONS));
-    for (path, reason) in files.iter().take(FILES) {
-        lines.push(format!("- {}: {reason}", cell(&path_text(path))));
+    // One reason can hold for each file of a project.
+    let mut by_reason: BTreeMap<Reason, Vec<&Path>> = BTreeMap::new();
+    for (path, reason) in files {
+        by_reason.entry(reason).or_default().push(path);
     }
-    lines.extend(left_out(files.len(), FILES));
+    for (reason, paths) in by_reason.iter().take(FILES) {
+        let names: Vec<String> = paths
+            .iter()
+            .take(NAMES)
+            .map(|own| cell(&path_text(own)))
+            .collect();
+        let names = names.join(", ");
+        lines.push(match paths.len() {
+            count if count > NAMES => {
+                let more = count - NAMES;
+                format!("- {names} and {more} more: {reason}")
+            }
+            _ => format!("- {names}: {reason}"),
+        });
+    }
+    lines.extend(left_out(by_reason.len(), FILES));
     lines
 }
 
@@ -211,41 +324,55 @@ fn areas(rows: &Rows<'_>) -> Vec<String> {
         counts.add(&judged.outcome);
         counts.worse += view::worse(row, judged);
     }
+    let all = areas.len();
+    areas.retain(|_, own| own.says_something());
     let mut lines = heading("Areas");
-    lines.push(
-        "| Area | Made worse | Found | Nothing found | Nothing new | Not known | Not set up | Not here |"
-            .to_owned(),
-    );
-    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |".to_owned());
+    lines
+        .push("| Area | Made worse | Found | Nothing found | Nothing new | Not known |".to_owned());
+    lines.push("| --- | --- | --- | --- | --- | --- |".to_owned());
     lines.extend(areas.iter().map(|(area, counts)| {
         format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} |",
             cell(area),
             counts.worse,
             counts.found,
             counts.clear,
             counts.none_new,
             counts.unknown,
-            counts.not_set_up,
-            counts.not_here
         )
     }));
+    let count = all - areas.len();
+    if count > 0 {
+        let has = if count == 1 { "has" } else { "have" };
+        let silent = plural(count, "area");
+        lines.extend([
+            String::new(),
+            format!("- {silent} {has} nothing set up or nothing to look at"),
+        ]);
+    }
     lines
 }
 
-/// One line for each row with a value: its first one that got worse, else its first.
+/// One line for each row with a value that the change moved: its first one that got worse, else its
+/// first other one.
 fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
     let mut found: Vec<(&Row, &Judged, &Finding, usize)> = Vec::new();
+    let mut equal = 0;
     let with_value = rows
         .iter()
         .filter(|(row, _)| row.text.claim == Claim::Value);
     for (row, judged) in with_value {
         let all: Vec<_> = standing::findings(row, judged).collect();
-        let worst = all
-            .iter()
-            .find(|(.., standing)| *standing == Standing::Worse);
-        if let Some((finding, ..)) = worst.or(all.first()) {
+        let mut worst = all.iter();
+        let worst = worst.find(|(.., standing)| *standing == Standing::Worse);
+        let moved = || {
+            let mut all = all.iter();
+            all.find(|(finding, ..)| standing::before(finding) != finding.sides.head.to_string())
+        };
+        if let Some((finding, ..)) = worst.or_else(moved) {
             found.push((row, judged, finding, all.len() - 1));
+        } else if !all.is_empty() {
+            equal += 1;
         }
     }
     // Weak ones stand last in their area.
@@ -253,8 +380,8 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
     let mut lines = heading("Values");
     lines.push("| Area | Measure | Now | Before | Limit | Level | Place |".to_owned());
     lines.push("| --- | --- | --- | --- | --- | --- | --- |".to_owned());
-    // Two lines stay free for the number of those that are left out.
-    let most = room.saturating_sub(lines.len() + 2);
+    // Three lines stay free for the numbers of those that are left out.
+    let most = room.saturating_sub(lines.len() + 3);
     for (row, judged, finding, others) in found.iter().take(most) {
         let more = if *others == 0 {
             String::new()
@@ -267,13 +394,23 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
             cell(&row.text.name),
             finding.sides.head,
             cell(&standing::before(finding)),
-            cell(&row.text.threshold),
+            cell(standing::limit(row)),
             level(judged.level),
             cell(&at(&finding.place)),
         ));
     }
-    if let Some(more) = left_out(found.len(), most) {
-        lines.extend([String::new(), more]);
+    let equal = (equal > 0).then(|| {
+        let has = if equal == 1 { "has" } else { "have" };
+        let equal = plural(equal, "measure");
+        format!("- {equal} {has} the value of before")
+    });
+    let more: Vec<String> = left_out(found.len(), most)
+        .into_iter()
+        .chain(equal)
+        .collect();
+    if !more.is_empty() {
+        lines.push(String::new());
+        lines.extend(more);
     }
     lines
 }

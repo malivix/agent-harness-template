@@ -35,6 +35,14 @@ impl WordList {
     }
 }
 
+/// The types of a bare number.
+#[rustfmt::skip]
+pub(super) const NUMBERS: &[&str] = &[
+    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32",
+    "f64", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64",
+    "float", "float32", "float64", "number",
+];
+
 /// The words of a name or a text in small letters: `HTTPServer_v2` has `http`, `server`, `v` and
 /// `2`.
 pub(super) fn words_of(text: &str) -> impl Iterator<Item = String> + '_ {

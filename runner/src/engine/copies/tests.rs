@@ -467,3 +467,33 @@ impl ByteSource for Counted<'_> {
         self.0.read(file, into)
     }
 }
+
+/// The threads share the steps, so more of them find neither more nor less.
+#[test]
+fn the_number_of_threads_changes_neither_the_blocks_nor_the_limit() {
+    let own = |number: usize| {
+        let shared = long_function(&format!("shared{}", number % 7));
+        format!("{shared}fn own() {{ {} }}\n", "f(); ".repeat(number))
+    };
+    let texts = Texts((0..150).map(own).collect());
+    let found = |threads: usize, steps: u64| {
+        let project = project(SourceLanguage::Rust, &texts).on(threads);
+        let index = copy_index(&project, &free()).unwrap();
+        // Half of the files are only partners.
+        let files: Vec<FileId> = (0..75).map(FileId).collect();
+        let work = Work::new(steps, None, FactSet::default());
+        (index.search(&files, &texts, &work), work.spent())
+    };
+    let (alone, steps) = found(1, u64::MAX);
+    assert!(
+        alone
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|one| !one.blocks.is_empty())
+    );
+    for threads in [1, 2, 8] {
+        assert_eq!(found(threads, steps), (alone.clone(), steps));
+        assert_eq!(found(threads, steps - 1).0, Err(Reason::WorkLimit));
+    }
+}

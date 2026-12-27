@@ -1,0 +1,1 @@
+- reports-only-for-readers: **Proposed.** A step with the parser `facts` names `reports` exactly when its adapter reads some. A missing or a useless list is a fault in `harness/gates.toml`, so nobody believes that a report counts which nothing reads.

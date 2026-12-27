@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use super::super::settings::{Node, Value};
 use super::super::{Dependency, DependencyKind, Manifest};
 use super::{ManifestEntry, TargetKind, need};
+use crate::counted::{self, Compared};
 use crate::engine::answer::Reason;
 
 /// Stands for a value that the member takes from its workspace, until that file is read too.
@@ -54,9 +55,11 @@ pub(super) fn read(root: &Node<'_>, mut into: Manifest) -> Result<Manifest, Reas
             add_needs(table.at(&[key]), kind, &mut into)?;
         }
     }
-    let patched: HashSet<String> = patched(root).collect();
+    let patched: Vec<String> = patched(root).collect();
+    let patched: HashSet<Compared<'_>> = patched.iter().map(|name| Compared(name)).collect();
     for need in &mut into.dependencies {
-        need.is_local |= patched.contains(&need.name);
+        counted::add(1);
+        need.is_local |= patched.contains(&Compared(&need.name));
     }
     add_targets(root, package, &mut into)?;
     let takes = |text: &Option<String>| text.as_deref() == Some(FROM_WORKSPACE);

@@ -5,10 +5,10 @@
 //! the user's hooks and signing stay out. Every value goes through `-c` and `GIT_*` variables on
 //! the one command, and commits pass `--no-verify`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::git::NULL_DEVICE;
 
@@ -56,7 +56,20 @@ pub(crate) struct Fixture {
     root: PathBuf,
 }
 
-type Files = Vec<(PathBuf, Vec<u8>)>;
+pub(crate) type Files = Vec<(PathBuf, Vec<u8>)>;
+
+/// The folders of the fixtures that exist now. Tests run at the same time, and two with one name
+/// would write into the files of each other.
+fn in_use() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    static IN_USE: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    IN_USE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        in_use().remove(&self.root);
+    }
+}
 
 /// The most files for which a commit is kept.
 const KEPT_FILES: usize = 200;
@@ -105,7 +118,7 @@ fn mode_of(meta: &std::fs::Metadata) -> u32 {
 }
 
 /// Each file below `top` with its content, by its path from `top`.
-fn files_below(top: &Path) -> Files {
+pub(crate) fn files_below(top: &Path) -> Files {
     let mut files = Vec::new();
     let mut folders = vec![top.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -138,6 +151,8 @@ impl Fixture {
     }
 
     fn at(root: PathBuf) -> Self {
+        let is_free = in_use().insert(root.clone());
+        assert!(is_free, "two fixtures have the name {}", root.display());
         if root.exists() {
             std::fs::remove_dir_all(&root).expect("remove the old fixture");
         }
@@ -235,6 +250,19 @@ impl Fixture {
             first().insert(key, files_below(&git_dir));
         }
         head
+    }
+
+    /// Makes the branch `name` at `HEAD` and goes there, as `git switch -c` does, without a start of
+    /// Git and without a line in the log of `HEAD`.
+    pub(crate) fn branch(&self, name: &str) {
+        let git_dir = self.root.join(".git");
+        let head = git::head(&self.root).expect("a commit at the head");
+        let branch = git_dir.join("refs/heads").join(name);
+        assert!(!branch.exists(), "the branch {name} exists");
+        std::fs::create_dir_all(branch.parent().expect("a folder")).expect("make a folder");
+        std::fs::write(branch, format!("{head}\n")).expect("write the branch");
+        let link = format!("ref: refs/heads/{name}\n");
+        std::fs::write(git_dir.join("HEAD"), link).expect("write the head");
     }
 
     /// As [`Fixture::commit`], with each git command started from `make`. A test uses it to
@@ -379,6 +407,35 @@ mod tests {
         assert_eq!(copy.git(&["diff", "--name-only"]), "src/a.md");
         assert_ne!(make("first_commit_3", "b\n", "a").1, first);
         assert_ne!(make("first_commit_4", "a\n", "b").1, first);
+    }
+
+    #[test]
+    #[should_panic(expected = "two fixtures have the name")]
+    fn two_fixtures_with_one_name_are_refused() {
+        let _first = Fixture::new("fixture_with_one_name");
+        Fixture::new("fixture_with_one_name");
+    }
+
+    #[test]
+    fn a_new_branch_is_the_one_that_git_makes() {
+        let fixture = Fixture::new("fixture_branch");
+        fixture.git_init();
+        fixture.write("a.md", "a\n");
+        let head = fixture.commit("a");
+        fixture.branch("feat/x");
+        assert_eq!(fixture.git(&["branch", "--show-current"]), "feat/x");
+        assert_eq!(
+            fixture.git(&["rev-parse", "feat/x", "main"]),
+            format!("{head}\n{head}")
+        );
+        assert_eq!(fixture.git(&["status", "--porcelain"]), "");
+        fixture.write("a.md", "b\n");
+        let next = fixture.commit("b");
+        assert_eq!(
+            fixture.git(&["rev-parse", "feat/x", "main"]),
+            format!("{next}\n{head}")
+        );
+        fixture.git(&["fsck", "--strict"]);
     }
 
     #[test]

@@ -6,6 +6,7 @@
 
 use super::super::{CodeBlock, Document, DocumentLink, Heading, Paragraph};
 use super::inline;
+use crate::counted;
 use crate::engine::answer::{LineRange, Reason};
 use crate::engine::{Limits, Work};
 
@@ -421,6 +422,7 @@ fn definition(text: &str) -> Option<&str> {
 
 /// What follows `[name]:`. `[^1]:` starts a note, which is text.
 fn name(text: &str) -> Option<&str> {
+    counted::add(text.len() as u64);
     let rest = text.strip_prefix('[')?;
     let (name, rest) = rest.split_once("]:")?;
     let is_name = !name.is_empty() && !name.starts_with('^') && !name.contains([']', '[']);

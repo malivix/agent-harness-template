@@ -5,6 +5,8 @@
 
 mod answers;
 mod catalog;
+mod changed;
+mod comment;
 mod crossing;
 mod judged;
 mod level;

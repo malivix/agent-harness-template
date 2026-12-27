@@ -10,6 +10,7 @@ pub mod clock;
 pub mod commands;
 pub mod commit_message;
 pub mod config;
+mod counted;
 pub mod engine;
 mod environment;
 pub mod exit;

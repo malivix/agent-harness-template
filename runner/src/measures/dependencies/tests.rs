@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use super::names::{Fit, Names};
+use crate::counted::assert_linear;
 use crate::engine::Family;
 use crate::engine::answer::{Amount, Newness, Outcome};
 use crate::fixture::Random;
@@ -619,8 +620,8 @@ fn a_manifest_that_nobody_read_counts_only_when_a_use_can_be_gone() {
 
 /// Each unclear import of one package is compared with those of the base at once.
 #[test]
-fn twice_the_unclear_imports_take_about_twice_the_time() {
-    let time = |count: usize| {
+fn many_unclear_imports_take_linear_work() {
+    assert_linear(1_000, |count| {
         let mut text = String::new();
         for at in 0..count {
             writeln!(text, "import tools.deep{at}").unwrap();
@@ -628,20 +629,14 @@ fn twice_the_unclear_imports_take_about_twice_the_time() {
         let many = [("many.py", text.as_str())];
         let before = with_unclear(&many);
         let case = case(&before, &[("a.py", "import yaml\nx = 1\n")]);
-        let start = std::time::Instant::now();
         assert_eq!(words(INVENTED, &case), ["none new"]);
-        start.elapsed()
-    };
-    let small = time(4_000).min(time(4_000));
-    let large = time(16_000).min(time(16_000));
-    // A search for each would take 16 times as long.
-    assert!(large < small * 10, "{small:?}, {large:?}");
+    });
 }
 
 /// The old text that nobody read is asked for each package at once.
 #[test]
-fn many_packages_beside_a_long_unread_text_take_linear_time() {
-    let time = |count: usize| {
+fn many_packages_beside_a_long_unread_text_take_linear_work() {
+    assert_linear(500, |count| {
         let torn = format!("x = = ( {}\n", "word another ".repeat(count * 50));
         let before = [
             ("pyproject.toml", PYPROJECT),
@@ -654,14 +649,8 @@ fn many_packages_beside_a_long_unread_text_take_linear_time() {
         }
         let now = format!("{torn}# x\n");
         let case = case(&before, &[("a.py", &text), ("t.py", &now)]);
-        let start = std::time::Instant::now();
         assert_eq!(words(INVENTED, &case).len(), count);
-        start.elapsed()
-    };
-    let small = time(500).min(time(500));
-    let large = time(2_000).min(time(2_000));
-    // A search for each would take 16 times as long.
-    assert!(large < small * 10, "{small:?}, {large:?}");
+    });
 }
 
 /// Every package could have been used in an old text that nobody has, so none is searched for.

@@ -1,6 +1,8 @@
 //! The `Remark` type.
 
+use super::super::comment::Comment;
 use super::code::Code;
+use crate::counted;
 
 /// Comments that speak to a tool and not to a reader.
 #[rustfmt::skip]
@@ -28,21 +30,14 @@ pub(in crate::measures) struct Remark<'a> {
 impl<'a> Remark<'a> {
     /// All of a file, in its order.
     pub(in crate::measures) fn all(code: &Code<'a>) -> Vec<Self> {
-        let (tokens, text) = (code.file.tokens, code.file.text);
-        let mut lines = tokens.line_reader();
+        let text = code.file.text;
         let mut all = Vec::new();
-        for comment in &tokens.comments {
-            let (start, end) = (comment.start as usize, comment.end as usize);
-            let own = text.get(start..end).unwrap_or_default();
-            let own = std::str::from_utf8(own).unwrap_or_default();
-            let first = lines.at(comment.start);
-            let from = tokens.line_starts.get(first as usize - 1);
-            let before = text.get(from.map_or(start, |&from| from as usize)..start);
-            let after = text.get(end..).unwrap_or_default();
-            let after = after.split(|&byte| byte == b'\n').next();
-            let is_blank =
-                |part: Option<&[u8]>| part.is_none_or(|part| part.trim_ascii().is_empty());
-            let is_alone = is_blank(before) && is_blank(after);
+        for comment in Comment::all(code.file) {
+            let (own, first) = (comment.text, comment.first);
+            let after = text.get(comment.start as usize + own.len()..);
+            let after = after.and_then(|after| after.split(|&byte| byte == b'\n').next());
+            let is_alone =
+                comment.is_alone && after.is_none_or(|after| after.trim_ascii().is_empty());
             let starts = |mark: &str| own.starts_with(mark);
             let is_doc = starts("///") || starts("//!") || starts("/**") || starts("/*!");
             all.extend((first..).zip(own.lines()).map(|(line, own)| Self {
@@ -58,6 +53,7 @@ impl<'a> Remark<'a> {
     /// True for at least `least` words to a reader. Nobody can tell from the text whether they are
     /// a good reason.
     pub(in crate::measures) fn says(&self, least: usize) -> bool {
+        counted::add(1);
         let is_directive = DIRECTIVES.iter().any(|word| self.text.starts_with(word));
         !is_directive && has_words(self.text, least)
     }

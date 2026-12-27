@@ -19,7 +19,7 @@ fn change(name: &str, old: &[(&str, &str)], new: &[(&str, &str)]) -> Fixture {
         fixture.write(path, text);
     }
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     for (path, _) in old {
         std::fs::remove_file(fixture.root().join(path)).unwrap();
     }
@@ -258,7 +258,7 @@ fn a_test_file_that_was_damaged_before_is_never_clear() {
     fixture.write(path, "");
     std::fs::write(fixture.root().join(path), damaged).unwrap();
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.write(path, "def test_a():\n    f()\n");
     assert_eq!(found(&fixture, WEAKENED), ["unknown"]);
 }

@@ -1,8 +1,10 @@
 //! The `Room` type.
 
+use std::fs::File;
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::exit::HarnessError;
 use crate::git;
@@ -11,11 +13,22 @@ use crate::git;
 ///
 /// It stops no program: a step cleans up after its own one, and what an adapter starts beside it,
 /// the adapter stops.
+///
+/// A run that was killed leaves its room behind. So each room has a file beside it that its run keeps
+/// locked, and the system opens that lock when the run ends in any way.
 #[derive(Debug)]
 pub struct Room {
     folder: PathBuf,
     label: String,
+    /// `None` on a disk without locks.
+    lock: Option<File>,
 }
+
+/// No run takes that long. A lock may not be seen from inside of a container, but the time is.
+const LONGEST: Duration = Duration::from_hours(24);
+
+/// The ending of the file beside a room.
+const LOCK: &str = "lock";
 
 impl Room {
     /// Makes a room below `parent`. Its label is random.
@@ -29,16 +42,49 @@ impl Room {
             std::fs::create_dir_all(parent)?;
             // The path stands in the environment of programs that run in other folders.
             let folder = parent.canonicalize()?.join(&label);
+            // First the lock, so that no room is ever seen without its own.
+            let file = folder.with_extension(LOCK);
+            let lock = File::create_new(&file)?;
+            let lock = lock.try_lock().is_ok().then_some(lock);
+            if lock.is_none() {
+                std::fs::remove_file(&file)?;
+            }
             git::reserve_directory(&folder)?;
-            Ok(folder)
+            Ok((folder, lock))
         };
-        let folder = make().map_err(|error: std::io::Error| {
+        let (folder, lock) = make().map_err(|error: std::io::Error| {
             fault(format!(
                 "cannot make a room in {}: {error}",
                 parent.display()
             ))
         })?;
-        Ok(Self { folder, label })
+        Ok(Self {
+            folder,
+            label,
+            lock,
+        })
+    }
+
+    /// Removes the rooms below `parent` that killed runs left: those whose lock is open and older than
+    /// any run. What cannot be read or removed stays for the next time.
+    pub(crate) fn sweep(parent: &Path) {
+        let entries = std::fs::read_dir(parent).into_iter().flatten().flatten();
+        for file in entries.map(|entry| entry.path()) {
+            let is_ours = file.file_stem().is_some_and(is_label)
+                && file.extension().is_some_and(|ending| ending == LOCK);
+            // A link could lead to a file of somebody else.
+            if !is_ours || !file.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+                continue;
+            }
+            let Ok(lock) = File::open(&file) else {
+                continue;
+            };
+            let age = lock.metadata().and_then(|meta| meta.modified());
+            let age = age.ok().and_then(|made| made.elapsed().ok());
+            if age.is_some_and(|age| age > LONGEST) && lock.try_lock().is_ok() {
+                remove(&file.with_extension(""));
+            }
+        }
     }
 
     /// Its folder.
@@ -105,11 +151,30 @@ impl Room {
 
 impl Drop for Room {
     fn drop(&mut self) {
-        if std::fs::remove_dir_all(&self.folder).is_err() {
-            open_folders(&self.folder);
-            let _removed = std::fs::remove_dir_all(&self.folder);
+        remove(&self.folder);
+        // Not before, so that no other run removes it at the same time.
+        drop(self.lock.take());
+    }
+}
+
+/// Removes a room and then the file beside it, which stays with a room that cannot go.
+fn remove(folder: &Path) {
+    let is_gone = || match std::fs::remove_dir_all(folder) {
+        Ok(()) => true,
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    };
+    if !is_gone() {
+        open_folders(folder);
+        if !is_gone() {
+            return;
         }
     }
+    let _removed = std::fs::remove_file(folder.with_extension(LOCK));
+}
+
+fn is_label(name: &std::ffi::OsStr) -> bool {
+    let random = name.to_str().and_then(|name| name.strip_prefix("harness-"));
+    random.is_some_and(|own| own.len() == 32 && own.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 /// Gives back the right to empty the folders below `top`, which a program can have taken away.

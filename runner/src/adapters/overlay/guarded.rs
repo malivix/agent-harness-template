@@ -1,0 +1,202 @@
+//! Runs a program of the project so that nothing of it stays, also when the adapter is killed.
+//!
+//! Tests start servers and helpers, and those outlive their parent. So the program leads a process
+//! group of its own, and a guard beside it kills that group when it is told to or when the adapter
+//! is gone: then its standard input ends. In the second case the guard also removes the folder.
+//!
+//! The leader waits after the program has ended. Its number stays taken until the group is killed,
+//! so no other process can get that signal. A program that leaves its group on purpose escapes.
+
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
+
+use crate::child;
+use crate::engine::answer::Reason;
+
+/// Waits for a word, runs the program, writes its status and waits for the end.
+const LEADER: &str = r#"
+status=$1
+shift
+read -r word || exit 1
+"$@" </dev/null
+echo "$?" >"$status.part"
+mv "$status.part" "$status"
+exec sleep 86400
+"#;
+
+/// Waits for a word or for the end of the adapter.
+const GUARD: &str = r#"
+read -r word
+kill -KILL -- "-$1" 2>/dev/null
+if [ "$word" != keep ]; then
+    rm -rf -- "$2"
+    sleep 1
+    rm -rf -- "$2"
+fi
+"#;
+
+/// What a program did.
+#[derive(Debug)]
+pub(super) struct Ended {
+    /// Its status, as a shell gives it.
+    pub(super) status: i32,
+    /// What it wrote on both of its outputs.
+    pub(super) text: String,
+}
+
+/// The most that is read of an output.
+const BYTES: u64 = 64 << 20;
+
+/// Runs `command`, whose output and status go into `folder`. Without the adapter `folder` goes too.
+///
+/// # Errors
+///
+/// [`Reason::Deadline`] when `until` comes first, [`Reason::ToolFailed`] when it cannot be run, and
+/// [`Reason::TooLarge`] for too much output.
+pub(super) fn run(command: &Command, folder: &Path, until: Instant) -> Result<Ended, Reason> {
+    let failed = |_error: std::io::Error| Reason::ToolFailed;
+    let (output, status) = (folder.join("output"), folder.join("status"));
+    let _old = std::fs::remove_file(&status);
+    let into = File::create(&output).map_err(failed)?;
+    let mut leader = shell(LEADER);
+    leader.arg(&status).arg(command.get_program());
+    leader.args(command.get_args());
+    if let Some(place) = command.get_current_dir() {
+        leader.current_dir(place);
+    }
+    for (name, value) in command.get_envs() {
+        match value {
+            Some(value) => leader.env(name, value),
+            None => leader.env_remove(name),
+        };
+    }
+    leader
+        .stderr(into.try_clone().map_err(failed)?)
+        .stdout(into);
+    let mut leader = leader.spawn().map_err(failed)?;
+    let mut guard = shell(GUARD);
+    guard.arg(leader.id().to_string()).arg(folder);
+    let guard = guard.stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let Ok(mut guard) = guard else {
+        // Nothing runs yet: the leader waits for its word.
+        drop(leader.stdin.take());
+        let _status = leader.wait();
+        return Err(Reason::ToolFailed);
+    };
+    say(&mut leader, "go");
+    let start = Instant::now();
+    let limit = until.saturating_duration_since(start);
+    let ended = child::poll_until(
+        || limit.saturating_sub(start.elapsed()),
+        || Ok(status.exists().then_some(())),
+        std::thread::sleep,
+    );
+    say(&mut guard, "keep");
+    let _killed = guard.wait();
+    let _reaped = child::stop_child(&mut leader);
+    ended.map_err(failed)?.ok_or(Reason::Deadline)?;
+    let status = std::fs::read_to_string(&status).map_err(failed)?;
+    let status = status.trim().parse().map_err(|_error| Reason::ToolFailed)?;
+    if output.metadata().map_err(failed)?.len() > BYTES {
+        return Err(Reason::TooLarge);
+    }
+    let text = std::fs::read(&output).map_err(failed)?;
+    Ok(Ended {
+        status,
+        text: String::from_utf8_lossy(&text).into_owned(),
+    })
+}
+
+fn say(child: &mut Child, word: &str) {
+    // The other side ends as well when it hears nothing more.
+    if let Some(mut input) = child.stdin.take() {
+        let _heard = writeln!(input, "{word}");
+    }
+}
+
+fn shell(script: &str) -> Command {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script, "sh"]).stdin(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::fixture::Fixture;
+
+    fn script(text: &str) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", text]);
+        command
+    }
+
+    fn in_seconds(count: u64) -> Instant {
+        Instant::now() + Duration::from_secs(count)
+    }
+
+    /// Whether the process whose number stands in `path` is gone.
+    fn is_gone(path: &Path) -> bool {
+        let number = std::fs::read_to_string(path).unwrap();
+        let mut ask = Command::new("/bin/kill");
+        ask.args(["-0", number.trim()]).stderr(Stdio::null());
+        // A process that nobody has reaped yet can still get a signal.
+        (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            !ask.status().unwrap().success()
+        })
+    }
+
+    #[test]
+    fn a_program_says_its_words_and_its_status() {
+        let fixture = Fixture::new("overlay_guard_status");
+        let command = script("echo one; echo two >&2; read -r word || echo none; exit 7");
+        let ended = run(&command, fixture.root(), in_seconds(60)).unwrap();
+        assert_eq!((ended.status, &*ended.text), (7, "one\ntwo\nnone\n"));
+        let absent = Command::new("no-such-program");
+        let status = run(&absent, fixture.root(), in_seconds(60)).map(|own| own.status);
+        assert_eq!(status, Ok(127));
+    }
+
+    #[test]
+    fn nothing_that_a_test_started_stays() {
+        let fixture = Fixture::new("overlay_guard_children");
+        let child = fixture.root().join("child");
+        let start = format!("sleep 600 & echo $! >'{}'", child.display());
+        run(&script(&start), fixture.root(), in_seconds(60)).unwrap();
+        assert!(is_gone(&child));
+        let command = script(&format!("{start}; wait"));
+        let late = run(&command, fixture.root(), in_seconds(1)).unwrap_err();
+        assert_eq!(late, Reason::Deadline);
+        assert!(is_gone(&child));
+    }
+
+    #[test]
+    fn without_the_adapter_the_guard_removes_program_and_folder() {
+        let fixture = Fixture::new("overlay_guard_killed");
+        let room = fixture.root().join("room");
+        std::fs::create_dir(&room).unwrap();
+        let number = fixture.root().join("number");
+        let mut leader = script("sleep 600");
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut leader, 0);
+        let mut leader = leader.spawn().unwrap();
+        std::fs::write(&number, leader.id().to_string()).unwrap();
+        let mut guard = shell(GUARD);
+        guard.arg(leader.id().to_string()).arg(&room);
+        let mut guard = guard.spawn().unwrap();
+        // The system closes the input of a guard whose adapter is gone.
+        drop(guard.stdin.take());
+        guard.wait().unwrap();
+        assert!(!leader.wait().unwrap().success());
+        assert!(is_gone(&number));
+        assert!(!room.exists());
+    }
+}

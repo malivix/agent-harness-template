@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::names::{Fit, Names, has_known_modules, has_known_package, is_of_host};
+use super::names::{Fit, Import, Names, has_known_modules, has_known_package, is_of_host};
 use crate::engine::Family;
 use crate::engine::facts::{SideSet, SourceSet};
 use crate::formats::{DependencyKind, FormatKind, Formats, Manifest, ManifestKind};
@@ -160,7 +160,8 @@ impl<'a> Packages<'a> {
         let around = spots().filter_map(|spot| self.speaking.get(&spot));
         let count = if family == Family::Go { 1 } else { usize::MAX };
         let around = around.take(count).flatten();
-        let Some(declared) = around.map(|(_, names)| names.fit_import(import)).max() else {
+        let asked = Import::new(family, import);
+        let Some(declared) = around.map(|(_, names)| names.fit(&asked)).max() else {
             return Known::Unclear;
         };
         if declared == Fit::Yes {
@@ -168,7 +169,7 @@ impl<'a> Packages<'a> {
         }
         // A lock in another folder is that of another program.
         let locks = spots().filter_map(|spot| self.locked.get(&spot)).flatten();
-        let locked = locks.map(|names| names.fit_import(import)).max();
+        let locked = locks.map(|names| names.fit(&asked)).max();
         let is_alike = declared == Fit::Maybe || locked == Some(Fit::Maybe);
         if is_alike || spots().any(|spot| self.open.contains(&spot)) {
             return Known::Unclear;

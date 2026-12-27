@@ -39,6 +39,7 @@ impl Asked {
             row.ok_or_else(|| HarnessError::Usage(format!("there is no row `{name}`")))
         };
         let rows: Vec<MeasureId> = question.rows.iter().map(find).collect::<Result<_, _>>()?;
+        Room::sweep(parent);
         let room = Room::open(parent)?;
         let mut placed = Vec::new();
         for row in rows {

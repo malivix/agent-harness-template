@@ -9,7 +9,7 @@ mod report;
 mod sarif;
 mod type_coverage;
 
-pub(super) use report::{Fact, Form, Seen, answer};
+pub(super) use report::{Fact, Form, REPORT, Seen, answer, text_of};
 pub(crate) use report::{base_of, can_read};
 
 /// The adapter.
@@ -22,6 +22,10 @@ pub(super) struct ToolReports;
 impl Adapter for ToolReports {
     fn name(&self) -> &'static str {
         "tool_reports"
+    }
+
+    fn reads_reports(&self) -> bool {
+        true
     }
 
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {

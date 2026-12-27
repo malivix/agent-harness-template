@@ -30,7 +30,7 @@ pub(in crate::engine) fn on_threads<T: Send>(
             let builder = thread::Builder::new().stack_size(STACK_BYTES);
             builder.spawn_scoped(scope, work).ok()
         };
-        let started: Vec<_> = (0..threads.max(1)).map_while(start).collect();
+        let started: Vec<_> = (0..threads).map_while(start).collect();
         if started.is_empty() {
             return Finished {
                 results: vec![work()],

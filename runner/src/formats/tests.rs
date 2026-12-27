@@ -2,9 +2,9 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use super::{FormatFile, FormatKind, Formats, SettingText};
+use crate::counted::assert_linear;
 use crate::engine::Work;
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::FactSet;
@@ -76,56 +76,28 @@ fn reason(path: &str, text: &str) -> Option<Reason> {
     formats.gaps.first().map(|gap| gap.reason)
 }
 
-/// Fails when a text takes more than four times as long as its eight parts read one by one: a
-/// reader that looks again at all that it has read takes eight times. Both sides run for about the
-/// same time, so a busy machine slows both, and the least of several times counts.
-pub(super) fn assert_linear<T>(name: &str, make: impl Fn(u32) -> T, run: impl Fn(&T)) {
-    let (part, whole) = (make(1), make(8));
-    let time = |input: &T, count: u32| {
-        let start = Instant::now();
-        (0..count).for_each(|_| run(input));
-        start.elapsed()
-    };
-    let mut parts = Duration::MAX;
-    let mut all = Duration::MAX;
-    for _ in 0..20 {
-        parts = parts.min(time(&part, 8));
-        all = all.min(time(&whole, 1));
-        if all < parts * 4 {
-            return;
-        }
-    }
-    panic!("{name}: {all:?} for the whole, {parts:?} for its parts");
-}
-
 /// One text for each place that once looked again at all that it had read.
 #[test]
 fn what_was_read_is_not_read_again_for_each_line() {
     let names = ["a.md", "b.md", "a.ini", "pnpm-lock.yaml", "Cargo.toml"];
     for (at, path) in names.into_iter().enumerate() {
-        assert_linear(
-            path,
-            |size| long_texts(size).swap_remove(at),
-            |text| assert_eq!(reason(path, text), None, "{path}"),
-        );
+        assert_linear(500, |size| {
+            let text = long_texts(size).swap_remove(at);
+            assert_eq!(reason(path, &text), None, "{path}");
+        });
     }
 }
 
-fn long_texts(size: u32) -> Vec<String> {
-    let all = |count: u32, part: &dyn Fn(u32) -> String| {
-        (0..count).map(part).collect::<Vec<_>>().concat()
-    };
-    let locked = all(1_250 * size, &|at| format!("  b{at}@1: {{}}\n"));
-    let peers = all(1_250 * size, &|at| {
-        format!("  a@1(c{at}): {{dependencies: {{b{at}: '1'}}}}\n")
-    });
-    let needs = all(3_750 * size, &|at| format!("b{at} = '1'\n"));
-    let patches = all(3_750 * size, &|at| format!("c{at} = {{path = 'c'}}\n"));
-    let size = size as usize;
+fn long_texts(size: usize) -> Vec<String> {
+    let all = |part: &dyn Fn(usize) -> String| (0..size).map(part).collect::<Vec<_>>().concat();
+    let locked = all(&|at| format!("  b{at}@1: {{}}\n"));
+    let peers = all(&|at| format!("  a@1(c{at}): {{dependencies: {{b{at}: '1'}}}}\n"));
+    let needs = all(&|at| format!("b{at} = '1'\n"));
+    let patches = all(&|at| format!("c{at} = {{path = 'c'}}\n"));
     vec![
-        "[a]\n".repeat(6_250 * size),
-        "[a note] some words here\n".repeat(2_500 * size),
-        format!("a = 1\n{}", " b\n".repeat(37_500 * size)),
+        "[a]\n".repeat(size),
+        "[a note] some words here\n".repeat(size),
+        format!("a = 1\n{}", " b\n".repeat(size)),
         format!("lockfileVersion: '9.0'\npackages:\n  a@1: {{}}\n{locked}snapshots:\n{peers}"),
         format!("[package]\nname = 'a'\n[dependencies]\n{needs}[patch.crates-io]\n{patches}"),
     ]

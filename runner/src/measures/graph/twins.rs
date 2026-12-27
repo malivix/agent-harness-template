@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use super::side::Side;
 use crate::engine::answer::{BaseValue, PairKind, Value};
-use crate::engine::facts::{ChangeStatus, SourceLanguage, SourceSet};
+use crate::engine::facts::{SourceLanguage, SourceSet};
+use crate::measures::changed::moves;
 
 /// The modules of the head beside those of one merge base.
 pub(super) struct Twins {
@@ -64,18 +65,12 @@ impl Twins {
 /// The old path of each file that Git calls renamed, and in Go of each folder that a renamed file left.
 pub(in crate::measures) fn renames(set: &SourceSet) -> HashMap<PathBuf, PathBuf> {
     let mut all = HashMap::new();
-    for file in &set.change.files {
-        let Some(old) = file.old_path.as_ref() else {
-            continue;
-        };
-        if file.status != ChangeStatus::Renamed {
-            continue;
-        }
-        if SourceLanguage::of(&file.path) == Some(SourceLanguage::Go) {
+    for (old, now) in moves(set) {
+        if SourceLanguage::of(now) == Some(SourceLanguage::Go) {
             let folder = |path: &Path| path.parent().unwrap_or(Path::new("")).to_path_buf();
-            all.entry(folder(&file.path)).or_insert_with(|| folder(old));
+            all.entry(folder(now)).or_insert_with(|| folder(old));
         } else {
-            all.insert(file.path.to_path_buf(), old.to_path_buf());
+            all.insert(now.to_path_buf(), old.to_path_buf());
         }
     }
     all

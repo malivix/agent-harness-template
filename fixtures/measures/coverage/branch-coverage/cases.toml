@@ -1,0 +1,57 @@
+# An `if` without `else`: every line runs, and yet the false way never did.
+
+[any.fault]
+found = ["src/cut.ts:2 cut = 1"]
+[any.fault.files]
+"src/cut.ts" = '''
+export function cut(sum: number): number {
+  if (sum > 10) {
+    sum = 10;
+  }
+  return sum;
+}
+'''
+"unit.info" = '''
+SF:src/cut.ts
+DA:1,1
+DA:2,1
+DA:3,1
+DA:5,1
+BRDA:2,0,0,1
+BRDA:2,0,1,0
+end_of_record
+'''
+[any.fault.base]
+"src/cut.ts" = '''
+export function cut(sum: number): number {
+  return sum;
+}
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"src/cut.ts" = '''
+export function cut(sum: number): number {
+  if (sum > 10) {
+    sum = 10;
+  }
+  return sum;
+}
+'''
+"unit.info" = '''
+SF:src/cut.ts
+DA:1,2
+DA:2,2
+DA:3,1
+DA:5,2
+BRDA:2,0,0,1
+BRDA:2,0,1,1
+end_of_record
+'''
+[any.lookalike.base]
+"src/cut.ts" = '''
+export function cut(sum: number): number {
+  return sum;
+}
+'''

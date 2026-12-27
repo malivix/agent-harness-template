@@ -77,7 +77,7 @@ fn word(name: &str, row: &str, both: Files<'_>, bases: &[Files<'_>], head: Files
         fixture.git(&["checkout", "-q", "feat"]);
         fixture.git(&["merge", "-q", "-s", "ours", "-m", "chore: two", &left]);
     } else {
-        fixture.git(&["checkout", "-q", "-b", "feat"]);
+        fixture.branch("feat");
     }
     put(&fixture, &[both, head]);
     fixture.commit("feat: change");

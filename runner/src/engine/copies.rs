@@ -24,8 +24,9 @@ pub use found_copies::FoundCopies;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::answer::Reason;
+use super::answer::{LineRange, Reason};
 use super::facts::{FileId, SourceSet};
+use super::project::workers::in_runs;
 use super::{ByteSource, Project, Work};
 use file_tokens::FileTokens;
 use pairs::{Files, add_blocks};
@@ -41,6 +42,18 @@ pub struct CopyIndex {
     /// The files with a record, sorted.
     files: Vec<FileId>,
     places: Places,
+    threads: usize,
+}
+
+/// The file of a place that shares a window, the number of the asked file, the place, and the token
+/// of the asked file.
+type Candidate = (FileId, usize, Place, u32);
+
+/// A file that somebody asks for.
+struct Asked {
+    tokens: FileTokens,
+    candidates: Vec<Candidate>,
+    doubtful: Vec<LineRange>,
 }
 
 impl CopyIndex {
@@ -83,61 +96,98 @@ impl CopyIndex {
         (bytes, work): (&dyn ByteSource, &Work),
         into: &mut Vec<FoundCopies>,
     ) -> Result<(), Reason> {
+        let asked = in_runs(
+            (self.threads, files.len()),
+            work,
+            || (),
+            |run, (), part| {
+                let made = files[run.clone()].iter().zip(run);
+                let made = made.map(|(&file, number)| self.asked(file, number, (bytes, part)));
+                made.collect::<Result<Vec<_>, _>>()
+            },
+        )?;
         let mut all = Vec::with_capacity(files.len());
         let mut candidates = Vec::new();
         let first = into.len();
-        for (number, &file) in files.iter().enumerate() {
-            if self.files.binary_search(&file).is_err() {
-                return Err(Reason::PartUnread);
-            }
-            let mut here = FileTokens::default();
-            here.read(&self.sources, file, bytes, work)?;
-            let mut crowded = Vec::new();
-            for mark in here.marks() {
-                work.draw(1)?;
-                let own = Place {
-                    file,
-                    token: mark.token,
-                };
-                let near = self.places.near(mark.hash, own)?;
-                if near.is_crowded {
-                    crowded.push(here.position(mark.token));
-                }
-                work.draw(near.places.len() as u64)?;
-                let others = near.places.iter().filter(|&&place| place != own);
-                candidates.extend(others.map(|&place| (place.file, number, place, mark.token)));
-            }
+        for own in asked.into_iter().flatten() {
+            all.push(own.tokens);
+            candidates.extend(own.candidates);
             into.push(FoundCopies {
                 blocks: Vec::new(),
-                doubtful: here.windows_at(&crowded),
+                doubtful: own.doubtful,
             });
-            all.push(here);
         }
         candidates.sort_unstable();
         let numbers: HashMap<FileId, usize> = files.iter().copied().zip(0..).collect();
-        let mut other = FileTokens::default();
-        for group in candidates.chunk_by(|one, next| one.0 == next.0) {
-            let file = group[0].0;
-            let known = numbers.get(&file).map(|&number| &all[number]);
-            if known.is_none() {
-                other.read(&self.sources, file, bytes, work)?;
-            }
-            let there = known.unwrap_or(&other);
-            for own in group.chunk_by(|one, next| one.1 == next.1) {
-                let number = own[0].1;
-                let here = &all[number];
-                add_blocks(
-                    Files { here, there },
-                    own.iter().map(|&(.., place, token)| (place, token)),
-                    work,
-                    &mut into[first + number].blocks,
-                )?;
-            }
+        let partners: Vec<&[Candidate]> =
+            candidates.chunk_by(|one, next| one.0 == next.0).collect();
+        let blocks = in_runs(
+            (self.threads, partners.len()),
+            work,
+            FileTokens::default,
+            |run, other, part| {
+                let mut found = Vec::new();
+                for group in &partners[run] {
+                    let file = group[0].0;
+                    let known = numbers.get(&file).map(|&number| &all[number]);
+                    if known.is_none() {
+                        other.read(&self.sources, file, bytes, part)?;
+                    }
+                    let there = known.unwrap_or(other);
+                    for own in group.chunk_by(|one, next| one.1 == next.1) {
+                        let number = own[0].1;
+                        let here = &all[number];
+                        let places = own.iter().map(|&(.., place, token)| (place, token));
+                        let mut same = Vec::new();
+                        add_blocks(Files { here, there }, places, part, &mut same)?;
+                        found.push((number, same));
+                    }
+                }
+                Ok(found)
+            },
+        )?;
+        for (number, own) in blocks.into_iter().flatten() {
+            into[first + number].blocks.extend(own);
         }
         for own in &mut into[first..] {
             own.blocks.sort_unstable();
         }
         Ok(())
+    }
+
+    /// Reads a file that somebody asks for, and finds what shares a window with it. `number` is its
+    /// place among those that are searched together.
+    fn asked(
+        &self,
+        file: FileId,
+        number: usize,
+        (bytes, work): (&dyn ByteSource, &Work),
+    ) -> Result<Asked, Reason> {
+        if self.files.binary_search(&file).is_err() {
+            return Err(Reason::PartUnread);
+        }
+        let mut tokens = FileTokens::default();
+        tokens.read(&self.sources, file, bytes, work)?;
+        let (mut crowded, mut candidates) = (Vec::new(), Vec::new());
+        for mark in tokens.marks() {
+            work.draw(1)?;
+            let own = Place {
+                file,
+                token: mark.token,
+            };
+            let near = self.places.near(mark.hash, own)?;
+            if near.is_crowded {
+                crowded.push(tokens.position(mark.token));
+            }
+            work.draw(near.places.len() as u64)?;
+            let others = near.places.iter().filter(|&&place| place != own);
+            candidates.extend(others.map(|&place| (place.file, number, place, mark.token)));
+        }
+        Ok(Asked {
+            doubtful: tokens.windows_at(&crowded),
+            tokens,
+            candidates,
+        })
     }
 }
 
@@ -152,6 +202,7 @@ pub fn copy_index(project: &Project, work: &Work) -> Result<CopyIndex, Reason> {
         sources: Arc::clone(project.sources()),
         files: records.iter().map(|record| record.file).collect(),
         places: Places::new(records, work)?,
+        threads: project.threads(),
     })
 }
 

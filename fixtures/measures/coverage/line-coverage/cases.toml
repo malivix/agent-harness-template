@@ -1,0 +1,63 @@
+# A new `else` never ran. The look-alike adds a comment, a type and a brace, and the tool counts the
+# brace as not run.
+
+[any.fault]
+found = ["src/fee.rs:5 fee = 1"]
+[any.fault.files]
+"src/fee.rs" = '''
+pub fn fee(sum: u32) -> u32 {
+    if sum > 10 {
+        1
+    } else {
+        2
+    }
+}
+'''
+"unit.info" = '''
+SF:src/fee.rs
+DA:1,3
+DA:2,3
+DA:3,3
+DA:5,0
+DA:7,3
+end_of_record
+'''
+[any.fault.base]
+"src/fee.rs" = '''
+pub fn fee(sum: u32) -> u32 {
+    1
+}
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"src/fee.rs" = '''
+/// What a sale costs.
+pub struct Fee {
+    pub cents: u32,
+}
+pub fn fee(sum: u32) -> u32 {
+    if sum > 10 {
+        1
+    } else {
+        2
+    }
+}
+'''
+"unit.info" = '''
+SF:src/fee.rs
+DA:5,3
+DA:6,3
+DA:7,2
+DA:9,1
+DA:10,0
+DA:11,3
+end_of_record
+'''
+[any.lookalike.base]
+"src/fee.rs" = '''
+pub fn fee(sum: u32) -> u32 {
+    if sum > 10 { 1 } else { 2 }
+}
+'''

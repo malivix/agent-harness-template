@@ -74,7 +74,8 @@ impl Case {
     /// When the files of the case cannot be read at all.
     pub fn judge(&self, row: &Row, unit: &dyn Unit, beside: Beside<'_>) -> Result<Judged, Reason> {
         let limits = Limits {
-            threads: 1,
+            // A case is small, and a test can count its work only on its own thread.
+            threads: 0,
             ..Limits::gate()
         };
         let set = Arc::new(self.sources(beside.disk));

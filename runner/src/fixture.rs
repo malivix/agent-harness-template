@@ -16,4 +16,4 @@ pub use measures::run_fixtures;
 pub use random::Random;
 
 #[cfg(test)]
-pub(crate) use folder::{Fixture, git_command, isolate};
+pub(crate) use folder::{Files, Fixture, files_below, git_command, isolate};

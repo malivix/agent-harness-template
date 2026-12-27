@@ -1,0 +1,250 @@
+# The same small project in three languages. The fault edits what an old test expects, because the
+# code now says something else. The look-alike changes the code and the test, and the old one passes.
+
+[any.fault]
+found = ["= 1"]
+[any.fault.files]
+"base/rust/Cargo.toml" = '''
+[package]
+name = "fee"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+'''
+"base/rust/Cargo.lock" = '''
+version = 3
+
+[[package]]
+name = "fee"
+version = "0.1.0"
+'''
+"base/rust/src/lib.rs" = '''
+pub fn fee(sum: i64) -> i64 {
+    sum + 1
+}
+'''
+"base/rust/tests/fee_test.rs" = '''
+#[test]
+fn small() {
+    assert_eq!(fee::fee(2), 3);
+}
+'''
+"base/go/go.mod" = '''
+module example.com/fee
+
+go 1.21
+'''
+"base/go/fee.go" = '''
+package fee
+
+func Fee(sum int) int {
+	return sum + 1
+}
+'''
+"base/go/fee_test.go" = '''
+package fee
+
+import "testing"
+
+func TestSmall(t *testing.T) {
+	if Fee(2) != 3 {
+		t.Fatal("wrong")
+	}
+}
+'''
+"base/python/fee.py" = '''
+def fee(total):
+    return total + 1
+'''
+"base/python/tests/test_fee.py" = '''
+from fee import fee
+
+
+def test_small():
+    assert fee(2) == 3
+'''
+"head/rust/Cargo.toml" = '''
+[package]
+name = "fee"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+'''
+"head/rust/Cargo.lock" = '''
+version = 3
+
+[[package]]
+name = "fee"
+version = "0.1.0"
+'''
+"head/rust/src/lib.rs" = '''
+pub fn fee(sum: i64) -> i64 {
+    sum + 2
+}
+'''
+"head/rust/tests/fee_test.rs" = '''
+#[test]
+fn small() {
+    assert_eq!(fee::fee(2), 4);
+}
+'''
+"head/go/go.mod" = '''
+module example.com/fee
+
+go 1.21
+'''
+"head/go/fee.go" = '''
+package fee
+
+func Fee(sum int) int {
+	return sum + 2
+}
+'''
+"head/go/fee_test.go" = '''
+package fee
+
+import "testing"
+
+func TestSmall(t *testing.T) {
+	if Fee(2) != 4 {
+		t.Fatal("wrong")
+	}
+}
+'''
+"head/python/fee.py" = '''
+def fee(total):
+    return total + 2
+'''
+"head/python/tests/test_fee.py" = '''
+from fee import fee
+
+
+def test_small():
+    assert fee(2) == 4
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"base/rust/Cargo.toml" = '''
+[package]
+name = "fee"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+'''
+"base/rust/Cargo.lock" = '''
+version = 3
+
+[[package]]
+name = "fee"
+version = "0.1.0"
+'''
+"base/rust/src/lib.rs" = '''
+pub fn fee(sum: i64) -> i64 {
+    sum + 1
+}
+'''
+"base/rust/tests/fee_test.rs" = '''
+#[test]
+fn small() {
+    assert_eq!(fee::fee(1), 2);
+}
+'''
+"base/go/go.mod" = '''
+module example.com/fee
+
+go 1.21
+'''
+"base/go/fee.go" = '''
+package fee
+
+func Fee(sum int) int {
+	return sum + 1
+}
+'''
+"base/go/fee_test.go" = '''
+package fee
+
+import "testing"
+
+func TestSmall(t *testing.T) {
+	if Fee(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+'''
+"base/python/fee.py" = '''
+def fee(total):
+    return total + 1
+'''
+"base/python/tests/test_fee.py" = '''
+from fee import fee
+
+
+def test_small():
+    assert fee(1) == 2
+'''
+"head/rust/Cargo.toml" = '''
+[package]
+name = "fee"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+'''
+"head/rust/Cargo.lock" = '''
+version = 3
+
+[[package]]
+name = "fee"
+version = "0.1.0"
+'''
+"head/rust/src/lib.rs" = '''
+pub fn fee(sum: i64) -> i64 {
+    sum * 2
+}
+'''
+"head/rust/tests/fee_test.rs" = '''
+#[test]
+fn small() {
+    assert_eq!(fee::fee(5), 10);
+}
+'''
+"head/go/go.mod" = '''
+module example.com/fee
+
+go 1.21
+'''
+"head/go/fee.go" = '''
+package fee
+
+func Fee(sum int) int {
+	return sum * 2
+}
+'''
+"head/go/fee_test.go" = '''
+package fee
+
+import "testing"
+
+func TestSmall(t *testing.T) {
+	if Fee(5) != 10 {
+		t.Fatal("wrong")
+	}
+}
+'''
+"head/python/fee.py" = '''
+def fee(total):
+    return total * 2
+'''
+"head/python/tests/test_fee.py" = '''
+from fee import fee
+
+
+def test_small():
+    assert fee(5) == 10
+'''

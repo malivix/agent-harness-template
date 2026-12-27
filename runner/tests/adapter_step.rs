@@ -157,11 +157,22 @@ tool = "harness"
 
     /// The part of the profile about the row, and what the run printed.
     fn verify(root: &Path, steps: &[&str]) -> (String, String) {
+        let (profile, text) = profile_of(root, steps);
+        let profile = std::fs::read_to_string(profile).unwrap();
+        // Each row is one line.
+        let row = profile
+            .lines()
+            .find(|line| line.contains("\"row\":\"useless-operations\""));
+        (row.expect("the row").to_owned(), text)
+    }
+
+    /// The path of the `profile.json` that the run wrote, and what it printed.
+    fn profile_of(root: &Path, args: &[&str]) -> (PathBuf, String) {
         let mut old = Vec::new();
         profiles(root, &mut old);
         let mut run = Command::new(env!("CARGO_BIN_EXE_harness"));
         run.arg("verify")
-            .args(steps)
+            .args(args)
             .current_dir(root)
             .env_remove("CI");
         for (name, _) in std::env::vars_os() {
@@ -175,12 +186,64 @@ tool = "harness"
         profiles(root, &mut all);
         all.retain(|path| !old.contains(path));
         assert_eq!(all.len(), 1, "{text}");
-        let profile = std::fs::read_to_string(&all[0]).unwrap();
-        // Each row is one line.
-        let row = profile
+        (all.pop().unwrap(), text)
+    }
+
+    const PRICE: &str = "def total(items):\n    return sum(items)\n\n\n\
+        def half(price):\n    if price < 0:\n        raise ValueError(price)\n    return price / 2\n";
+
+    /// The tests ran `total` and never `half`. The error is thrown there.
+    const RAN: &str = "TN:\nSF:src/price.py\nDA:1,1\nDA:2,3\nDA:5,1\nDA:6,0\nDA:7,0\nDA:8,0\n\
+        end_of_record\n";
+
+    #[test]
+    fn what_a_coverage_report_says_reaches_the_page_for_people() {
+        let root = project();
+        let gates = GATES
+            .replace("\"tool_reports\"", "\"coverage\"")
+            .replace("out/lint.sarif", "out/lcov.info");
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "src/price.py", PRICE);
+        write(&root, "in/lcov.info", RAN);
+        let main = git(&root, &["rev-parse", "main"]);
+        commit(&root, "feat/a", Some(&main));
+        // CI takes the name of the default branch from the remote.
+        git(&root, &["update-ref", "refs/remotes/origin/main", &main]);
+        let head = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main"];
+        git(&root, &["symbolic-ref", head[0], head[1]]);
+        let args = ["fast", "--ci"];
+        let (profile, text) = profile_of(&root, &args);
+        let page = std::fs::read_to_string(profile.with_file_name("profile.md")).unwrap();
+        let rows = std::fs::read_to_string(&profile).unwrap();
+        for (row, place) in [
+            ("line-coverage", "[6,8]"),
+            ("error-paths-tested", "[7,7]"),
+            ("function-coverage", "[5,5]"),
+        ] {
+            let row = rows
+                .lines()
+                .find(|line| line.contains(&format!("\"row\":\"{row}\"")))
+                .expect(row);
+            assert!(row.contains("src/price.py"), "{row}\n{text}");
+            assert!(row.contains(place), "{row}\n{text}");
+        }
+        assert!(
+            page.contains("src/price.py:5 half\n")
+                && page
+                    .contains("Error paths run by a test, line 7: an error path that no test ran"),
+            "{page}\n{text}"
+        );
+
+        // Without the report nothing is covered and nothing is a pass.
+        std::fs::remove_file(root.join("in/lcov.info")).unwrap();
+        write(&root, "in/other.txt", "");
+        let (without, said) = profile_of(&root, &args);
+        let all = std::fs::read_to_string(without).unwrap();
+        let row = all
             .lines()
-            .find(|line| line.contains("\"row\":\"useless-operations\""));
-        (row.expect("the row").to_owned(), text)
+            .find(|line| line.contains("\"row\":\"error-paths-tested\""));
+        let row = row.unwrap();
+        assert!(row.contains("\"outcome\":\"unknown\""), "{row}\n{said}");
     }
 
     #[test]

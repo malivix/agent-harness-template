@@ -13,6 +13,7 @@ mod not_built_adapter;
 mod old_reports;
 mod placed_probe;
 mod probe;
+mod project_root;
 mod request;
 mod request_probe;
 mod room;
@@ -49,6 +50,8 @@ pub use request::Request;
 pub use request_probe::RequestProbe;
 pub use room::Room;
 pub(crate) use tool_reports::{base_of, can_read};
+
+use project_root::project_root;
 
 /// Every built-in adapter. `harness adapter <name>` runs one.
 pub const ADAPTERS: &[&dyn Adapter] = &[

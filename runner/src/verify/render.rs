@@ -421,7 +421,7 @@ fn fail_lines(summary: &str, fix: &str, end: &StepEnd<'_>) -> Vec<String> {
     let mut lines = vec![summary.to_owned(), fix.to_owned()];
     // Keep tool output distinct from the runner's diagnostic markers.
     // The answer of an adapter is one long line for programs. The log has it.
-    let is_answer = !end.step.parse.reports.is_empty();
+    let is_answer = end.step.parse.asks_adapter(&end.step.id);
     let tail = end.tail.iter().filter(|_| !is_answer);
     lines.extend(tail.map(|line| {
         if line.starts_with("log: ") || line.starts_with("fix: ") {

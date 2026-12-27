@@ -67,7 +67,7 @@ fn a_branch_that_names_itself_has_no_base() {
     fixture.git(&["checkout", "-q", "main"]);
     assert_eq!(bases(&goal(&fixture, None, &[])), Err(Reason::NoMergeBase));
     // The same commit under another name, and a merge of it.
-    fixture.git(&["checkout", "-q", "-b", "other"]);
+    fixture.branch("other");
     assert_eq!(bases(&goal(&fixture, None, &[])), Err(Reason::NoMergeBase));
     fixture.git(&["checkout", "-q", "feat"]);
     fixture.git(&["merge", "-q", "--no-edit", "main"]);
@@ -89,7 +89,7 @@ fn a_checkout_of_the_default_branch_has_no_base_without_origin_head() {
     fixture.git(&["checkout", "-q", "main"]);
     fixture.git(&["update-ref", "refs/remotes/origin/main", &start]);
     assert_eq!(bases(&goal(&fixture, None, &[])), Err(Reason::NoMergeBase));
-    fixture.git(&["checkout", "-q", "-b", "fresh"]);
+    fixture.branch("fresh");
     assert_eq!(bases(&goal(&fixture, None, &[])), Ok(vec![start]));
 }
 

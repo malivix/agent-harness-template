@@ -738,7 +738,7 @@ mod tests {
     /// A git project on `main` whose generated files `sync` wrote, then the branch `feat/x`.
     fn synced(test: &str) -> Fixture {
         let fixture = sync_main(test, BASE_PROJECT);
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         fixture
     }
 
@@ -781,7 +781,7 @@ mod tests {
         let (active, staged, target) = make_migration();
         let fixture = sync_main("next_ci_merges", &active);
         let root = fixture.root();
-        fixture.git(&["switch", "-qc", "stage"]);
+        fixture.branch("stage");
         fixture.write(PROJECT_FILE, &staged);
         fixture.commit("propose");
         let unchanged = || {
@@ -794,7 +794,7 @@ mod tests {
         fixture.git(&["switch", "-q", "main"]);
         fixture.git(&["merge", "--ff-only", "stage"]);
         unchanged();
-        fixture.git(&["switch", "-qc", "activate"]);
+        fixture.branch("activate");
         unchanged();
         fixture.write(PROJECT_FILE, &target);
         let next = render_held(root, None).unwrap();
@@ -823,7 +823,7 @@ mod tests {
         let fixture = sync_main("next_ci_unused", &active);
         fixture.write(PROJECT_FILE, &unused);
         fixture.commit("propose");
-        fixture.git(&["switch", "-qc", "activate"]);
+        fixture.branch("activate");
         fixture.write(PROJECT_FILE, &target);
         let next = render_held(fixture.root(), None).unwrap();
         assert_eq!(next.runner_pin, Some("b".repeat(64)));
@@ -838,7 +838,7 @@ mod tests {
         let base = fixture.git(&["rev-parse", "HEAD"]);
         fixture.write(PROJECT_FILE, &staged);
         fixture.commit("stage");
-        fixture.git(&["switch", "-qc", "activate"]);
+        fixture.branch("activate");
         for wrong in [
             target.replace("echo next", "echo other"),
             target.replace(&"b".repeat(64), &"e".repeat(64)),
@@ -900,7 +900,7 @@ mod tests {
         assert!(
             !text_of(&render(root).unwrap(), ".github/workflows/ci.yml").contains("id: runner")
         );
-        fixture.git(&["switch", "-qc", "apply"]);
+        fixture.branch("apply");
         let next = change(target);
         fixture.write(PROJECT_FILE, &next);
         let activated = render_held(root, None).unwrap();
@@ -947,7 +947,7 @@ mod tests {
             "b".repeat(64)
         );
         let fixture = sync_main("next_ci_tier_setup", &staged);
-        fixture.git(&["switch", "-qc", "job-setup"]);
+        fixture.branch("job-setup");
         fixture.write(
             PROJECT_FILE,
             &target.replace("echo fast-only", "echo other"),
@@ -987,7 +987,7 @@ mod tests {
             "b".repeat(64)
         );
         let fixture = sync_main("next_ci_setup", &staged);
-        fixture.git(&["switch", "-qc", "setup"]);
+        fixture.branch("setup");
         fixture.write(PROJECT_FILE, &current.replace("echo next", "echo later"));
         let next = render_held(fixture.root(), None).unwrap();
         assert_eq!(next.held, Vec::<String>::new());
@@ -1020,7 +1020,7 @@ mod tests {
         fixture.git_init();
         fixture.commit("pin the installed runner");
         let before = render(fixture.root()).unwrap();
-        fixture.git(&["switch", "--quiet", "-c", "feat/runner"]);
+        fixture.branch("feat/runner");
         fixture.write(
             PROJECT_FILE,
             &project.replace("crate_dir = ''", "crate_dir = 'branch'"),

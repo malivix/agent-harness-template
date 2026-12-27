@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use super::super::changed::moves;
 use super::facts::{Seen, SeenFile, files};
 use super::reader::Role;
 use super::{Answers, MeasureId, View};
@@ -60,12 +61,9 @@ fn checks(tests: &[Seen<'_>]) -> impl Iterator<Item = u64> {
 
 /// The tests of the files that do not stand on the side `other` as well, under their path now.
 fn tests<'a>(view: &View<'a>, all: &[SeenFile<'a>], other: SideSet) -> Result<Tests<'a>, Reason> {
-    let changes = view.change()?;
-    let renamed: BTreeMap<&Path, &'a Path> = changes
-        .files
-        .iter()
-        .filter_map(|file| Some((file.old_path.as_deref()?, &*file.path)))
-        .collect();
+    view.change()?;
+    let renamed = moves(view.sources()).map(|(old, now)| (old, &**now));
+    let renamed: BTreeMap<&Path, &'a Path> = renamed.collect();
     let mut found = Tests::new();
     for own in all {
         if own.file.side.has(other) || !own.file.class.may_get_finding() {

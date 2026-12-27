@@ -3,16 +3,34 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use super::super::Kind;
 use super::context;
 use super::life::{add, assert_right, files, made, open, read};
 use super::steps::{Plan, with};
-use crate::fixture::Fixture;
+use crate::fixture::{Files, Fixture, files_below};
 
-/// A store with nine tables to join, in its second generation, and what a run does with it.
+/// A store with nine tables to join, in its second generation. It is made once and then copied:
+/// each step of the work starts from it.
 pub(super) fn prepare(root: &Path) {
+    static MADE: OnceLock<Files> = OnceLock::new();
+    let files = MADE.get_or_init(|| {
+        let fixture = Fixture::new(&format!("store_prepared_{}", std::process::id()));
+        make(fixture.root());
+        let files = files_below(fixture.root());
+        fs::remove_dir_all(fixture.root()).unwrap();
+        files
+    });
     drop(fs::remove_dir_all(root.join("harness")));
+    for (name, body) in files {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+}
+
+fn make(root: &Path) {
     add(root, &made(0..2));
     open(root).clear(Kind::Commits);
     let store = open(root);

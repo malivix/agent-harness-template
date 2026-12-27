@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::View;
-use super::marks::seen::is_changed;
+use super::changed::is_changed;
 use super::meaning::is_same_at;
+use crate::counted;
 use crate::engine::Project;
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::{FileId, SideSet, SourceFile};
@@ -84,6 +85,7 @@ impl<'a> Unread<'a> {
 
     /// False when `name` does not stand there.
     pub(super) fn may_name(&self, name: &str) -> bool {
+        counted::add(self.size());
         self.text.as_ref().is_none_or(|text| text.contains(name))
     }
 
@@ -99,6 +101,7 @@ impl<'a> Unread<'a> {
 
     /// Its words. `None` when nobody knows them.
     pub(super) fn words(&self) -> Option<impl Iterator<Item = &str>> {
+        counted::add(self.size());
         self.text.as_deref().map(words_of)
     }
 }

@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. Every row has its own number and limit. There is no total.
 
-Of the 444 measures in the list, 420 will be built and 24 cannot be measured honestly. One measure is split into an exact and a guessed row, so 421 rows are built: 253 weak, 110 at most medium, 58 at most strong.
+The list has 444 measures. One is split into an exact and a guessed row, so there are 445 rows. 388 of them are built or planned: 223 weak, 107 at most medium, 58 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 72 rows have code today.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -56,7 +56,7 @@ Each row makes one kind of claim:
 | The same in a row that weighs its doubts, when no doubt can hide something new | clear | **nothing new**, with the gaps |
 | A finding in such a row | found | found, "at least", with the gaps |
 | Value | exact | "at least" for a sum, else unknown |
-| Value, and the change touches no place that has one | unchanged, with the number of places | unknown |
+| Value, and the change touches no place or no file that has one | unchanged, with the number of places | unknown |
 | Nothing of this kind in the project | not here | unknown |
 
 A link between two pieces of code is certain, doubtful, outside or missing. A presence row uses only certain links. An absence row counts a doubtful link as a use. So a doubt ends in silence, not in a false alarm.
@@ -90,7 +90,7 @@ These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-depend
 - A shallow or partial clone, a Git LFS pointer or a missing Git is recognized first and named.
 - A file that Git LFS holds is unchanged when its size and hash are those of the pointer. Above 8 MiB nobody hashes it: with the right size it is a gap.
 
-**Generated and vendored files** get no findings, but their names, imports and calls are read, because one of them can hold the only caller. The rules at the merge base decide the class of a file. A change that marks its own file as generated is shown and gains nothing.
+**Generated and vendored files** get no findings, but their names, imports and calls are read, because one of them can hold the only caller. The rules at the merge base decide the class of a file. A file is own code when it is that on either side: a change that marks its own file as generated is shown and gains nothing, and a file that loses its mark is judged from that change on. Both versions have the same class, so what stood in the file before is old and not new.
 
 **Text that is not UTF-8** makes a file unread and is named. Python files with another coding line are unread too, because the same bytes would mean other names.
 
@@ -214,13 +214,13 @@ A project can lower `level` and change `run` in `harness/measures.toml`, and `li
 
 | Kind | Meaning | Rows |
 | --- | --- | --- |
-| new | here now, not there before | 162 |
-| worse | beyond the merge base | 43 |
-| fixed | a fixed value | 50 |
-| percentile | beyond the project's own percentile, and grown | 41 |
-| trend | value and change over 20 values; no mark, because no rule passed experiment X16 | 49 |
+| new | here now, not there before | 154 |
+| worse | beyond the merge base, for some rows by more than a smallest step | 40 |
+| fixed | a fixed value | 46 |
+| percentile | beyond the project's own percentile, and grown, for some rows by more than a smallest step | 23 |
+| trend | value and change over 20 values; no mark, because no rule passed experiment X16 | 48 |
 | declared | a value from `harness/declared.toml` | 33 |
-| each | each finding is shown | 48 |
+| each | each finding is shown | 44 |
 
 Each row with a number as limit has two tests: one for the value and one for the limit, with a case just beyond and a case just inside.
 
@@ -238,9 +238,13 @@ These stay weak for a known reason: all static values of size, shape, paths and 
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
 
-The step names the reports in `reports` and the adapter as its last argument. The runner has two adapters of its own, `test_reports` and `tool_reports`. Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
+The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has four adapters of its own. `test_reports`, `tool_reports` and `coverage` read reports, so their step needs `reports`. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
 
 **A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
+
+**Code outside of functions counts for coverage too.** Python and TypeScript run it when they load a file. A changed statement there that no report knows is unknown. No report tells what the CRAP score was at the merge base, so only a new function can be marked as worse.
+
+**A killed run leaves its room.** The next run removes it when its lock is open and it is older than a day. A room without a lock file stays.
 
 **One finding is old or new by its rule, its unit and its file**, not by its message: a message holds numbers that change. A renamed file keeps its findings. Without a report of the merge base each finding is shown with "not known if new".
 
@@ -263,7 +267,7 @@ An adapter works in its own folder with synthetic data and listens only on the l
 ## 8. What the user sees
 
 - **Screen**: at most 8 lines of findings after a run in which no step failed: strong rows first, at most 3 lines per row, and one line with the number of the others and the file that has them all. A finding of an older check and of its row is shown once. A step that only reports has no lines of its own; its findings stand in the same list. After a failed step each failure has its own lines, and the list is left out.
-- **`profile.md`**: at most 200 lines. First what got worse, then one line per area, then rows with a value, then what is not set up.
+- **`profile.md`**: at most 200 lines. First what got worse, with all findings of one function below its place, then one line for each area that says something, then the rows whose value moved, then what is not set up.
 - **`profile.json`**: everything, with the trust sentence, the proof and the reasons for unknown.
 
 **Two moments.** The step judges what the files and the history can answer. Rows on evidence of other steps, on the run itself and on sessions are judged after the last step, so the order in `gates.toml` does not matter.
@@ -309,6 +313,7 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
   Manifests and settings had no row in the budget. They stay cheap because only the kinds that imports need are read; documents of the Go project take 87 ms more when a row needs them. The names of Rust take twice the time of a search that does not follow `use a::*` to its end.
 - Memory limit: 128 MiB, the reading budget of 256 MiB, and 5 times the size of the source.
 - **First run of the built engine** [M], one run per project, 8 threads, from the list to the import graph, without a change, history, copies or flow: 200 MB of Go in 1.5 s with 519 MiB, 159 MB of Python in 1.6 s with 545 MiB, 260 MB of TypeScript in 1.7 s with 673 MiB.
+- **The step `measures`** [M], median of 3 runs with 12 processors, one changed file: 2.6 s for 32,132 files of Go, 2.5 s for 32,003 of Python and 2.8 s for 21,768 of TypeScript. Opening files takes the largest part. A branch that changes much takes longer to judge than a larger project with one changed file, because the search for copies reads each changed file and its partners again.
 - Eight dense files of up to 8 MiB stay inside the memory limit [M]: 97 to 565 MiB for seven kinds of text, with limits from 460 to 703 MiB. Five of the seven kinds are refused as too large. No file of 16 public projects is, but for one above 8 MiB. No automatic test measures the memory yet; one holds the limit of the record.
 - **The speed test counts work, not time**: bytes visited, tree steps, comparisons and starts of Git. Twice the input may cost at most 2.2 times the work. The inputs include the nested templates that took the prototype 22 s. It only reports and stops nobody, because it missed planted slow spots twice (X9). Start it by hand in `runner/`: `cargo test --locked --offline --test engine_work -- --ignored`. Time is compared only in the scheduled run, old and new program in turn, and only reported.
 
@@ -330,7 +335,7 @@ Each package owns its files alone and waits for no other package of its wave. A 
 | 0 | the types that all others use; the real parsers as second readers | 2 | 0 |
 | 1 | **the engine and the store alone**: source and Git, one reader per language, records, store, history, imports | 9 | 0 |
 | 2 | links, flow, copies, file formats, unknown in a run, profile, declarations, marks, fixture runner, adapter core | 11 | 20 |
-| 3 | size and shape, marks in code, graph, dependencies, copies, history, words, tests, coverage, old against new tests | 7 | 114 |
+| 3 | size and shape, marks in code, graph, dependencies, copies, history, words, tests, coverage, old against new tests | 7 | 114 planned, 38 of all waves dropped |
 | 4 | names, cases, calls, paths, data flow, types, declared tables, settings, mutation, records of people | 8 | 99 |
 | 5 | schema, contracts, services, security, setup files, outside lists, builds, tagged tests, reviewer questions | 10 | 79 |
 | 6 | counted copy, fuzzing, proofs, runtime checkers, benchmarks, service rig, database rig | 5 | 78 |

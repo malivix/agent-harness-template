@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::settings::{json, toml};
 use super::{FormatFile, Formats, LockFile, LockedPackage, yaml};
+use crate::counted;
 use crate::engine::Work;
 use crate::engine::answer::Reason;
 
@@ -45,6 +46,7 @@ pub(super) fn read(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Re
 
 /// Sorts the needs of a package and drops those that stand there twice, for two groups or systems.
 fn once(mut needs: Vec<u32>) -> Vec<u32> {
+    counted::add(needs.len() as u64);
     needs.sort_unstable();
     needs.dedup();
     needs

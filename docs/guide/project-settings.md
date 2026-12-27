@@ -187,7 +187,7 @@ A linter or a test run that writes a report can feed the rows about it. Write th
 [[fast]]
 id = "lint-report"
 program = "harness"
-args = ["adapter", "tool_reports"]   # or "test_reports"
+args = ["adapter", "tool_reports"]   # or "test_reports", "coverage"
 parser = "facts"
 measure = "QM-01"                    # a row of harness/quality.toml with the mode "report"
 reports = ["out/lint.sarif"]         # written by a step before this one
@@ -199,6 +199,10 @@ A report that is missing, broken or of another kind never counts as a pass: the 
 - A step of the same run must write the report. A file that lies there from before does not count. It counts again when the pass of its step was reused.
 - A SARIF report needs the list `artifacts` with the files that the tool read, or a finding. A linter that read no file would else look clean.
 - To tell new findings from old ones, a step of the same run also writes the report of the merge base beside it: `out/lint.base.sarif` for `out/lint.sarif`. Copying it from a cache in that step is fine. Its paths must be relative to the project. Without it each finding is shown as "not known if new".
+
+The adapter `coverage` reads lcov files (`.info`, `.lcov`) and the profile of `go test -coverprofile` (`.out`). It says which changed lines, functions and error paths no test ran. Make the report from the same commit: when its lines are shifted and still fit the file, nobody can see that it is about another one.
+
+The adapter `overlay` reads no report, so its step has no `reports`: it runs the tests itself.
 
 Use the runner version that knows `reports`, because an older one refuses the key.
 

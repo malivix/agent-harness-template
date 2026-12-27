@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
+use super::super::changed::moves;
 use super::facts::{ALWAYS, CHECK, OTHERS, SKIP, Seen, SeenFile, files};
 use super::reader::Role;
 use super::{Answers, MeasureId, View};
@@ -214,10 +215,7 @@ fn proofs<'a>(
     ran: Option<&Ran>,
 ) -> Vec<Proof<'a>> {
     let changes = &view.sources().change.files;
-    let renamed: BTreeMap<&Path, &Arc<Path>> = changes
-        .iter()
-        .filter_map(|file| Some((file.old_path.as_deref()?, &file.path)))
-        .collect();
+    let renamed: BTreeMap<&Path, &Arc<Path>> = moves(view.sources()).collect();
     let gone = changes
         .iter()
         .filter(|file| file.status == ChangeStatus::Deleted);

@@ -57,7 +57,7 @@ pub enum Reason {
     NotBuilt,
     /// Git was told to hide edits of this file.
     HiddenByGit,
-    /// More than four best merge bases.
+    /// More than four best merge bases, or more than an adapter can compare with.
     TooManyBases,
     /// The change moved the file to another class, such as generated.
     ClassChanged,
@@ -82,6 +82,20 @@ pub enum Reason {
 }
 
 impl Reason {
+    /// True when the project has nothing for the row yet. That is no doubt about the change.
+    #[must_use]
+    pub fn is_not_set_up(self) -> bool {
+        matches!(
+            self,
+            Self::NothingDeclared
+                | Self::NoTaskText
+                | Self::ToolAbsent
+                | Self::TooFewValues
+                | Self::NotBuilt
+                | Self::LimitNotProven
+        )
+    }
+
     /// The reason in plain words, for people.
     #[must_use]
     pub fn text(self) -> &'static str {
@@ -108,7 +122,7 @@ impl Reason {
             Self::ListTooOld => "the list is too old",
             Self::Deadline => "out of time",
             Self::UndeclaredFact => "the row does not declare a fact that it uses",
-            Self::NotReported => "it did not say what it read",
+            Self::NotReported => "nothing was reported about it",
             Self::NotBuilt => "not built yet",
             Self::HiddenByGit => "Git hides edits of this file",
             Self::TooManyBases => "too many merge bases",

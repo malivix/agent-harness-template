@@ -1,4 +1,4 @@
-//! What both adapters for reports share: which files they read, and how a report of the merge base
+//! What the adapters for reports share: which files they read, and how a report of the merge base
 //! joins the one of the head.
 //!
 //! An item is `report:<path>`. The ending says the form. The report of the same tool at the merge
@@ -13,7 +13,7 @@ use super::super::{ChangedLines, Evidence, EvidenceFact, LeftOut, Request};
 use crate::engine::answer::Reason;
 
 /// How an item that is a report starts.
-const REPORT: &str = "report:";
+pub(in super::super) const REPORT: &str = "report:";
 
 /// The largest report, in bytes.
 const BYTES: u64 = 64 << 20;
@@ -31,16 +31,19 @@ pub(in super::super) enum Form {
     Inputs,
     /// The text of `cargo test --doc`.
     Text,
+    /// LCOV or the profile of `go test`. The text says which one.
+    Coverage,
 }
 
 impl Form {
-    fn of(path: &Path) -> Option<Self> {
+    pub(in super::super) fn of(path: &Path) -> Option<Self> {
         Some(match path.extension()?.to_str()? {
             "sarif" => Self::Sarif,
             "xml" => Self::Junit,
             "json" => Self::Json,
             "jsonl" => Self::Inputs,
             "txt" => Self::Text,
+            "info" | "lcov" | "out" => Self::Coverage,
             _ => return None,
         })
     }
@@ -58,6 +61,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "test-pass-gate" | "test-time" | "requirement-test-links" | "threats-with-test" => {
             &[Form::Junit]
         }
+        "line-coverage" | "error-paths-tested" | "function-coverage" | "branch-coverage"
+        | "crap" => &[Form::Coverage],
         _ => &[Form::Sarif],
     };
     Form::of(Path::new(path)).is_some_and(|form| wanted.contains(&form))
@@ -313,6 +318,16 @@ fn joined(
 
 fn load(path: &Path) -> Result<Report, Reason> {
     let form = Form::of(path).ok_or(Reason::UnknownForm)?;
+    let text = text_of(path)?;
+    Ok(Report { form, text })
+}
+
+/// The text of a report.
+///
+/// # Errors
+///
+/// [`Reason::ToolAbsent`] when it is missing, else why it cannot be used.
+pub(in super::super) fn text_of(path: &Path) -> Result<String, Reason> {
     // A link could lead out of the project.
     let meta = path.symlink_metadata().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -328,8 +343,7 @@ fn load(path: &Path) -> Result<Report, Reason> {
         return Err(Reason::TooLarge);
     }
     let text = std::fs::read(path).map_err(|_error| Reason::Unreadable)?;
-    let text = String::from_utf8(text).map_err(|_error| Reason::NotText)?;
-    Ok(Report { form, text })
+    String::from_utf8(text).map_err(|_error| Reason::NotText)
 }
 
 /// The reports of the head at the top of a probe, in the order of their names.

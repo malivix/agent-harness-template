@@ -85,7 +85,8 @@ impl Old {
 struct State {
     /// The bases on which this version does not stand.
     differs: Bases,
-    /// Its class at the first base that has another version of it.
+    /// Its class at the first base that has another version of it. A base where it is own code
+    /// goes first.
     old_class: Option<(usize, PathClass)>,
     /// The first base has another version of it.
     has_first: bool,
@@ -107,8 +108,9 @@ struct Join<'a> {
     heads: Vec<Head>,
     states: Vec<State>,
     bases: usize,
-    /// The old versions, with an equal one once for each file of today that it belongs to.
-    versions: Vec<(SourceFile, ObjectId)>,
+    /// The old versions with the place of their file of today, and an equal one once for each of
+    /// those.
+    versions: Vec<(SourceFile, ObjectId, Option<usize>)>,
     changed: Vec<ChangedFile>,
     unsure: Vec<Arc<Path>>,
     today: Today,
@@ -245,14 +247,17 @@ impl<'a> Join<'a> {
             ),
             look: FileLook::Unknown,
         };
-        if let Some((place, _)) = head {
+        let place = head.as_ref().map(|(place, _)| *place);
+        if let Some(place) = place {
             let state = &mut self.states[place];
-            if state.old_class.is_none_or(|(base, _)| old.base < base) {
-                state.old_class = Some((old.base, version.class));
+            let rank = |(base, class): (usize, PathClass)| (!class.may_get_finding(), base);
+            let own = (old.base, version.class);
+            if state.old_class.is_none_or(|known| rank(own) < rank(known)) {
+                state.old_class = Some(own);
             }
             state.has_first |= old.base == 0;
         }
-        self.versions.push((version, old.id));
+        self.versions.push((version, old.id, place));
         // The groups are sorted by base, so the first base can only stand in front.
         if old.base == 0 {
             let (path, status) = match &head {
@@ -316,21 +321,31 @@ impl<'a> Join<'a> {
     }
 
     fn finish(mut self) -> Joined {
-        // Two files of today can come from one old version.
-        self.versions
-            .sort_by(|(a, a_id), (b, b_id)| (&a.path, a_id).cmp(&(&b.path, b_id)));
-        self.versions.dedup_by(|(next, next_id), (kept, kept_id)| {
-            let is_same = next.path == kept.path && next_id == kept_id;
-            if is_same {
-                kept.side = kept.side.with(next.side);
-            }
-            is_same
-        });
         let bases = self.bases;
         let heads = self.heads.iter().zip(&self.states);
         let heads = heads.map(|(head, state)| today(head, state, bases));
         let mut files: Vec<SourceFile> = heads.collect();
-        files.extend(self.versions.into_iter().map(|(version, _)| version));
+        // What stood in a file before it became own code is old, so its old version counts too.
+        for (version, _, place) in &mut self.versions {
+            let head = place.and_then(|place| files.get(place));
+            if let Some(head) = head.filter(|_| !version.class.may_get_finding()) {
+                version.class = head.class;
+            }
+        }
+        // Two files of today can come from one old version. It is own code when one of them is.
+        self.versions.sort_by(|(a, a_id, _), (b, b_id, _)| {
+            let key = |file: &SourceFile| !file.class.may_get_finding();
+            (&a.path, a_id, key(a)).cmp(&(&b.path, b_id, key(b)))
+        });
+        self.versions
+            .dedup_by(|(next, next_id, _), (kept, kept_id, _)| {
+                let is_same = next.path == kept.path && next_id == kept_id;
+                if is_same {
+                    kept.side = kept.side.with(next.side);
+                }
+                is_same
+            });
+        files.extend(self.versions.into_iter().map(|(version, ..)| version));
         files.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| rank(a).cmp(&rank(b))));
         self.changed.sort_by(|a, b| a.path.cmp(&b.path));
         // A file can differ from each base in another way.
@@ -352,12 +367,15 @@ fn today(head: &Head, state: &State, bases: usize) -> SourceFile {
         .filter(|base| !state.differs.has(*base))
         .collect();
     // The text of a new file cannot say what it is: the change would take it out of view.
-    let class = if bases == 0 || !same.is_empty() {
+    let before = state
+        .old_class
+        .map_or_else(|| class::of_path(path), |(_, class)| class);
+    // One that a program wrote before and people write now is theirs from here on.
+    let is_kept = bases == 0 || !same.is_empty();
+    let class = if is_kept || (own.may_get_finding() && !before.may_get_finding()) {
         own
     } else {
-        state
-            .old_class
-            .map_or_else(|| class::of_path(path), |(_, class)| class)
+        before
     };
     SourceFile {
         path: Arc::clone(path),

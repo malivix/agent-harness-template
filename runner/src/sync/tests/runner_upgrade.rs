@@ -32,7 +32,7 @@ fn runner_upgrade_requires_a_merged_proposal_and_fresh_workflows() {
     let fixture = sync_main("runner_upgrade", &active);
     let root = fixture.root();
     let base = fixture.git(&["rev-parse", "HEAD"]);
-    fixture.git(&["switch", "-qc", "stage"]);
+    fixture.branch("stage");
     fixture.write(POLICY_FILE, &proposed);
     fixture.write(PROJECT_FILE, &target);
     let untrusted = render_held(root, None).unwrap();
@@ -45,7 +45,7 @@ fn runner_upgrade_requires_a_merged_proposal_and_fresh_workflows() {
     let waiting = render_held(root, None).unwrap();
     assert_eq!(waiting.runner_pin, Some("a".repeat(40)));
     assert_eq!(drift(root, &waiting.outputs), Vec::<String>::new());
-    fixture.git(&["switch", "-qc", "activate"]);
+    fixture.branch("activate");
     fixture.write(POLICY_FILE, POLICY);
     fixture.write(PROJECT_FILE, &target);
     let next = render_held(root, None).unwrap();
@@ -75,7 +75,7 @@ fn runner_upgrade_refuses_extra_or_partial_changes() {
     let fixture = sync_main("runner_upgrade_mismatch", &active);
     fixture.write(POLICY_FILE, &proposed);
     fixture.commit("stage");
-    fixture.git(&["switch", "-qc", "activate"]);
+    fixture.branch("activate");
     fixture.write(PROJECT_FILE, &target);
     let refused = || {
         let error = render_held(fixture.root(), None).unwrap_err();
@@ -130,7 +130,7 @@ fn runner_upgrade_rejects_stale_or_unsupported_policy_values() {
 fn runner_upgrade_checks_the_proposal_before_activation() {
     let (active, proposed, _) = pins();
     let fixture = sync_main("runner_upgrade_stage", &active);
-    fixture.git(&["switch", "-qc", "stage"]);
+    fixture.branch("stage");
     let refused = || {
         let error = render_held(fixture.root(), None).unwrap_err();
         assert!(error.to_string().contains("runner_upgrade"), "{error}");

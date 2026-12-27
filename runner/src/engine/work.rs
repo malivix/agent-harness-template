@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use super::answer::Reason;
 use super::facts::{FactGroup, FactSet};
+use crate::counted;
 
 /// The steps, the deadline and the declared facts of one unit, or of one join over files.
 ///
@@ -57,6 +58,7 @@ impl Work {
     /// [`Reason::WorkLimit`] when fewer are left, [`Reason::Deadline`] when the time is over, or
     /// the reason of an earlier error.
     pub fn draw(&self, steps: u64) -> Result<(), Reason> {
+        counted::add(steps);
         if let Some(reason) = self.stopped.get() {
             return Err(reason);
         }

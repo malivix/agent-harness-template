@@ -113,6 +113,21 @@ fn pairs() -> impl Iterator<Item = (&'static str, &'static str)> {
     pairs.filter_map(|pair| pair.split_once('='))
 }
 
+/// An import and the keys of all packages that surely bring it.
+pub(super) struct Import<'p> {
+    path: &'p str,
+    wanted: Vec<String>,
+}
+
+impl<'p> Import<'p> {
+    pub(super) fn new(family: Family, path: &'p str) -> Self {
+        Self {
+            path,
+            wanted: wanted(family, path),
+        }
+    }
+}
+
 /// Names to look others up in, so that no name is held against each of the others: the packages of a
 /// manifest or a lock, or what the imports of a project want.
 pub(super) struct Names {
@@ -151,11 +166,15 @@ impl Names {
     }
 
     pub(super) fn fit_import(&self, path: &str) -> Fit {
-        let mut wanted = wanted(self.family, path).into_iter();
-        if wanted.any(|key| self.keys.contains(&key)) {
+        self.fit(&Import::new(self.family, path))
+    }
+
+    /// As [`Self::fit_import`], for an import that many lists are asked about.
+    pub(super) fn fit(&self, import: &Import<'_>) -> Fit {
+        if import.wanted.iter().any(|key| self.keys.contains(key)) {
             Fit::Yes
         } else {
-            self.alike(first_of(path))
+            self.alike(first_of(import.path))
         }
     }
 

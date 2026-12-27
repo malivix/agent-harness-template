@@ -811,10 +811,10 @@ mod tests {
         let silent = fixture.commit("feat: b");
         fixture.write("tests/a.rs", &test(3));
         fixture.commit(&format!("feat: c\n\n* one\n\n{why}\n\n* two\n"));
-        fixture.git(&["switch", "--quiet", "-c", "topic"]);
+        fixture.branch("topic");
         fixture.write("tests/a.rs", &test(4));
         fixture.commit(&format!("feat: d\n\n{why}\n"));
-        fixture.git(&["switch", "--quiet", "-"]);
+        fixture.git(&["switch", "--quiet", "main"]);
         fixture.git(&["merge", "--quiet", "--no-ff", "-m", "Merge topic", "topic"]);
         let mut merged = Merged::default();
         merged.add(fixture.root(), &periods(["2025-12-31", "2025-12-30"]), 0);
@@ -963,7 +963,7 @@ mod tests {
         fixture.write("a.rs", "one\n");
         fixture.commit("feat: a");
         fixture.git(&["branch", "-M", "main"]);
-        fixture.git(&["switch", "--quiet", "-c", "feat/b"]);
+        fixture.branch("feat/b");
         fixture.write("a.rs", "two\n");
         fixture.commit("fix: a");
         assert_eq!(history(&fixture).len(), 1);

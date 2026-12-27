@@ -1,7 +1,7 @@
 //! The `PathClass` type.
 
 /// What a file is for. The rules at the merge base decide it, so a change cannot take its own
-/// files out of view.
+/// files out of view. It can only bring one into view, by writing it by hand from now on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PathClass {
     /// Code of the product.

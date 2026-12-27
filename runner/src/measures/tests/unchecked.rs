@@ -10,7 +10,7 @@ use super::{Answers, MeasureId, View};
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Reason};
 use crate::engine::facts::{NameId, SideSet, SourceFile};
 use crate::engine::{Family, Project};
-use crate::measures::marks::seen::is_changed;
+use crate::measures::changed::is_changed;
 use crate::measures::meaning::is_same_at;
 use crate::measures::unread::{Hidden, Unread};
 
@@ -20,8 +20,8 @@ pub(super) const ROW: MeasureId = MeasureId("tests-without-check");
 #[derive(Debug, Default)]
 struct Before<'a> {
     /// Those for which it is sure, with their files, and those that a check may stand behind.
-    sure: BTreeSet<(&'a Path, NameId)>,
-    unclear: BTreeSet<(&'a Path, NameId)>,
+    sure: BTreeSet<(NameId, &'a Path)>,
+    unclear: BTreeSet<(NameId, &'a Path)>,
     /// The names of those whose file is gone. The test may stand elsewhere now.
     moved: BTreeSet<NameId>,
     moved_unclear: BTreeSet<NameId>,
@@ -42,20 +42,21 @@ impl<'a> Before<'a> {
     ) -> Result<Self, Reason> {
         let all = files(view, base.records())?;
         let mut unread = Unread::of(view, (base, SideSet::base(at)), |_| true)?;
-        let lost = failing(&all).into_iter().filter(|own| !now.contains(own));
+        let known = Failing::of(&all);
+        let lost = known.near().filter(|own| !now.has(own));
         let mut before = Self {
             at,
-            lost: lost.map(|(_, name)| base.name(name)).collect(),
+            lost: lost.map(|(name, _)| base.name(*name)).collect(),
             ..Self::default()
         };
-        for own in open_tests(view, &all, &unread)? {
+        for own in open_tests(view, (&all, &known), &unread)? {
             let is_moved = !own.file.side.has(SideSet::HEAD);
             let (places, names) = if own.doubt.is_some() {
                 (&mut before.unclear, &mut before.moved_unclear)
             } else {
                 (&mut before.sure, &mut before.moved)
             };
-            places.insert((&own.file.path, own.test.name));
+            places.insert((own.test.name, &own.file.path));
             if is_moved {
                 names.insert(own.test.name);
             }
@@ -66,12 +67,12 @@ impl<'a> Before<'a> {
     }
 
     fn had(&self, own: &Open<'_>, name: &str) -> BaseMatch {
-        let key = (&*own.file.path, own.test.name);
-        if self.sure.contains(&key) || self.moved.contains(&key.1) {
+        let key = (own.test.name, &*own.file.path);
+        if self.sure.contains(&key) || self.moved.contains(&key.0) {
             return BaseMatch::There;
         }
         let place = Place::lines(&own.file.path, LineRange::one(own.test.line));
-        if self.unclear.contains(&key) || self.moved_unclear.contains(&key.1) {
+        if self.unclear.contains(&key) || self.moved_unclear.contains(&key.0) {
             return BaseMatch::NotKnown(place.gap(Reason::PartUnread));
         }
         self.unread
@@ -97,16 +98,16 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let head = files(view, view.head().records())?;
     out.looked(ROW, head.iter().map(|own| own.tests).sum());
     let unread = Unread::of(view, (view.head(), SideSet::HEAD), |_| true)?;
-    let now = failing(&head);
+    let now = Failing::of(&head);
     // Without a base the view has noted why, so nothing is called new.
     let bases = view.bases().unwrap_or_default().iter().enumerate();
     let bases = bases.map(|(at, base)| Before::new(view, (base, at), &now));
     let bases: Vec<Before<'_>> = bases.collect::<Result<_, _>>()?;
-    for own in open_tests(view, &head, &unread)? {
+    for own in open_tests(view, (&head, &now), &unread)? {
         let name = view.head().name(own.test.name);
         let place = Place::lines(&own.file.path, LineRange::one(own.test.line)).named(name);
         if let Some(gap) = own.doubt {
-            let key = (&*own.file.path, own.test.name);
+            let key = (own.test.name, &*own.file.path);
             // The check that nobody can see is no news in a file that is the same.
             let was = |base: &Before<'_>| {
                 is_same_at(own.file, base.at)
@@ -148,8 +149,9 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
 #[derive(Debug, Default)]
 struct Helpers<'a> {
     all: BTreeSet<NameId>,
-    /// The same with their folders.
-    near: BTreeSet<(Option<&'a Path>, NameId)>,
+    /// The same with their folders. The name comes first: most comparisons end there, and one of
+    /// paths takes long.
+    near: BTreeSet<(NameId, Option<&'a Path>)>,
     /// Every name can be one.
     is_any: bool,
 }
@@ -167,7 +169,7 @@ impl<'a> Helpers<'a> {
         let helpers = own.blocks.iter().filter(is_named);
         for block in helpers.filter(|block| can_fail(block)) {
             self.all.insert(block.name);
-            self.near.insert((own.file.path.parent(), block.name));
+            self.near.insert((block.name, own.file.path.parent()));
         }
     }
 
@@ -182,7 +184,7 @@ impl<'a> Helpers<'a> {
             view.work().draw(1)?;
             if let Some(name) = view.head().find(word) {
                 self.all.insert(name);
-                self.near.insert((folder, name));
+                self.near.insert((name, folder));
             }
         }
         Ok(())
@@ -195,7 +197,7 @@ impl<'a> Helpers<'a> {
             let is_far = note.value == 1;
             note.name.is_some_and(|name| {
                 self.is_any
-                    || self.near.contains(&(folder, name))
+                    || self.near.contains(&(name, folder))
                     || (is_far && self.all.contains(&name))
             })
         })
@@ -220,14 +222,29 @@ fn calling<'a>(all: &[SeenFile<'a>], checking: &Helpers<'a>) -> Helpers<'a> {
     calling
 }
 
-/// The folder and the name of each function of `checking` and `calling`.
-type Failing<'a> = BTreeSet<(Option<&'a Path>, NameId)>;
+/// The functions of the tests of one side in which something can fail.
+struct Failing<'a> {
+    checking: Helpers<'a>,
+    calling: Helpers<'a>,
+}
 
-fn failing<'a>(all: &[SeenFile<'a>]) -> Failing<'a> {
-    let checking = checking(all);
-    let mut near = calling(all, &checking).near;
-    near.extend(checking.near);
-    near
+impl<'a> Failing<'a> {
+    fn of(all: &[SeenFile<'a>]) -> Self {
+        let checking = checking(all);
+        Self {
+            calling: calling(all, &checking),
+            checking,
+        }
+    }
+
+    /// The name and the folder of each one.
+    fn near(&self) -> impl Iterator<Item = &(NameId, Option<&'a Path>)> {
+        self.checking.near.iter().chain(&self.calling.near)
+    }
+
+    fn has(&self, own: &(NameId, Option<&'a Path>)) -> bool {
+        self.checking.near.contains(own) || self.calling.near.contains(own)
+    }
 }
 
 /// What one family of languages has in the text that was not read.
@@ -252,13 +269,11 @@ struct Open<'a> {
 /// function.
 fn open_tests<'a>(
     view: &View<'_>,
-    all: &[SeenFile<'a>],
+    (all, failing): (&[SeenFile<'a>], &Failing<'a>),
     unread: &[Unread<'a>],
 ) -> Result<Vec<Open<'a>>, Reason> {
     let blocks = || all.iter().map(|own| own.blocks.len() as u64).sum();
     view.work().draw(blocks())?;
-    let checking = checking(all);
-    let calling = calling(all, &checking);
     let mut found = Vec::new();
     let is_open = |own: &SeenFile<'a>, test: &Seen<'a>, by: [&Helpers<'a>; 2]| {
         !by.iter().any(|helpers| helpers.are_called(own, test))
@@ -267,7 +282,7 @@ fn open_tests<'a>(
         for (at, test) in own.blocks.iter().enumerate() {
             let is_bare =
                 test.role == Role::Test && !test.can_fail && test.of(SKIP).next().is_none();
-            if is_bare && is_open(own, test, [&checking, &calling]) {
+            if is_bare && is_open(own, test, [&failing.checking, &failing.calling]) {
                 let next = own.blocks.get(at + 1).map(|next| next.line);
                 found.push((own, *test, next));
             }

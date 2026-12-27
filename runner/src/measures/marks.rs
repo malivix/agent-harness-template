@@ -14,6 +14,7 @@ mod stubs;
 mod unsafe_code;
 mod unsafe_crates;
 
+use super::changed::is_changed;
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::Notes;
 use crate::engine::answer::Reason;
@@ -78,7 +79,7 @@ impl Unit for Marks {
 
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         repeats::note_constants(file, notes)?;
-        if !seen::is_changed(file.file) {
+        if !is_changed(file.file) {
             return Ok(());
         }
         let code = Code::new(file);

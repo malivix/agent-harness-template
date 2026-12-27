@@ -33,7 +33,7 @@ fn branch(test: &str, files: &[(&str, &str)]) -> (Fixture, String) {
     }
     fixture.git_init();
     let base = fixture.commit("chore: start");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     (fixture, base)
 }
 

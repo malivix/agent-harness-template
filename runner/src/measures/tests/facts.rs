@@ -3,7 +3,7 @@
 //! A file on both sides gets few notes: nobody compares it with itself.
 
 use super::super::UnitName;
-use super::super::marks::seen::is_changed;
+use super::super::changed::is_changed;
 use super::reader::{Block, Detail, Role, blocks};
 use super::words::{self, Reach};
 use super::{NAME, View};

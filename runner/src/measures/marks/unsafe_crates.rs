@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use super::super::changed::is_changed;
 use super::super::{Answers, MeasureId, View};
 use crate::config::architecture::Architecture;
 use crate::engine::answer::{Gap, Reason};
@@ -20,9 +21,9 @@ impl Allowed {
     /// Without settings nobody said which crates may, and the row is unknown for Rust.
     pub(super) fn of(view: &View<'_>, row: MeasureId, out: &mut Answers<'_>) -> Self {
         let set = view.sources();
-        let files = set.numbered().filter(|(_, file)| {
-            file.language == Some(SourceLanguage::Rust) && super::seen::is_changed(file)
-        });
+        let files = set
+            .numbered()
+            .filter(|(_, file)| file.language == Some(SourceLanguage::Rust) && is_changed(file));
         let files: Vec<_> = files.collect();
         let mut all = Self(BTreeSet::new());
         if files.is_empty() || !out.is_due(row) {

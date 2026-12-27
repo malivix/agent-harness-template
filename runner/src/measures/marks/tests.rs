@@ -2,10 +2,10 @@
 //! `fixtures/measures/marks/` and `fixtures/measures/handlers/`.
 
 use std::fmt::Write as _;
-use std::time::Instant;
 
 use crate::checks::ReadingCell;
 use crate::checks::measures::judge_rows;
+use crate::counted::assert_linear;
 use crate::engine::Limits;
 use crate::engine::answer::{Newness, Outcome};
 use crate::engine::facts::FactSet;
@@ -153,7 +153,7 @@ fn each_of_two_merge_bases_counts() {
     fixture.git_init();
     fixture.write("a.rs", "fn size() {}\n");
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.write("b.rs", STUB);
     fixture.commit("feat: add b");
     fixture.git(&["branch", "-q", "left"]);
@@ -195,31 +195,33 @@ fn each_of_two_merge_bases_counts() {
     assert!(!is_new(todo) && is_new(1 - todo), "{found:?}");
 }
 
-/// Handlers inside of handlers, long chains and long comments: twice the text may take about twice
-/// the time.
+/// Handlers inside of handlers, long chains and long comments.
 #[test]
 fn deep_and_long_code_stays_linear() {
+    // Deeper code is not read at all.
+    const DEPTH: usize = 25;
     let text = |size: usize| {
         let mut text = String::from("export function load() {\n");
-        for _ in 0..size {
-            text.push_str("try { a(); b(); c(); } catch { if (x) {\n");
+        for _ in 0..size / DEPTH {
+            text.push_str(&"try { a(); b(); c(); } catch { if (x) {\n".repeat(DEPTH));
+            text.push_str("try { a(); } catch {}\n");
+            text.push_str(&"} }\n".repeat(DEPTH));
         }
-        text.push_str(&"} }\n".repeat(size));
         for at in 0..size {
-            writeln!(text, "// a = {at};\na && b;").unwrap();
+            writeln!(text, "// a = {at};\na && b;\ntry {{ a(); }} catch {{}}").unwrap();
+        }
+        for at in 0..size {
+            writeln!(text, "// a = {at};").unwrap();
         }
         text + "}\n"
     };
-    let time = |size: usize| {
+    assert_linear(500, |size| {
         let change = case(Some(&[("a.ts", "")]), &[("a.ts", &text(size))]);
-        let start = Instant::now();
         for row in ["swallowed-errors", "commented-code-and-stubs"] {
-            judged(row, &change);
+            let outcome = judged(row, &change);
+            assert!(!new(&outcome).is_empty(), "{row}: {outcome:.300?}");
         }
-        start.elapsed()
-    };
-    let (short, long) = (time(500), time(4000));
-    assert!(long < short * 40, "{short:?} and {long:?}");
+    });
 }
 
 /// Each code is new in a file of its own: the row, the path, the code and what the row says.
@@ -569,7 +571,7 @@ fn in_git(row: &str, name: &str, base: Files<'_>, files: Files<'_>) -> Vec<Strin
         fixture.write(path, text);
     }
     fixture.commit("chore: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     for (path, text) in files {
         if text.is_empty() {
             std::fs::remove_file(fixture.root().join(path)).unwrap();

@@ -26,7 +26,8 @@ pub struct Limit {
     pub up_to: Option<f64>,
     /// The bad side, for `worse` and `percentile`.
     pub bad: Option<Direction>,
-    /// For `worse`: a smaller difference does not count.
+    /// For `worse`, and for `percentile` with `grown`: this difference or a smaller one does not
+    /// count.
     pub step: Option<f64>,
     /// For `percentile`: which one, above 0 and below 100.
     pub at: Option<f64>,
@@ -58,8 +59,8 @@ impl Limit {
         if self.bad.is_some() != has_direction {
             return Some("`bad` belongs to `worse` and `percentile`, which need it");
         }
-        if self.step.is_some() && self.kind != Worse {
-            return Some("`step` belongs to `worse`");
+        if self.step.is_some() && self.kind != Worse && !self.grown {
+            return Some("`step` belongs to `worse` and to `grown`");
         }
         if self.at.is_some() != is_percentile || self.least.is_some() != is_percentile {
             return Some("`at` and `least` belong to `percentile`, which needs both");
@@ -192,11 +193,7 @@ impl Limit {
             return edge;
         }
         match self.compared(sides) {
-            Comparison::Worse => match self.is_past_step(sides) {
-                Some(true) => edge,
-                Some(false) => Crossing::Within,
-                None => Crossing::NotComparable,
-            },
+            Comparison::Worse => self.past_step(sides, edge),
             Comparison::NoBase if sides.bases.is_empty() => Crossing::NotComparable,
             // A new item has nothing but the edge.
             Comparison::NoBase if self.has_edge() => edge,
@@ -234,8 +231,9 @@ impl Limit {
         }
         match self.compared(sides) {
             Comparison::NoBase if sides.bases.is_empty() => Crossing::NotComparable,
+            Comparison::Worse => self.past_step(sides, Crossing::Beyond),
             // A new item grew from nothing.
-            Comparison::Worse | Comparison::NoBase => Crossing::Beyond,
+            Comparison::NoBase => Crossing::Beyond,
             Comparison::NotWorse => Crossing::Within,
             Comparison::NotComparable => Crossing::NotComparable,
         }
@@ -245,16 +243,16 @@ impl Limit {
         sides.compare(self.bad.unwrap_or(Direction::Above))
     }
 
-    /// The difference to each base is larger than the step.
+    /// `beyond` when the difference to each base is larger than the step.
     ///
     /// It is asked for a head that is worse, so the bounds already say that the difference is at
     /// least the printed one. Only two exact values say that it is not larger.
-    fn is_past_step(&self, sides: &Sides) -> Option<bool> {
+    fn past_step(&self, sides: &Sides, beyond: Crossing) -> Crossing {
         let Some(step) = self.step else {
-            return Some(true);
+            return beyond;
         };
         let head = sides.head;
-        let mut found = Some(true);
+        let mut found = beyond;
         for base in &sides.bases {
             let BaseValue::Known { value, .. } = base else {
                 continue;
@@ -264,9 +262,9 @@ impl Limit {
                 continue;
             }
             if head.bound == Bound::Exact && value.bound == Bound::Exact {
-                return Some(false);
+                return Crossing::Within;
             }
-            found = None;
+            found = Crossing::NotComparable;
         }
         found
     }
@@ -285,7 +283,11 @@ impl fmt::Display for Limit {
             LimitKind::Percentile => {
                 let part = 100.0 - self.at.unwrap_or_default();
                 let least = self.least.unwrap_or_default();
-                let grown = if self.grown { ", and grown" } else { "" };
+                let grown = match self.step {
+                    Some(step) => format!(", and grown by more than {step}"),
+                    None if self.grown => ", and grown".to_owned(),
+                    None => String::new(),
+                };
                 format!("among the worst {part} % of at least {least} values{grown}")
             }
             LimitKind::Trend => "none, it is a trend".to_owned(),

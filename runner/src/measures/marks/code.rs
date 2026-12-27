@@ -1,5 +1,6 @@
 //! The `Code` type.
 
+use crate::counted;
 use crate::engine::facts::{FileText, FunctionFlags, Keyword, Operator, PathClass, TokenKind};
 
 /// The longest piece of code that a finding quotes.
@@ -35,6 +36,7 @@ impl<'a> Code<'a> {
     }
 
     pub(in crate::measures) fn kind(&self, token: u32) -> TokenKind {
+        counted::add(1);
         let kind = self.file.tokens.kind.get(token as usize);
         kind.copied().unwrap_or(TokenKind::End)
     }

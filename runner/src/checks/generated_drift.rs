@@ -152,7 +152,7 @@ mod tests {
         )
         .unwrap();
         let base = fixture.commit("sync");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         let edited = project.replace("setup = []", "setup = [\"echo branch\"]");
         fixture.write(crate::config::project::FILE, &edited);
         let rendered = crate::sync::render(fixture.root()).unwrap();
@@ -206,7 +206,7 @@ mod tests {
         )
         .unwrap();
         let base = fixture.commit("sync");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         let edited = PROJECT
             .replace("setup = []", "setup = [\"echo branch\"]")
             .replace("default_branch = \"main\"", "default_branch = \"feat/x\"");

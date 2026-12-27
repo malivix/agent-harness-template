@@ -1,24 +1,5 @@
 # The rows of the unit `shape`. See `measures/row_text.rs` for the fields.
 
-[abc-size]
-name = "ABC size"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "links", "base"]
-trust = "heuristic: needs one written list of what is an assignment, call and condition per language; the counts of other tools differ"
-computes = "Count assignment tokens, call sites and conditions per span and print the vector and its length; O(tokens)."
-threshold = "above the project's own 95th percentile and grown by the change; mark only (list: RuboCop default 17, a convention)"
-unknown_when = "doubtful links; file unread"
-fault = "A function that gains 20 calls and 10 assignments."
-lookalike = "A constant table of 200 literals."
-proof = "smoke"
-limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
-
 [cyclomatic-complexity]
 name = "Cyclomatic complexity v(G)"
 area = "Size and complexity"
@@ -30,7 +11,7 @@ run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "base"]
 trust = "approximate: the token reader is exact for the written branches, but macros and comprehension rules differ from other tools"
-computes = "v = 1 + two-way decisions + sum(k - 1) over k-way switches, counted per span without inner functions; report if v > 10 and above base, and leave out branches that only pass on an error (finding 69: else good error handling is punished); O(tokens)."
+computes = "v = 1 + two-way decisions + sum(k - 1) over k-way switches, without `&&` and `||` and without inner functions; branches that only pass on an error are left out (finding 69: else good error handling is punished); O(tokens)."
 threshold = "above 10 and higher than at the merge base, without branches that only pass on an error"
 unknown_when = "no merge base"
 fault = "A function that goes from 9 to 14 by new if chains."
@@ -38,63 +19,6 @@ lookalike = "A Go function that gains five plain error returns."
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
 tried = "69, 77"
-
-[cyclomatic-variants]
-name = "Variants of v(G): strict, modified, density, total"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "base"]
-trust = "approximate, as v(G)"
-computes = "Same counters as v(G): add the count of && and ||, count a switch once, divide by logical lines, sum over a unit; O(1) per function after v(G)."
-threshold = "above the project's own 95th percentile and grown by the change; mark only (list: print the variant beside every value)"
-unknown_when = "input unread"
-fault = "An if with four joined conditions: strict is v + 3."
-lookalike = "A bitwise or in an expression adds nothing."
-proof = "smoke"
-limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
-
-[npath-acpath]
-name = "Path count: NPATH and ACPATH"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "worse", bad = "above" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "base"]
-trust = "approximate: NPATH is no path count (the row says so); ACPATH is exact for structured code without goto and exceptions"
-computes = "Bottom-up over the block tree with a tuple (fallthrough, true, false, break, continue, return) per node, saturating integers, print log2; O(nodes)."
-threshold = "200 (Nejmeh), 80 (car industry): conventions; prefer growth against the merge base"
-unknown_when = "input unread"
-fault = "Six independent ifs in a row added to one function: log2 grows by 6."
-lookalike = "A six-way switch: log2 grows by less than 3."
-proof = "smoke"
-limit_test = "one case just beyond the limit and one just inside it"
-
-[cognitive-complexity]
-name = "Cognitive Complexity"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "worse", bad = "above", over = 15 }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "links", "base"]
-trust = "approximate: indirect recursion is not seen, and rules for macros and hooks are our choice"
-computes = "Walk the block tree with a depth counter and add 1 + depth for each control block, 1 for else, for a run of one boolean operator, labelled jump and direct recursion; O(nodes)."
-threshold = "above 15 and grown"
-unknown_when = "doubtful links"
-fault = "An if inside a loop inside an if, added to a function at 14."
-lookalike = "A flat switch with ten cases adds 1."
-proof = "smoke"
-limit_test = "one case just beyond the limit and one just inside it"
 
 [nesting-depth]
 name = "Nesting depth"
@@ -116,103 +40,8 @@ proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
 tried = "67, 77"
 
-[maintainability-index]
-name = "Maintainability Index"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "percentile", bad = "below", at = 5, least = 200, grown = true }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["text", "tree", "base"]
-trust = "heuristic: a mix of three size values with fixed weights from old systems; it says nothing that size does not say"
-computes = "Per function from V, v(G) and code lines, mean per file, 0 to 100 form with the form printed; O(1) after the inputs. A combined score, so never a gate (finding 69)."
-threshold = "below the project's own 5th percentile and fallen by the change; mark only (list: Visual Studio 10 and 20)"
-unknown_when = "file unread"
-fault = "A function whose length and v(G) both double falls."
-lookalike = "Added comments leave it equal."
-proof = "smoke"
-limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
-tried = "69"
-
-[cognitive-functional-size]
-name = "Cognitive functional size"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "def-use", "base"]
-trust = "heuristic: the published weights differ between papers"
-computes = "Inputs plus outputs from parameters, returns and outside reads and writes, times the sum of block weights multiplied by nesting; O(nodes)."
-threshold = "above the project's own 95th percentile and grown by the change; mark only"
-unknown_when = "part of the file unread"
-fault = "A loop put around an if multiplies its weight."
-lookalike = "Splitting a long line leaves it equal."
-proof = "smoke"
-limit_test = "200 made functions with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 199 functions (value only)"
-
-[erosion-and-verbosity]
-name = "Structural erosion and verbosity"
-area = "Size and complexity"
-claim = "value"
-scope = "project"
-level = "weak"
-limit = { kind = "trend", values = 20 }
-run = "schedule"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "text", "copies", "history", "runs"]
-trust = "heuristic: a share moves when unrelated small functions are added; verbosity needs a lint list that we do not have, so only the copy part"
-computes = "m = CC x sqrt(lines); erosion = mass of functions with CC > 10 / all mass; slope over 20 changes from stored per-commit values; O(functions) per commit."
-threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "shallow or partial clone; file unread"
-fault = "20 changes that each add to the same large function."
-lookalike = "20 changes that each add one small function."
-proof = "smoke"
-limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
-
-[relocation-check]
-name = "Relocation check **(own)**"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "each" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "base"]
-trust = "approximate: only sums, so an unrelated removal can hide a growth"
-computes = "dB = change of sum(CC - 1), dE = change of the share in functions above 10, over the changed files; three levels by the signs; O(functions)."
-threshold = "show 'moved'"
-unknown_when = "no merge base"
-fault = "A function of CC 20 split in two helpers with the same branches: moved."
-lookalike = "The same split where a duplicate branch is really removed: fell."
-proof = "smoke"
-
-[risk-profile-dmm]
-name = "Risk profile and delta maintainability"
-area = "Size and complexity"
-claim = "value"
-scope = "change"
-level = "weak"
-limit = { kind = "worse", bad = "below" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "base"]
-trust = "approximate, as v(G) and length; the fixed limits do not carry over"
-computes = "Lines per risk class / all lines for head and base; DMM from the change of lines in low-risk and other functions; O(functions)."
-threshold = "worse than at the merge base; mark only"
-unknown_when = "no merge base"
-fault = "A change that adds 60 lines to a function already above 15 lines."
-lookalike = "60 lines in new functions of 10 lines each count as good."
-proof = "smoke"
-limit_test = "one case just beyond the limit and one just inside it"
-
 [wmc-nom-fields]
-name = "WMC, NOM and number of fields"
+name = "WMC: the branches of all methods of a type"
 area = "Cohesion and object orientation"
 claim = "value"
 scope = "change"
@@ -221,11 +50,102 @@ limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true 
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]
-trust = "approximate, as v(G); methods in several impl blocks or files must be joined by type name"
-computes = "Sum v(G) over the methods of a type, count methods and fields; O(methods)."
-threshold = "class already in the top 5 % and grown"
+trust = "approximate, as v(G); methods join by the name of the type inside of a file, in Go inside of a folder, so an `impl` in another file stands on its own; methods and fields are not counted apart, because a row has one value"
+computes = "Sum v(G) over the methods of a type that has methods, without tests; O(methods)."
+threshold = "above the project's own 95th percentile and more than at the merge base"
 unknown_when = "no merge base"
 fault = "A class in the top 5 % that gains five branching methods."
 lookalike = "A new class with five getters."
 proof = "smoke"
 limit_test = "30 made types with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 types (value only)"
+
+[cognitive-complexity]
+name = "Cognitive Complexity"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "base"]
+trust = "approximate: recursion gets no point, and rules for macros and hooks are our choice. cyclomatic-complexity marks instead (rank correlation 0.89 to 0.98)"
+computes = "Walk the block tree with a depth counter and add 1 + depth for each control block, 1 for else, for a run of one boolean operator and for a labelled jump; O(nodes)."
+threshold = "none: it shows the value and its change"
+unknown_when = "no merge base"
+fault = "An if inside a loop inside an if, added to a function at 14."
+lookalike = "A flat switch with ten cases adds 1."
+proof = "smoke"
+
+[npath-acpath]
+name = "Path count: NPATH and ACPATH"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "base"]
+trust = "approximate: the paths of structured code, each loop taken once or not at all; NPATH counts more. cyclomatic-complexity marks instead (rank correlation 0.77 to 0.95)"
+computes = "Bottom-up over the block tree with the paths that fall through, are true, are false, break, continue and return; the number stops at 2^63 and the row shows its log2; O(nodes)."
+threshold = "none: it shows the value and its change"
+unknown_when = "input unread"
+fault = "Six independent ifs in a row added to one function: log2 grows by 6."
+lookalike = "A six-way switch: log2 grows by less than 3."
+proof = "smoke"
+
+[cyclomatic-variants]
+name = "Variants of v(G): strict"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["tree", "base"]
+trust = "approximate, as v(G). cyclomatic-complexity marks instead (rank correlation 0.91 to 0.98)"
+computes = "Same counters as v(G), with each `&&` and `||`. The modified form, density and total are not shown, because a row has one value; O(1) per function."
+threshold = "none: it shows the value and its change"
+unknown_when = "input unread"
+fault = "An if with four joined conditions: strict is v + 3."
+lookalike = "A bitwise or in an expression adds nothing."
+proof = "smoke"
+
+[abc-size]
+name = "ABC size"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "heuristic: a call is a written call, also one of a macro; the counts of other tools differ. function-length marks instead (rank correlation 0.37 to 0.88)"
+computes = "The root of A x A + B x B + C x C: names that are written, calls, and conditions with loops, cases and handlers; O(1) per function."
+threshold = "none: it shows the value and its change"
+unknown_when = "file unread"
+fault = "A function that gains 20 calls and 10 assignments."
+lookalike = "A constant table of 200 literals."
+proof = "smoke"
+
+[maintainability-index]
+name = "Maintainability Index"
+area = "Size and complexity"
+claim = "value"
+scope = "change"
+level = "weak"
+limit = { kind = "trend", values = 20 }
+run = "verify"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["text", "tree", "base"]
+trust = "heuristic: a mix of three size values with fixed weights from old systems; it says nothing that size does not say. function-length marks instead (rank correlation -0.94 to -0.99)"
+computes = "Per function max(0, (171 - 5.2 ln V - 0.23 v(G) - 16.2 ln lines) x 100 / 171); O(1) after the inputs. A combined score, so never a gate (finding 69)."
+threshold = "none: it shows the value and its change"
+unknown_when = "file unread"
+fault = "A function whose length and v(G) both double falls."
+lookalike = "Added comments leave it equal."
+proof = "smoke"
+tried = "69"

@@ -2,9 +2,9 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use super::super::{Document, FormatFile, Formats};
+use crate::counted::assert_linear;
 use crate::engine::Work;
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::FactSet;
@@ -200,22 +200,28 @@ fn too_many_marks_in_a_line_are_a_gap() {
 
 /// Each text would take minutes with a search that starts again at each sign.
 #[test]
-fn a_hostile_text_is_read_in_linear_time() {
-    let start = Instant::now();
-    let ticks: String = (1..1_000).map(|count| "`".repeat(count) + " ").collect();
-    for text in [
-        "[".repeat(300_000),
-        "[a](b \"".repeat(50_000),
-        "<a ".repeat(100_000),
-        "> ".repeat(100_000),
-        "- ".repeat(100_000),
-        "- ".repeat(200_000) + "x",
-        "1. > ".repeat(100_000) + "x",
-        "*a ".repeat(100_000),
-        "` `` ".repeat(60_000),
-        ticks,
-    ] {
-        formats("a.md", &text);
+fn a_hostile_text_takes_work_like_its_length() {
+    let repeated = |part: &'static str, end: &'static str| {
+        move |size: usize| part.repeat(size.div_ceil(part.len())) + end
+    };
+    // Rows of backticks, each longer than the last one. `size` is about the length of all.
+    let ticks = |size: usize| {
+        let rows = (1..=(2 * size).isqrt()).map(|count| "`".repeat(count) + " ");
+        rows.collect::<String>()
+    };
+    let texts: [&dyn Fn(usize) -> String; 10] = [
+        &repeated("[", ""),
+        &repeated("[a](b \"", ""),
+        &repeated("<a ", ""),
+        &repeated("> ", ""),
+        &repeated("- ", ""),
+        &repeated("- ", "x"),
+        &repeated("1. > ", "x"),
+        &repeated("*a ", ""),
+        &repeated("` `` ", ""),
+        &ticks,
+    ];
+    for text in texts {
+        assert_linear(20_000, |size| drop(formats("a.md", &text(size))));
     }
-    assert!(start.elapsed() < Duration::from_secs(30));
 }

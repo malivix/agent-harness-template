@@ -28,6 +28,9 @@ const CASES: &[&[(&str, &str)]] = &[
         "test-pass-gate", "test-time", "requirement-test-links", "threats-with-test",
         "examples-that-run", "broken-properties", "generator-discard-share",
         "generator-label-coverage"),
+    cases!("coverage":
+        "line-coverage", "error-paths-tested", "function-coverage", "branch-coverage", "crap"),
+    cases!("overlay": "fix-red-green", "old-tests-respected"),
 ];
 
 /// Puts the fault and the look-alike of each row into two folders of `room` with random names.

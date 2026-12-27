@@ -2,6 +2,7 @@
 //! modules.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::side::{Counted, Side, path_of};
@@ -60,35 +61,39 @@ impl OpenWays {
             }
         }
         let parts = Unread::of(view, (project, at), |_| true)?;
-        let mut whole: HashMap<_, &Unread<'_>> = HashMap::new();
+        let mut whole: HashMap<&OsStr, &Unread<'_>> = HashMap::new();
         for part in &parts {
-            whole.insert(&*part.file.path, part);
+            whole.insert(part.file.path.as_os_str(), part);
         }
         let mut add = |module: u32, part: &Unread<'_>| {
             let ways = own.of.entry(module).or_default();
             ways.entry(None).or_insert_with(|| part.gap.clone());
             own.sides.entry(module).or_default().push(part.file.side);
         };
+        if parts.is_empty() {
+            return Ok(own);
+        }
+        // The hash of a path takes it apart, and that of its text does not.
         let modules = side.modules();
-        let modules: HashMap<&Path, u32> = modules
-            .filter_map(|module| Some((side.path(module)?, module)))
+        let modules: HashMap<&OsStr, u32> = modules
+            .filter_map(|module| Some((side.path(module)?.as_os_str(), module)))
             .collect();
         let records = side.records();
         let files = records.filter_map(|record| project.sources().file(record.file));
-        let read: HashSet<&Path> = files.map(|file| &*file.path).collect();
+        let read: HashSet<&OsStr> = files.map(|file| file.path.as_os_str()).collect();
         for part in parts.iter().filter(|part| is_of_module(part.file)) {
             let path = path_of(part.file);
-            if let Some(module) = modules.get(path) {
+            if let Some(module) = modules.get(path.as_os_str()) {
                 add(*module, part);
             }
-            if !read.contains(&*part.file.path) {
+            if !read.contains(part.file.path.as_os_str()) {
                 own.unread.insert(path.to_path_buf(), part.gap.clone());
             }
         }
         // A file without a record is no module, so the ways over it end at those that import it.
-        for edge in graph.edges.iter().filter(|_| !whole.is_empty()) {
+        for edge in &graph.edges {
             let to = project.sources().file(edge.to);
-            let part = to.and_then(|to| whole.get(&*to.path));
+            let part = to.and_then(|to| whole.get(to.path.as_os_str()));
             let part = part.filter(|_| project.record(edge.to).is_none());
             if let Some((part, module)) = part.zip(side.module(edge.from)) {
                 add(module, part);

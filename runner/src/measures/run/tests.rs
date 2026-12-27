@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::checks::{ReadingCell, SharedReading};
-use crate::engine::answer::{Finding, Place};
+use crate::engine::answer::{Finding, Newness, Place};
 use crate::fixture::Fixture;
 use crate::measures::{Catalog, Scope, UnitName};
 
@@ -81,7 +81,7 @@ fn repository(name: &str, long: usize) -> Fixture {
     fixture.write("old.py", &format!("A = 1\n{}", "#".repeat(long)));
     fixture.write("new.py", "B = 1\n");
     fixture.commit("feat: start");
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     fixture.write("new.py", "B = 2\n");
     fixture
 }
@@ -254,6 +254,36 @@ fn a_link_that_the_change_left_alone_hides_nothing() {
     link("new.py");
     let changed = of_project(&fixture, row);
     assert!(matches!(changed, Outcome::Unknown { .. }), "{changed:?}");
+}
+
+/// The file is written by hand from now on. Only what the change adds is new in it.
+#[test]
+fn a_file_that_loses_its_generated_mark_is_judged() {
+    const OLD: &str = "try:\n    a()\nexcept OSError:\n    pass\n";
+    let fixture = repository("mark", 0);
+    fixture.write("made.py", &format!("# @generated\n{OLD}"));
+    fixture.commit("feat: add what a program wrote");
+    fixture.git(&["branch", "-f", "main"]);
+    let new = OLD
+        .replace("a()", "b()")
+        .replace("OSError", "PermissionError");
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("swallowed-errors").unwrap();
+    let newness = |text: &str| {
+        fixture.write("made.py", text);
+        let cell = cell(&fixture);
+        let shared = cell.for_rows(&[row]).unwrap();
+        let judged = run(&parts(shared), &[row], &Limits::gate());
+        let outcome = judged.unwrap().pop().unwrap().outcome;
+        let Outcome::Found { rows, .. } = outcome else {
+            return Vec::new();
+        };
+        rows.into_iter().map(|(_, newness)| newness).collect()
+    };
+    assert_eq!(newness(&format!("# @generated\n{OLD}{new}")), []);
+    assert_eq!(newness(OLD), [Newness::Old]);
+    let both = newness(&format!("{OLD}{new}"));
+    assert_eq!(both, [Newness::Old, Newness::New]);
 }
 
 #[test]

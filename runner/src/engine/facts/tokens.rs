@@ -1,6 +1,7 @@
 //! The `Tokens` type.
 
 use super::{Comment, FileNames, LineOf, TextGap, TextName, TokenKind};
+use crate::counted;
 
 /// The tokens of one file, as columns: a reader that asks only for kinds touches only kinds.
 ///
@@ -65,6 +66,7 @@ impl Tokens {
     /// The bytes of a token in `text`. Empty when they do not fit.
     #[must_use]
     pub fn text<'a>(&self, token: u32, text: &'a [u8]) -> &'a [u8] {
+        counted::add(1);
         let index = token as usize;
         match (self.start.get(index), self.end.get(index)) {
             (Some(&start), Some(&end)) => {
@@ -78,6 +80,7 @@ impl Tokens {
     /// token; a pass from front to back uses [`Tokens::line_reader`].
     #[must_use]
     pub fn line_of(&self, byte: u32) -> u32 {
+        counted::add(1);
         let lines = self.line_starts.partition_point(|&start| start <= byte);
         u32::try_from(lines.max(1)).unwrap_or(u32::MAX)
     }

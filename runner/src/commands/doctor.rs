@@ -683,7 +683,7 @@ mod tests {
         };
         file("tools/hooks");
         fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         file("elsewhere");
         fixture.commit("hide");
         let found = || collect(fixture.root()).unwrap().tracked_hooks;

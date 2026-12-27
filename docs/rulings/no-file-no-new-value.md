@@ -1,0 +1,1 @@
+- no-file-no-new-value: **Proposed.** A row with a value says "unchanged" when the change has no file for it and all of the project now was read. Before, 53 of 607 public commits made each such row unknown, though no value could have changed.

@@ -13,7 +13,8 @@ pub struct SourceFile {
     pub path: Arc<Path>,
     /// Its language, or `None` when no reader is there for it. Such a file has no record.
     pub language: Option<SourceLanguage>,
-    /// Its class by the rules at the merge base, or by today's when there is no base.
+    /// Its class by the rules at the merge base, or by today's when there is no base. When it is
+    /// own code on one of the two sides, both versions of it are.
     pub class: PathClass,
     /// The class that the change would give it, when that is another one.
     pub new_class: Option<PathClass>,

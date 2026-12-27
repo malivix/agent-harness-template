@@ -95,7 +95,7 @@ impl<'a> Before<'a> {
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
     let declared = view.declared().map_err(Gap::whole)?;
     if declared.layers.order.is_empty() {
-        return Err(Gap::file(&rule_file(), Reason::NothingDeclared));
+        return Err(Gap::whole(Reason::NothingDeclared));
     }
     judge(view, &declared.layers.order, out).map_err(Gap::whole)
 }

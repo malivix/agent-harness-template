@@ -1,0 +1,189 @@
+# A question that is answered with a text, and a `get` that gives nothing. Beside them questions
+# with a yes or no inside of the answer, and a `get` that fills a buffer.
+
+[rust.fault]
+found = ["a.rs:4 is_valid = 1", "a.rs:8 get_price = 1"]
+[rust.fault.base]
+"a.rs" = '''
+fn load() {}
+'''
+[rust.fault.files]
+"a.rs" = '''
+fn load() {}
+
+/// Looks at the name.
+fn is_valid(name: &str) -> String {
+    check(name)
+}
+
+fn get_price(id: u32) {
+    show(id);
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.base]
+"a.rs" = '''
+fn load() {}
+'''
+[rust.lookalike.files]
+"a.rs" = '''
+fn load() {}
+
+fn is_valid(name: &str) -> Option<bool> {
+    check(name)
+}
+
+fn has_room(name: &str) -> Answer {
+    ask(name)
+}
+
+fn get_price(id: u32, out: &mut Vec<u8>) {
+    fill(id, out);
+}
+
+fn island(name: &str) -> String {
+    check(name)
+}
+'''
+
+[python.fault]
+found = ["a.py:5 is_valid = 1", "a.py:9 get_price = 1"]
+[python.fault.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+[python.fault.files]
+"a.py" = '''
+def load():
+    return 1
+
+
+def is_valid(name) -> str:
+    return check(name)
+
+
+def get_price(number: int) -> None:
+    show(number)
+'''
+
+[python.lookalike]
+[python.lookalike.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+[python.lookalike.files]
+"a.py" = '''
+def load():
+    return 1
+
+
+def is_valid(name) -> bool | None:
+    return check(name)
+
+
+def has_room(name):
+    return check(name)
+
+
+def get_price(number: int, done) -> None:
+    done(number)
+'''
+
+[typescript.fault]
+found = ["a.ts:5 isValid = 1", "a.ts:9 getPrice = 1"]
+[typescript.fault.base]
+"a.ts" = '''
+export function load(): void {
+}
+'''
+[typescript.fault.files]
+"a.ts" = '''
+export function load(): void {
+}
+
+// Looks at the name.
+export function isValid(name: string): string {
+  return check(name);
+}
+
+export function getPrice(id: number): void {
+  show(id);
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"a.ts" = '''
+export function load(): void {
+}
+'''
+[typescript.lookalike.files]
+"a.ts" = '''
+export function load(): void {
+}
+
+export function isText(value: unknown): value is string {
+  return check(value);
+}
+
+export function isReady(name: string): Promise<boolean> {
+  return ask(name);
+}
+
+export function getPrice(id: number, done: (price: number) => void): void {
+  ask(id, done);
+}
+'''
+
+[go.fault]
+found = ["a.go:7 isValid = 1", "a.go:11 GetPrice = 1"]
+[go.fault.base]
+"a.go" = '''
+package shop
+
+func load() {
+}
+'''
+[go.fault.files]
+"a.go" = '''
+package shop
+
+func load() {
+}
+
+// isValid looks at the name.
+func isValid(name string) string {
+	return check(name)
+}
+
+func GetPrice(id int) {
+	show(id)
+}
+'''
+
+[go.lookalike]
+[go.lookalike.base]
+"a.go" = '''
+package shop
+
+func load() {
+}
+'''
+[go.lookalike.files]
+"a.go" = '''
+package shop
+
+func load() {
+}
+
+func isValid(name string) (bool, error) {
+	return check(name)
+}
+
+func GetPrice(id int, out *Price) {
+	fill(id, out)
+}
+'''

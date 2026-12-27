@@ -25,7 +25,7 @@ fn repository() -> Fixture {
         fixture.write("notes.txt", &format!("{number}\n"));
         fixture.commit("docs: count");
     }
-    fixture.git(&["checkout", "-q", "-b", "feat"]);
+    fixture.branch("feat");
     let price = "use crate::cart::total;\npub fn sum() -> u32 { if a() { total() } else { 1 } }\n";
     fixture.write("src/price.rs", price);
     fixture.commit("fix: let the price know its cart");

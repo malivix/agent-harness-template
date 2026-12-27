@@ -162,6 +162,39 @@ fn a_percentile_needs_enough_values_and_growth() {
 }
 
 #[test]
+fn a_percentile_can_leave_out_small_growth_but_no_new_item() {
+    let text =
+        "kind = \"percentile\"\nbad = \"above\"\nat = 95\nleast = 200\ngrown = true\nstep = 2";
+    let many: Vec<f64> = (1..=200).map(f64::from).collect();
+    let at = |head, bases| limit(text).crossing(&sides(head, bases), &many);
+    assert_eq!(at(195.0, vec![known(193.0)]), Crossing::Within);
+    assert_eq!(at(195.0, vec![known(192.0)]), Crossing::Beyond);
+    assert_eq!(at(195.0, vec![BaseValue::Absent]), Crossing::Beyond);
+    // One merge base is enough to say that it did not grow much.
+    assert_eq!(
+        at(195.0, vec![known(100.0), known(194.0)]),
+        Crossing::Within
+    );
+    let open = Value {
+        amount: Amount::Number(195.0),
+        bound: Bound::AtLeast,
+    };
+    let open = Sides {
+        head: open,
+        bases: vec![known(194.0)],
+    };
+    assert_eq!(
+        limit(text).crossing(&open, &many),
+        Crossing::NotComparable,
+        "the truth can be 300"
+    );
+    assert_eq!(
+        limit(text).to_string(),
+        "among the worst 5 % of at least 200 values, and grown by more than 2"
+    );
+}
+
+#[test]
 fn some_kinds_never_mark() {
     assert_eq!(
         cross("kind = \"trend\"\nvalues = 20", 9.0, vec![known(1.0)]),
@@ -184,6 +217,9 @@ fn a_limit_that_says_too_little_or_too_much_is_a_fault() {
         "kind = \"each\"\nover = 1",
         "kind = \"fixed\"\nat = 5",
         "kind = \"fixed\"\nover = nan",
+        "kind = \"fixed\"\nover = 5\nstep = 1",
+        // Without `grown` nothing would look at the step.
+        "kind = \"percentile\"\nbad = \"above\"\nat = 95\nleast = 200\nstep = 2",
     ] {
         let limit: Limit = toml::from_str(text).unwrap();
         assert!(limit.fault().is_some(), "{text}");

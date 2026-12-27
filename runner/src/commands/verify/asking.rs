@@ -30,12 +30,12 @@ pub(super) fn adapters(planned: &[PlannedStep]) -> Vec<String> {
     let steps = planned.iter().filter(|own| own.verdict == Verdict::Run);
     let steps = steps.filter(|own| is_question(&own.step));
     let names = steps.filter_map(|own| adapter_of(&own.step.action));
-    names.map(str::to_owned).collect()
+    names.map(|adapter| adapter.name().to_owned()).collect()
 }
 
 /// True for a step that asks an adapter.
 pub(super) fn is_question(step: &Step) -> bool {
-    step.parse.parser_of(&step.id) == "facts"
+    step.parse.asks_adapter(&step.id)
 }
 
 /// Asks the adapter of `step` about all rows of its unit that are due. `None` for a step that
@@ -52,6 +52,7 @@ pub(super) fn ask<'a>(
     let (Some(adapter), true) = (adapter_of(&step.action), is_question(step)) else {
         return Ok(None);
     };
+    let adapter = adapter.name();
     let fault = |what: String| HarnessError::Environment {
         what: format!("cannot ask the adapter {adapter}: {what}"),
         install: "repair the cause and run the step again".to_owned(),

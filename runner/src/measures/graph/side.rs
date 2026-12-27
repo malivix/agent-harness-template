@@ -134,11 +134,11 @@ impl<'a> Side<'a> {
     fn is_declared(&self, import: &Import, to: FileId) -> bool {
         let path = self.project.name(import.path);
         let file = self.project.sources().file(to);
-        let name = file.and_then(|file| file.path.file_name()?.to_str());
-        let is_types = name.is_some_and(|name| {
+        let is_types = file.is_some_and(|file| {
+            let own = file.path.as_os_str().as_encoded_bytes();
             [".d.ts", ".d.mts", ".d.cts"]
                 .iter()
-                .any(|end| name.ends_with(end))
+                .any(|end| own.ends_with(end.as_bytes()))
         });
         is_types || (!path.starts_with('.') && self.types.declared.contains(&(to, path)))
     }

@@ -2,13 +2,13 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
 
 use super::super::{
     Amount, BaseCoverage, BaseMatch, BaseValue, Bound, Claim, Comparison, Coverage, Direction,
     Finding, Gap, LineRange, LinkCount, LooksAt, Measurement, Newness, Origin, Outcome, PairKind,
     Place, Reason, Rests, RowAnswers, SideCoverage, Sides, Value,
 };
+use crate::counted::assert_linear;
 use crate::engine::BitSet;
 
 /// A row that sees each finding at the head.
@@ -381,12 +381,9 @@ fn every_outcome_says_where_its_facts_come_from() {
 #[test]
 fn a_partner_at_the_base_makes_it_old() {
     let base = with_bases(vec![side(Read::All, CLEAR)]);
-    for partners in [CERTAIN, DOUBTFUL] {
-        let there = BaseMatch::of_presence(partners, &place("a.rs"));
-        assert_eq!(newness(Claim::Presence, vec![there], &base), Newness::Old);
+    for claim in [Claim::Presence, Claim::Absence] {
+        assert_eq!(newness(claim, vec![BaseMatch::There], &base), Newness::Old);
     }
-    let unused = BaseMatch::of_absence(Some(CLEAR), &place("a.rs"));
-    assert_eq!(newness(Claim::Absence, vec![unused], &base), Newness::Old);
     // It is old even if another file of the base was not read.
     let part = with_bases(vec![side(Read::Part, CLEAR)]);
     let old = newness(Claim::Presence, vec![BaseMatch::There], &part);
@@ -396,11 +393,9 @@ fn a_partner_at_the_base_makes_it_old() {
 #[test]
 fn no_partner_in_a_base_that_was_read_makes_it_new() {
     let base = with_bases(vec![side(Read::All, CLEAR)]);
-    let gone = BaseMatch::of_presence(CLEAR, &place("a.rs"));
-    assert_eq!(newness(Claim::Presence, vec![gone], &base), Newness::New);
-    for users in [None, Some(CERTAIN)] {
-        let used = BaseMatch::of_absence(users, &place("a.rs"));
-        assert_eq!(newness(Claim::Absence, vec![used], &base), Newness::New);
+    for claim in [Claim::Presence, Claim::Absence] {
+        let gone = newness(claim, vec![BaseMatch::NotThere], &base);
+        assert_eq!(gone, Newness::New);
     }
 }
 
@@ -411,11 +406,14 @@ fn an_unread_base_or_a_doubtful_user_makes_it_not_known() {
         let open = newness(claim, vec![BaseMatch::NotThere], &part);
         assert_eq!(open, Newness::NotKnown(gap()));
     }
-    let here = place("a.rs");
-    let doubt = BaseMatch::of_absence(Some(DOUBTFUL), &here);
+    let doubt = place("a.rs").gap(Reason::UnclearLink);
     let base = with_bases(vec![side(Read::All, CLEAR)]);
-    let open = Newness::NotKnown(here.gap(Reason::UnclearLink));
-    assert_eq!(newness(Claim::Absence, vec![doubt], &base), open);
+    let open = newness(
+        Claim::Absence,
+        vec![BaseMatch::NotKnown(doubt.clone())],
+        &base,
+    );
+    assert_eq!(open, Newness::NotKnown(doubt));
 }
 
 #[test]
@@ -560,6 +558,43 @@ fn a_row_about_the_run_expects_no_file() {
 }
 
 // Values that the change does not touch.
+
+/// A change of documents alone has no file in the scope of a row about functions.
+#[test]
+fn a_change_without_a_file_for_the_row_leaves_its_values_as_they_were() {
+    let others = || RowAnswers {
+        others: 500,
+        ..silent()
+    };
+    let nothing = SideCoverage::default;
+    let of = |answers, coverage: &Coverage| judge(Claim::Value, answers, coverage);
+    let known = Coverage::new(
+        nothing(),
+        BaseCoverage::Known(vec![nothing()]),
+        Origin::Fresh,
+    );
+    assert!(matches!(
+        of(others(), &known),
+        Outcome::Unchanged { others: 500, .. }
+    ));
+    // Nobody knows what the change touches.
+    for bases in [
+        BaseCoverage::Unknown(Reason::NoMergeBase),
+        BaseCoverage::NotNeeded,
+    ] {
+        let open = Coverage::new(nothing(), bases, Origin::Fresh);
+        assert!(matches!(of(others(), &open), Outcome::Unknown { .. }));
+    }
+    // A gap or a link in doubt is a reason of its own.
+    let gaps = RowAnswers {
+        gaps: vec![gap()],
+        ..others()
+    };
+    assert!(matches!(of(gaps, &known), Outcome::Unknown { .. }));
+    let links = SideCoverage::new(BitSet::default(), BitSet::default(), Vec::new(), DOUBTFUL);
+    let open = Coverage::new(links, BaseCoverage::Known(vec![nothing()]), Origin::Fresh);
+    assert!(matches!(of(others(), &open), Outcome::Unknown { .. }));
+}
 
 #[test]
 fn a_change_that_touches_no_value_has_an_answer() {
@@ -706,13 +741,7 @@ fn an_unresolved_link_at_the_base_can_hide_the_partner() {
     let base = with_bases(vec![unlinked()]);
     let open = newness(Claim::Presence, vec![BaseMatch::NotThere], &base);
     let gap = place("a.rs").gap(Reason::UnclearLink);
-    assert_eq!(open, Newness::NotKnown(gap.clone()));
-    let partners = LinkCount {
-        missing: 3,
-        ..CLEAR
-    };
-    let matched = BaseMatch::of_presence(partners, &place("a.rs"));
-    assert_eq!(matched, BaseMatch::NotKnown(gap));
+    assert_eq!(open, Newness::NotKnown(gap));
     // The unit saw a certain user there, or that the item did not exist. No link changes that.
     let used = newness(Claim::Absence, vec![BaseMatch::NotThere], &base);
     assert_eq!(used, Newness::New);
@@ -732,26 +761,26 @@ fn everything_is_new_against_an_empty_base() {
     assert_eq!(of, Newness::New);
 }
 
-/// 40,000 values against 40,000 gaps of one file. Looking at each pair takes a minute.
 #[test]
-fn many_gaps_and_many_values_of_one_file_take_no_longer_than_a_search_for_each() {
+fn many_gaps_and_many_values_of_one_file_take_a_search_for_each() {
     let file = path("a.rs");
     let lines = |first, last| LineRange { first, last };
-    let gaps = (0..40_000).map(|number| Gap {
-        lines: Some(lines(number * 10 + 5, number * 10 + 5)),
-        ..Gap::file(&file, Reason::UnknownForm)
+    assert_linear(1_000, |count| {
+        let numbers = 0..u32::try_from(count).unwrap();
+        let gaps = numbers.clone().map(|number| Gap {
+            lines: Some(lines(number * 10 + 5, number * 10 + 5)),
+            ..Gap::file(&file, Reason::UnknownForm)
+        });
+        let measured = numbers.map(|number| Measurement {
+            place: Place::lines(&file, lines(number * 10, number * 10 + 2)),
+            sides: Sides::head(Value::count(1)),
+            rests: Rests::OnPlace,
+        });
+        let one: BitSet = [0].into_iter().collect();
+        let head = SideCoverage::new(one.clone(), one, gaps.collect(), CLEAR);
+        let outcome = judge(Claim::Value, values(measured.collect()), &on(head));
+        assert_eq!(size(&outcome), Some((count, Bound::Exact)));
     });
-    let measured = (0..40_000).map(|number| Measurement {
-        place: Place::lines(&file, lines(number * 10, number * 10 + 2)),
-        sides: Sides::head(Value::count(1)),
-        rests: Rests::OnPlace,
-    });
-    let one: BitSet = [0].into_iter().collect();
-    let head = SideCoverage::new(one.clone(), one, gaps.collect(), CLEAR);
-    let start = std::time::Instant::now();
-    let outcome = judge(Claim::Value, values(measured.collect()), &on(head));
-    assert_eq!(size(&outcome), Some((40_000, Bound::Exact)));
-    assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
 }
 
 // A weighed row: its unit named each gap that can hide something new.
@@ -844,24 +873,25 @@ fn an_old_doubt_that_only_the_unit_knows_is_named_and_never_clear() {
 
 /// Each gap of the coverage is looked up beside those of the unit.
 #[test]
-fn many_gaps_on_both_sides_are_joined_fast() {
-    let gaps = |name: &str| -> Vec<Gap> {
-        let all = (0..60_000).map(|at| place(&format!("{name}{at}.rs")).gap(Reason::UnknownForm));
-        all.collect()
-    };
-    let answers = RowAnswers {
-        old_gaps: gaps("a"),
-        ..weighed(vec![finding(CLEAR, vec![BaseMatch::NotThere])], Vec::new())
-    };
-    let head = SideCoverage::new(BitSet::default(), BitSet::default(), gaps("b"), CLEAR);
-    let bases = BaseCoverage::Known(vec![side(Read::All, CLEAR)]);
-    let coverage = Coverage::new(head, bases, Origin::Fresh);
-    let start = Instant::now();
-    let Outcome::Found { open, .. } = judge(Claim::Presence, answers, &coverage) else {
-        panic!("a proven finding stands");
-    };
-    assert_eq!(open.len(), 120_000);
-    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+fn many_gaps_on_both_sides_are_joined_by_a_search_for_each() {
+    assert_linear(1_000, |count| {
+        let gaps = |name: &str| -> Vec<Gap> {
+            let all =
+                (0..count).map(|at| place(&format!("{name}{at}.rs")).gap(Reason::UnknownForm));
+            all.collect()
+        };
+        let answers = RowAnswers {
+            old_gaps: gaps("a"),
+            ..weighed(vec![finding(CLEAR, vec![BaseMatch::NotThere])], Vec::new())
+        };
+        let head = SideCoverage::new(BitSet::default(), BitSet::default(), gaps("b"), CLEAR);
+        let bases = BaseCoverage::Known(vec![side(Read::All, CLEAR)]);
+        let coverage = Coverage::new(head, bases, Origin::Fresh);
+        let Outcome::Found { open, .. } = judge(Claim::Presence, answers, &coverage) else {
+            panic!("a proven finding stands");
+        };
+        assert_eq!(open.len(), 2 * count);
+    });
 }
 
 #[test]
@@ -905,4 +935,19 @@ fn without_a_base_nobody_can_weigh() {
     let of = |is_weighed| judge(Claim::Presence, fault(is_weighed), &unclear_before_too());
     assert!(matches!(of(true), Outcome::Unknown { .. }));
     assert_eq!(of(true), of(false));
+}
+
+/// Nobody asked a question yet, so a file that was not read leaves no doubt.
+#[test]
+fn a_row_that_waits_for_the_project_names_that_alone() {
+    let waits = Gap::whole(Reason::NothingDeclared);
+    let answers = RowAnswers {
+        gaps: vec![waits.clone(), gap()],
+        ..RowAnswers::default()
+    };
+    let outcome = judge(Claim::Presence, answers, &unclear_before_too());
+    let Outcome::Unknown { why, open, .. } = outcome else {
+        panic!("it has no answer");
+    };
+    assert_eq!((why, open), (vec![Reason::NothingDeclared], vec![waits]));
 }

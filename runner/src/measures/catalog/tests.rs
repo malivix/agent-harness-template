@@ -22,7 +22,9 @@ fn it_holds_each_of_the_445_rows_once() {
         assert!(seen.insert(row.id.0), "{} twice", row.id);
         assert!(row.reason.ends_with('.'), "{}", row.id);
     }
-    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (421, 24));
+    // 445 rows. 19 could never be measured honestly. Each part of the third wave found more: copies 5,
+    // size and shape 7, history and words 17, coverage and overlay 9.
+    assert_eq!((catalog.rows().len(), catalog.not_built().len()), (388, 57));
     assert_eq!((seen.len(), UNITS.len()), (445, 48));
 }
 

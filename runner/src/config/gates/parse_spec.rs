@@ -36,4 +36,10 @@ impl ParseSpec {
     pub fn parser_of<'a>(&'a self, id: &'a str) -> &'a str {
         self.parser.as_deref().unwrap_or(id)
     }
+
+    /// True for the step `id` when it asks an adapter.
+    #[must_use]
+    pub fn asks_adapter(&self, id: &str) -> bool {
+        self.parser_of(id) == "facts"
+    }
 }

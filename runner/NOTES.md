@@ -75,7 +75,9 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 
 - `git::show` remembers files below `harness/` at a full commit ID, for one process. Never do this for a branch name or the index: both can change during a run.
 - The tests are built with `opt-level = 1`, because without it they take 1.6 times the user time. CI uses 0, since it builds everything anew and that takes four times the work with 1.
-- A test limit in seconds breaks on a busy machine. Count starts of Git or steps, and keep a large time limit only against a hang.
+- A test never compares times: that breaks on a busy machine. Count starts of Git or steps. `counted::assert_linear` counts what the budgets draw and what calls `counted::add`. A search or comparison that draws no budget calls `add`, else the test does not see it. The work must stay on the thread of the test, as `Case::judge` does it.
+- The number of Git starts sets the time of the test suite: the system starts about 1,000 in a second, on any number of threads. `Fixture::branch` makes a branch without one. It writes no reflog, so `git switch -` does not know the branch before it.
+- Two fixtures that exist at once need two names, else the tests write into the files of each other. `Fixture::new` refuses the second one.
 - A Rust merge-base build runs in its own worktree with its own target folder. Never point it at the checkout's `target/` (R-226).
 - A test with a new `HOME` in which the runner starts `rustc` or `cargo` calls `share` from `tests/support/toolchain.rs`. Without it rustup installs a whole toolchain into the fixture, over the network, in 5 s or more.
 - In a folder without Git, `verify --ci` can exit 0 with `advisory: no VCS`. It proves nothing about history.

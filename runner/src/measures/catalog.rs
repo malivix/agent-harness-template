@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -35,6 +36,16 @@ impl Catalog {
     ///
     /// When a file of it is wrong. A test reads all of them, so this cannot happen in a release.
     pub fn load() -> Result<Self, HarnessError> {
+        // A run asks for it at several places, and to read it takes far longer than to copy it.
+        static READ: OnceLock<Catalog> = OnceLock::new();
+        if let Some(known) = READ.get() {
+            return Ok(known.clone());
+        }
+        let read = Self::read()?;
+        Ok(READ.get_or_init(|| read).clone())
+    }
+
+    fn read() -> Result<Self, HarnessError> {
         let mut proofs: BTreeMap<String, Proof> =
             parse(include_str!("proof.toml"), "measures/proof.toml")?;
         let mut rows = Vec::new();

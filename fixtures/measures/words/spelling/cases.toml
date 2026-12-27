@@ -1,0 +1,49 @@
+# A misspelled word in a comment, in a name and in a document. Beside it the same letters as code
+# and as the name of something outside.
+
+[any.fault]
+found = ["a.py:1 recieve = 1", "a.py:2 seperator = 1", "guide.md:3 definately = 1"]
+[any.fault.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+"guide.md" = '''
+# Guide
+
+Start here.
+'''
+[any.fault.files]
+"a.py" = '''
+# The time when we recieve the price.
+def load(seperator):
+    return seperator
+'''
+"guide.md" = '''
+# Guide
+
+Start here, and it is definately done.
+'''
+
+[any.lookalike]
+[any.lookalike.base]
+"a.py" = '''
+def load():
+    return 1
+'''
+"guide.md" = '''
+# Guide
+
+Start here.
+'''
+[any.lookalike.files]
+"a.py" = '''
+def load():
+    # The header `seperator` and the field lenght come from outside.
+    return outside.lenght
+'''
+"guide.md" = '''
+# Guide
+
+Start here with `seperator`, or open docs/seperator.txt.
+'''

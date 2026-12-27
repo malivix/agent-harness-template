@@ -1,7 +1,5 @@
 //! Clones that do not hold everything.
 
-use std::time::{Duration, Instant};
-
 use super::super::super::answer::Origin;
 use super::*;
 
@@ -75,14 +73,12 @@ fn a_partial_clone_gives_names_in_few_git_starts_and_fetches_nothing() {
     let before = packs();
     let base = fixture.git(&["rev-parse", "HEAD~2"]);
     let sources = sources(&root, &head, Ok(vec![base]));
-    let start = Instant::now();
     crate::git::tests::CALLS.set(0);
     let store = store(&root);
     let found = history(&sources, HistoryScope::Year, &store, &work()).unwrap();
     // Work and not time: a start of Git for each commit would show here on any machine.
     assert_eq!(crate::git::tests::CALLS.get(), 3);
     assert!(found.commits.len() > 6, "{}", found.commits.len());
-    assert!(start.elapsed() < Duration::from_secs(30), "it hangs");
     assert_eq!((found.complete, found.origin), (true, Origin::Fresh));
     assert_eq!(found.commits.len(), full.commits.len());
     for (own, other) in found.commits.iter().zip(&full.commits) {

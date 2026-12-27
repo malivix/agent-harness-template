@@ -1,7 +1,7 @@
 //! Whether a change made a finding, and the words for one.
 
 use crate::engine::answer::{
-    BaseValue, Claim, Comparison, Direction, Finding, Newness, Outcome, Place, Reason,
+    BaseValue, Claim, Comparison, Direction, Finding, Newness, Outcome, Place,
 };
 use crate::measures::{Crossing, Judged, LimitKind, Row, Scope};
 use crate::walk::path_text;
@@ -82,20 +82,17 @@ fn bad_side(row: &Row) -> Direction {
     limit.bad.unwrap_or(of_edge)
 }
 
+/// The limit in words. Empty for a row that shows each finding or marks none.
+pub(super) fn limit(row: &Row) -> &str {
+    if matches!(row.text.limit.kind, LimitKind::Each | LimitKind::Trend) {
+        return "";
+    }
+    row.text.threshold.trim_end_matches('.')
+}
+
 /// The row waits for something that the project does not have. That is no doubt about the change.
 pub(super) fn is_not_set_up(outcome: &Outcome) -> bool {
-    let is_missing = |why: &Reason| {
-        matches!(
-            why,
-            Reason::NothingDeclared
-                | Reason::NoTaskText
-                | Reason::ToolAbsent
-                | Reason::TooFewValues
-                | Reason::NotBuilt
-                | Reason::LimitNotProven
-        )
-    };
-    matches!(outcome, Outcome::Unknown { why, .. } if why.iter().all(is_missing))
+    matches!(outcome, Outcome::Unknown { why, .. } if why.iter().all(|own| own.is_not_set_up()))
 }
 
 /// What was found: the text of a finding, or the value with the one before.

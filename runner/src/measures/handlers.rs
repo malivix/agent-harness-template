@@ -6,6 +6,7 @@
 mod caught;
 mod rules;
 
+use super::changed::{changed, is_changed};
 use super::marks::Mark;
 use super::marks::code::Code;
 use super::marks::remark::Remark;
@@ -44,7 +45,7 @@ impl Unit for Handlers {
     }
 
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-        if !seen::is_changed(file.file) {
+        if !is_changed(file.file) {
             return Ok(());
         }
         let code = Code::new(file);
@@ -71,7 +72,7 @@ impl Unit for Handlers {
                 let mut notes = record.notes_of(NAME).iter();
                 notes.any(|note| note.kind == UNREAD)
             };
-            for (file, _) in seen::changed(view, side).filter(|(_, own)| is_unread(own)) {
+            for (file, _) in changed(view, side).filter(|(_, own)| is_unread(own)) {
                 for &row in ROWS {
                     out.unknown(row, Gap::file(&file.path, Reason::OutOfFuel));
                 }

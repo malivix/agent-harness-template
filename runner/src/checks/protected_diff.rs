@@ -690,7 +690,7 @@ mod tests {
         fixture.write(LIB, "\n");
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 
@@ -779,7 +779,7 @@ mod tests {
         fixture.write(ADR, "# ADR 1\n\nStatus: Proposed\n");
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         fixture.git(&["rm", "--quiet", OLD_RULES]);
         fixture.write(RULES, "[protected]\npaths = []\n");
         fixture.write(PROTECTED, "# changed\n");
@@ -1644,7 +1644,7 @@ mod tests {
         }
         fixture.git_init();
         let base = fixture.commit("base");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.branch("feat/x");
         (fixture, base)
     }
 

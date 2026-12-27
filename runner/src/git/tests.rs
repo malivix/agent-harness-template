@@ -100,7 +100,7 @@ fn on_branch(name: &str) -> (Fixture, String) {
     fixture.git_init();
     fixture.write("README.md", "base\n");
     let base = fixture.commit("base");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("a.rs", "fn a() {}\n");
     fixture.commit("add a");
     (fixture, base)
@@ -577,7 +577,7 @@ fn a_sha256_repository_works_end_to_end() {
     assert_eq!(first, [PathBuf::from("README.md")]);
     let base = fixture.commit("base");
     assert!(is_object_id(&base) && base.len() == 64, "{base}");
-    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.branch("feat/x");
     fixture.write("a.rs", "fn a() {}\n");
     fixture.commit("add a");
     assert_eq!(merge_base(root, "main").unwrap(), Some(base.clone()));

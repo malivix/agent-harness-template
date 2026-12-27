@@ -1,0 +1,254 @@
+# Each name counts its depth: Map<Key, List<Map<Key, Set<Key>>>> has
+# 1 + 2 + 2 + 3 + 4 + 4 + 5 = 21. The look-alike hides the type behind a name.
+
+[rust.fault]
+found = ["src/a.rs:1 Box = 26"]
+[rust.fault.files]
+"src/a.rs" = '''
+struct Box {
+    held: Map<Key, List<Map<Key, Set<Key, Key>>>>,
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+struct Box {
+    held: Key,
+}
+'''
+
+[rust.lookalike]
+[rust.lookalike.files]
+"src/a.rs" = '''
+type Held = Map<Key, List<Map<Key, Set<Key, Key>>>>;
+struct Box {
+    held: Held,
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+type Held = Map<Key, List<Map<Key, Set<Key, Key>>>>;
+struct Box {
+    held: Key,
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 Box = 21"]
+[rust.beyond.files]
+"src/a.rs" = '''
+struct Box {
+    held: Map<Key, List<Map<Key, Set<Key>>>>,
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+struct Box {
+    held: Key,
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 Box = 20"]
+[rust.within.files]
+"src/a.rs" = '''
+struct Box {
+    held: Map<Key, List<Map<Key, Set, Key>>>,
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+struct Box {
+    held: Key,
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 Box = 26"]
+[python.fault.files]
+"src/a.py" = '''
+class Box:
+    held: Map[Key, List[Map[Key, Set[Key, Key]]]]
+'''
+[python.fault.base]
+"src/a.py" = '''
+class Box:
+    held: Key
+'''
+
+[python.lookalike]
+[python.lookalike.files]
+"src/a.py" = '''
+Held = Map[Key, List[Map[Key, Set[Key, Key]]]]
+class Box:
+    held: Held
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+Held = Map[Key, List[Map[Key, Set[Key, Key]]]]
+class Box:
+    held: Key
+'''
+
+[python.beyond]
+found = ["src/a.py:1 Box = 21"]
+[python.beyond.files]
+"src/a.py" = '''
+class Box:
+    held: Map[Key, List[Map[Key, Set[Key]]]]
+'''
+[python.beyond.base]
+"src/a.py" = '''
+class Box:
+    held: Key
+'''
+
+[python.within]
+found = ["src/a.py:1 Box = 20"]
+[python.within.files]
+"src/a.py" = '''
+class Box:
+    held: Map[Key, List[Map[Key, Set, Key]]]
+'''
+[python.within.base]
+"src/a.py" = '''
+class Box:
+    held: Key
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 Box = 26"]
+[typescript.fault.files]
+"src/a.ts" = '''
+interface Box {
+  held: Map<Key, List<Map<Key, Set<Key, Key>>>>;
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+interface Box {
+  held: Key;
+}
+'''
+
+[typescript.lookalike]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+type Held = Map<Key, List<Map<Key, Set<Key, Key>>>>;
+interface Box {
+  held: Held;
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+type Held = Map<Key, List<Map<Key, Set<Key, Key>>>>;
+interface Box {
+  held: Key;
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 Box = 21"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+interface Box {
+  held: Map<Key, List<Map<Key, Set<Key>>>>;
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+interface Box {
+  held: Key;
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 Box = 20"]
+[typescript.within.files]
+"src/a.ts" = '''
+interface Box {
+  held: Map<Key, List<Map<Key, Set, Key>>>;
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+interface Box {
+  held: Key;
+}
+'''
+
+[go.fault]
+found = ["src/a.go:3 Box = 26"]
+[go.fault.files]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Map[Key, List[Map[Key, Set[Key, Key]]]]
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Key
+}
+'''
+
+[go.lookalike]
+[go.lookalike.files]
+"src/a.go" = '''
+package a
+
+type Held = Map[Key, List[Map[Key, Set[Key, Key]]]]
+type Box struct {
+	held Held
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package a
+
+type Held = Map[Key, List[Map[Key, Set[Key, Key]]]]
+type Box struct {
+	held Key
+}
+'''
+
+[go.beyond]
+found = ["src/a.go:3 Box = 21"]
+[go.beyond.files]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Map[Key, List[Map[Key, Set[Key]]]]
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Key
+}
+'''
+
+[go.within]
+found = ["src/a.go:3 Box = 20"]
+[go.within.files]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Map[Key, List[Map[Key, Set, Key]]]
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package a
+
+type Box struct {
+	held Key
+}
+'''

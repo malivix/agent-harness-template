@@ -1,9 +1,8 @@
-"""Assemble the five artifacts of one trusted tag run. No network or execution of downloads."""
+"""Assemble the native builds of one trusted tag run. No network or execution of downloads."""
 
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,15 +89,6 @@ def stage(folder, output, target, revision, lock):
     ):
         require(info[key] == expected, f"{target}: wrong {key}")
     name = ci_runner.release_name(target)
-    if "windows" in target:
-        path = folder / "harness.exe"
-        require(
-            sha256(path) == info["binary_sha256"] and native_header(path, target),
-            "Windows image mismatch",
-        )
-        shutil.copyfile(path, output / (name + ".exe"))
-        return info
-
     digest = info["archive_sha256"]
     require(ci_runner.DIGEST.fullmatch(digest), "invalid digest")
     source = folder / (digest + ".gz")
@@ -148,16 +138,17 @@ def assemble(tag, downloads, destination):
     folders = {target: downloads / f"harness-{revision}-{target}" for target in targets}
     require(
         set(downloads.iterdir()) == set(folders.values()),
-        "expected five target bundles",
+        "expected one bundle for each target",
     )
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         output = Path(temp) / "assets"
         output.mkdir()
         builds = []
         for target, folder in folders.items():
-            raw = lock.replace(b"\n", b"\r\n") if "windows" in target else lock
             builds.append(
-                stage(folder, output, target, revision, hashlib.sha256(raw).hexdigest())
+                stage(
+                    folder, output, target, revision, hashlib.sha256(lock).hexdigest()
+                )
             )
         (output / "manifest.json").write_text(
             json.dumps(builds, indent=2, sort_keys=True) + "\n"

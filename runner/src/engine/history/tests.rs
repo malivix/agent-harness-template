@@ -156,13 +156,7 @@ fn add_commit(fixture: &Fixture, text: &str) -> String {
     fixture.git(&args)
 }
 
-#[cfg(unix)]
 fn make_link(path: &Path) {
     std::fs::remove_file(path).unwrap();
     std::os::unix::fs::symlink("c.txt", path).unwrap();
-}
-
-#[cfg(not(unix))]
-fn make_link(path: &Path) {
-    std::fs::write(path, "other text\n").unwrap();
 }

@@ -90,15 +90,9 @@ fn unreadable(path: &Path, error: &std::io::Error) -> HarnessError {
     }
 }
 
-/// Use forward slashes for native separators. On Unix a backslash belongs to
-/// the file name. Keep it inside that component when matching a glob.
+/// The path as text. A backslash belongs to the file name.
 pub(crate) fn path_text(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    if cfg!(windows) {
-        text.replace('\\', "/")
-    } else {
-        text.into_owned()
-    }
+    path.to_string_lossy().into_owned()
 }
 
 fn matches_any(patterns: &[Vec<&str>], path: &Path) -> bool {

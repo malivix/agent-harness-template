@@ -23,10 +23,7 @@ mod tests {
     const USAGE: &str =
         "usage: cargo xtask workon <type>/<name> [--from <ref>] | --list | --remove <type>/<name>";
 
-    #[cfg(not(windows))]
     const NULL_DEVICE: &str = "/dev/null";
-    #[cfg(windows)]
-    const NULL_DEVICE: &str = "NUL";
 
     /// A fixture: `repo/` is the main checkout, `origin.git/` its bare remote.
     struct Setup {
@@ -45,14 +42,9 @@ mod tests {
     /// does.
     fn isolate(command: &mut Command, root: &Path) {
         command.env_clear();
-        for name in ["PATH", "SYSTEMROOT"] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        command.envs(std::env::var_os("PATH").map(|value| ("PATH", value)));
         command
             .env("HOME", root)
-            .env("USERPROFILE", root)
             // Without it each start of Git is slow on macOS.
             .env("LANG", "C")
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)

@@ -18,10 +18,6 @@ const EMAIL: &str = "fixture@example.invalid";
 /// The fixed author and committer date, 2026-01-01 00:00:00 UTC.
 const DATE: &str = "1767225600 +0000";
 
-/// Variables kept from the test process: the program search path and, on Windows, the
-/// system folder that git needs to start.
-const KEPT_VARIABLES: &[&str] = &["PATH", "SYSTEMROOT"];
-
 /// Git by its full path, the file that the integration tests use too.
 #[path = "../../tests/support/git.rs"]
 mod git;
@@ -36,14 +32,11 @@ pub(crate) fn git_command() -> Command {
 /// `GIT_INDEX_FILE` from a hook or `GIT_CONFIG_COUNT`, is gone.
 pub(crate) fn isolate(command: &mut Command, home: &Path) {
     command.env_clear();
-    for name in KEPT_VARIABLES {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
-        }
+    if let Some(path) = std::env::var_os("PATH") {
+        command.env("PATH", path);
     }
     command
         .env("HOME", home)
-        .env("USERPROFILE", home)
         // See `language.rs`: without it each start of Git is slow on macOS.
         .env("LANG", "C")
         .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
@@ -107,14 +100,8 @@ fn state_of(top: &Path, message: &str) -> Option<String> {
     Some(crate::sha256::hex(format!("{message}\0{all:?}").as_bytes()))
 }
 
-#[cfg(unix)]
 fn mode_of(meta: &std::fs::Metadata) -> u32 {
     std::os::unix::fs::MetadataExt::mode(meta)
-}
-
-#[cfg(not(unix))]
-fn mode_of(meta: &std::fs::Metadata) -> u32 {
-    u32::from(meta.is_dir()) + 2 * u32::from(meta.is_symlink())
 }
 
 /// Each file below `top` with its content, by its path from `top`.

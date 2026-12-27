@@ -314,7 +314,6 @@ pub fn install(root: &Path, path: &str, body: &Body) -> Result<(), HarnessError>
 
 /// Makes the link `at` to `target`. A real file at `at` is the project's own: the link is
 /// refused, and nothing is removed.
-#[cfg(unix)]
 fn link(target: &str, at: &Path) -> Result<(), HarnessError> {
     if std::fs::symlink_metadata(at).is_ok() {
         return Err(HarnessError::Environment {
@@ -342,17 +341,6 @@ pub fn kept_real_path_line(root: &Path, who: &str, path: &str, target: &str) -> 
         "{who}: {path} is {kind}, not the link to {target}; it stays. Move its files to \
          {target} (relative to its folder), delete it, then run harness upgrade to make the link"
     )
-}
-
-#[cfg(not(unix))]
-fn link(target: &str, at: &Path) -> Result<(), HarnessError> {
-    Err(HarnessError::Environment {
-        what: format!(
-            "cannot make the link {} -> {target} on this system",
-            at.display()
-        ),
-        install: "make the link by hand, or use a system with symlinks".to_owned(),
-    })
 }
 
 #[cfg(test)]

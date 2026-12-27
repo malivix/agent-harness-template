@@ -148,6 +148,30 @@ fn each_version_stands_once_with_its_sides() {
     assert_eq!(set.gaps, []);
 }
 
+/// The row about commits accepts such a merge, as the step `commits` does.
+#[test]
+fn a_merge_of_the_default_branch_is_known_as_an_update() {
+    let fixture = repository("source_update", &[("a.rs", "a\n")]);
+    fixture.git(&["checkout", "-q", "-b", "topic"]);
+    fixture.write("b.rs", "b\n");
+    fixture.commit("feat: b");
+    fixture.git(&["checkout", "-q", "-b", "other"]);
+    fixture.write("c.rs", "c\n");
+    fixture.commit("feat: c");
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.write("d.rs", "d\n");
+    fixture.commit("feat: d");
+    fixture.git(&["checkout", "-q", "topic"]);
+    let merge = ["merge", "-q", "--no-ff", "--no-edit"];
+    fixture.git(&[&merge[..], &["main"]].concat());
+    fixture.git(&[&merge[..], &["other"]].concat());
+    let set = list(&fixture, "main");
+    let updated: Vec<_> = set.change.commits.iter().map(|one| &one.updated).collect();
+    let merged = Some(Vec::new());
+    assert_eq!(updated.iter().filter(|one| ***one == merged).count(), 1);
+    assert_eq!(updated.iter().filter(|one| one.is_none()).count(), 3);
+}
+
 #[test]
 fn a_file_that_left_the_index_is_compared_with_its_old_text() {
     let fixture = repository("source_left_index", &[("a.rs", "a\n"), ("b.rs", "b\n")]);

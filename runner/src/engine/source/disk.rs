@@ -68,7 +68,6 @@ pub(super) fn size(look: FileLook) -> u64 {
     }
 }
 
-#[cfg(unix)]
 fn stamp(facts: &Metadata) -> FileStamp {
     use std::os::unix::fs::MetadataExt as _;
     let seconds = u64::try_from(facts.ctime());
@@ -82,17 +81,6 @@ fn stamp(facts: &Metadata) -> FileStamp {
         written: facts.modified().ok(),
         changed,
         inode: Some((facts.dev(), facts.ino())),
-    }
-}
-
-#[cfg(not(unix))]
-fn stamp(facts: &Metadata) -> FileStamp {
-    FileStamp {
-        size: facts.len(),
-        is_regular: facts.is_file(),
-        written: facts.modified().ok(),
-        changed: facts.created().ok(),
-        inode: None,
     }
 }
 

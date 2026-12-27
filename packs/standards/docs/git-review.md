@@ -50,6 +50,7 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 ### GIT-05 The forge controls branch history
 
 - Rule: Follow the forge rules for pushes and merges. The pull request title is the squash header.
+- To update a branch, rebase it or merge the branch that its pull request goes into, which is most often the default branch. A merge needs no force push. A merge of any other branch fails the `commits` step.
 
 ### GIT-14 Commits on the default branch are signed once the owner turns it on
 

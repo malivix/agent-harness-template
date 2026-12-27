@@ -311,6 +311,7 @@ fn commits(root: &Path, goal: &Goal) -> Result<Vec<Commit>, HarnessError> {
         return Ok(Vec::new());
     };
     let mut commits = git::commits_to(root, &from.to_string(), &to.to_string())?;
+    git::find_updates(root, &from.to_string(), &mut commits)?;
     commits.reverse();
     Ok(commits)
 }

@@ -9,11 +9,9 @@ Compare the source commit with `manifest.json`. The CycloneDX dependency list is
 | --- | --- |
 | Linux x64 | `x86_64-unknown-linux-musl` |
 | Linux ARM64 | `aarch64-unknown-linux-musl` |
-| macOS Intel | `x86_64-apple-darwin` |
 | macOS Apple Silicon | `aarch64-apple-darwin` |
-| Windows x64 | `x86_64-pc-windows-msvc` |
 
-All five targets have Tier 2 support. CI builds each target, runs Clippy, checks the restored version and runs `harness doctor`.
+All three targets have Tier 2 support. CI builds each target, runs Clippy, checks the restored version and runs `harness doctor`.
 The full test suite runs separately on Linux.
 
 ## Linux and macOS
@@ -29,7 +27,7 @@ expands up to 128 MiB per archive.
 
 ```sh
 set -eu
-tag=v0.3.0
+tag=v0.4.0
 target=x86_64-unknown-linux-musl
 python3 -I - "$tag" "$target" <<'PY'
 import gzip, hashlib, io, json, re, subprocess, sys
@@ -115,14 +113,6 @@ Run `harness init` in a new project or inspect `harness upgrade --check` in an e
 The resources include the template, core, Go, Python, Rust and TypeScript packs, migrations and CI helpers.
 Project compilers and third-party tools remain separate.
 
-## Windows
-
-Download the matching `.exe`, resources and provenance. Verify each file with the same GitHub CLI flags as above. Use `Get-FileHash -Algorithm SHA256` on each file.
-Compare both results with `SHA256SUMS`. Rename the program to `harness.exe`.
-Extract the resources. Set `HARNESS_TEMPLATE_DIR` to the extracted folder.
-Use the executable for local commands. The generated CI installer requires Unix.
-The resources use symbolic links. Use a Unix environment for initialization and upgrades that create these links.
-
 ## CI without a runner build
 
 1. Download the `.toml` asset for the **CI worker**. Verify its provenance and digest before use.
@@ -131,5 +121,5 @@ The resources use symbolic links. Use a Unix environment for initialization and 
 4. Look for `restored the pinned runner` in each install log. A missing or mismatched binary stops setup.
 
 Use one platform per pin. The resources archive has no Git remote. Set the repository and revision from the pin file.
-Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.3.0/docs/guide/README.md#7-upgrade-a-project).
+Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.4.0/docs/guide/README.md#7-upgrade-a-project).
 A worker cache is optional. Keep private infrastructure and credentials in the adopting project.

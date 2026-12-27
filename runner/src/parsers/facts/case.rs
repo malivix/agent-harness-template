@@ -186,9 +186,10 @@ impl Case {
     fn messages(&self) -> Vec<Commit> {
         let commit = |(at, message): (usize, &String)| Commit {
             sha: format!("{at:040x}"),
-            parents: 1,
+            parents: vec![String::new()],
             message: message.clone(),
             files: Vec::new(),
+            updated: None,
         };
         self.commits.iter().enumerate().map(commit).collect()
     }

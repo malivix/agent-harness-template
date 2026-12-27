@@ -77,6 +77,63 @@ mod tests {
         root
     }
 
+    /// Git writes the message of a merge itself, and it is no `type(scope): summary`. The hook
+    /// lets it pass for the default branch only.
+    #[test]
+    #[cfg(unix)]
+    fn commit_msg_hook_accepts_a_merge_of_the_default_branch_only() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let root = branch_with_a_bad_commit("merge-of-default");
+        git(&root, &["commit", "--quiet", "-m", "feat: set three"]);
+        for branch in ["side", "trunk"] {
+            let from = if branch == "side" { "-c" } else { "--quiet" };
+            git(&root, &["switch", "--quiet", "work"]);
+            git(&root, &["switch", from, branch]);
+            write(&root, &format!("src/{branch}.txt"), "new\n");
+            write(&root, &format!("harness/{branch}.toml"), "");
+            git(&root, &["add", "--all"]);
+            git(&root, &["commit", "--quiet", "-m", "feat: add a file"]);
+        }
+        git(&root, &["switch", "--quiet", "work"]);
+        // `origin/HEAD` names the default branch, as for `verify`; the project file does not.
+        write(&root, "harness/project.toml", "version = 1\n");
+        git(&root, &["commit", "--quiet", "-am", "chore: drop the name"]);
+        for args in [
+            ["update-ref", "refs/remotes/origin/trunk", "trunk"],
+            [
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/trunk",
+            ],
+        ] {
+            git(&root, &args);
+        }
+        let hook = root.join(".git/hooks/commit-msg");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        let program = env!("CARGO_BIN_EXE_harness");
+        std::fs::write(
+            &hook,
+            format!("#!/bin/sh\nexec '{program}' commit-msg \"$1\"\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let merge = |branch: &str| {
+            own_repo(&mut Command::new("git"))
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+                .args(["merge", "--no-ff", "--no-edit", branch])
+                .current_dir(&*root)
+                .output()
+                .unwrap()
+        };
+        let trunk = merge("trunk");
+        assert!(trunk.status.success(), "{trunk:?}");
+        let side = merge("side");
+        assert!(!side.status.success(), "{side:?}");
+        let text = String::from_utf8_lossy(&side.stderr) + String::from_utf8_lossy(&side.stdout);
+        assert!(text.contains("commits: the header `Merge branch"), "{text}");
+    }
+
     #[test]
     fn pre_commit_does_not_judge_commits_that_exist() {
         let root = branch_with_a_bad_commit("hook");

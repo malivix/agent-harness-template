@@ -1,5 +1,8 @@
 //! Library half of the `xtask` harness runner.
 
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+compile_error!("harness runs on Linux and macOS only");
+
 pub mod adapters;
 pub mod agent;
 pub mod artifacts;

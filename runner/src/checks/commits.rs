@@ -3,8 +3,10 @@
 //!
 //! `examined` is the count of those commits. Each commit gets:
 //!
-//! - a merge commit (two parents or more) is one finding, under QM-91 for the proposed commits.
-//!   Its message and paths are not read further;
+//! - a merge commit (two parents or more) is one finding, under QM-91 for the proposed commits,
+//!   unless it merges only the default branch: it has two parents and the merge base holds the
+//!   second. Git writes the message of such a merge, so its header is free. Its trailer rule for
+//!   harness paths covers only the paths that the merge changed by hand;
 //! - the findings of [`commit_message::check`];
 //! - one finding when a `docs` or `chore` commit changes a file under `crates/*/src`
 //!   (GIT-04). The type table of GIT-01 holds no other type-to-path rule, so this is the only
@@ -30,7 +32,7 @@ use crate::record::Finding;
 use crate::trailers;
 
 /// The fix line of a merge commit.
-pub const FIX_MERGE: &str = "rebase the branch; history is linear";
+pub const FIX_MERGE: &str = "rebase the branch, or merge only the default branch into it";
 
 /// Runs the check.
 ///
@@ -42,7 +44,8 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         return Ok(CheckOutput::default());
     };
     let tip = verified_head(ctx).unwrap_or("HEAD");
-    let commits = git::commits_to(ctx.root, base, tip)?;
+    let mut commits = git::commits_to(ctx.root, base, tip)?;
+    git::find_updates(ctx.root, base, &mut commits)?;
     let mut output = CheckOutput {
         examined: u64::try_from(commits.len()).unwrap_or(u64::MAX),
         findings: Vec::new(),
@@ -67,7 +70,12 @@ fn verified_head<'a>(ctx: &CheckContext<'a>) -> Option<&'a str> {
 /// The findings of one commit, each with the short SHA in its message.
 pub(crate) fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding> {
     let short: String = commit.sha.chars().take(7).collect();
-    let mut found = if commit.parents > 1 {
+    let mut found = if let Some(edits) = &commit.updated {
+        // The files of a merge are empty, so its own edits take their place.
+        harness_change(&commit.message, edits, policy)
+            .into_iter()
+            .collect()
+    } else if commit.parents.len() > 1 {
         vec![merge(commit)]
     } else {
         let mut found = commit_message::check_with(&commit.message, policy);
@@ -88,7 +96,7 @@ fn merge(commit: &Commit) -> Finding {
         line: None,
         value: None,
         limit: None,
-        message: format!("a merge commit with {} parents", commit.parents),
+        message: format!("a merge commit with {} parents", commit.parents.len()),
         fix: FIX_MERGE.to_owned(),
     }
 }
@@ -375,8 +383,109 @@ mod tests {
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(
             output.findings[0].fix,
-            "rebase the branch; history is linear"
+            "rebase the branch, or merge only the default branch into it"
         );
+    }
+
+    /// Commits `file` on `main` under a header that breaks the rules, then goes back to the
+    /// branch. A commit of the default branch is not the branch's to answer for.
+    fn advance_main(fixture: &Fixture, file: &str, text: &str) -> String {
+        fixture.git(&["switch", "--quiet", "main"]);
+        fixture.write(file, text);
+        let tip = fixture.commit("Not a good header.");
+        fixture.git(&["switch", "--quiet", "feat/x"]);
+        tip
+    }
+
+    /// A branch takes in `main` as often as it needs, also through GitHub's "Update branch".
+    #[test]
+    fn clean_commits_merges_of_the_default_branch() {
+        let (fixture, _) = branch("clean_commits_merges_of_the_default_branch");
+        fixture.write("a.txt", "a\n");
+        fixture.commit("feat(x): add a\n\nWhy a is needed.\n");
+        advance_main(&fixture, "harness/gates.toml", "one\n");
+        fixture.git(&["merge", "--quiet", "--no-ff", "--no-edit", "main"]);
+        let base = advance_main(&fixture, "harness/gates.toml", "two\n");
+        fixture.git(&["merge", "--quiet", "--no-ff", "--no-edit", "main"]);
+        let output = check(&fixture, &base);
+        assert_eq!(output.examined, 3);
+        assert_eq!(output.findings, Vec::new());
+    }
+
+    /// One merge of `main` and of another branch brings in commits that `main` does not hold.
+    #[test]
+    fn planted_commits_merge_of_the_default_branch_and_another() {
+        let (fixture, start) = branch("planted_commits_merge_of_default_and_another");
+        fixture.git(&["switch", "--quiet", "-c", "side", &start]);
+        fixture.write("b.txt", "b\n");
+        fixture.commit("feat: add b");
+        let base = advance_main(&fixture, "c.txt", "c\n");
+        fixture.write("a.txt", "a\n");
+        fixture.commit("feat: add a");
+        fixture.git(&["merge", "--quiet", "--no-edit", "main", "side"]);
+        let fixes: Vec<_> = check(&fixture, &base)
+            .findings
+            .into_iter()
+            .map(|found| found.fix)
+            .collect();
+        assert_eq!(fixes, [FIX_MERGE]);
+    }
+
+    /// An edit made inside the merge is the branch's own, so the trailer rule still holds.
+    #[test]
+    fn planted_commits_harness_edit_inside_a_merge_of_the_default_branch() {
+        let (fixture, _) = branch("planted_commits_harness_edit_inside_a_merge");
+        fixture.write("a.txt", "a\n");
+        fixture.commit("feat: add a");
+        let base = advance_main(&fixture, "c.txt", "c\n");
+        fixture.git(&["merge", "--quiet", "--no-ff", "--no-commit", "main"]);
+        fixture.write("harness/gates.toml", "edited\n");
+        fixture.commit("Merge branch 'main' into feat/x");
+        let output = check(&fixture, &base);
+        let fixes: Vec<_> = output.findings.iter().map(|found| &found.fix).collect();
+        assert_eq!(fixes, [&harness_fix("harness/gates.toml")]);
+    }
+
+    /// The same for a conflict: only the file that a person resolved counts.
+    #[test]
+    fn planted_commits_harness_conflict_resolved_in_a_merge() {
+        let (fixture, _) = branch("planted_commits_harness_conflict_in_a_merge");
+        fixture.write("harness/gates.toml", "branch\n");
+        fixture.commit("feat: set the gate\n\nWhy.\n\nHarness-change: QM-91\n");
+        advance_main(&fixture, "harness/other.toml", "other\n");
+        let base = advance_main(&fixture, "harness/gates.toml", "main\n");
+        fixture.git(&[
+            "merge",
+            "--quiet",
+            "--no-ff",
+            "-X",
+            "ours",
+            "--no-commit",
+            "main",
+        ]);
+        fixture.write("harness/gates.toml", "both\n");
+        for (message, expected) in [
+            (
+                "Merge branch 'main' into feat/x",
+                vec![harness_fix("harness/gates.toml")],
+            ),
+            (
+                "Merge branch 'main' into feat/x\n\nHarness-change: QM-91\n",
+                Vec::new(),
+            ),
+        ] {
+            if expected.is_empty() {
+                fixture.git(&["commit", "--quiet", "--amend", "-m", message]);
+            } else {
+                fixture.commit(message);
+            }
+            let fixes: Vec<_> = check(&fixture, &base)
+                .findings
+                .into_iter()
+                .map(|found| found.fix)
+                .collect();
+            assert_eq!(fixes, expected);
+        }
     }
 
     #[test]

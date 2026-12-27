@@ -316,7 +316,7 @@ Only the owner publishes, from a reviewed commit on `main` (R-293).
 6. Run `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft and compare every file.
 7. Publish after review. Verify the download and run generated CI with the release pins.
 
-Never move a tag or replace a published file: use a new version. To test a workflow fix, start the workflow on `main` with `release_tag` and `release_commit`. Only a tag push signs a release.
+Never move a tag or replace a published file: use a new version. To test a workflow fix, start the workflow on `main` with `release_tag` and `release_commit`. Use a tag after `v0.4.0`: older ones expect five builds. Only a tag push signs a release.
 
 ## Update the release catalog
 

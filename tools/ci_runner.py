@@ -17,13 +17,11 @@ from ci_releases import MAX_ARCHIVE, cached_download, download, worker_cache
 from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
 RELEASES = "https://github.com/malivix/agent-harness-template/releases/download"
-RELEASE_VERSION = "0.3.0"
+RELEASE_VERSION = "0.4.0"
 TARGETS = {
     ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
     ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
     ("Darwin", "arm64"): "aarch64-apple-darwin",
-    ("Darwin", "x86_64"): "x86_64-apple-darwin",
-    ("Windows", "amd64"): "x86_64-pc-windows-msvc",
 }
 
 

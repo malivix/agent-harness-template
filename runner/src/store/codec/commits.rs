@@ -148,17 +148,10 @@ fn value_of<T: Copy>(all: &[(T, u8)], byte: u8) -> Result<T, CodecFault> {
     found.map(|(value, _)| *value).ok_or(CodecFault::Damaged)
 }
 
-/// On Unix a path can be any bytes.
-#[cfg(unix)]
+/// A path can be any bytes.
 fn bytes_of(path: &Path) -> &[u8] {
     use std::os::unix::ffi::OsStrExt as _;
     path.as_os_str().as_bytes()
-}
-
-/// Git gives text. Anything else becomes an empty path, which the reader refuses.
-#[cfg(not(unix))]
-fn bytes_of(path: &Path) -> &[u8] {
-    path.to_str().unwrap_or_default().as_bytes()
 }
 
 #[cfg(test)]

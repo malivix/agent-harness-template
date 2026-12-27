@@ -70,7 +70,7 @@ pub(super) fn found(ctx: &CheckContext<'_>, commits: &[Commit], files: &[Changed
         // Whole words: `builder` and `pricing` are parts of a product.
         let scope = header.split(':').next().unwrap_or_default();
         if !is_tested
-            && commit.parents == 1
+            && commit.parents.len() == 1
             && commit_message::commit_type_with(&commit.message, policy) == Some("fix")
             && !has_word(Path::new(scope), NO_TEST)
             && !fixed.is_empty()

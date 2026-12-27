@@ -12,7 +12,6 @@ const NAMES: [&str; 2] = ["LC_ALL", "LANG"];
 /// The neutral language: English text and byte order. The UTF-8 form also keeps names such as
 /// `prüft_é` whole in the output of a program that follows the setting. A macOS without that
 /// form gets plain `C`, because some programs warn about a language that they do not find.
-#[cfg(unix)]
 fn neutral(locales: &std::path::Path) -> &'static str {
     if locales.join("C.UTF-8").is_dir() {
         "C.UTF-8"
@@ -36,7 +35,6 @@ fn is_set(read: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
 }
 
 /// The same process with one more variable: `exec` keeps its ID, its streams and its name.
-#[cfg(unix)]
 fn restart() {
     use std::os::unix::process::CommandExt as _;
     use std::process::Command;
@@ -51,9 +49,6 @@ fn restart() {
         .env_remove("LC_ALL")
         .exec();
 }
-
-#[cfg(not(unix))]
-fn restart() {}
 
 #[cfg(test)]
 mod tests {

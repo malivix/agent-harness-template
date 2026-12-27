@@ -4,6 +4,23 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 ## Next
 
+**Before you upgrade**
+
+- Releases now support Linux (x64 and ARM64) and Macs with an Apple chip. There is no build for Intel Macs or Windows any more. Stay on 0.4.0 there.
+
+## 0.4.0
+
+**Before you upgrade**
+
+- Install the 0.4.0 program first. From a version before 0.3.0, read the steps of 0.3.0 below too.
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it.
+- If a script of yours calls `harness owner-queue` or `harness ledger`, remove the call: it now stops with an error.
+- After the upgrade, set `runner_version = "0.4.0"` in `harness/project.toml`. If your CI installs a fixed version, the first pull request already does this.
+- Merge `harness/gates.toml.harness-new` and `harness/quality.toml.harness-new` into your own files, then delete them. Without the merge, an existing project does not get the new step settings.
+
+**What is new**
+
+- You can update a branch with a merge of the default branch, also with "Update branch" on GitHub. Before, the `commits` step failed on it, so each update needed a rebase and a force push. A merge of any other branch still fails.
 - One command checks your work: `harness verify`. `harness verify <step>` runs one step. You no longer choose between `fast` and `full`; the old forms still work.
 - `harness verify <step>` says `INCOMPLETE`, not `PASS`, when the program of a report step with a `pattern` broke and found nothing. With `--report-only` it names each step that was skipped, removed, could not start, did not end by itself or examined nothing, and does not count it as passed. In a workspace, a repo without Git keeps naming the steps that wait for CI.
 - When `harness verify` passes, it also says what your change made worse, in at most 10 lines: a fix without a test, a new dependency, a type check turned off, copied code or a very large change. Each important line says where you can give a reason, and the reason removes it. It never fails the check. Change the levels in `harness/measures.toml`.

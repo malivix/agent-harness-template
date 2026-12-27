@@ -93,8 +93,7 @@ fn commits_equal_what_plain_git_says() {
     }
     seen.sort_unstable();
     seen.dedup();
-    let expected = if cfg!(unix) { 5 } else { 4 };
-    assert_eq!(seen.len(), expected, "{seen:?}");
+    assert_eq!(seen.len(), 5, "{seen:?}");
 }
 
 #[test]
@@ -162,11 +161,9 @@ fn lines_are_those_of_the_patch() {
     let late = of("late zero", ChangeStatus::Added);
     assert_eq!(late.added[1..], hashes(&["\0", "@@", "end"]));
     assert_eq!(*of("bin.dat", ChangeStatus::Modified), FileLines::default());
-    if cfg!(unix) {
-        let kind = of("kind", ChangeStatus::TypeChanged);
-        assert_eq!(kind.removed, hashes(&["text"]));
-        assert_eq!(kind.added, hashes(&["c.txt"]));
-    }
+    let kind = of("kind", ChangeStatus::TypeChanged);
+    assert_eq!(kind.removed, hashes(&["text"]));
+    assert_eq!(kind.added, hashes(&["c.txt"]));
 }
 
 /// Git counts no lines there, but the patch shows the one of the link.

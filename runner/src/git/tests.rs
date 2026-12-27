@@ -415,7 +415,7 @@ fn commits_lists_branch_commits_oldest_first() {
     assert_eq!(found[0].message.trim(), "add a");
     assert_eq!(found[0].files, [PathBuf::from("a.rs")]);
     assert_eq!(found[1].sha, head);
-    assert_eq!(found[1].parents, 1);
+    assert_eq!(found[1].parents.len(), 1);
     assert_eq!(found[1].message.trim(), "add b\n\nWhy: b is needed.");
     assert_eq!(found[1].files, [PathBuf::from("b.rs")]);
 }
@@ -496,14 +496,14 @@ fn history_preserves_roots_renames_and_merges() {
     let all = commits(fixture.root(), &base).unwrap();
     assert_eq!(all.len(), 4);
     assert_eq!(all[0].sha, root);
-    assert_eq!(all[0].parents, 0);
+    assert_eq!(all[0].parents.len(), 0);
     assert_eq!(all[0].files, [PathBuf::from("before")]);
     let rename = all.iter().find(|c| c.sha == tip).unwrap();
     assert_eq!(
         rename.files,
         [PathBuf::from("after"), PathBuf::from("before")]
     );
-    assert_eq!(all[3].parents, 2);
+    assert_eq!(all[3].parents.len(), 2);
     assert_eq!(all[3].files, Vec::<PathBuf>::new());
     assert_eq!(all[3].message, "merge side\n\n");
     assert_eq!(

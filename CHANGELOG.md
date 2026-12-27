@@ -2,13 +2,15 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.6.0
 
 **Before you upgrade**
 
 - The text of `harness verify` is new. A script or hook that searches it for `FAIL`, `UNKNOWN`, `INCOMPLETE` or `0 failed` finds nothing any more. Use the exit code, which stays the same, or `gate.json` and `failures.json` in the run folder. For text, search for `^(error: )?verify (passed|failed|incomplete|did not run|did not finish)`.
 - A wrong setting and a missing tool are now reported on stdout, like every other result. Only a wrong command line and the progress of a CI run are on stderr.
 - The CI lines `Step results` and `Slowest steps` are gone. `gate.json` and `timing.json` have the same facts. All that the checks of the default branch printed is in `target/merge-base.log`, or in `.harness/out/merge-base.log` with an installed runner.
+- Install the 0.6.0 program first, then set `runner_version = "0.6.0"` in `harness/project.toml`. If your CI installs a fixed version, the upgrade takes two pull requests, and `harness upgrade --check` says what goes into the first.
+- The upgrade does not touch your own `harness/gates.toml`. To see the name of each test after a time limit, take the new test commands from `harness/gates.toml.harness-new`.
 
 **What is new**
 

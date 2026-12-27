@@ -352,9 +352,18 @@ pub fn read_tail(path: &Path, count: usize) -> Vec<String> {
     }
 }
 
-/// The last `count` lines of `text`.
+/// How far before the cut [`last_lines`] looks for the start of a private key. The largest common
+/// key, RSA with 16,384 bits, has 13 KB.
+const KEY_BYTES: usize = 64 << 10;
+
+/// The last `count` lines of `text`, without the tokens and keys in them. They are hidden before
+/// the cut: only the first line of a private key tells that the lines below it are one.
 #[must_use]
 pub fn last_lines(text: &str, count: usize) -> Vec<String> {
+    let starts = text.lines().rev().take(count);
+    let kept: usize = starts.map(|line| line.len() + 1).sum();
+    let from = text.floor_char_boundary(text.len().saturating_sub(kept + KEY_BYTES));
+    let text = crate::checks::secrets::hidden(&text[from..]);
     let lines: Vec<&str> = text.lines().collect();
     let skip = lines.len().saturating_sub(count);
     lines.into_iter().skip(skip).map(str::to_owned).collect()
@@ -482,6 +491,42 @@ mod tests {
         let tail = read_tail(&fixture.root().join("missing.log"), 20);
         assert_eq!(tail.len(), 1);
         assert!(tail[0].contains("cannot read the log"), "{tail:?}");
+    }
+
+    /// The first line of a key tells what it is. When the cut takes that line away, nothing after
+    /// it can know the rest for a key.
+    #[test]
+    fn a_long_private_key_is_hidden_before_the_cut() {
+        let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut state: usize = 7;
+        let mut line = || -> String {
+            let next = |_| {
+                state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+                char::from(letters[(state >> 16) % letters.len()])
+            };
+            (0..64).map(next).collect()
+        };
+        let body: Vec<String> = (0..200).map(|_| line()).collect();
+        let kind = "PRIVATE";
+        let key = format!(
+            "-----BEGIN RSA {kind} KEY-----\n{}\n-----END RSA {kind} KEY-----",
+            body.join("\n")
+        );
+        let before = "a line before\n".repeat(9_000);
+        for (text, last) in [
+            (format!("{before}{key}\n"), "KEY-----"),
+            (format!("{before}{key}\nafter it\n"), "after it"),
+        ] {
+            for count in [1, 15, 400] {
+                let tail = last_lines(&text, count);
+                assert!(tail.len() <= count, "{count}: {tail:?}");
+                assert!(tail.last().unwrap().ends_with(last), "{count}: {tail:?}");
+                let tail = tail.join("\n");
+                let seen = body.iter().find(|part| tail.contains(&part[..16]));
+                assert_eq!(seen, None, "{count}: {tail}");
+            }
+        }
+        assert_eq!(last_lines("a\nb\nc\n", 2), ["b", "c"]);
     }
 
     #[test]

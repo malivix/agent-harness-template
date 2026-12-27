@@ -91,10 +91,10 @@ fn exit_line_finding(output: &ProgramOutput, qm: &str) -> Option<Finding> {
     });
     let last = || {
         streams.iter().find_map(|text| {
-            text.lines()
-                .map(str::trim)
-                .rfind(|line| !line.is_empty())
-                .map(str::to_owned)
+            // The last line can be the last one of a private key.
+            let last = crate::verify::logs::last_lines(text.trim_end(), 1);
+            let last = last.first().map(|line| line.trim().to_owned());
+            last.filter(|line| !line.is_empty())
         })
     };
     let text = error.or_else(last).unwrap_or_default();
@@ -457,6 +457,20 @@ mod tests {
             ..ProgramOutput::default()
         };
         assert_eq!(exit_code(&signal, &ctx).unwrap().examined, 0);
+    }
+
+    /// A program that was stopped can end in the middle of a key.
+    #[test]
+    fn exit_code_does_not_name_a_line_of_a_key() {
+        let spec = spec("exit-code", None, None);
+        let ctx = context(Path::new("/r"), &spec);
+        let line = "MC4CAQAwBQYDK2VwBCIEIJ8qk3vYx0sTn5bWm2LrPzQeUaHdMC4CAQAwBQYDK2Vw";
+        let text = format!("-----BEGIN {} KEY-----\n{line}\n{line}\n", "PRIVATE");
+        let bad = exit_code(&sample::output(1, text.as_bytes(), b""), &ctx).unwrap();
+        assert_eq!(
+            bad.findings[0].message,
+            "the program exited with 1: [hidden: private key]"
+        );
     }
 
     #[test]

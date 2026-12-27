@@ -587,13 +587,40 @@ pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     Some(unescape(&value[..value.find('"')?]))
 }
 
-/// `text` with the five predefined XML escapes undone.
+/// `text` with the XML escapes undone: the five names, and a character by its number (`&#10;`).
+/// Each is read once, so `&amp;#10;` gives the text `&#10;`.
 fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let known = rest.split_once(';').and_then(|(name, after)| {
+            let char = match &name[1..] {
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "amp" => '&',
+                other => character(other.strip_prefix('#')?)?,
+            };
+            Some((char, after))
+        });
+        let (char, after) = known.unwrap_or(('&', &rest[1..]));
+        out.push(char);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The character of an XML number, such as `10` or `xA`.
+fn character(number: &str) -> Option<char> {
+    let code = match number.strip_prefix('x') {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => number.parse(),
+    };
+    char::from_u32(code.ok()?)
 }
 
 #[cfg(test)]
@@ -720,6 +747,20 @@ expected 4 &amp; got 5</failure>"#,
         assert_eq!(found.path, Some(PathBuf::from("src/lib.rs")));
         assert_eq!(found.line, Some(4));
         assert_eq!(found.message, "test calc sum failed: expected 4 & got 5");
+    }
+
+    /// `node --test` and vitest write a line break in an attribute as `&#10;`.
+    #[test]
+    fn a_character_number_is_the_character() {
+        assert_eq!(unescape("a&#10;b&#xA;c&#x1F600;"), "a\nb\nc\u{1f600}");
+        assert_eq!(
+            unescape("&amp;#10; &amp;lt; &lt;&gt;&quot;&apos;"),
+            "&#10; &lt; <>\"'"
+        );
+        assert_eq!(
+            unescape("a & b; &#; &#x110000; &other; &"),
+            "a & b; &#; &#x110000; &other; &"
+        );
     }
 
     #[test]

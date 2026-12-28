@@ -132,10 +132,13 @@ To change one, use the [two pull requests of section 5](#5-the-owners-job). A `h
 | TypeScript, JavaScript | Stryker with its adapter for your test runner, in `node_modules` |
 
 - It stops after 60 seconds. `--no-limit` tries all, which can take many minutes.
-- It warns only when it asked every test. "Unknown" stands for the rest with the reason: the time was over, some tests do not load, or its tests did not end in time.
+- It warns only when it asked every test that it can see: also those of other packages, modules and projects that use the changed code, and the examples in the documentation. "Unknown" stands for the rest with the reason, and the tests that were not asked are named. Common reasons: the time was over, a test does not load, is skipped, already fails, is left out by the settings, or is for another system.
+- It cannot see a test that ends early without a word, or a script whose name does not look like a test.
 - A warning is a question, not a verdict. In a trial about one in three was worth a test. Before you write one, check that the change makes a difference.
 - With Stryker, every test must pass first. When one fails, nothing is tried and that test is named.
-- The changed code runs in a copy below your cache folder (`harness/mutants`) and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
+- The changed code runs in a copy and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
+- The copies stand in `~/Library/Caches/harness/mutants` on macOS and in `~/.cache/harness/mutants` on Linux, or below `XDG_CACHE_HOME`. After each run they take at most 10 GiB together: the oldest go first. You can delete the folder when no run uses it.
+- On macOS, two things stay open. A program that a test starts in a session of its own (`setsid`) can go on after the run. And when a test fails without the network, it is asked again with the servers of your own computer in reach, such as a local database. Stryker always has them in reach.
 - It needs `sandbox-exec` (macOS) or `unshare` (Linux). Inside of another sandbox, and in many containers, it did not run and says why.
 - The scheduled run has a step `mutants` that tries a sample of 100 places of the whole project. In an existing project, `harness upgrade` adds it, or names it when you edited `harness/gates.toml`.
 

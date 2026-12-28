@@ -1,4 +1,4 @@
-use super::super::trying::{NO_TIME, NOT_LOADED, TOO_LONG};
+use super::super::trying::{NO_TIME, NOT_LOADED, TOO_LONG, UNASKED};
 use super::*;
 
 fn mutant(id: u32, kind: MutantKind, function: &str, state: MutantState) -> Mutant {
@@ -154,4 +154,24 @@ fn more_time_is_offered_only_where_it_helps() {
     own.mutants.retain(|own| own.id > 1);
     let none = words("mutants", &own).summary;
     assert!(none.starts_with("no change has an answer; "), "{none}");
+}
+
+#[test]
+fn each_test_that_was_not_asked_is_named() {
+    let mut own = report(vec![Mutant {
+        why: Some(UNASKED.to_owned()),
+        ..mutant(1, MutantKind::Edge, "a", MutantState::NotTried)
+    }]);
+    own.tests_unasked = vec!["b/b_test.go (not for this build)".to_owned()];
+    own.tests_skipped = vec!["t::slow".to_owned()];
+    let own = words("mutants", &own);
+    assert_eq!(own.survived, 0);
+    assert_eq!(
+        own.notes,
+        [
+            "1 unknown: some tests cannot be asked here",
+            "not asked here: b/b_test.go (not for this build)",
+            "skipped: t::slow",
+        ]
+    );
 }

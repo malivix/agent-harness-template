@@ -93,6 +93,8 @@ pub(super) struct Rust<'a> {
     unloaded: Vec<String>,
     /// Tests that nobody asks, each with the reason.
     unasked: Vec<String>,
+    /// The time was over before each program had listed its tests.
+    is_cut: bool,
 }
 
 impl<'a> Rust<'a> {
@@ -126,6 +128,7 @@ impl<'a> Rust<'a> {
             scratch: targets.map(|own| shop.room.tree().join(own)).collect(),
             unloaded: Vec::new(),
             unasked: std::mem::take(&mut all.unasked),
+            is_cut: false,
             all,
         })
     }
@@ -319,8 +322,12 @@ impl<'a> Rust<'a> {
             let mut command = self.command(program);
             command.args(["--list", "--format", "terse"]);
             // One with a harness of its own can fail to know the question.
-            let until = until.min(Instant::now() + Duration::from_secs(10));
-            let (text, status) = self.shop.test(&command, &self.scratch, until, |_| false);
+            let end = until.min(Instant::now() + Duration::from_secs(10));
+            let (text, status) = self.shop.test(&command, &self.scratch, end, |_| false);
+            if status != Ok(0) && Instant::now() >= until {
+                self.is_cut = true;
+                continue;
+            }
             if status != Ok(0) {
                 self.unloaded.push(program.file_name());
                 continue;
@@ -782,7 +789,7 @@ impl Suite for Rust<'_> {
             // Those that were built in time still say something.
             more.tests = self.list(first, until);
         }
-        more.is_late = !is_whole || Instant::now() >= until;
+        more.is_late = !is_whole || self.is_cut || Instant::now() >= until;
         let seconds = begun.elapsed().as_secs() * if more.is_late { 2 } else { 1 };
         self.shop.room.keep_note(MORE, &seconds.to_string());
         more
@@ -979,5 +986,52 @@ mod tests {
         assert_eq!(of("a/b.rs"), "a::b::");
         assert_eq!(of("a/mod.rs"), "a::");
         assert_eq!(of("lib.rs"), "");
+    }
+
+    #[test]
+    fn a_program_that_got_no_time_is_not_one_that_does_not_load() {
+        let fixture = crate::fixture::Fixture::new("mutants_rust_no_time");
+        let checkout = fixture.root().to_path_buf();
+        let soon = Instant::now() + Duration::from_secs(60);
+        let room =
+            super::super::room::Room::open(&checkout.join("rooms"), &checkout, soon).unwrap();
+        let shop = Shop {
+            room: &room,
+            sandbox: &super::super::sandbox::Sandbox::new(room.folder()),
+            checkout: &checkout,
+            tools: &checkout,
+            threads: 1,
+            is_full: false.into(),
+        };
+        let program = Program {
+            path: "/bin/not-there".into(),
+            folder: checkout.clone(),
+            name: "a".to_owned(),
+            version: String::new(),
+            root: "src/lib.rs".into(),
+            is_whole: false,
+            examples: None,
+        };
+        let of = |until: Instant| {
+            let mut own = Rust {
+                shop: &shop,
+                all: Packages {
+                    workspaces: Vec::new(),
+                    at_build: BTreeSet::new(),
+                    unasked: Vec::new(),
+                },
+                near: Vec::new(),
+                programs: vec![program.clone()],
+                known: Vec::new(),
+                scratch: Vec::new(),
+                unloaded: Vec::new(),
+                unasked: Vec::new(),
+                is_cut: false,
+            };
+            own.list(0, until);
+            (own.unloaded.len(), own.is_cut)
+        };
+        assert_eq!(of(Instant::now()), (0, true));
+        assert_eq!(of(soon), (1, false));
     }
 }

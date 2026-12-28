@@ -17,11 +17,29 @@ import pytest
 MODE = os.environ["HARNESS_MODE"]
 # Not among the files that a test may delete with all others in its folder.
 RUN = os.environ["HARNESS_RUN"]
-# A process that serves can wait beside one that runs once, and must not take its request.
-ASK = os.path.join(RUN, f"ask-{MODE}")
-SAID = os.path.join(RUN, "said")
+COPY = os.environ["HARNESS_COPY"]
+# Another project has a process that waits beside this one, and so has another mode. None may take the
+# request or the answer of another.
+PROJECT = os.environ["HARNESS_PROJECT"]
+
+
+def _own(name):
+    return os.path.join(RUN, f"{name}-{PROJECT}")
+
+
+ASK = _own(f"ask-{MODE}")
+SAID = _own("said")
+# What a project can do with the whole run, after the last test or in place of our loop.
+ENDS = (
+    "pytest_sessionfinish",
+    "pytest_terminal_summary",
+    "pytest_unconfigure",
+    "pytest_runtestloop",
+)
 _broken = []
 _left_out = []
+_deselected = set()
+_examples = set()
 _files = {}
 _closed = set()
 _state = {"file": None, "failed": False, "skipped": False, "seconds": 0.0, "path": None}
@@ -47,6 +65,20 @@ def pytest_collectstart(collector):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_deselected(items):
+    _deselected.update(item.nodeid for item in items)
+    _leave_out(items)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_collection_modifyitems(items):
+    before = list(items)
+    yield
+    # A `conftest.py` can drop a test without a word.
+    left = {item.nodeid for item in items} | _deselected
+    _leave_out([item for item in before if item.nodeid not in left])
+
+
+def _leave_out(items):
     _left_out.extend(f"{item.nodeid} (the settings of pytest leave it out)" for item in items)
     for item in items:
         _files.setdefault(_path(item), set()).add(_function(item))
@@ -73,7 +105,7 @@ def pytest_collectreport(report):
 def pytest_runtestloop(session):
     items = {item.nodeid: item for item in session.items}
     if MODE == "list":
-        _whole(os.path.join(RUN, "tests"), json.dumps(_listed(items)))
+        _whole(_own("tests"), json.dumps(_listed(session.config, items)))
     elif MODE == "once":
         _run(items, _read(ASK))
     else:
@@ -81,16 +113,33 @@ def pytest_runtestloop(session):
     return True
 
 
-def _listed(items):
+def _ends(config):
+    """The files of the project that judge the whole run. Here each test speaks for itself."""
+    copy = os.path.realpath(COPY) + os.sep
+    files = set()
+    for name in ENDS:
+        for own in getattr(config.hook, name).get_hookimpls():
+            # A plugin is a module, or something that a module has made.
+            made_by = sys.modules.get(type(own.plugin).__module__)
+            file = getattr(own.plugin, "__file__", None) or getattr(made_by, "__file__", None)
+            file = os.path.realpath(file) if file else ""
+            if file.startswith(copy) and file != os.path.realpath(__file__):
+                files.add(os.path.relpath(file))
+    return [f"{file} (what it checks at the end of a run)" for file in sorted(files)]
+
+
+def _listed(config, items):
     for item in items.values():
         _files.setdefault(_path(item), set()).add(_function(item))
+        if type(item).__name__ == "DoctestItem":
+            _examples.add(_path(item))
     return {
         "tests": list(items),
         "broken": _broken,
-        "left_out": _left_out,
+        "left_out": _left_out + _ends(config),
         "files": {path: sorted(names) for path, names in _files.items()},
         "closed": sorted(_closed),
-        "has_examples": any(type(item).__name__ == "DoctestItem" for item in items.values()),
+        "examples": sorted(_examples),
     }
 
 
@@ -127,12 +176,12 @@ def _run(items, ask):
             break
     os.write(file, b"end\n")
     os.close(file)
-    _whole(os.path.join(RUN, "outside"), json.dumps(_outside()))
+    _whole(_own("outside"), json.dumps(_outside()))
 
 
 def _outside():
     """The modules that come from the project itself and not from the copy."""
-    own, copy = os.environ["HARNESS_CHECKOUT"], os.environ["HARNESS_COPY"]
+    own, copy = os.environ["HARNESS_CHECKOUT"], COPY
     files = [getattr(module, "__file__", None) for module in list(sys.modules.values())]
     files = [os.path.realpath(file) for file in files if isinstance(file, str)]
     packages = ("site-packages", "dist-packages", ".venv", "venv")
@@ -148,7 +197,7 @@ def _outside():
 def _serve(items):
     # A fork copies only the thread that asks for it, and a lock of another one stays shut.
     is_alone = threading.active_count() == 1 and hasattr(os, "fork")
-    _whole(os.path.join(RUN, "ready"), "alone" if is_alone else "threads")
+    _whole(_own("ready"), "alone" if is_alone else "threads")
     parent = os.getppid()
     while is_alone and os.getppid() == parent:
         try:
@@ -167,11 +216,11 @@ def _serve(items):
                 os._exit(0)
         status = _wait(child, time.monotonic() + ask["seconds"])
         try:
-            _whole(os.path.join(RUN, f"done-{ask['number']}"), status)
+            _whole(_own(f"done-{ask['number']}"), status)
         except FileNotFoundError:
             # The mutant has deleted the folder.
             os.makedirs(RUN, exist_ok=True)
-            _whole(os.path.join(RUN, f"done-{ask['number']}"), status)
+            _whole(_own(f"done-{ask['number']}"), status)
 
 
 def _wait(child, end):

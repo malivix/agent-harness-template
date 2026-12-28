@@ -76,16 +76,25 @@ pub(super) fn strays(
         .collect()
 }
 
+fn plain(text: &str) -> String {
+    text.to_lowercase().replace('-', "_")
+}
+
+/// True when a folder around `file` has one of the `names`.
+fn is_below(file: &Path, names: &[&str]) -> bool {
+    let folder = file.parent().unwrap_or(file);
+    let mut parts = folder.iter().map(|part| plain(&part.to_string_lossy()));
+    parts.any(|own| names.contains(&&*own))
+}
+
+/// True for a file that a test only reads, or that is not of the project.
+pub(super) fn is_data(file: &Path) -> bool {
+    is_below(file, &DATA)
+}
+
 /// True for a file that looks like a test by its name or folder.
 pub(super) fn is_test(file: &Path) -> bool {
-    let plain = |text: &str| text.to_lowercase().replace('-', "_");
-    let folder = file.parent().unwrap_or(file);
-    let folders: Vec<String> = folder
-        .iter()
-        .map(|part| plain(&part.to_string_lossy()))
-        .collect();
-    let has = |names: &[&str]| folders.iter().any(|own| names.contains(&&**own));
-    if has(&DATA) {
+    if is_data(file) {
         return false;
     }
     let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -94,12 +103,12 @@ pub(super) fn is_test(file: &Path) -> bool {
     let stem = name.rsplit_once('.').map_or(&*name, |(stem, _)| stem);
     let mut parts = stem.split(['.', '_']);
     // `test_a.py`, `a_test.go`, `a.spec.ts`
-    has(&FOLDERS) || is_mark(parts.next()) || is_mark(parts.next_back())
+    is_below(file, &FOLDERS) || is_mark(parts.next()) || is_mark(parts.next_back())
 }
 
 /// True when a line of `text` that is no comment uses the program or module `name`. A script of a
 /// shell names it as it is, and the others in quotes, in a path or where they load it.
-fn starts(text: &str, name: &str, ending: &str) -> bool {
+pub(super) fn starts(text: &str, name: &str, ending: &str) -> bool {
     let is_script = SHELLS.contains(&ending);
     let mut lines = text.lines().map(str::trim_start);
     lines.any(|line| {

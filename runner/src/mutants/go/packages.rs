@@ -1,4 +1,4 @@
-//! What `go list` says about the packages of a module, and which of them use a changed one.
+//! What `go list` says about the packages of a module, and which of them can run a changed one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -12,6 +12,63 @@ pub(super) const FORMAT: &str = "{{.ImportPath}}\t{{.Dir}}\t{{.Name}}\t\
                                  {{join .Deps \" \"}}\t\
                                  {{join .TestImports \" \"}} {{join .XTestImports \" \"}}";
 
+/// The question for `go list -test`: what the tests of a package load, directly or not.
+pub(super) const LOADED: &str = "{{.ForTest}}\t{{join .Deps \" \"}}";
+
+/// The package by which a program starts another one.
+const EXEC: &str = "os/exec";
+
+/// Words of a build line that name a system, a compiler or a habit, and no choice of the project.
+const PLAIN_TAGS: [&str; 47] = [
+    "aix",
+    "android",
+    "darwin",
+    "dragonfly",
+    "freebsd",
+    "illumos",
+    "ios",
+    "js",
+    "linux",
+    "netbsd",
+    "openbsd",
+    "plan9",
+    "solaris",
+    "wasip1",
+    "windows",
+    "unix",
+    "386",
+    "amd64",
+    "arm",
+    "arm64",
+    "loong64",
+    "mips",
+    "mips64",
+    "mips64le",
+    "mipsle",
+    "ppc64",
+    "ppc64le",
+    "riscv64",
+    "s390x",
+    "sparc64",
+    "wasm",
+    "armbe",
+    "arm64be",
+    "ppc",
+    "riscv",
+    "s390",
+    "sparc",
+    "cgo",
+    "gc",
+    "gccgo",
+    "race",
+    "msan",
+    "asan",
+    "boringcrypto",
+    "ignore",
+    "tools",
+    "appengine",
+];
+
 /// A package.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Package {
@@ -24,6 +81,8 @@ pub(super) struct Package {
     pub(super) tests: BTreeSet<String>,
     deps: BTreeSet<String>,
     tested_with: BTreeSet<String>,
+    /// Its tests can start a program, and that can be one with a changed package.
+    pub(super) can_start: bool,
 }
 
 pub(super) fn package(line: &str) -> Option<Package> {
@@ -40,11 +99,38 @@ pub(super) fn package(line: &str) -> Option<Package> {
         tests: names(tests),
         deps: names(deps),
         tested_with: names(tested_with),
+        can_start: false,
     })
 }
 
-/// The packages that use a `changed` one, with the changed ones, and those of them that have tests and
-/// are not changed themselves.
+/// The packages whose tests can start a program, from the answer to [`LOADED`].
+pub(super) fn starting(text: &str) -> BTreeSet<&str> {
+    let lines = text.lines().filter_map(|line| line.split_once('\t'));
+    // Without a name it is the package itself, or the frame around its tests, which loads all.
+    let own = lines
+        .filter(|(name, deps)| !name.is_empty() && deps.split_whitespace().any(|own| own == EXEC));
+    own.map(|(name, _)| name).collect()
+}
+
+/// True for a file with a tag in its build line that somebody has to name.
+pub(super) fn needs_tag(text: &str) -> bool {
+    let mut lines = text
+        .lines()
+        .take_while(|line| !line.starts_with("package "));
+    let Some(line) = lines.find_map(|line| line.strip_prefix("//go:build ")) else {
+        return false;
+    };
+    let mut words = line.split(|own: char| !own.is_alphanumeric() && !"_.".contains(own));
+    words.any(|word| !word.is_empty() && !word.starts_with("go1") && !PLAIN_TAGS.contains(&word))
+}
+
+/// True for a text whose tests can start a program.
+pub(super) fn may_start(text: &str) -> bool {
+    text.contains(EXEC)
+}
+
+/// The packages that use a `changed` one, with the changed ones, and those with tests that can run one
+/// and are not changed themselves.
 pub(super) fn users<'a>(
     all: &'a [Package],
     changed: &BTreeSet<&'a str>,
@@ -56,7 +142,8 @@ pub(super) fn users<'a>(
     let testing: Vec<&str> = all.iter().filter(tests).map(|own| &*own.path).collect();
     using.extend(testing);
     let is_user = |own: &&Package| {
-        !own.tests.is_empty() && !changed.contains(&*own.path) && using.contains(&*own.path)
+        let can_run = own.can_start || using.contains(&*own.path);
+        !own.tests.is_empty() && !changed.contains(&*own.path) && can_run
     };
     let own = all.iter().filter(is_user).cloned().collect();
     (using, own)
@@ -130,13 +217,39 @@ mod tests {
             "m/d\t/r/d\td\td.go \t \tm/a\t ",
             "m/e\t/r/e\te\te.go \te_test.go \tfmt\t testing",
         ];
-        let all: Vec<Package> = lines.iter().filter_map(|line| package(line)).collect();
+        let mut all: Vec<Package> = lines.iter().filter_map(|line| package(line)).collect();
         assert_eq!(all.len(), lines.len());
         let (using, own) = users(&all, &BTreeSet::from(["m/a"]));
         let names: Vec<&str> = own.iter().map(|own| &*own.path).collect();
         assert_eq!(names, ["m/b", "m/c"]);
         assert_eq!(using, BTreeSet::from(["m/a", "m/b", "m/c", "m/d"]));
         assert!(all[1].is_program && !all[0].is_program);
+        all[4].can_start = true;
+        let (_, more) = users(&all, &BTreeSet::from(["m/a"]));
+        assert_eq!(more.last().unwrap().path, "m/e");
+    }
+
+    #[test]
+    fn tests_that_can_start_a_program_are_known() {
+        let text = "\tfmt os/exec\nm/a\tfmt os/exec io\nm/b\tfmt testing internal/os/execenv\n";
+        assert_eq!(starting(text), BTreeSet::from(["m/a"]));
+    }
+
+    #[test]
+    fn a_tag_that_the_project_has_made_is_known() {
+        for text in [
+            "//go:build strict\n\npackage a\n",
+            "// Words.\n\n//go:build linux && !e2e_slow\npackage a\n",
+        ] {
+            assert!(needs_tag(text), "{text}");
+        }
+        for text in [
+            "package a\n//go:build strict\n",
+            "//go:build (linux || darwin) && go1.21 && !cgo\n\npackage a\n",
+            "//go:build ignore\n\npackage main\n",
+        ] {
+            assert!(!needs_tag(text), "{text}");
+        }
     }
 
     #[test]

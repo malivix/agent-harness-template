@@ -168,7 +168,8 @@ impl<'a> Reader<'a> {
                     attributes.clear();
                 }
                 "fn" => {
-                    let is_test = |own: &Attribute| TESTS.contains(&&*own.name);
+                    let is_test =
+                        |own: &Attribute| TESTS.contains(&&*own.name) || self.turns_into_test(own);
                     let name = self.word(at + 1);
                     if attributes.iter().any(is_test) && is_name(name) {
                         self.tests.push(format!("{}{name}", self.path()));
@@ -216,6 +217,27 @@ impl<'a> Reader<'a> {
             self.mark(bracket, end);
         }
         own
+    }
+
+    /// True for `#[cfg_attr(.., test)]`: under its condition the function is a test.
+    fn turns_into_test(&self, own: &Attribute) -> bool {
+        if own.name != "cfg_attr" {
+            return false;
+        }
+        let mut at = own.first + 3;
+        let mut is_behind = false;
+        while at < own.last {
+            let word = self.word(at);
+            if ["(", "[", "{"].contains(&word) {
+                at = self.mate(at);
+            } else if word == "," {
+                is_behind = true;
+            } else if is_behind && TESTS.contains(&word) {
+                return true;
+            }
+            at += 1;
+        }
+        false
     }
 
     /// True for a condition that asks for more than a build of the tests.
@@ -382,6 +404,19 @@ mod tests {
         let is = |path: &str, line: u32| seen.is_conditional(Path::new(path), line);
         assert!(is("src/b/more.rs", 1) && is("src/alone.rs", 1));
         assert!(!is("src/a/own.rs", 1) && !is("src/tests/deep.rs", 1));
+    }
+
+    #[test]
+    fn a_function_that_only_a_condition_makes_a_test_is_one() {
+        let text = "#[cfg_attr(not(miri), test)]\nfn one() {}\n\
+                    #[cfg_attr(all(a, test), tokio::test(flavor = \"x\"))]\nasync fn two() {}\n\
+                    #[cfg_attr(test, derive(Debug))]\nfn no() {}\n\
+                    #[cfg_attr(any(a, test), inline)]\nfn none() {}\n";
+        let seen = read(&[("src/lib.rs", text)]);
+        assert_eq!(
+            seen.tests,
+            BTreeSet::from(["one".to_owned(), "two".to_owned()])
+        );
     }
 
     #[test]

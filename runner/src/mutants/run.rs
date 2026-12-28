@@ -418,10 +418,10 @@ fn add(
     }
     report.tests_failing.extend(tried.failing.iter().cloned());
     let names = |tests: &[usize]| -> Vec<String> {
-        tests
-            .iter()
-            .map(|test| tried.tests[*test].name.clone())
-            .collect()
+        let mut seen = BTreeSet::new();
+        let all = tests.iter().map(|test| &tried.tests[*test].name);
+        // A test that also ran with all features is one test.
+        all.filter(|name| seen.insert(*name)).cloned().collect()
     };
     for own in places {
         let mut mutant = open_mutant(own);

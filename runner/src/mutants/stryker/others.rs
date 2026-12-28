@@ -1,5 +1,6 @@
-//! The test files of TypeScript that Stryker does not ask: those of other packages and those that its
-//! runner does not load. And those with tests that are marked as skipped.
+//! The test files of TypeScript that Stryker does not ask: those of other packages, those that its
+//! runner does not load, and scripts that check something without a runner. And those with tests that are
+//! marked as skipped.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::ENDINGS;
-use crate::mutants::strays::{has_word, is_test};
+use crate::mutants::strays::{has_word, is_data, is_test};
 
 /// What the report of Stryker does not tell.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,17 +35,39 @@ pub(super) fn of(
         let ending = file.extension().and_then(|ending| ending.to_str());
         ending.is_some_and(|ending| ENDINGS.contains(&ending))
     };
-    let tests = files.iter().filter(is_code).filter(|file| is_test(file));
-    for file in tests {
-        let text = read(file);
+    let code = files.iter().filter(is_code).filter(|file| !is_data(file));
+    let code: BTreeMap<&PathBuf, String> = code.map(|file| (file, read(file))).collect();
+    let scripts = scripts(checkout, files);
+    // A script of its own, and no help for the tests that load it.
+    let is_script = |file: &Path, text: &str| {
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let is_started = is_test(file) || has_word(&scripts, &name);
+        let is_loaded = |other: &String| {
+            let ends = ["'", "\"", ".js", ".ts", ".mjs"];
+            ends.iter()
+                .any(|end| other.contains(&format!("/{stem}{end}")))
+        };
+        is_started && text.contains("assert") && !code.values().any(is_loaded)
+    };
+    for (&file, text) in &code {
         if asked.contains(file) {
-            if is_skipping(&text) {
+            if is_skipping(text) {
                 own.skipped.push(file.display().to_string());
             }
             continue;
         }
+        // Another configuration of the runner can ask a file with any name.
+        let is_one = if is_test(file) {
+            has_test(text)
+        } else {
+            has_named_test(text)
+        };
+        if !is_one && !is_script(file, text) {
+            continue;
+        }
         let package = package_of(checkout, file);
-        if has_test(&text) && uses(&package, &text, folder, &users) {
+        if uses(&package, text, folder, &users) {
             let why = if package == folder {
                 "Stryker does not ask it"
             } else {
@@ -60,6 +83,21 @@ pub(super) fn of(
             .push("the test files (Stryker does not name them)".to_owned());
     }
     own
+}
+
+/// All commands in the manifests.
+fn scripts(checkout: &Path, files: &BTreeSet<PathBuf>) -> String {
+    let manifests = files.iter().filter(|file| file.ends_with("package.json"));
+    let mut all = String::new();
+    for file in manifests {
+        let own = manifest(checkout, file.parent().unwrap_or(Path::new("")));
+        let own = own.get("scripts").and_then(Value::as_object);
+        for command in own.into_iter().flat_map(serde_json::Map::values) {
+            all.push_str(command.as_str().unwrap_or_default());
+            all.push('\n');
+        }
+    }
+    all
 }
 
 /// The names of the package in `folder`, and of the programs that it installs.
@@ -148,6 +186,18 @@ fn has_test(text: &str) -> bool {
     TEST.is_match(text)
 }
 
+/// True for a test with its name behind the bracket. Other code can have a function `test` or `it`.
+fn has_named_test(text: &str) -> bool {
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the pattern is fixed, and a test uses it"
+    )]
+    static TEST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^\s*(?:it|test|describe|suite|specify)(?:\.\w+)*\s*\(\s*['"`]"#).unwrap()
+    });
+    TEST.is_match(text)
+}
+
 /// True when a test is marked so that the runner leaves it or the others out.
 fn is_skipping(text: &str) -> bool {
     #[expect(
@@ -228,6 +278,46 @@ mod tests {
             &BTreeSet::from(["d".into()]),
         );
         assert_eq!(none.unasked.len(), 1);
+    }
+
+    #[test]
+    fn a_test_that_only_another_command_runs_is_named() {
+        let fixture = Fixture::new("mutants_stryker_scripts");
+        let check = "import assert from 'node:assert';\nassert(1);\n";
+        let all = [
+            (
+                "package.json",
+                "{\"name\":\"a\",\"scripts\":{\"test\":\"node checks/start.ts\"}}",
+            ),
+            (
+                "a.test.ts",
+                "import { same } from './test/tool';\nit('one', () => {});\n",
+            ),
+            (
+                "checks/deep.ts",
+                "import { test } from 'vitest';\ntest('deep', () => {});\n",
+            ),
+            ("checks/start.ts", check),
+            ("checks/idle.ts", check),
+            ("test/plain.ts", check),
+            ("test/tool.ts", "export const same = assert.equal;\n"),
+            ("test/fixtures/x.ts", "test('data', () => {});\n"),
+            (
+                "src/word.ts",
+                "export const is = own.test('a') || it(own);\n",
+            ),
+        ];
+        for (path, text) in all {
+            fixture.write(path, text);
+        }
+        let files: BTreeSet<PathBuf> = all.iter().map(|(path, _)| PathBuf::from(path)).collect();
+        let asked = BTreeSet::from(["a.test.ts".into()]);
+        let own = of(fixture.root(), &files, Path::new(""), &asked);
+        let named = ["checks/deep.ts", "checks/start.ts", "test/plain.ts"];
+        assert_eq!(
+            own.unasked,
+            named.map(|file| format!("{file} (Stryker does not ask it)"))
+        );
     }
 
     #[test]

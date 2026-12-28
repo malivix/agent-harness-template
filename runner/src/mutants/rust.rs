@@ -1,10 +1,11 @@
 //! The tests of Rust: the switch is a module in each crate of a changed package, and the name of the
 //! thread says which test runs.
 //!
-//! All tests of the changed packages are asked and those of each package that uses one, also in another
-//! workspace, with the examples in their documentation. The text of the packages says which tests a
-//! plain build leaves out. Those get a build with all features, and what is then still missing is named.
+//! All tests of each package in the workspace are asked and those of other workspaces that use it, with
+//! the examples in their documentation. A package whose text asks for a feature that is off is asked a
+//! second time with all features. The text also says which tests are then still missing: these are named.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -48,7 +49,7 @@ enum Part {
     Product,
     /// All tests of the changed packages.
     Changed,
-    /// Those of the packages that use them.
+    /// Those of the other packages.
     Users,
 }
 
@@ -77,7 +78,7 @@ const EXAMPLE: f64 = 0.05;
 /// Takes the output of a program with the positions of its tests, and says whether to go on.
 type Take<'a> = &'a mut dyn FnMut(&[usize], &str, Result<i32, Reason>) -> bool;
 
-/// The tests of the changed packages, and of those that use them.
+/// The tests of the changed packages, and of those that can run them.
 #[derive(Debug)]
 pub(super) struct Rust<'a> {
     shop: &'a Shop<'a>,
@@ -93,6 +94,8 @@ pub(super) struct Rust<'a> {
     unloaded: Vec<String>,
     /// Tests that nobody asks, each with the reason.
     unasked: Vec<String>,
+    /// The programs whose notes a test has deleted.
+    wiped: RefCell<BTreeSet<String>>,
     /// The time was over before each program had listed its tests.
     is_cut: bool,
 }
@@ -128,6 +131,7 @@ impl<'a> Rust<'a> {
             scratch: targets.map(|own| shop.room.tree().join(own)).collect(),
             unloaded: Vec::new(),
             unasked: std::mem::take(&mut all.unasked),
+            wiped: RefCell::default(),
             is_cut: false,
             all,
         })
@@ -453,48 +457,26 @@ impl<'a> Rust<'a> {
         Some(())
     }
 
-    /// Looks for the tests that are only in the text, in a build with all features. From that build only
-    /// they are asked: the others have spoken.
+    /// Asks the tests once more in a build with all features. What such a feature adds to a test, or to the
+    /// code under it, is in no list. Then names the tests in the text that no build has.
     fn add_features(&mut self, known: &[Test], new: &mut Vec<Test>, until: Instant) -> Option<()> {
-        let all = [known, new].concat();
-        let lacks = |own: &Crate| {
-            own.goals
-                .iter()
-                .any(|goal| !self.missing(goal, &all).is_empty())
-        };
-        let mut programs = Vec::new();
-        for space in &self.all.workspaces {
-            let crates = space.crates.iter().chain(&space.users);
-            for package in crates.filter(|own| own.has_features && lacks(own)) {
+        let first = self.programs.len();
+        for at in 0..self.all.workspaces.len() {
+            let own = &self.all.workspaces[at];
+            let crates = own.crates.iter().chain(&own.users);
+            let crates: Vec<Crate> = crates.filter(|it| it.has_features).cloned().collect();
+            for package in crates {
                 let which = ["--tests", "--all-features"];
-                match self.programs_of(space, &[package], &which, until) {
-                    Ok(Ok(own)) => programs.extend(own),
-                    _ if Instant::now() >= until => return None,
-                    // The tests are named below.
-                    Ok(Err(_)) | Err(_) => {}
-                }
+                let space = &self.all.workspaces[at];
+                let built = self.programs_of(space, &[&package], &which, until);
+                let what = format!("the tests of {} with all features", package.name);
+                self.take(built, &what, until)?;
             }
         }
-        let first = self.programs.len();
-        self.programs.extend(programs);
         let unloaded = self.unloaded.len();
-        let more = self.list(first, until);
+        new.extend(self.list(first, until));
         // The same program without the features has said so itself.
         self.unloaded.truncate(unloaded);
-        for test in more {
-            let root = &self.programs[test.program].root;
-            let mut goals = self.goals().filter(|goal| goal.root == *root);
-            let is_new = |goal: &Goal| {
-                let mut own = self.missing(goal, &all).into_iter();
-                own.any(|name| {
-                    let rest = test.name.strip_prefix(name);
-                    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
-                })
-            };
-            if goals.any(is_new) {
-                new.push(test);
-            }
-        }
         let asked = [known, new].concat();
         let mut left = Vec::new();
         for goal in self.goals() {
@@ -508,6 +490,22 @@ impl<'a> Rust<'a> {
         }
         self.unasked.extend(left);
         Some(())
+    }
+
+    /// Names the tests of `program` when one of them has deleted the notes about what they reach, and
+    /// makes the folder ready for the next ones.
+    fn keep_notes(&self, program: &Program) {
+        if self.shop.has_notes() {
+            return;
+        }
+        let what = format!(
+            "what {} reaches (a test deletes the notes)",
+            program.file_name()
+        );
+        self.wiped.borrow_mut().insert(what);
+        let _next_ones_say_it = self
+            .shop
+            .ready(0, Some(&self.shop.room.run().join("reach")));
     }
 
     /// Runs the examples `own` of `program`, and gives the status of each that ended. Each notes what it
@@ -573,6 +571,7 @@ impl<'a> Rust<'a> {
         let rest = notes_of(&self.shop.room.run().join("reach"));
         all.outside.extend(rest.into_iter().map(|(id, _)| (id, at)));
         self.shop.room.forget(&self.shop.room.run().join("reach"));
+        self.keep_notes(program);
     }
 
     fn attempt_examples(
@@ -796,13 +795,12 @@ impl Suite for Rust<'_> {
     }
 
     fn unasked(&self) -> Vec<String> {
-        self.unasked.clone()
+        let wiped = self.wiped.borrow();
+        self.unasked.iter().chain(wiped.iter()).cloned().collect()
     }
 
     fn names(&self) -> BTreeSet<String> {
-        let spaces = self.all.workspaces.iter();
-        let crates = spaces.flat_map(|own| own.crates.iter().chain(&own.users));
-        crates.flat_map(|own| own.names.iter().cloned()).collect()
+        self.all.names()
     }
 
     fn marks(&self, places: &[&Numbered]) -> Marks {
@@ -913,6 +911,7 @@ impl Suite for Rust<'_> {
                         None => all.outside.push((id, program)),
                     }
                 }
+                self.keep_notes(&self.programs[program]);
                 true
             },
         );
@@ -1015,17 +1014,14 @@ mod tests {
         let of = |until: Instant| {
             let mut own = Rust {
                 shop: &shop,
-                all: Packages {
-                    workspaces: Vec::new(),
-                    at_build: BTreeSet::new(),
-                    unasked: Vec::new(),
-                },
+                all: Packages::default(),
                 near: Vec::new(),
                 programs: vec![program.clone()],
                 known: Vec::new(),
                 scratch: Vec::new(),
                 unloaded: Vec::new(),
                 unasked: Vec::new(),
+                wiped: RefCell::default(),
                 is_cut: false,
             };
             own.list(0, until);

@@ -83,6 +83,12 @@ impl Shop<'_> {
         done.map_err(|error| Refusal::new(error.to_string(), ""))
     }
 
+    /// False when a program has deleted the folder in which tests note what they reach. Then nobody knows
+    /// what is missing in it.
+    pub(super) fn has_notes(&self) -> bool {
+        self.switch().is_file()
+    }
+
     /// Runs a tool that builds: it writes in `build` and in the folders `more`.
     pub(super) fn build(
         &self,

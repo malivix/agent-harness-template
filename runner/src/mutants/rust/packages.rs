@@ -1,4 +1,7 @@
-//! The packages of the project: which changed, and which have tests that run the changed ones.
+//! The packages of the project: which changed, and which have tests that can run the changed ones.
+//!
+//! `cargo test --workspace` runs the tests of each member, and one that names no changed package can
+//! still start a program of it or load its file. So all members are asked.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -6,8 +9,10 @@ use std::path::{Path, PathBuf};
 use cargo_metadata::{DependencyKind, MetadataCommand, Package, Target, TargetKind};
 
 use super::cargo_failed;
+use super::docs::may_have_example;
 use super::seen::{self, Seen, tidy};
 use crate::mutants::Refusal;
+use crate::mutants::strays::{is_test, starts};
 
 /// A file that `cargo test` makes a test program from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +44,7 @@ pub(super) struct Crate {
     pub(super) goals: Vec<Goal>,
     /// Its documentation can have examples, which `cargo test` runs.
     pub(super) has_examples: bool,
-    /// It has features that a plain build leaves out.
+    /// It has features that a plain build leaves out, and its text or a target asks for one.
     pub(super) has_features: bool,
     /// The names by which a script or another language starts or loads it.
     pub(super) names: BTreeSet<String>,
@@ -52,7 +57,7 @@ pub(super) struct Workspace {
     pub(super) folder: PathBuf,
     /// The changed packages.
     pub(super) crates: Vec<Crate>,
-    /// Packages that are the same and use a changed one.
+    /// All others.
     pub(super) users: Vec<Crate>,
     /// The names of all packages in it.
     pub(super) members: BTreeSet<String>,
@@ -69,6 +74,8 @@ pub(super) struct Packages {
     pub(super) at_build: BTreeSet<PathBuf>,
     /// Tests that nobody can ask, each with the reason.
     pub(super) unasked: Vec<String>,
+    /// The folders of the packages that have a workspace of their own and use no changed package.
+    strangers: Vec<PathBuf>,
 }
 
 impl Workspace {
@@ -141,8 +148,9 @@ impl Packages {
                 own.add_changed(root, folder)?;
             }
         }
-        own.add_users(root, &folders, files);
+        own.add_others(root, &folders, files);
         own.find_at_build(root, &folders);
+        own.name_strangers(root, changed, files);
         Ok(own)
     }
 
@@ -162,8 +170,8 @@ impl Packages {
         Ok(())
     }
 
-    /// Adds each package that uses a `changed` one or another user, also in a workspace of its own.
-    fn add_users(&mut self, root: &Path, changed: &BTreeSet<PathBuf>, files: &BTreeSet<PathBuf>) {
+    /// Adds the other packages of each workspace, and the workspaces that use one of these.
+    fn add_others(&mut self, root: &Path, changed: &BTreeSet<PathBuf>, files: &BTreeSet<PathBuf>) {
         let mut reached = changed.clone();
         let mut others: BTreeMap<PathBuf, BTreeSet<PathBuf>> = BTreeMap::new();
         for file in files.iter().filter(|own| own.ends_with("Cargo.toml")) {
@@ -173,15 +181,9 @@ impl Packages {
         loop {
             let before = reached.len();
             for space in &mut self.workspaces {
-                let uses = |own: &&Package| {
-                    let mut used = own.dependencies.iter().filter_map(|own| own.path.as_ref());
-                    used.any(|path| reached.contains(path.as_std_path()))
-                };
-                let new = space.packages.iter().filter(uses);
-                let new: Vec<Package> = new
-                    .filter(|own| !reached.contains(folder_of(own)))
-                    .cloned()
-                    .collect();
+                let new = space.packages.iter();
+                let new = new.filter(|own| !reached.contains(folder_of(own)));
+                let new: Vec<Package> = new.cloned().collect();
                 for package in new {
                     reached.insert(folder_of(&package).to_path_buf());
                     space.users.push(Crate::new(root, &package));
@@ -204,7 +206,37 @@ impl Packages {
                     )),
                 }
             } else if reached.len() == before {
+                self.strangers = others.into_keys().collect();
                 return;
+            }
+        }
+    }
+
+    /// The names by which a script or another language starts or loads the packages.
+    pub(super) fn names(&self) -> BTreeSet<String> {
+        let spaces = self.workspaces.iter();
+        let crates = spaces.flat_map(|own| own.crates.iter().chain(&own.users));
+        crates.flat_map(|own| own.names.iter().cloned()).collect()
+    }
+
+    /// Names the files of the strangers that start a program of these packages or load a `changed` file.
+    fn name_strangers(&mut self, root: &Path, changed: &[PathBuf], files: &BTreeSet<PathBuf>) {
+        let names = self.names();
+        for file in files
+            .iter()
+            .filter(|own| own.extension().is_some_and(|own| own == "rs"))
+        {
+            let path = root.join(file);
+            let mut above = path.ancestors().skip(1);
+            let nearest = above.find(|folder| folder.join("Cargo.toml").is_file());
+            if !nearest.is_some_and(|own| self.strangers.iter().any(|folder| folder == own)) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let does_start = is_test(file) && names.iter().any(|name| starts(&text, name, "rs"));
+            if does_start || changed.iter().any(|own| loads(&text, own)) {
+                let why = "it is in a workspace of its own";
+                self.unasked.push(format!("{} ({why})", file.display()));
             }
         }
     }
@@ -212,6 +244,16 @@ impl Packages {
     /// Finds the `changed` packages that a build script or a macro uses.
     fn find_at_build(&mut self, root: &Path, changed: &BTreeSet<PathBuf>) {
         let all = || self.workspaces.iter().flat_map(|own| &own.packages);
+        // With `[patch]` a package has no path where it is used.
+        let place = |own: &cargo_metadata::Dependency| {
+            let named = || {
+                all()
+                    .find(|package| *package.name == own.name)
+                    .map(folder_of)
+            };
+            let path = own.path.as_ref().map(|path| path.as_std_path());
+            Some(path.or_else(named)?.to_path_buf())
+        };
         let mut runs: BTreeSet<PathBuf> = BTreeSet::new();
         for package in all() {
             let is_macro = |own: &Target| own.kind.contains(&TargetKind::ProcMacro);
@@ -220,15 +262,13 @@ impl Packages {
             }
             let used = package.dependencies.iter();
             let used = used.filter(|own| own.kind == DependencyKind::Build);
-            runs.extend(
-                used.filter_map(|own| Some(own.path.as_ref()?.as_std_path().to_path_buf())),
-            );
+            runs.extend(used.filter_map(place));
         }
         loop {
             let of = all().filter(|own| runs.contains(folder_of(own)));
             let used = of.flat_map(|own| &own.dependencies);
             let used = used.filter(|own| own.kind == DependencyKind::Normal);
-            let used = used.filter_map(|own| Some(own.path.as_ref()?.as_std_path().to_path_buf()));
+            let used = used.filter_map(place);
             let new: Vec<PathBuf> = used.filter(|own| !runs.contains(own)).collect();
             if new.is_empty() {
                 break;
@@ -239,6 +279,17 @@ impl Packages {
         let own = own.filter_map(|own| Some(own.strip_prefix(root).ok()?.to_path_buf()));
         self.at_build = own.collect();
     }
+}
+
+/// True when a line of `text` loads `file` by its path, as `#[path = ".."]` and `include!("..")` do.
+fn loads(text: &str, file: &Path) -> bool {
+    let parts: Vec<_> = file.iter().rev().take(2).collect();
+    let end: PathBuf = parts.into_iter().rev().collect();
+    text.lines().any(|line| {
+        let is_loading = line.contains("path") || line.contains("include");
+        let mut quoted = line.split('"').skip(1).step_by(2);
+        is_loading && quoted.any(|own| Path::new(own).ends_with(&end))
+    })
 }
 
 /// The folders that the manifest in `folder` names as packages that it uses.
@@ -278,10 +329,7 @@ impl Crate {
                 })
             })
             .collect();
-        // An example stands between two of these, also in a file that the documentation includes.
-        let may_have = |path: &PathBuf| {
-            read(path).is_some_and(|text| text.contains("```") || text.contains("include_str!"))
-        };
+        let may_have = |path: &PathBuf| read(path).is_some_and(|text| may_have_example(&text));
         let roots = roots(package);
         let roots: Vec<PathBuf> = roots.iter().filter_map(|own| relative(own)).collect();
         let code = |first: &PathBuf| {
@@ -307,6 +355,15 @@ impl Crate {
         let plain = |own: &&String| *own != "default";
         let default = package.features.get("default");
         let is_default = |own: &&String| default.is_some_and(|all| all.contains(own));
+        let has_more = package
+            .features
+            .keys()
+            .filter(plain)
+            .any(|own| !is_default(&own));
+        let asks = |path: &PathBuf| read(path).is_some_and(|text| text.contains("feature"));
+        let own_files = goals.iter().flat_map(|own| own.seen.files.keys());
+        let is_asked_for = targets.clone().any(|own| !own.required_features.is_empty())
+            || own_files.collect::<BTreeSet<_>>().into_iter().any(asks);
         Self {
             name: package.name.to_string(),
             version: package.version.to_string(),
@@ -314,11 +371,7 @@ impl Crate {
             roots,
             has_library: targets.clone().any(is_library),
             has_examples: libraries.any(|own| own.doctest) && has_fence,
-            has_features: package
-                .features
-                .keys()
-                .filter(plain)
-                .any(|own| !is_default(&own)),
+            has_features: has_more && is_asked_for,
             goals,
             names,
         }
@@ -443,18 +496,41 @@ mod tests {
         let of = |file: &str| Packages::new(&root, &[PathBuf::from(file)], &files).unwrap();
         let names = |own: &Packages| {
             let users = own.workspaces.iter().flat_map(|own| &own.users);
-            users.map(|user| user.name.clone()).collect::<Vec<_>>()
+            users.map(|user| user.name.clone()).collect::<BTreeSet<_>>()
         };
         let core = of("core/src/lib.rs");
-        assert_eq!(names(&core), ["mid", "far", "fuzz"]);
+        let all = |own: &[&str]| {
+            own.iter()
+                .map(|own| (*own).to_owned())
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(
+            names(&core),
+            all(&["top", "mid", "far", "alone", "gen", "fuzz"])
+        );
         assert_eq!(
             core.unasked,
             ["the tests in broken (Cargo does not read it)"]
         );
         assert!(core.at_build.is_empty());
         let made = of("gen/src/lib.rs");
-        assert_eq!(names(&made), ["alone"]);
+        assert_eq!(
+            names(&made),
+            all(&["top", "core", "mid", "far", "alone", "fuzz"])
+        );
         assert_eq!(made.at_build, BTreeSet::from([PathBuf::from("gen")]));
+    }
+
+    #[test]
+    fn a_file_that_is_loaded_by_its_path_is_known() {
+        let file = Path::new("core/src/age.rs");
+        assert!(loads(
+            "#[path = \"../../core/src/age.rs\"]\nmod age;\n",
+            file
+        ));
+        assert!(loads("include!(\"../src/age.rs\");\n", file));
+        assert!(!loads("#[path = \"../other/age.rs\"]\n", file));
+        assert!(!loads("let a = \"core/src/age.rs\";\n", file));
     }
 
     #[test]

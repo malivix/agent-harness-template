@@ -99,6 +99,25 @@ pub(super) fn examples(
     out
 }
 
+/// True for a text that can have an example: `rustdoc` takes each block of code for one, whether it
+/// stands between marks or only deeper than the text around it. More than one line fits here that is
+/// none, and `rustdoc` then finds nothing.
+pub(super) fn may_have_example(text: &str) -> bool {
+    let marks = ["```", "~~~", "include_str!", "doc =", "doc=", "/**", "/*!"];
+    let is_deep = |line: &str| {
+        let line = line.trim_start();
+        let rest = line
+            .strip_prefix("///")
+            .or_else(|| line.strip_prefix("//!"));
+        rest.is_some_and(|rest| {
+            ["    ", "\t", " \t"]
+                .iter()
+                .any(|own| rest.starts_with(own))
+        })
+    };
+    marks.iter().any(|mark| text.contains(mark)) || text.lines().any(is_deep)
+}
+
 /// The status of each program that [`RUN`] has run, by its number.
 pub(super) fn ends(text: &str) -> BTreeMap<usize, i32> {
     let ends = text.lines().filter_map(|line| line.strip_prefix("zz-end "));
@@ -110,6 +129,23 @@ pub(super) fn ends(text: &str) -> BTreeMap<usize, i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_form_of_an_example_is_seen() {
+        for text in [
+            "/// ```\n",
+            "    //! ~~~rust\n",
+            "/// Use:\n///\n///     f();\n",
+            "///\tf();\n",
+            "#[doc = \"    f();\"]\n",
+            "/** Use:\n\n    f();\n*/\n",
+        ] {
+            assert!(may_have_example(text), "{text}");
+        }
+        assert!(!may_have_example(
+            "/// A word.\n///  - two\nfn a() {\n        b();\n}\n"
+        ));
+    }
 
     #[test]
     fn only_an_example_that_runs_is_a_test() {

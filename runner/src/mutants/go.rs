@@ -1,9 +1,11 @@
 //! The tests of Go: the switch is a file in each changed package, and each test starts on its own to
 //! show what it reaches.
 //!
-//! The tests of each package that uses a changed one are asked too, also in another module of the
-//! checkout. A test file that `go` leaves out, such as one behind a build tag, is named.
+//! The tests of each package that uses a changed one or can start a program are asked too, also in
+//! another module of the checkout. A test file that `go` leaves out, such as one behind a build tag, is
+//! named.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,6 +15,7 @@ use super::Refusal;
 use super::list::Numbered;
 use super::sandbox::Localhost;
 use super::shop::Shop;
+use super::strays;
 use super::suite::{Attempt, Built, End, Marks, More, Reach, Stop, Suite, Test, Told};
 use crate::engine::answer::Reason;
 
@@ -20,7 +23,7 @@ mod output;
 mod packages;
 
 use output::Word;
-use packages::{FORMAT, Package, names_in, package, users};
+use packages::{FORMAT, LOADED, Package, may_start, names_in, needs_tag, package, starting, users};
 
 const SWITCH: &str = include_str!("go/switch.go.txt");
 const EACH: &str = include_str!("go/each.sh");
@@ -53,7 +56,9 @@ pub(super) struct Go<'a> {
     folders: BTreeMap<PathBuf, PathBuf>,
     /// The other modules that can use a changed one. Relative to the checkout.
     others: Vec<PathBuf>,
-    /// All files of tests, relative to the checkout.
+    /// The folders of all other modules. Relative to the checkout.
+    strangers: BTreeSet<PathBuf>,
+    /// All files of Go, relative to the checkout.
     files: Vec<PathBuf>,
     programs: Vec<Program>,
     /// All packages that are known.
@@ -62,6 +67,8 @@ pub(super) struct Go<'a> {
     unloaded: Vec<String>,
     /// Tests that nobody asks, each with the reason.
     unasked: Vec<String>,
+    /// The programs whose notes a test has deleted.
+    wiped: RefCell<BTreeSet<String>>,
 }
 
 impl<'a> Go<'a> {
@@ -87,14 +94,21 @@ impl<'a> Go<'a> {
             folders.insert(folder.to_path_buf(), module.to_path_buf());
         }
         let changed: BTreeSet<PathBuf> = folders.values().cloned().collect();
-        let is_test = |file: &&PathBuf| file.to_string_lossy().ends_with("_test.go");
+        let is_go = |file: &&PathBuf| file.extension().is_some_and(|own| own == "go");
+        let others = packages::others(shop.checkout, &changed, all);
+        let modules = all.iter().filter(|file| file.ends_with("go.mod"));
+        let modules = modules.filter_map(|file| file.parent());
+        let is_strange =
+            |own: &&Path| !changed.contains(*own) && !others.iter().any(|at| at == own);
         Ok(Self {
             shop,
             folders,
-            others: packages::others(shop.checkout, &changed, all),
-            files: all.iter().filter(is_test).cloned().collect(),
+            strangers: modules.filter(is_strange).map(Path::to_path_buf).collect(),
+            others,
+            files: all.iter().filter(is_go).cloned().collect(),
             packages: Vec::new(),
             unasked: Vec::new(),
+            wiped: RefCell::default(),
             programs: Vec::new(),
             unloaded: Vec::new(),
         })
@@ -110,7 +124,20 @@ impl<'a> Go<'a> {
         if ended.status != 0 {
             return Err(go_failed(&output::last_line(&ended.text)));
         }
-        Ok(ended.text.lines().filter_map(package).collect())
+        let mut all: Vec<Package> = ended.text.lines().filter_map(package).collect();
+        let mut ask = self.shop.tool("go");
+        ask.current_dir(self.shop.room.tree().join(module))
+            .args(["list", "-e", "-test", "-f", LOADED, "./..."]);
+        let loaded = self.shop.build(&ask, &[], until).ok();
+        let loaded = loaded.filter(|loaded| loaded.status == 0);
+        let known = loaded.as_ref().map(|loaded| starting(&loaded.text));
+        for own in &mut all {
+            // Without an answer any test can.
+            own.can_start = known
+                .as_ref()
+                .is_none_or(|known| known.contains(&*own.path));
+        }
+        Ok(all)
     }
 
     /// Builds the tests of `package`: the program, or where the compiler refused the text.
@@ -227,9 +254,11 @@ impl<'a> Go<'a> {
         self.packages.iter().filter(is_changed).collect()
     }
 
-    /// The files of tests that `go` leaves out and that belong to `using` or load one of them.
+    /// The files that `go` leaves out here and that another build or run asks: tests of `using` or such
+    /// that load or start one of them, and code of these behind a tag.
     fn left_out(&self, using: &BTreeSet<&str>) -> Vec<String> {
         let tree = self.shop.room.tree();
+        let programs = self.names();
         let mut all = Vec::new();
         for file in &self.files {
             let is_data = file.iter().any(|part| {
@@ -242,18 +271,27 @@ impl<'a> Go<'a> {
             let name = name.to_string_lossy();
             let folder = tree.join(folder);
             let own = self.packages.iter().find(|own| own.folder == folder);
-            if is_data || own.is_some_and(|own| own.tests.iter().any(|test| *test == name)) {
+            let is_built = |at: &Package| at.tests.contains(&*name) || at.files.contains(&*name);
+            if is_data || own.is_some_and(is_built) {
                 continue;
             }
+            let is_test = name.ends_with("_test.go");
+            let is_user = own.is_some_and(|own| using.contains(&*own.path));
             let text = std::fs::read_to_string(tree.join(file)).unwrap_or_default();
             let loads = using
                 .iter()
                 .any(|path| text.contains(&format!("\"{path}\"")));
-            if names_in(&text).next().is_some()
-                && (loads || own.is_some_and(|own| using.contains(&*own.path)))
-            {
-                all.push(format!("{} (not for this build)", file.display()));
-            }
+            let mut above = file.ancestors().skip(1);
+            let module = above.find(|at| self.shop.checkout.join(at).join("go.mod").is_file());
+            let why = if module.is_some_and(|at| self.strangers.contains(at)) {
+                let does_start = programs.iter().any(|it| strays::starts(&text, it, "go"));
+                (is_test && does_start).then_some("it is in a module of its own")
+            } else if is_test {
+                (loads || is_user || may_start(&text)).then_some("not for this build")
+            } else {
+                (is_user && needs_tag(&text)).then_some("it needs a build tag")
+            };
+            all.extend(why.map(|why| format!("{} ({why})", file.display())));
         }
         all
     }
@@ -368,7 +406,8 @@ impl Suite for Go<'_> {
     }
 
     fn unasked(&self) -> Vec<String> {
-        self.unasked.clone()
+        let wiped = self.wiped.borrow();
+        self.unasked.iter().chain(wiped.iter()).cloned().collect()
     }
 
     fn names(&self) -> BTreeSet<String> {
@@ -459,6 +498,13 @@ impl Suite for Go<'_> {
                 if word.is_some() {
                     all.pairs.extend(ids.map(|id| (id, test)));
                 }
+            }
+            if !self.shop.has_notes() {
+                let what = format!(
+                    "what {} reaches (a test deletes the notes)",
+                    program.package
+                );
+                self.wiped.borrow_mut().insert(what);
             }
         }
         all

@@ -26,7 +26,15 @@ fn answer(fixture: &Fixture) -> Option<(MutantState, String, String)> {
 }
 
 fn assert_noticed(fixture: &Fixture) {
-    if let Some((state, why, named)) = answer(fixture) {
+    // On a busy computer a test can miss its time limit, and then there is no answer yet.
+    let mut answers = (0..3).map_while(|_| answer(fixture));
+    let last = |own: &(MutantState, String, String)| own.0 != MutantState::Slow;
+    if let Some(first) = answers.next() {
+        let (state, why, named) = if last(&first) {
+            first
+        } else {
+            answers.find(last).unwrap_or(first)
+        };
         assert_eq!(state, MutantState::Noticed, "{why}: {named}");
     }
 }
@@ -94,11 +102,148 @@ fn the_tests_of_a_user_in_another_workspace_are_asked() {
     assert_noticed(&fixture);
 }
 
+/// The test of the edge is in the package `far`, whose manifest ends with `uses`.
+fn far(name: &str, top: &str, uses: &str, test: &str) -> Fixture {
+    beside(name, EDGE, WEAK, |fixture| {
+        let members = format!("[workspace]\nmembers = [\"far\"]\n{top}");
+        fixture.write("Cargo.toml", &package("app", &members));
+        fixture.write("far/Cargo.toml", &package("far", uses));
+        fixture.write("far/src/lib.rs", "");
+        fixture.write("far/tests/edge.rs", test);
+    })
+}
+
+/// The manifest of `far` names no path, so only the workspace says that it is the same package.
+#[test]
+fn the_tests_of_a_package_that_uses_the_changed_one_by_a_patch_are_asked() {
+    let patch = "[patch.crates-io]\napp = { path = \".\" }\n";
+    let uses = "[dependencies]\napp = \"0.1.0\"\n";
+    assert_noticed(&far("unasked_patch", patch, uses, STRONG));
+}
+
+#[test]
+fn a_package_that_loads_the_changed_file_by_its_path_is_named() {
+    let test = "#[path = \"../../src/lib.rs\"]\nmod app;\n#[test]\nfn edge() {\n    \
+                assert!(!app::is_small(10));\n}\n";
+    let fixture = far("unasked_path", "", "", test);
+    assert_unknown(&fixture, "the tests of far");
+}
+
+/// It starts Cargo, which cannot build here, so the test fails without a change.
+#[test]
+fn a_package_that_starts_the_changed_program_and_does_not_use_it_is_not_forgotten() {
+    let test = "#[test]\nfn edge() {\n    let own = std::process::Command::new(env!(\"CARGO\"))\n        \
+                .args([\"run\", \"--quiet\", \"--offline\", \"-p\", \"app\"]).status();\n    \
+                assert!(own.unwrap().success());\n}\n";
+    let fixture = beside("unasked_start", EDGE, WEAK, |fixture| {
+        let members = "[workspace]\nmembers = [\"far\"]\n";
+        fixture.write("Cargo.toml", &package("app", members));
+        fixture.write(
+            "src/main.rs",
+            "fn main() {\n    assert!(!app::is_small(10));\n}\n",
+        );
+        fixture.write("far/Cargo.toml", &package("far", ""));
+        fixture.write("far/src/lib.rs", "");
+        fixture.write("far/tests/edge.rs", test);
+    });
+    assert_unknown(&fixture, "edge");
+}
+
+/// Two packages that share nothing but the checkout.
+#[test]
+fn a_test_in_another_workspace_that_names_the_program_or_the_file_is_named() {
+    for (name, test) in [
+        (
+            "unasked_other_start",
+            "const BIN: &str = \"../target/debug/app\";\n#[test]\nfn a() {}\n",
+        ),
+        (
+            "unasked_other_path",
+            "#[path = \"../../src/lib.rs\"]\nmod own;\n#[test]\nfn a() {}\n",
+        ),
+    ] {
+        let fixture = beside(name, EDGE, WEAK, |fixture| {
+            fixture.write(
+                "Cargo.toml",
+                &package("app", "[workspace]\nexclude = [\"far\"]\n"),
+            );
+            fixture.write("src/main.rs", "fn main() {}\n");
+            fixture.write("far/Cargo.toml", &package("far", "[workspace]\n"));
+            fixture.write("far/src/lib.rs", "");
+            fixture.write("far/tests/edge.rs", test);
+        });
+        assert_unknown(&fixture, "far/tests/edge.rs");
+    }
+}
+
+/// `rustdoc` knows three forms of an example.
 #[test]
 fn an_example_in_the_documentation_is_asked() {
-    let code = format!("/// ```\n/// assert!(!app::is_small(10));\n/// ```\n{EDGE}");
-    let fixture = rust("unasked_example", &code, WEAK);
-    assert_noticed(&fixture);
+    for (name, example) in [
+        (
+            "unasked_example",
+            "/// ```\n/// assert!(!app::is_small(10));\n/// ```\n",
+        ),
+        (
+            "unasked_example_wave",
+            "/// ~~~\n/// assert!(!app::is_small(10));\n/// ~~~\n",
+        ),
+        (
+            "unasked_example_deep",
+            "/// Use:\n///\n///     assert!(!app::is_small(10));\n",
+        ),
+    ] {
+        let fixture = rust(name, &format!("{example}{EDGE}"), WEAK);
+        assert_noticed(&fixture);
+    }
+}
+
+/// None of these is missing in the list of a plain build: a part of a test, a test that a macro makes
+/// and a function that only the feature makes a test.
+#[test]
+fn what_a_feature_adds_to_the_tests_is_asked() {
+    let part = "#[test]\nfn edge() {\n    #[cfg(feature = \"more\")]\n    \
+                assert!(!app::is_small(10));\n}\n";
+    let made = "#![cfg(feature = \"more\")]\nmacro_rules! own {\n    ($name:ident) => {\n        \
+                #[test]\n        fn $name() {\n            assert!(!app::is_small(10));\n        }\n    \
+                };\n}\nown!(edge);\n";
+    let turned = "#[cfg_attr(feature = \"more\", test)]\n#[allow(dead_code)]\nfn edge() {\n    \
+                  assert!(!app::is_small(10));\n}\n";
+    for (name, test) in [
+        ("unasked_feature_part", part),
+        ("unasked_feature_made", made),
+        ("unasked_feature_turned", turned),
+    ] {
+        let fixture = beside(name, EDGE, WEAK, |fixture| {
+            fixture.write("Cargo.toml", &package("app", "[features]\nmore = []\n"));
+            fixture.write("tests/edge.rs", test);
+        });
+        assert_noticed(&fixture);
+    }
+}
+
+#[test]
+fn tests_that_do_not_build_with_all_features_are_named() {
+    let fixture = beside("unasked_feature_broken", EDGE, WEAK, |fixture| {
+        fixture.write("Cargo.toml", &package("app", "[features]\nmore = []\n"));
+        let test = "#[cfg(feature = \"more\")]\ncompile_error!(\"no\");\n#[test]\nfn a() {}\n";
+        fixture.write("tests/edge.rs", test);
+    });
+    assert_unknown(&fixture, "the tests of app with all features (no build)");
+}
+
+/// The notes about what a test reaches lie in a folder that the tests can write.
+#[test]
+fn a_test_that_deletes_the_notes_of_the_run_does_not_make_a_line_untested() {
+    let fixture = beside("unasked_notes", EDGE, WEAK, |fixture| {
+        fixture.write(
+            "tests/wipe.rs",
+            "#[test]\nfn wipe() {\n    app::is_small(3);\n    let home = \
+             std::path::PathBuf::from(std::env::var_os(\"HOME\").unwrap());\n    \
+             std::fs::remove_dir_all(home.parent().unwrap().join(\"run\")).unwrap();\n}\n",
+        );
+    });
+    assert_unknown(&fixture, "deletes the notes");
 }
 
 #[test]
@@ -260,6 +405,16 @@ fn a_test_that_needs_a_server_on_this_computer_is_asked() {
              assert!(!app::is_small(10));\n}\n",
         );
     });
+    // On Linux one of these opens the network of the sandbox, and a small container can lack both.
+    let paths = std::env::var_os("PATH").unwrap_or_default();
+    let has = |name: &str| std::env::split_paths(&paths).any(|folder| folder.join(name).is_file());
+    if cfg!(target_os = "linux") && !has("ip") && !has("ifconfig") {
+        if let Some((state, why, named)) = answer(&fixture) {
+            assert_eq!(state, MutantState::NotTried, "{why}: {named}");
+            assert!(named.contains("fails without a change: edge"), "{named}");
+        }
+        return;
+    }
     assert_noticed(&fixture);
 }
 

@@ -18,19 +18,28 @@ const TOPS: [&str; 6] = [
     "requirements.txt",
 ];
 
-/// Files that say how the tests of a project start.
-const SETTINGS: [&str; 10] = [
-    "pyproject.toml",
-    "setup.cfg",
-    "pytest.ini",
-    "tox.ini",
-    "noxfile.py",
-    "conftest.py",
-    "Makefile",
-    "justfile",
-    "conf.py",
-    "runtests.py",
+/// Files of code that say how the tests of a project start.
+const SETTINGS: [&str; 4] = ["noxfile.py", "conftest.py", "conf.py", "runtests.py"];
+
+/// The endings of other files that can say so. `Makefile` and `justfile` have none.
+const SETTING_ENDINGS: [&str; 10] = [
+    "", "toml", "cfg", "ini", "yml", "yaml", "sh", "mk", "json", "bat",
 ];
+
+/// The endings of files that can have examples.
+const TEXTS: [&str; 4] = ["py", "rst", "md", "txt"];
+
+/// A file of settings is no larger.
+const BYTES: u64 = 1 << 18;
+
+/// The names by which `unittest` finds tests that have no name with `test` in front.
+const UNNAMED: [&str; 2] = ["runTest", "load_tests"];
+
+/// Stands for what a test file does when Python starts it as a program.
+const MAIN: &str = "__main__";
+
+/// Stands for what a file checks while it loads. It is no test of its own when pytest loads the file.
+pub(super) const LOADING: &str = "";
 
 /// Modules that each project can have. Their names say nothing.
 const COMMON: [&str; 8] = [
@@ -51,8 +60,8 @@ pub(super) struct Project {
     pub(super) is_changed: bool,
     /// Its test files with the names of their tests.
     pub(super) visible: BTreeMap<PathBuf, BTreeSet<String>>,
-    /// Some tool runs the examples in the documentation of its modules.
-    pub(super) has_examples: bool,
+    /// The files with examples, when some tool of the project runs such ones.
+    pub(super) examples: Vec<PathBuf>,
 }
 
 /// The projects around the `changed` files among all `files`: first those that hold one, then each that
@@ -118,7 +127,7 @@ pub(super) fn projects(
             mine.retain(|path| seen.insert(path.clone()));
             all.push(Project {
                 python: python_of(tools, &folder),
-                has_examples: has_examples(&folder, files, &own, &read),
+                examples: examples(checkout, &folder, files, &read),
                 visible: visible(&own, &read),
                 from: mine,
                 folder,
@@ -130,24 +139,38 @@ pub(super) fn projects(
     }
 }
 
-/// True when the settings of the project name `doctest` and a module has an example.
-fn has_examples(
+/// The files in `folder` with examples, when a file of settings names `doctest`: that tool can then run
+/// each of them.
+fn examples(
+    checkout: &Path,
     folder: &Path,
     files: &BTreeSet<PathBuf>,
-    own: &[&PathBuf],
     read: &dyn Fn(&Path) -> String,
-) -> bool {
+) -> Vec<PathBuf> {
+    let ending = |file: &Path| {
+        let ending = file.extension().unwrap_or_default();
+        ending.to_string_lossy().into_owned()
+    };
     let is_setting = |file: &&PathBuf| {
         let name = file.file_name().and_then(|name| name.to_str());
-        let is_workflow = file.starts_with(".github/workflows");
-        is_workflow
-            || (file.starts_with(folder) && name.is_some_and(|name| SETTINGS.contains(&name)))
+        let is_top = file.parent().is_some_and(|own| own.as_os_str().is_empty());
+        let is_inside = is_top || file.starts_with(folder) || file.starts_with(".github");
+        let is_kind = SETTING_ENDINGS.contains(&&*ending(file))
+            || name.is_some_and(|name| SETTINGS.contains(&name));
+        let meta = || checkout.join(file).metadata();
+        is_inside && is_kind && meta().is_ok_and(|meta| meta.len() <= BYTES)
     };
     let mut settings = files.iter().filter(is_setting);
-    settings.any(|file| read(file).contains("doctest"))
-        && own
-            .iter()
-            .any(|file| !is_test(file) && read(file).contains(">>> "))
+    if !settings.any(|file| read(file).contains("doctest")) {
+        return Vec::new();
+    }
+    let own = files.iter().filter(|file| file.starts_with(folder));
+    let own = own.filter(|file| TEXTS.contains(&&*ending(file)));
+    let has_one = |text: &str| {
+        text.lines()
+            .any(|line| line.trim_start().starts_with(">>> "))
+    };
+    own.filter(|file| has_one(&read(file))).cloned().collect()
 }
 
 /// The test files among `own`, with the names of the tests in them.
@@ -159,8 +182,29 @@ fn visible(
     let all = all.map(|file| ((*file).clone(), read(file)));
     // One with `assert_type` is for a type checker and runs nothing.
     let all = all.filter(|(_, text)| !text.contains("assert_type("));
-    let all = all.map(|(file, text)| (file, tests_in(&text)));
+    let all = all.map(|(file, text)| {
+        let mut tests = tests_in(&text);
+        if tests.is_empty() {
+            tests.extend(script_in(&text).map(str::to_owned));
+        }
+        (file, tests)
+    });
     all.filter(|(_, tests)| !tests.is_empty()).collect()
+}
+
+/// What a file without a test checks as a plain program.
+fn script_in(text: &str) -> Option<&'static str> {
+    let is_main = |line: &str| line.starts_with("if __name__") && line.contains(MAIN);
+    if !text.contains("assert") {
+        None
+    } else if text.lines().any(is_main) {
+        Some(MAIN)
+    } else {
+        let mut lines = text.lines();
+        lines
+            .any(|line| line.starts_with("assert "))
+            .then_some(LOADING)
+    }
 }
 
 /// The names of the tests in a text: functions that begin with `test` at the top or in a class for
@@ -198,10 +242,14 @@ fn tests_in(text: &str) -> BTreeSet<String> {
         let (name, rest) = (&own[3], &own[4]);
         let is_open = around.iter().all(|(_, is_open)| *is_open);
         if &own[2] == "class" {
-            let is_tests = name.starts_with("Test") || rest.contains("TestCase");
+            // `unittest` runs a class of any name when something above it is a `TestCase`.
+            let is_plain = |base: &str| ["", "object", "Protocol", "ABC"].contains(&base.trim());
+            let bases = rest.trim_start_matches('(').split([')', ':']).next();
+            let has_base = |all: &str| all.split(',').any(|base| !is_plain(base));
+            let is_tests = name.starts_with("Test") || bases.is_some_and(has_base);
             around.push((depth, is_tests));
         } else {
-            if is_open && name.starts_with("test") {
+            if is_open && (name.starts_with("test") || UNNAMED.contains(&name)) {
                 tests.insert(name.to_owned());
             }
             around.push((depth, false));
@@ -330,6 +378,8 @@ mod tests {
             ("mid/mid_lib.py", "from core_lib import a\n"),
             ("far/pyproject.toml", "[tool.x]\nrun = 'doctest'\n"),
             ("far/far.py", ">>> 1\n"),
+            ("far/docs/use.rst", "Use it:\n\n    >>> 1\n    1\n"),
+            ("far/docs/old.rst", "No >>> here\n"),
             (
                 "far/tests/test_far.py",
                 "import mid_lib\ndef test_far(): pass\n",
@@ -349,17 +399,13 @@ mod tests {
                 (
                     own.folder.to_str().unwrap(),
                     own.is_changed,
-                    own.has_examples,
+                    own.examples.len(),
                 )
             })
             .collect();
         assert_eq!(
             folders,
-            [
-                ("core", true, false),
-                ("mid", false, false),
-                ("far", false, true)
-            ]
+            [("core", true, 0), ("mid", false, 0), ("far", false, 2)]
         );
         let far = &found[2];
         assert_eq!(far.visible.len(), 1);
@@ -374,9 +420,28 @@ mod tests {
                     class Own(unittest.TestCase):\n    def test_case(self): pass\n\n\
                     class Mixin:\n    def test_mixed(self): pass\n\n\
                     if on:\n    def test_if(): pass\n\
+                    class Deep(own.Base):\n    def runTest(self): pass\n\n\
+                    class Plain(object):\n    def test_plain(self): pass\n\n\
+                    def load_tests(loader, tests, pattern): pass\n\
                     TEXT = '''\ndef test_text(): pass\n'''\n# def test_comment(): pass\n";
         let names: Vec<String> = tests_in(text).into_iter().collect();
-        assert_eq!(names, ["test_case", "test_if", "test_in_class", "test_top"]);
+        let all = [
+            "load_tests",
+            "runTest",
+            "test_case",
+            "test_if",
+            "test_in_class",
+            "test_top",
+        ];
+        assert_eq!(names, all);
+    }
+
+    #[test]
+    fn a_test_file_that_is_a_plain_program_is_known() {
+        assert_eq!(script_in("import a\nassert a.f(1)\n"), Some(LOADING));
+        let main = "def main():\n    assert f(1)\nif __name__ == '__main__':\n    main()\n";
+        assert_eq!(script_in(main), Some(MAIN));
+        assert_eq!(script_in("def help(a):\n    assert a\n"), None);
     }
 
     #[test]

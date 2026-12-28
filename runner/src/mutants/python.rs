@@ -24,7 +24,7 @@ use crate::engine::answer::Reason;
 mod projects;
 mod server;
 
-use projects::{Project, is_conditional, projects};
+use projects::{LOADING, Project, is_conditional, projects};
 use server::{Server, Servers};
 
 const SWITCH: &str = include_str!("python/switch.py.txt");
@@ -77,8 +77,8 @@ struct Listed {
     files: BTreeMap<PathBuf, BTreeSet<String>>,
     /// Files whose tests are not known.
     closed: BTreeSet<PathBuf>,
-    /// It asks the examples in the documentation.
-    has_examples: bool,
+    /// The whole path of each file whose examples it asks.
+    examples: BTreeSet<PathBuf>,
 }
 
 impl<'a> Python<'a> {
@@ -113,6 +113,7 @@ impl<'a> Python<'a> {
             .env("PYTHONPATH", path.unwrap_or_default())
             .env("HARNESS_MODE", mode)
             .env("HARNESS_RUN", self.shop.room.run())
+            .env("HARNESS_PROJECT", at.to_string())
             .env("HARNESS_CHECKOUT", self.shop.checkout)
             .env("HARNESS_COPY", self.shop.room.folder())
             .env("OBJC_DISABLE_INITIALIZE_FORK_SAFETY", "YES")
@@ -126,18 +127,26 @@ impl<'a> Python<'a> {
         command
     }
 
-    /// Writes what is asked of a process in the mode `mode`. The plugin sees it only when it is whole.
-    fn ask(&self, mode: &str, ask: &serde_json::Value) -> Option<()> {
-        let path = self.shop.room.run().join(format!("ask-{mode}"));
+    /// The file `name` between the runner and the project `at`. Two projects can have a test with the
+    /// same name, so none of them may read what another one is asked or says.
+    fn between(&self, at: usize, name: &str) -> PathBuf {
+        self.shop.room.run().join(format!("{name}-{at}"))
+    }
+
+    /// Writes what is asked of the process of the project `at` in the mode `mode`. The plugin sees it
+    /// only when it is whole.
+    fn ask(&self, at: usize, mode: &str, ask: &serde_json::Value) -> Option<()> {
+        let path = self.between(at, &format!("ask-{mode}"));
         let part = path.with_extension("new");
         let room = self.shop.room;
         room.put(&part, ask.to_string().as_bytes()).ok()?;
         std::fs::rename(&part, &path).ok()
     }
 
-    /// What the plugin wrote about the tests at `own`, which were asked in this order.
-    fn said(&self, own: &[usize]) -> Said {
-        let path = self.shop.room.run().join("said");
+    /// What the plugin wrote about the tests at `own` of the project `at`, which were asked in this
+    /// order.
+    fn said(&self, at: usize, own: &[usize]) -> Said {
+        let path = self.between(at, "said");
         let text = std::fs::read(&path).unwrap_or_default();
         self.shop.room.forget(&path);
         let text = String::from_utf8_lossy(&text).into_owned();
@@ -146,7 +155,7 @@ impl<'a> Python<'a> {
             let mut parts = line.split('\t');
             let test = parts
                 .next()
-                .and_then(|at| own.get(at.parse::<usize>().ok()?));
+                .and_then(|place| own.get(place.parse::<usize>().ok()?));
             let Some(&test) = test else {
                 said.is_whole |= line == "end";
                 continue;
@@ -173,11 +182,11 @@ impl<'a> Python<'a> {
             command.env("HARNESS_REACH", reach);
         }
         let ask = json!({"mutant": mutant, "stop": stop == Stop::AtFirst, "tests": names});
-        self.ask("once", &ask).ok_or(End::Late)?;
+        self.ask(at, "once", &ask).ok_or(End::Late)?;
         // Code that runs while the tests load has the mutant too.
         command.env("HARNESS_MUTANT", mutant.to_string());
         let (_text, status) = self.shop.test(&command, &[], until, |_| false);
-        let mut said = self.said(own);
+        let mut said = self.said(at, own);
         if status.is_err() {
             said.is_late = true;
         }
@@ -194,8 +203,8 @@ impl<'a> Python<'a> {
             let paths = tests.iter().filter(|test| test.program == at);
             let paths = paths.filter_map(|test| test.name.split("::").next());
             let command = self.pytest(at, "serve", &paths.collect());
-            let (held, log) = self.shop.held(&command, "server")?;
-            Server::start(held, log, &self.shop.room.run().join("ready"), until)
+            let (held, log) = self.shop.held(&command, &format!("server-{at}"))?;
+            Server::start(held, log, &self.between(at, "ready"), until)
         };
         self.servers.with(at, start, |server| {
             let names: Vec<&str> = own.iter().map(|test| &*tests[*test].name).collect();
@@ -208,11 +217,11 @@ impl<'a> Python<'a> {
                 "number": number,
                 "seconds": left.as_secs_f64(),
             });
-            self.ask("serve", &ask)?;
-            let done = self.shop.room.run().join(format!("done-{number}"));
+            self.ask(at, "serve", &ask)?;
+            let done = self.between(at, &format!("done-{number}"));
             // It stops the fork itself. When it says nothing after that, it is gone.
             let word = server.wait(&done, until + Duration::from_secs(2));
-            let mut said = self.said(own);
+            let mut said = self.said(at, own);
             said.is_late = word.as_deref() == Some("late");
             Some((said, word.is_some()))
         })
@@ -437,10 +446,12 @@ impl Suite for Python<'_> {
     }
 
     fn fault(&self) -> Option<Refusal> {
-        let text = std::fs::read(self.shop.room.run().join("outside")).ok()?;
-        let files: Vec<String> = serde_json::from_slice(&text).ok()?;
-        let first = files.first()?;
-        let own = Path::new(first).strip_prefix(self.shop.checkout).ok()?;
+        let first = (0..self.projects.len()).find_map(|at| {
+            let text = std::fs::read(self.between(at, "outside")).ok()?;
+            let files: Vec<String> = serde_json::from_slice(&text).ok()?;
+            files.into_iter().next()
+        })?;
+        let own = Path::new(&first).strip_prefix(self.shop.checkout).ok()?;
         Some(Refusal::new(
             format!(
                 "the tests load {} from the project and not from its copy",
@@ -470,7 +481,7 @@ impl Python<'_> {
     fn list(&mut self, at: usize, until: Instant) -> Result<Vec<Test>, String> {
         let command = self.pytest(at, "list", &BTreeSet::new());
         let (text, status) = self.shop.test(&command, &[], until, |_| false);
-        let list = self.shop.room.run().join("tests");
+        let list = self.between(at, "tests");
         let listed = std::fs::read(&list).ok();
         let listed = listed.and_then(|own| serde_json::from_slice::<Listed>(&own).ok());
         self.shop.room.forget(&list);
@@ -500,16 +511,21 @@ impl Python<'_> {
                 _ if listed.closed.contains(&path) => {}
                 None => all.push(format!("{place} (pytest does not look at it)")),
                 Some(known) => {
-                    let left = names.difference(known);
+                    let left = names.difference(known).filter(|name| *name != LOADING);
                     all.extend(
                         left.map(|name| format!("{place}::{name} (pytest does not list it)")),
                     );
                 }
             }
         }
-        if own.has_examples && !listed.has_examples {
-            all.push("the examples in the documentation (another tool runs them)".to_owned());
-        }
+        let is_open = |file: &&PathBuf| !listed.examples.contains(&tree.join(file));
+        let open = own.examples.iter().filter(is_open);
+        all.extend(open.map(|file| {
+            format!(
+                "{} (its examples: pytest does not run them)",
+                file.display()
+            )
+        }));
         all
     }
 

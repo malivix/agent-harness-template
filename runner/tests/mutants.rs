@@ -101,8 +101,13 @@ mod tests {
             .env("PATH", std::env::join_paths(folders).unwrap())
             .env("XDG_CACHE_HOME", cache(root))
             .env_remove("CI")
-            .env_remove("GITHUB_ACTIONS")
             .env_remove("CARGO_TARGET_DIR");
+        // CI names the event of its own pull request, which this project does not have.
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GITHUB_") {
+                command.env_remove(name);
+            }
+        }
         command
     }
 

@@ -663,16 +663,17 @@ mod tests {
             std::fs::write(file, vec![0; size]).unwrap();
         };
         let (old, used, mine) = (room("/old"), room("/used"), room("/own"));
-        full(&old, 60_000);
-        full(&used, 60_000);
-        full(&mine, 60_000);
+        // A file system counts some kilobytes for each folder too, so the files are much larger.
+        full(&old, 600_000);
+        full(&used, 600_000);
+        full(&mine, 600_000);
         let gone = old.folder().to_path_buf();
         drop(old);
-        mine.keep_below(200_000);
+        mine.keep_below(3_000_000);
         assert!(gone.exists());
         // A program that another test starts right now holds the lock of `old` until it has loaded.
         for _ in 0..200 {
-            mine.keep_below(100_000);
+            mine.keep_below(1_500_000);
             if !gone.exists() {
                 break;
             }
@@ -684,7 +685,7 @@ mod tests {
             mine.build().join("made").exists(),
             "it is small enough alone"
         );
-        mine.keep_below(50_000);
+        mine.keep_below(500_000);
         assert!(!mine.build().join("made").exists());
         assert!(mine.build().join("tmp").exists());
     }

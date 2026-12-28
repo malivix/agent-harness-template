@@ -9,6 +9,8 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - When a change leaves a test check in `harness/gates.toml` but gives it a `uses` or `when_changed` that fits nothing, `harness verify` warns and names it. Before, it said only "not set up".
 - `harness upgrade` no longer asks for two pull requests after the first one is merged.
 - `generated-drift` names a line below the block of `harness sync` in `CODEOWNERS` that takes a protected path away from the owner. It is a note and fails nothing.
+- `harness verify scheduled` has a new report step, `measures`. It judges eight measures that look back: how long you wait, the longest path of your checks, the time of a build, whether these files had a green run and a review by somebody else, which changed lines nothing covers, what a zero over random tests still allows, and how large the change is beside those of the last 12 months. Three more about who knows the code are off; `harness/measures.toml` turns them on, and they name nobody. If you edited `harness/gates.toml`, `harness upgrade` tells you to copy the step.
+- The record of a run in `.harness/ledger/run.jsonl` now says which files it checked and how long each step took.
 
 ## 0.7.0 (2026-12-28)
 

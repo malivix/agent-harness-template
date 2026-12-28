@@ -1,7 +1,7 @@
 //! The step `measures`: reads the project once and judges all due rows. It only reports.
 //!
 //! `examined` is the count of source files that were read, of those that may get a finding. The
-//! judged rows stay in the [`ReadingCell`](super::ReadingCell) for the profile.
+//! judged rows stay in the [`ReadingCell`] for the profile.
 
 use std::path::Path;
 use std::sync::Arc;

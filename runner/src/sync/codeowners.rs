@@ -2,9 +2,13 @@
 //! the compiled-in critical floor: one line per path, naming `[owner] login`, inside a managed block. A path with no `/` but a
 //! leading `*` matches at any depth; any other path is anchored at the root.
 
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
 use super::{HASH_END, HASH_START, Inputs, Output, replace_block};
 use crate::checks::protected_diff::core_globs;
 use crate::exit::HarnessError;
+use crate::github::CodeOwners;
 
 /// The rendered file at the first `[forge] codeowners` path.
 ///
@@ -36,7 +40,7 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Result<Output,
         "# Written by `harness sync` from harness/policy.toml [[protected]] and [critical]."
             .to_owned(),
     ];
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     let groups = inputs.policy.protected.iter().filter(|group| {
         group
             .pack
@@ -77,6 +81,92 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Result<Output,
         path,
         whole: false,
     })
+}
+
+/// Names each line below the managed block that takes a protected path away from the owner: the last
+/// line that fits decides. `None` without such a line. `outputs` has the file as sync writes it, with
+/// the lines of the project around the block.
+///
+/// # Errors
+///
+/// Returns the error of Git for the list of files.
+pub(crate) fn taken_away(root: &Path, outputs: &[Output]) -> Result<Option<String>, HarnessError> {
+    let mut files = outputs.iter();
+    let file = files.find(|output| Path::new(&output.path).ends_with("CODEOWNERS"));
+    let parts = file.and_then(|file| {
+        let (_, rest) = file.text.split_once(HASH_START)?;
+        let (block, below) = rest.split_once(HASH_END)?;
+        Some((&file.path, block, below))
+    });
+    let Some((file, block, below)) = parts else {
+        return Ok(None);
+    };
+    let rules = below
+        .lines()
+        .map(|line| (line.trim(), CodeOwners::parse(line)));
+    let own: Vec<(&str, CodeOwners)> = rules.filter(|(_, rule)| !rule.is_empty()).collect();
+    // Most projects have none, and then nothing is listed.
+    if own.is_empty() {
+        return Ok(None);
+    }
+    let managed = CodeOwners::parse(block);
+    let mut taken: Vec<(Vec<PathBuf>, String)> = vec![(Vec::new(), String::new()); own.len()];
+    for path in protected_paths(root, block)? {
+        // A folder stands for each file in it.
+        let is_folder = path.as_os_str().as_encoded_bytes().ends_with(b"/");
+        let probe = if is_folder {
+            path.join("x")
+        } else {
+            path.clone()
+        };
+        let Some(owner) = managed.owners_of(&probe).into_iter().next() else {
+            continue;
+        };
+        let last = own.iter().rposition(|(_, rule)| rule.names(&probe));
+        let keeps = |at: usize| {
+            let owners = own[at].1.owners_of(&probe);
+            owners.iter().any(|own| own.eq_ignore_ascii_case(&owner))
+        };
+        if let Some(at) = last.filter(|&at| !keeps(at)) {
+            taken[at].0.push(path);
+            taken[at].1 = owner;
+        }
+    }
+    let mut lines = Vec::new();
+    for ((line, _), (paths, owner)) in own.iter().zip(&taken) {
+        let Some(first) = paths.first() else { continue };
+        let more = match paths.len() {
+            1 => String::new(),
+            all => format!(" and {} more", all - 1),
+        };
+        let first = first.display();
+        lines.push(format!(
+            "`{line}` in {file} takes {first}{more} from @{owner}"
+        ));
+    }
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    let it = if lines.len() == 1 { "it" } else { "them" };
+    Ok(Some(format!(
+        "{}: the last line that fits decides. Move {it} above the block of `harness sync`",
+        lines.join("; ")
+    )))
+}
+
+/// The files of the project, and each path that `block` names: it is protected before a file is
+/// there. A folder ends with `/`.
+fn protected_paths(root: &Path, block: &str) -> Result<BTreeSet<PathBuf>, HarnessError> {
+    let mut paths = if root.join(".git").exists() {
+        crate::git::tracked_files(root)?
+    } else {
+        BTreeSet::new()
+    };
+    let patterns = block.lines().filter_map(|line| line.strip_prefix('/'));
+    let patterns = patterns.filter_map(|line| line.split_whitespace().next());
+    let plain = patterns.map(|pattern| pattern.trim_end_matches("**"));
+    paths.extend(plain.filter(|path| !path.contains('*')).map(PathBuf::from));
+    Ok(paths)
 }
 
 /// The Cargo files of [`core_globs`]. A project with neither the rust pack nor a harness crate

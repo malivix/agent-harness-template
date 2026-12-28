@@ -2,6 +2,14 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## Next
+
+**What is better**
+
+- When a change leaves a test check in `harness/gates.toml` but gives it a `uses` or `when_changed` that fits nothing, `harness verify` warns and names it. Before, it said only "not set up".
+- `harness upgrade` no longer asks for two pull requests after the first one is merged.
+- `generated-drift` names a line below the block of `harness sync` in `CODEOWNERS` that takes a protected path away from the owner. It is a note and fails nothing.
+
 ## 0.7.0 (2026-12-28)
 
 Read the list [No longer checked by default](#no-longer-checked-by-default) too: this version is faster because it checks less.

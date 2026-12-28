@@ -48,6 +48,17 @@ mod tests {
         assert!(done.status.success(), "{args:?}: {done:?}");
     }
 
+    /// The whole path of Cargo. With a bare name the script would find itself and never end.
+    fn real_cargo() -> String {
+        let named = PathBuf::from(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+        let path = std::env::var_os("PATH").unwrap();
+        let mut all = std::env::split_paths(&path).map(|folder| folder.join(&named));
+        let found = all
+            .find(|file| file.is_absolute() && file.is_file())
+            .unwrap();
+        found.into_os_string().into_string().unwrap()
+    }
+
     /// A crate on a branch with open edits: an edge without a test and one with a test.
     fn project(name: &str) -> Scratch {
         let scratch = Scratch::new(name);
@@ -73,9 +84,7 @@ mod tests {
         git(root, &["commit", "--quiet", "-m", "docs: note"]);
         write(&root.join("src/lib.rs"), CODE);
         let cargo = root.join("tools/cargo");
-        // A whole path: the shim has no say in which Cargo that is.
-        let real = std::env::var("CARGO").unwrap();
-        write(&cargo, &CARGO.replace("$REAL", &real));
+        write(&cargo, &CARGO.replace("$REAL", &real_cargo()));
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(&cargo, mode).unwrap();
         scratch

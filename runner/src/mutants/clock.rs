@@ -75,3 +75,26 @@ impl Clock {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_run_without_a_limit_is_open() {
+        let now = Instant::now();
+        let open = Clock::new(now, None);
+        assert!(open.is_open() && open.part(2).is_open());
+        assert!(!Clock::new(now, Some(Duration::ZERO)).is_open());
+    }
+
+    #[test]
+    fn the_run_around_it_ends_it_earlier_and_never_later() {
+        let now = Instant::now();
+        let clock = Clock::new(now, Some(Duration::from_secs(60)));
+        let at = |seconds: u64| now + Duration::from_secs(seconds);
+        assert_eq!(clock.until(Some(at(5))).end(), at(5));
+        assert_eq!(clock.until(Some(at(90))).end(), at(60));
+        assert_eq!(clock.until(None).end(), at(60));
+    }
+}

@@ -242,3 +242,27 @@ fn a_test_is_new_when_its_head_is() {
     let own = tests_on(SourceLanguage::Rust, text.as_bytes(), &|line| line == 4);
     assert_eq!(own.unwrap(), ["young"]);
 }
+
+#[test]
+fn the_advice_asks_for_an_effect_where_nothing_is_returned() {
+    let text = "
+fn save(x: usize) {
+    keep(x);
+}
+fn load(x: usize) -> bool {
+    has(x)
+}
+";
+    let all = all(SourceLanguage::Rust, text);
+    let emptied = all.iter().filter(|own| own.kind == MutantKind::Emptied);
+    let advice: Vec<&str> = emptied.map(|own| own.advice.as_str()).collect();
+    assert_eq!(
+        advice,
+        [
+            "write a test that checks what `save` does",
+            // One for `true` and one for `false`.
+            "write a test that checks what `load` returns",
+            "write a test that checks what `load` returns",
+        ]
+    );
+}

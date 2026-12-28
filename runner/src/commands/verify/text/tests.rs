@@ -703,6 +703,39 @@ fn a_step_that_the_change_removes_is_named() {
     );
 }
 
+/// The step is still in the file, and "not set up" would not say that this change stopped it.
+#[test]
+fn a_test_check_that_the_change_switches_off_is_named() {
+    let why = format!("{SWITCHED_OFF}: `uses` in harness/gates.toml names nothing that is here");
+    let planned = |id: &str, words: &[&str]| PlannedStep {
+        step: program(id, words),
+        verdict: plan::Verdict::Skip(why.clone()),
+        gate_diff: true,
+    };
+    let mut text = RunText {
+        not_run: vec![(why.clone(), vec!["unit".to_owned(), "lint".to_owned()])],
+        ..RunText::default()
+    };
+    add_removed(
+        &mut text,
+        &[
+            planned("unit", &["pytest"]),
+            planned("lint", &["ruff", "check"]),
+        ],
+    );
+    assert_eq!(
+        text.lines(),
+        [
+            "warning[unit]: did not run its tests: this change switches it off: `uses` in \
+             harness/gates.toml names nothing that is here",
+            "",
+            "note: did not run: lint (this change switches it off: `uses` in harness/gates.toml \
+             names nothing that is here)",
+            "verify passed with warnings: unit (switched off); 0 checks in 0.0 s",
+        ]
+    );
+}
+
 #[test]
 fn changed_code_that_no_check_reads_is_named() {
     let mut text = RunText::default();

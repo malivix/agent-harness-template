@@ -16,6 +16,10 @@ use crate::git;
 /// Why a step that the project does not use is left out.
 pub const NOT_SET_UP: &str = "not set up in this project";
 
+/// How the reason starts for a step that ran before the change and that the change stops for good,
+/// although the step is still in the file.
+pub const SWITCHED_OFF: &str = "this change switches it off";
+
 /// Whether the project uses a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Uses {

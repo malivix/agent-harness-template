@@ -357,6 +357,40 @@ fn removed_step_is_marked_and_does_not_run() {
     assert!(!layers.gate_diff);
 }
 
+/// The step stays in the file, so only the plan can say that the change stops it for good.
+#[test]
+fn a_step_that_the_change_switches_off_says_so() {
+    let on = "[[fast]]\nid = \"unit\"\nprogram = \"pytest\"\ntimeout_s = 30\n";
+    let why = |old: &str, new: &str| {
+        let mut case = Case::new(&[&format!("{on}{new}")]);
+        case.base = Base::Copy(gates(&[&format!("{on}{old}")]));
+        match case.verdict("unit") {
+            Verdict::Skip(why) => why,
+            other => format!("{other:?}"),
+        }
+    };
+    let (gone, nowhere) = (
+        "uses = [\"no-such.toml\"]\n",
+        "when_changed = [\"no-such/**\"]\n",
+    );
+    let of_uses =
+        "this change switches it off: `uses` in harness/gates.toml names nothing that is here";
+    let of_paths =
+        "this change switches it off: `when_changed` in harness/gates.toml matches no file";
+    assert_eq!(why("", gone), of_uses);
+    assert_eq!(why("uses = [\"Cargo.toml\"]\n", gone), of_uses);
+    assert_eq!(why("", nowhere), of_paths);
+    // It was off before, or it only waits for a change of its files.
+    assert!(why(gone, gone).starts_with("not set up"));
+    let other = "uses = [\"no-other.toml\"]\n";
+    assert!(why(other, gone).starts_with("not set up"));
+    assert_eq!(why(nowhere, nowhere), "no changed path matches");
+    assert_eq!(
+        why("", "when_changed = [\"tests/**\"]\n"),
+        "no changed path matches"
+    );
+}
+
 #[test]
 fn changed_step_runs_branch_version() {
     // The fast tier caps its timeouts at 480 seconds in all, so this case uses the full tier.

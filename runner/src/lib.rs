@@ -28,6 +28,7 @@ pub mod ledger;
 pub mod markdown;
 pub mod measures;
 pub mod message;
+pub mod mutants;
 pub mod output;
 pub mod own_paths;
 pub mod pack;

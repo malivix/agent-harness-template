@@ -19,9 +19,10 @@ use serde::de::DeserializeOwned;
 use super::duplicates::code::{Language, PATTERNS};
 use super::duplicates::{self, Sides, is_compared, read, sides};
 use super::test_integrity::proofs::words;
-use super::{CheckContext, HarnessError};
+use super::{CheckContext, HarnessError, ReadingCell};
 use crate::config::measures::OLD_NAMES;
-use crate::git;
+use crate::config::project::{DEFAULTS, Project};
+use crate::git::{self, Commit};
 use crate::measures::{self, Catalog};
 use crate::profile::{self, Line};
 use crate::record::{Finding, StepRecord};
@@ -92,6 +93,7 @@ impl Found {
 }
 
 /// A changed file with both versions.
+#[derive(Debug)]
 struct Changed {
     path: String,
     language: Option<Language>,
@@ -108,6 +110,71 @@ pub(crate) struct View {
     trailer: String,
 }
 
+/// What Git says about the change from `base` to the working tree. The view and the row about fixes
+/// use one reading.
+#[derive(Debug)]
+pub(crate) struct ChangeFacts {
+    base: String,
+    tracked: BTreeSet<PathBuf>,
+    commits: Vec<Commit>,
+    files: Vec<Changed>,
+    /// The `fix` commits without a test, each with the start of its ID and its header.
+    fixes: Vec<String>,
+}
+
+impl ChangeFacts {
+    /// Asks Git.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of Git.
+    pub(crate) fn read(ctx: &CheckContext<'_>, base: &str) -> Result<Self, HarnessError> {
+        // Three questions to Git that do not depend on each other.
+        let patterns = [PATTERNS, dependencies::PATTERNS].concat();
+        let others = || {
+            together::both(
+                || git::tracked_files(ctx.root),
+                || git::commits(ctx.root, base),
+            )
+        };
+        let diff = || git::whole_file_diff(ctx.root, base, &patterns);
+        let (diff, (tracked, commits)) = together::both(diff, others);
+        let (diff, tracked, commits) = (diff?, tracked?, commits?);
+        let files = changed_files(ctx, &diff, &tracked);
+        let fixes = fixes::found((&ctx.policy.commits, ctx.changed_files), &commits, &files);
+        Ok(Self {
+            base: base.to_owned(),
+            tracked,
+            commits,
+            files,
+            fixes,
+        })
+    }
+
+    pub(crate) fn fixes(&self) -> &[String] {
+        &self.fixes
+    }
+}
+
+/// The `fix` commits without a test in a change that stands in memory: `commits`, oldest first, and
+/// the path of each changed file with its text before and now.
+pub(crate) fn fixes_of(commits: &[Commit], files: Vec<(PathBuf, String, String)>) -> Vec<String> {
+    let policy: &Project = &DEFAULTS;
+    let paths: Vec<PathBuf> = files.iter().map(|(path, ..)| path.clone()).collect();
+    let files = files.into_iter().map(|(path, old, new)| {
+        let added = Vec::new();
+        let text = Sides {
+            path,
+            old,
+            new,
+            added,
+        };
+        Changed::of(text, policy)
+    });
+    let files: Vec<Changed> = files.collect();
+    fixes::found((&policy.commits, &paths), commits, &files)
+}
+
 impl View {
     /// Reads the change from `base` to the working tree. `records` holds what the steps of this
     /// run found.
@@ -121,24 +188,25 @@ impl View {
         records: &[StepRecord],
     ) -> Result<Self, HarnessError> {
         let rules = rules(git::show(ctx.root, base, OWN)?.as_deref())?;
-        // Three questions to Git that do not depend on each other.
-        let patterns = [PATTERNS, dependencies::PATTERNS].concat();
-        let others = || {
-            together::both(
-                || git::tracked_files(ctx.root),
-                || git::commits(ctx.root, base),
-            )
+        let known = ctx.reading.and_then(ReadingCell::change);
+        let own;
+        let facts = if let Some(known) = known.filter(|known| known.base == base) {
+            known
+        } else {
+            own = ChangeFacts::read(ctx, base)?;
+            &own
         };
-        let diff = || git::whole_file_diff(ctx.root, base, &patterns);
-        let (diff, (tracked, commits)) = together::both(diff, others);
-        let (diff, tracked, commits) = (diff?, tracked?, commits?);
-        let files = changed_files(ctx, &diff, &tracked);
-        let mut found = fixes::found(ctx, &commits, &files);
-        found.extend(dependencies::found((ctx.root, &tracked), &commits, &files));
-        found.extend(escapes::found(&files));
+        let files = &facts.files;
+        let fixes = facts.fixes.iter();
+        let mut found: Vec<Found> = fixes
+            .map(|place| Found::one("fix without a test", place))
+            .collect();
+        let tracked = (ctx.root, &facts.tracked);
+        found.extend(dependencies::found(tracked, &facts.commits, files));
+        found.extend(escapes::found(files));
         let checks = records.iter().flat_map(|record| &record.findings);
         found.extend(checks.filter_map(copied));
-        found.push(changed_lines(&files, rules["changed lines"].over));
+        found.push(changed_lines(files, rules["changed lines"].over));
         let trailer = ctx.policy.commits.test_change_trailer.clone();
         Ok(Self {
             trailer,
@@ -268,20 +336,24 @@ fn changed_files(ctx: &CheckContext<'_>, diff: &str, tracked: &BTreeSet<PathBuf>
             });
         }
     }
-    let changed = found.into_iter().map(|text| {
+    let changed = found.into_iter();
+    changed.map(|text| Changed::of(text, ctx.policy)).collect()
+}
+
+impl Changed {
+    fn of(text: Sides, policy: &Project) -> Self {
         let path = path_text(&text.path);
-        let is_product = is_compared(&text.path, &ctx.policy.duplicates)
+        let is_product = is_compared(&text.path, &policy.duplicates)
             && !has_word(&text.path, TESTS)
             && !has_word(&text.path, ASIDE)
             && !path.starts_with('.');
-        Changed {
+        Self {
             language: Language::of(&text.path),
             path,
             is_product,
             text,
         }
-    });
-    changed.collect()
+    }
 }
 
 fn has_word(path: &Path, wanted: &[&str]) -> bool {

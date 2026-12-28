@@ -52,7 +52,7 @@ mod formal;
 mod fuzz;
 mod graph;
 mod handlers;
-mod history;
+pub(crate) mod history;
 mod intervals;
 mod marks;
 mod meaning;

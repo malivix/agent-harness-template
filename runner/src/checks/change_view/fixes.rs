@@ -1,12 +1,12 @@
 //! `fix` commits that come without a test.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{Changed, Found, TESTS, has_word};
-use crate::checks::CheckContext;
+use super::{Changed, TESTS, has_word};
 use crate::checks::duplicates::code::product_and_tests;
 use crate::checks::test_integrity::proofs::words;
+use crate::config::project;
 use crate::git::Commit;
 use crate::{commit_message, trailers};
 
@@ -23,8 +23,12 @@ const IMPORTS: &[&str] = &["import", "from ", "use ", "require(", "mock("];
 
 /// The `fix` commits of product code without a test: none that belongs to it in an earlier commit,
 /// and none at all in it, in a later commit or in an open edit. A test in the change does not show
-/// that it fails without the fix.
-pub(super) fn found(ctx: &CheckContext<'_>, commits: &[Commit], files: &[Changed]) -> Vec<Found> {
+/// that it fails without the fix. Each has the start of its ID and its header.
+pub(super) fn found(
+    (policy, changed): (&project::Commits, &[PathBuf]),
+    commits: &[Commit],
+    files: &[Changed],
+) -> Vec<String> {
     let halves = |half: usize| {
         let differs = files.iter().filter(move |file| differs(file, half));
         differs.map(|file| file.text.path.as_path())
@@ -39,13 +43,7 @@ pub(super) fn found(ctx: &CheckContext<'_>, commits: &[Commit], files: &[Changed
     tests.extend(halves(0).filter(|path| has_word(path, TESTS)));
     let is_data =
         |path: &&Path| has_word(path, TESTS) && !files.iter().any(|file| file.text.path == **path);
-    tests.extend(
-        ctx.changed_files
-            .iter()
-            .map(std::path::PathBuf::as_path)
-            .filter(is_data),
-    );
-    let policy = &ctx.policy.commits;
+    tests.extend(changed.iter().map(PathBuf::as_path).filter(is_data));
     let mut open = tests.clone();
     for path in commits.iter().flat_map(|commit| &commit.files) {
         open.remove(path.as_path());
@@ -77,10 +75,7 @@ pub(super) fn found(ctx: &CheckContext<'_>, commits: &[Commit], files: &[Changed
             && !has_earlier()
         {
             let short: String = commit.sha.chars().take(7).collect();
-            found.push(Found::one(
-                "fix without a test",
-                &format!("{short} `{header}`"),
-            ));
+            found.push(format!("{short} `{header}`"));
         }
     }
     found

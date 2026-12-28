@@ -57,7 +57,7 @@ impl<R: BufRead> LogReader<R> {
         let id = self.id()?;
         let parents = std::str::from_utf8(self.field()?).map_err(unreadable)?;
         let parents = parents.split(' ').filter(|parent| !parent.is_empty());
-        let parents = parents.map(|id| ObjectId::parse(id).ok_or(Reason::Unreadable));
+        let parents = parents.map(|parent| ObjectId::parse(parent).ok_or(Reason::Unreadable));
         let parents = parents.collect::<Result<_, _>>()?;
         Ok(Some(Header {
             id,

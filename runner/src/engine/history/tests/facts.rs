@@ -64,8 +64,8 @@ fn commits_equal_what_plain_git_says() {
     for commit in &found.commits {
         let id = commit.id.to_string();
         let parents = fixture.git(&["rev-list", "--parents", "-n1", &id]);
-        let own: Vec<String> = commit.parents.iter().map(ToString::to_string).collect();
-        assert_eq!(own, parents.split(' ').skip(1).collect::<Vec<_>>());
+        let named: Vec<String> = commit.parents.iter().map(ToString::to_string).collect();
+        assert_eq!(named, parents.split(' ').skip(1).collect::<Vec<_>>());
         let time = fixture.git(&["log", "-1", "--format=%at", &id]);
         assert_eq!(commit.time.to_string(), time);
         let hash = crate::sha256::digest(b"fixture@example.invalid");

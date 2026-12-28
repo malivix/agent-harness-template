@@ -89,6 +89,7 @@ pub use read_plan::ReadPlan;
 pub use reading::Reading;
 pub use record::record;
 pub use row_index::RowIndex;
+pub(crate) use source::class_of_path;
 pub use source::{Checkout, changed_since, sources};
 pub(crate) use source::{PULL_REQUEST_EVENTS, event_file};
 pub use source_package::SourcePackage;

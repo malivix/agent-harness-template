@@ -247,4 +247,172 @@ report_only = true
         assert_eq!(unborn.0, Some(0), "{}", unborn.1);
         assert!(last(&root)["tree"].is_string(), "{}", last(&root));
     }
+
+    /// 40 changes of 10 lines each by two people, one of whom has two addresses, and then a change of
+    /// 60 lines. The rows about people are on.
+    fn with_past() -> Scratch {
+        let root = project("true");
+        let on = "[author-experience]\nlevel = \"weak\"\n[ownership-minor-authors]\n\
+                  level = \"weak\"\n[truck-factor]\nlevel = \"weak\"\n";
+        write(&root, "harness/measures.toml", on);
+        write(
+            &root,
+            ".mailmap",
+            "B <b@example.invalid> <old@example.invalid>\n",
+        );
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "chore: settings"]);
+        let lines = |from: usize, count: usize| -> String {
+            let lines = (from..from + count).map(|at| format!("a{at} = {at}\n"));
+            lines.collect()
+        };
+        for at in 0..40 {
+            let (folder, address) = match at % 4 {
+                0 | 1 => ("src", "a@example.invalid"),
+                2 => ("lib", "b@example.invalid"),
+                _ => ("lib", "old@example.invalid"),
+            };
+            write(&root, &format!("{folder}/m{at}.py"), &lines(at * 100, 10));
+            git(&root, &["add", "-A"]);
+            let author = format!("--author=x <{address}>");
+            git(&root, &["commit", "-q", "-m", "feat: more", &author]);
+        }
+        git(&root, &["branch", "-f", "main"]);
+        write(&root, "lib/big.py", &lines(9_000, 60));
+        git(&root, &["add", "-A"]);
+        let author = "--author=x <old@example.invalid>";
+        git(&root, &["commit", "-q", "-m", "feat: big", author]);
+        root
+    }
+
+    /// The profile of the last run.
+    fn page_of(root: &Path) -> String {
+        let runs = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
+        let runs = runs.map(|run| run.unwrap().path().join("profile.md"));
+        let newest = runs
+            .filter(|path| path.exists())
+            .max_by_key(|path| path.metadata().unwrap().modified().unwrap());
+        std::fs::read_to_string(newest.unwrap()).unwrap()
+    }
+
+    /// What the scheduled run says for the rows about past commits, each with its values or with why
+    /// it has none.
+    fn of_past(root: &Path, args: &[&str]) -> Vec<String> {
+        let mut all = vec!["scheduled"];
+        all.extend(args);
+        let (code, text) = verify(root, &all);
+        assert_eq!(code, Some(0), "{text}");
+        let page = page_of(root);
+        let names = [
+            "Size of a change",
+            "Experience of the author",
+            "Ownership and minor",
+            "Truck factor",
+        ];
+        let lines = page.lines();
+        let of_row = |line: &&str| names.iter().any(|name| line.contains(name));
+        lines.filter(of_row).map(str::to_owned).collect()
+    }
+
+    fn store_files(root: &Path) -> Vec<std::path::PathBuf> {
+        let mut open = vec![root.join(".git/harness/store")];
+        let mut found = Vec::new();
+        while let Some(folder) = open.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_year_of_commits_says_the_same_with_any_store() {
+        let root = with_past();
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        assert!(
+            store_files(&root).is_empty(),
+            "the default run opens no store"
+        );
+        let fresh = of_past(&root, &["--rerun"]);
+        assert!(store_files(&root).is_empty(), "nor does --rerun");
+        assert_eq!(fresh.len(), 4, "{fresh:#?}");
+        assert!(fresh[0].contains("| 20 |"), "the mailmap: {fresh:#?}");
+        assert_eq!(of_past(&root, &[]), fresh);
+        assert_ne!(store_files(&root).len(), 0);
+        assert_eq!(of_past(&root, &[]), fresh, "from the store");
+
+        // A damaged table, a cut one, and what an older runner left.
+        for change in [
+            |bytes: &mut Vec<u8>| bytes[90] ^= 1,
+            |bytes: &mut Vec<u8>| bytes.truncate(40),
+        ] {
+            for table in store_files(&root) {
+                let mut bytes = std::fs::read(&table).unwrap();
+                if bytes.len() > 90 {
+                    change(&mut bytes);
+                    std::fs::write(&table, bytes).unwrap();
+                }
+            }
+            assert_eq!(of_past(&root, &[]), fresh);
+        }
+        write(&root, ".git/harness/store/v1/commits-1/g/x/y.tab", "old\n");
+        assert_eq!(of_past(&root, &[]), fresh);
+
+        // Nobody can write there.
+        let folder = root.join(".git/harness");
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&folder, mode).unwrap();
+        };
+        mode(0o500);
+        let locked = of_past(&root, &[]);
+        mode(0o700);
+        assert_eq!(locked, fresh);
+    }
+
+    /// A clone with some of the commits knows no author, and one without old files knows no size.
+    #[test]
+    fn a_clone_that_lacks_something_says_so() {
+        let root = with_past();
+        let from = format!("file://{}", root.display());
+        git(&root, &["config", "uploadpack.allowFilter", "true"]);
+        git(&root, &["switch", "-q", "main"]);
+        for (name, option, why) in [
+            ("shallow", "--depth=20", "the clone holds too few commits"),
+            (
+                "partial",
+                "--filter=blob:none",
+                "the clone does not hold the old files",
+            ),
+        ] {
+            let clone = root.join("..").join(name);
+            let place = clone.to_str().unwrap();
+            git(
+                &root,
+                &["clone", "-q", "--no-single-branch", option, &from, place],
+            );
+            git(&clone, &["switch", "-q", "feat/a"]);
+            let (code, text) = verify(&clone, &["scheduled"]);
+            assert_eq!(code, Some(0), "{text}");
+            let page = page_of(&clone);
+            let line = page.lines().find(|line| line.contains(why));
+            let line = line.unwrap_or_else(|| panic!("{name}: {page}"));
+            for row in [
+                "author-experience",
+                "ownership-minor-authors",
+                "truck-factor",
+            ] {
+                assert!(line.contains(row), "{name}: {line}");
+            }
+            assert_eq!(line.contains("change-size"), name == "partial", "{line}");
+        }
+    }
 }

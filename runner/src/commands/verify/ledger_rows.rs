@@ -57,6 +57,11 @@ pub(super) fn cell(
 ) -> ReadingCell {
     let adapters = super::asking::adapters(planned);
     let cell = ReadingCell::of_run(root, adapters).in_tier(options.tier, run_dir);
+    let cell = if options.passes == super::Passes::Reuse && !options.ci {
+        cell.with_store()
+    } else {
+        cell
+    };
     if options.staged || options.partial() || !root.join(".git").exists() {
         return cell;
     }

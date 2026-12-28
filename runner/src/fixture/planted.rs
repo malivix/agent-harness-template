@@ -51,6 +51,12 @@ const CASES: &[(&str, Rows)] = &[
         "lost-cause",
         "overbroad-handler",
         "swallowed-errors"),
+    cases!("history":
+        "author-experience",
+        "change-size",
+        "fix-without-test",
+        "ownership-minor-authors",
+        "truck-factor"),
     cases!("marks":
         "atoms-of-confusion",
         "comment-noise",

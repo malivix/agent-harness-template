@@ -1,12 +1,13 @@
 //! The `Case` type.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
 
 use crate::adapters::{Evidence, EvidenceFact, Request};
+use crate::checks::change_view::fixes_of;
 use crate::config::declared::Declared;
 use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
 use crate::engine::facts::{
@@ -23,7 +24,7 @@ use crate::mutants::{Mutant, MutantReport, ReportScope};
 use crate::record::StepRecord;
 use crate::scaffold::lock;
 
-use super::{Beside, CaseRun, Expected};
+use super::{Beside, CaseCommit, CaseRun, Expected, case_commit};
 
 /// A small made project: files in memory, now and at the merge base. The planted faults are
 /// written as such cases, and with no file at all it is what an answer of an adapter is judged
@@ -55,6 +56,12 @@ pub struct Case {
     /// The messages of the commits of the change, newest first.
     #[serde(default)]
     pub commits: Vec<String>,
+    /// The commits before the change, oldest first. The last one is the merge base.
+    #[serde(default)]
+    pub past: Vec<CaseCommit>,
+    /// The commits of the change with their files, oldest first.
+    #[serde(default)]
+    pub own: Vec<CaseCommit>,
     /// The steps that the run had.
     #[serde(default)]
     pub steps: Vec<StepRecord>,
@@ -122,6 +129,8 @@ impl Case {
         let base_declared = base_declared.unwrap_or_else(|| Ok(Declared::default()));
         let base_declared = base_declared.map(|own| [own]);
         let history = self.history();
+        let year = self.year();
+        let fixes = fixes_of(&case_commit::messages(&self.own, OWN), self.texts());
         let runs = Runs {
             steps: self.steps.clone(),
             past: Ok(self.past()),
@@ -131,6 +140,8 @@ impl Case {
             reading: &reading,
             bytes: &bytes,
             history: Ok(&history),
+            year: Ok(&year),
+            fixes: self.with_base(&fixes),
             formats: Ok(&formats),
             base_formats: self.with_base(&base_formats[..]),
             declared: match &declared {
@@ -264,7 +275,38 @@ impl Case {
             files: Vec::new(),
             updated: None,
         };
-        self.commits.iter().enumerate().map(commit).collect()
+        let own = case_commit::messages(&self.own, OWN).into_iter().rev();
+        own.chain(self.commits.iter().enumerate().map(commit))
+            .collect()
+    }
+
+    /// The commits of 12 months, newest first.
+    fn year(&self) -> History {
+        let mut commits = case_commit::facts(&self.own, OWN);
+        commits.extend(case_commit::facts(&self.past, 0));
+        History {
+            commits,
+            reaches_back_to: 0,
+            complete: true,
+            origin: Origin::Fresh,
+        }
+    }
+
+    /// The path of each changed file with its text before and now.
+    fn texts(&self) -> Vec<(PathBuf, String, String)> {
+        let nothing = BTreeMap::new();
+        let base = self.base.as_ref().unwrap_or(&nothing);
+        let paths: BTreeSet<&String> = self.files.keys().chain(base.keys()).collect();
+        let texts = paths.into_iter().map(|path| {
+            let text = |side: &BTreeMap<String, String>| side.get(path).cloned();
+            let (old, new) = (text(base), text(&self.files));
+            (
+                path.into(),
+                old.unwrap_or_default(),
+                new.unwrap_or_default(),
+            )
+        });
+        texts.filter(|(_, old, new)| old != new).collect()
     }
 
     fn history(&self) -> History {
@@ -299,8 +341,7 @@ impl Case {
         let base = self.base.as_ref().unwrap_or(&nothing);
         let mut files = Vec::new();
         let mut changed = Vec::new();
-        let paths: std::collections::BTreeSet<&String> =
-            self.files.keys().chain(base.keys()).collect();
+        let paths: BTreeSet<&String> = self.files.keys().chain(base.keys()).collect();
         // As Git does it: a new file with the text of one that is gone is that file.
         let moved = |path: &String| {
             let text = self.files.get(path).filter(|_| !base.contains_key(path))?;
@@ -439,6 +480,9 @@ fn words(outcome: &Outcome) -> String {
         Outcome::NotHere => "not here".to_owned(),
     }
 }
+
+/// The ID of the newest commit of the change, far from those before it.
+const OWN: usize = 1 << 20;
 
 /// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
 const CASE_STEPS: u64 = 10_000_000;

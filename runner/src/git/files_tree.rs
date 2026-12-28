@@ -101,6 +101,13 @@ impl FilesTree {
     }
 }
 
+/// No Git outlives the run, also when a fault ends it early.
+impl Drop for FilesTree {
+    fn drop(&mut self) {
+        self.answer();
+    }
+}
+
 /// The time at which the entry of a file changed. No program can set it back.
 fn inode_time(meta: &std::fs::Metadata) -> SystemTime {
     use std::os::unix::fs::MetadataExt as _;

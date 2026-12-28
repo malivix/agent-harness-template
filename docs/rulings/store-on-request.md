@@ -1,0 +1,1 @@
+- store-on-request: **Proposed.** The store of past commits is on only for the commits of 12 months, only when a due row asks for them, and only in a local scheduled run: the default run has no such row, and the store saves 0.2 to 1.3 s of the scheduled one. CI, `--rerun` and the commits of the change itself never open it.

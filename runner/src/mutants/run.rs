@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
 
+use super::go::Go;
 use super::list::{List, Numbered, list};
 use super::place::Edit;
 use super::python::Python;
@@ -175,7 +176,8 @@ impl Work<'_> {
         match language {
             Language::Rust => Ok(Box::new(rust::Rust::new(self.shop, &files)?)),
             Language::Python => Ok(Box::new(Python::new(self.shop, &files))),
-            Language::Go | Language::TypeScript => Err(Refusal::new("not built yet", "")),
+            Language::Go => Ok(Box::new(Go::new(self.shop, &files)?)),
+            Language::TypeScript => Err(Refusal::new("not built yet", "")),
         }
     }
 

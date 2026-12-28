@@ -5,6 +5,7 @@
 //! sandbox of the system.
 
 mod clock;
+mod go;
 mod list;
 mod mutant;
 mod mutant_kind;

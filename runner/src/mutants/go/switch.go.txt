@@ -1,0 +1,26 @@
+
+import (
+	zzos "os"
+	zzstrconv "strconv"
+	zzsync "sync"
+)
+
+var (
+	zzMutant, _ = zzstrconv.Atoi(zzos.Getenv("HARNESS_MUTANT"))
+	zzReach     = zzos.Getenv("HARNESS_REACH")
+	zzSeen      zzsync.Map
+)
+
+func zzMutantOn(id int) bool {
+	if zzReach == "" {
+		return id == zzMutant
+	}
+	if _, isKnown := zzSeen.LoadOrStore(id, true); !isKnown {
+		file, err := zzos.OpenFile(zzReach, zzos.O_APPEND|zzos.O_CREATE|zzos.O_WRONLY, 0o600)
+		if err == nil {
+			_, _ = file.WriteString(zzstrconv.Itoa(id) + "\n")
+			_ = file.Close()
+		}
+	}
+	return false
+}

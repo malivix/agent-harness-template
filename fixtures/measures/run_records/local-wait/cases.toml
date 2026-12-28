@@ -1,0 +1,17 @@
+# Past runs, each with the time of the whole run.
+[any.fault]
+found = ["95th percentile = 77", "median = 77"]
+runs = [{ times = 20, wall_ms = 77000 }]
+
+# One slow run while the machine was busy.
+[any.lookalike]
+found = ["95th percentile = 30", "median = 30"]
+runs = [{ times = 49, wall_ms = 30000 }, { wall_ms = 900000 }]
+
+[any.beyond]
+found = ["95th percentile = 60.5", "median = 60.5"]
+runs = [{ times = 20, wall_ms = 60500 }]
+
+[any.within]
+found = ["95th percentile = 60", "median = 60"]
+runs = [{ times = 20, wall_ms = 60000 }]

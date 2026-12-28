@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{CheckContext, CheckOutput, ProjectFacts, SharedReading};
+use super::{CheckContext, CheckOutput, ProjectFacts, SharedReading, past_runs};
 use crate::engine::answer::{Gap, Outcome, Reason};
 use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, History, HistoryScope, Limits, Reading, Work, history};
@@ -20,6 +20,9 @@ use crate::store::{Store, StoreMode};
 
 /// The name of the check. `render` knows it, because its row has rules of its own.
 pub const ID: &str = "measures";
+
+/// The unit whose rows look at the runs before this one.
+const RUN_RECORDS: &str = "run_records";
 
 /// The time for the step. What is not judged by then is unknown.
 const TIME: Duration = Duration::from_secs(20);
@@ -178,8 +181,15 @@ pub(crate) fn judge_after<'a>(
     let catalog = &project.catalog;
     let is_late = |row: &&Row| run::is_due(row, when) && !run::is_due_in_step(row, when);
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
+    let asks_past = |row: &&Row| row.unit.0 == RUN_RECORDS && is_due(row, when);
+    let past = if rows.iter().any(asks_past) {
+        past_runs::read(ctx, cell, project)
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
     let runs = Runs {
         steps: steps.to_vec(),
+        past,
     };
     let needs_fixtures = |row: &Row| is_due(row, when) && row.facts.has(FactGroup::Fixtures);
     let fixtures = if rows.iter().any(|row| needs_fixtures(row)) {

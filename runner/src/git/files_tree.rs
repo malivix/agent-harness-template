@@ -206,15 +206,15 @@ mod tests {
         fixture.write("a.txt", "open\n");
         assert_eq!(now(&own), None);
         std::thread::sleep(LATE * 3);
-        let own = tree(&fixture, &[]);
-        assert!(now(&own).is_some());
+        let second = tree(&fixture, &[]);
+        assert!(now(&second).is_some());
         std::fs::remove_file(fixture.root().join("b/c.txt")).unwrap();
-        assert_eq!(now(&own), None);
+        assert_eq!(now(&second), None);
         std::thread::sleep(LATE * 3);
-        let own = tree(&fixture, &[]);
-        assert!(now(&own).is_some());
+        let third = tree(&fixture, &[]);
+        assert!(now(&third).is_some());
         fixture.commit("during");
-        assert_eq!(now(&own), None);
+        assert_eq!(now(&third), None);
     }
 
     #[test]

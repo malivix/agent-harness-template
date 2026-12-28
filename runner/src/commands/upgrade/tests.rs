@@ -471,12 +471,12 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
         "get-harness --version 0.1.0",
         "get-harness --version v0.2.0",
     );
-    let open = said_with(old, new);
+    let waits = said_with(old, new);
     assert!(
-        open.contains("needs two pull requests"),
-        "not merged: {open}"
+        waits.contains("needs two pull requests"),
+        "not merged: {waits}"
     );
-    assert!(!open.contains("When it already"), "{open}");
+    assert!(!waits.contains("When it already"), "{waits}");
     for almost in [
         "get-harness 0.2.01",
         "get-harness 10.2.0",

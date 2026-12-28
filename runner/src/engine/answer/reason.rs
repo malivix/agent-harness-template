@@ -79,6 +79,16 @@ pub enum Reason {
     NoBaseReport,
     /// The report does not show that the tool read a file.
     NothingShown,
+    /// Nobody has recorded a review.
+    NoReview,
+    /// No report says how many random trials a test made.
+    NoTrials,
+    /// All commits come from one address, so they do not tell people apart.
+    OneAuthor,
+    /// No step only builds.
+    NoBuildStep,
+    /// The records of the runs do not have it.
+    NotRecorded,
 }
 
 impl Reason {
@@ -93,6 +103,11 @@ impl Reason {
                 | Self::TooFewValues
                 | Self::NotBuilt
                 | Self::LimitNotProven
+                | Self::NoReview
+                | Self::NoTrials
+                | Self::OneAuthor
+                | Self::NoBuildStep
+                | Self::NotRecorded
         )
     }
 
@@ -136,6 +151,11 @@ impl Reason {
             Self::OldReport => "no step of this run wrote the report",
             Self::NoBaseReport => "no report of the merge base",
             Self::NothingShown => "the report does not show that the tool read a file",
+            Self::NoReview => "no review on record",
+            Self::NoTrials => "no independent trials",
+            Self::OneAuthor => "one author only",
+            Self::NoBuildStep => "no step only builds",
+            Self::NotRecorded => "no run on record says it",
         }
     }
 }

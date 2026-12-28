@@ -123,7 +123,7 @@ report_only = true
         let text = String::from_utf8_lossy(&text);
         let lines = text.lines();
         lines
-            .filter_map(|line| serde_json::from_str(line).ok())
+            .filter_map(|line| serde_json::from_str(line).ok().filter(Value::is_object))
             .collect()
     }
 
@@ -190,8 +190,8 @@ report_only = true
         let place = beside.to_str().unwrap();
         git(&root, &["worktree", "add", "-q", "--detach", place]);
         let places = [&*root, &beside, &root, &beside];
-        let start = |place: &&Path| {
-            let mut run = command(place, &["--rerun"]);
+        let start = |folder: &&Path| {
+            let mut run = command(folder, &["--rerun"]);
             run.stdout(std::process::Stdio::null());
             run.stderr(std::process::Stdio::null());
             run.spawn().unwrap()

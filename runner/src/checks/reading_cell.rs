@@ -38,6 +38,8 @@ pub struct ReadingCell {
     pub(super) is_scheduled: bool,
     /// Which files the run is about.
     tree: Option<FilesTree>,
+    /// The folder with the logs and reports of the run.
+    run_dir: Option<PathBuf>,
 }
 
 /// What was read of the project at one time, and what the rows say about it.
@@ -71,14 +73,16 @@ impl ReadingCell {
             evidence: Mutex::default(),
             is_scheduled: false,
             tree: None,
+            run_dir: None,
         }
     }
 
-    /// The same cell for a run of `tier`.
+    /// The same cell for a run of `tier` with the folder `run_dir`.
     #[must_use]
-    pub fn in_tier(self, tier: Tier) -> Self {
+    pub(crate) fn in_tier(self, tier: Tier, run_dir: &Path) -> Self {
         Self {
             is_scheduled: tier == Tier::Scheduled,
+            run_dir: Some(run_dir.to_path_buf()),
             ..self
         }
     }
@@ -89,6 +93,10 @@ impl ReadingCell {
             tree: Some(tree),
             ..self
         }
+    }
+
+    pub(super) fn run_dir(&self) -> Option<&Path> {
+        self.run_dir.as_deref()
     }
 
     /// Which files the run is about. `None` for a run of some steps, or over the index.

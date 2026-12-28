@@ -364,10 +364,11 @@ fn a_step_that_the_change_switches_off_says_so() {
     let why = |old: &str, new: &str| {
         let mut case = Case::new(&[&format!("{on}{new}")]);
         case.base = Base::Copy(gates(&[&format!("{on}{old}")]));
-        match case.verdict("unit") {
-            Verdict::Skip(why) => why,
-            other => format!("{other:?}"),
-        }
+        let verdict = case.verdict("unit");
+        let Verdict::Skip(why) = verdict else {
+            return format!("{verdict:?}");
+        };
+        why
     };
     let (gone, nowhere) = (
         "uses = [\"no-such.toml\"]\n",

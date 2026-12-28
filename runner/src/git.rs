@@ -733,6 +733,14 @@ fn allow_patterns(command: &mut Command) -> &mut Command {
     command
 }
 
+/// The ID of the tree of `rev`, a commit or a tree. `None` when there is none.
+pub(crate) fn tree_id(root: &Path, rev: &str) -> Option<String> {
+    reject_option(rev).ok()?;
+    let spec = format!("{rev}^{{tree}}");
+    let text = run_ok(root, &["rev-parse", "--verify", "--quiet", &spec]).ok()?;
+    Some(text.trim_end().to_owned())
+}
+
 /// The `HEAD` commit, and whether the checkout at `root` has no staged, unstaged or untracked
 /// change, from one `git status --porcelain`. An ignored file is not a change. So a file hidden by
 /// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.

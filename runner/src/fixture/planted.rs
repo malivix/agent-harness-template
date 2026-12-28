@@ -63,6 +63,14 @@ const CASES: &[(&str, Rows)] = &[
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),
+    cases!("run_records":
+        "build-time",
+        "check-graph-span",
+        "failure-free-bound",
+        "false-done-rate",
+        "independent-review",
+        "local-wait",
+        "unknown-share"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",

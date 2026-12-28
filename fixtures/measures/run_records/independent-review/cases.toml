@@ -1,0 +1,44 @@
+# A commit was pushed after the review.
+[any.fault]
+found = ["HEAD = 1"]
+states = [["HEAD", "b2"]]
+reviews = [["a1", "reader"]]
+
+[[any.fault.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "b2"
+session = "writer"
+
+# A rebase that leaves the files as they were.
+[any.lookalike]
+states = [["HEAD", "a1"]]
+reviews = [["a1", "reader"]]
+
+[[any.lookalike.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "a1"
+session = "writer"
+
+# Who wrote it has reviewed it.
+[any.beyond]
+found = ["HEAD = 1"]
+states = [["HEAD", "a1"]]
+reviews = [["a1", "writer"]]
+
+[[any.beyond.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "a1"
+session = "writer"
+
+[any.within]
+states = [["HEAD", "a1"]]
+reviews = [["a1", "writer"], ["a1", "reader"]]
+
+[[any.within.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "a1"
+session = "writer"

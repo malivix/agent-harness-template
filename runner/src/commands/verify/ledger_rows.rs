@@ -55,7 +55,8 @@ pub(super) fn cell(
     (options, planned): (&Options, &[PlannedStep]),
     (run_dir, changed): (&Path, &[PathBuf]),
 ) -> ReadingCell {
-    let cell = ReadingCell::of_run(root, super::asking::adapters(planned)).in_tier(options.tier);
+    let adapters = super::asking::adapters(planned);
+    let cell = ReadingCell::of_run(root, adapters).in_tier(options.tier, run_dir);
     if options.staged || options.partial() || !root.join(".git").exists() {
         return cell;
     }
@@ -188,13 +189,14 @@ pub(super) fn record(
         (run.cold, run.tool) = build_folders(facts.run);
     }
     let _ignored = append(&ledger_root, &stamp(run), facts.started).is_ok();
-    if facts.tier == Tier::Scheduled.name() && facts.wall.is_some() {
-        let mut value = Entry::new("value", facts.tier, Class::Run, facts.now);
-        value.values = values(facts.run.run_dir);
-        if !value.values.is_empty() {
-            value.summary = format!("{} values", value.values.len());
-            let _ignored = append(&ledger_root, &stamp(value), facts.started).is_ok();
-        }
+    if facts.tier != Tier::Scheduled.name() || facts.wall.is_none() {
+        return;
+    }
+    let mut past = Entry::new("value", facts.tier, Class::Run, facts.now);
+    past.values = values(facts.run.run_dir);
+    if !past.values.is_empty() {
+        past.summary = format!("{} values", past.values.len());
+        drop(append(&ledger_root, &stamp(past), facts.started));
     }
 }
 

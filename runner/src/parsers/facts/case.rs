@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use crate::adapters::Evidence;
+use crate::adapters::{Evidence, EvidenceFact, Request};
 use crate::config::declared::Declared;
 use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
 use crate::engine::facts::{
@@ -18,11 +18,12 @@ use crate::exit::HarnessError;
 use crate::formats::{project_settings, read_side};
 use crate::git::Commit;
 use crate::measures::run::run_units;
-use crate::measures::{Crossing, Judged, Row, Runs, Unit, ViewParts};
+use crate::measures::{Crossing, Judged, PastRuns, Row, Runs, StepWay, Unit, ViewParts};
+use crate::mutants::{Mutant, MutantReport, ReportScope};
 use crate::record::StepRecord;
 use crate::scaffold::lock;
 
-use super::{Beside, Expected};
+use super::{Beside, CaseRun, Expected};
 
 /// A small made project: files in memory, now and at the merge base. The planted faults are
 /// written as such cases, and with no file at all it is what an answer of an adapter is judged
@@ -57,6 +58,28 @@ pub struct Case {
     /// The steps that the run had.
     #[serde(default)]
     pub steps: Vec<StepRecord>,
+    /// The runs before, oldest first.
+    #[serde(default)]
+    pub runs: Vec<CaseRun>,
+    /// Lines of the ledger that do not parse.
+    #[serde(default)]
+    pub damaged: usize,
+    /// The Git tree of each state that somebody can hand over, `HEAD` first.
+    #[serde(default)]
+    pub states: Vec<(String, String)>,
+    /// The Git trees that somebody else reviewed, with the session of the reviewer.
+    #[serde(default)]
+    pub reviews: Vec<(String, Option<String>)>,
+    /// How the steps of the plan run beside each other.
+    #[serde(default)]
+    pub ways: BTreeMap<String, StepWay>,
+    /// The tests with random values: the name, how many values and how many of them failed.
+    /// With 0 the report does not say how many.
+    #[serde(default)]
+    pub trials: Vec<(String, u32, u32)>,
+    /// What tests said to changes of the code.
+    #[serde(default)]
+    pub mutants: Vec<Mutant>,
     /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
     /// of the case.
     #[serde(default)]
@@ -101,6 +124,7 @@ impl Case {
         let history = self.history();
         let runs = Runs {
             steps: self.steps.clone(),
+            past: Ok(self.past()),
         };
         let evidence: Vec<Evidence> = beside.evidence.into_iter().cloned().collect();
         let parts = ViewParts {
@@ -195,6 +219,40 @@ impl Case {
             None
         } else {
             Some(format!("it was reported: {said:?}"))
+        }
+    }
+
+    fn past(&self) -> PastRuns {
+        let fact = |(name, tries, failed): &(String, u32, u32)| EvidenceFact {
+            row: String::new(),
+            item: name.clone(),
+            path: None,
+            line: None,
+            value: f64::from(*failed),
+            base: None,
+            unit: None,
+            tries: Some(*tries).filter(|tries| *tries > 0),
+            name: Some(name.clone()),
+            text: None,
+        };
+        let evidence = Evidence {
+            facts: self.trials.iter().map(fact).collect(),
+            ..Evidence::begin(&Request::default(), "", "")
+        };
+        let mut mutants = MutantReport::new(String::new(), ReportScope::Change);
+        mutants.mutants.clone_from(&self.mutants);
+        PastRuns {
+            runs: self.runs.iter().flat_map(CaseRun::entries).collect(),
+            damaged: self.damaged,
+            states: self.states.clone(),
+            reviews: self.reviews.clone(),
+            steps: self.ways.clone(),
+            evidence: vec![evidence],
+            mutants: if self.mutants.is_empty() {
+                Err(Reason::ToolAbsent)
+            } else {
+                Ok(mutants)
+            },
         }
     }
 

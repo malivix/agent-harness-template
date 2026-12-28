@@ -92,11 +92,11 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Result<Output,
 /// Returns the error of Git for the list of files.
 pub(crate) fn taken_away(root: &Path, outputs: &[Output]) -> Result<Option<String>, HarnessError> {
     let mut files = outputs.iter();
-    let file = files.find(|output| Path::new(&output.path).ends_with("CODEOWNERS"));
-    let parts = file.and_then(|file| {
-        let (_, rest) = file.text.split_once(HASH_START)?;
+    let output = files.find(|output| Path::new(&output.path).ends_with("CODEOWNERS"));
+    let parts = output.and_then(|output| {
+        let (_, rest) = output.text.split_once(HASH_START)?;
         let (block, below) = rest.split_once(HASH_END)?;
-        Some((&file.path, block, below))
+        Some((&output.path, block, below))
     });
     let Some((file, block, below)) = parts else {
         return Ok(None);
@@ -125,7 +125,7 @@ pub(crate) fn taken_away(root: &Path, outputs: &[Output]) -> Result<Option<Strin
         let last = own.iter().rposition(|(_, rule)| rule.names(&probe));
         let keeps = |at: usize| {
             let owners = own[at].1.owners_of(&probe);
-            owners.iter().any(|own| own.eq_ignore_ascii_case(&owner))
+            owners.iter().any(|name| name.eq_ignore_ascii_case(&owner))
         };
         if let Some(at) = last.filter(|&at| !keeps(at)) {
             taken[at].0.push(path);

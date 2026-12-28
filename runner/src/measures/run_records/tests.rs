@@ -1,0 +1,118 @@
+use std::path::Path;
+
+use crate::engine::answer::{Outcome, Reason};
+use crate::measures::{Catalog, UNITS};
+use crate::parsers::facts::{Beside, Case, RowCases};
+
+/// What `row` says about the case that `text` describes: each place with its value, or the reasons
+/// why nothing is known.
+fn said(row: &str, text: &str) -> Vec<String> {
+    let text = format!("[any.fault]\n{text}");
+    let mut cases = RowCases::read(&text, Path::new("cases.toml")).unwrap();
+    let case: Case = cases.remove("any").unwrap().fault.unwrap();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(row).unwrap();
+    let unit = UNITS.iter().find(|entry| entry.unit.name() == row.unit);
+    let judged = case
+        .judge(row, unit.unwrap().unit, Beside::NOTHING)
+        .unwrap();
+    match judged.outcome {
+        Outcome::Found { rows, .. } => {
+            let line = |found: &crate::engine::answer::Finding| {
+                let name = found.place.name.as_deref().unwrap_or_default();
+                format!("{name} = {}", found.sides.head)
+            };
+            rows.iter().map(|(found, _)| line(found)).collect()
+        }
+        Outcome::Unknown { why, .. } => why.iter().map(|why| why.text().to_owned()).collect(),
+        Outcome::Clear { .. } => vec!["clear".to_owned()],
+        other @ (Outcome::Unchanged { .. } | Outcome::NoneNew { .. } | Outcome::NotHere) => {
+            vec![format!("{other:?}")]
+        }
+    }
+}
+
+fn why(reason: Reason) -> Vec<String> {
+    vec![reason.text().to_owned()]
+}
+
+#[test]
+fn a_usual_wait_needs_twenty_runs() {
+    let runs = |count: usize| {
+        let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");
+        said("local-wait", &text)
+    };
+    assert_eq!(runs(19), why(Reason::TooFewValues));
+    assert_eq!(runs(20), ["median = 1", "95th percentile = 1"]);
+    // Only the last fifty count, so an old slow time is gone.
+    let old = "runs = [{ times = 90, wall_ms = 99000 }, { times = 50, wall_ms = 2000 }]";
+    assert_eq!(
+        said("local-wait", old),
+        ["median = 2", "95th percentile = 2"]
+    );
+    // The 48th of 50 is the first of the three slow ones.
+    let slow = "runs = [{ times = 47, wall_ms = 2000 }, { times = 3, wall_ms = 99000 }]";
+    assert_eq!(
+        said("local-wait", slow),
+        ["median = 2", "95th percentile = 99"]
+    );
+}
+
+/// An older record has no times of steps, no tree and no session. That is never a 0.
+#[test]
+fn what_an_older_record_does_not_say_is_unknown() {
+    let old = r#"runs = [{ times = 30, wall_ms = 9000, steps = [["unit", "clean"]] }]
+states = [["HEAD", "a1"]]
+reviews = [["a1", "reader"]]
+ways = { build = "build" }"#;
+    assert_eq!(said("check-graph-span", old), why(Reason::NotRecorded));
+    assert_eq!(said("build-time", old), why(Reason::NotRecorded));
+    assert_eq!(said("independent-review", old), why(Reason::NotRecorded));
+    assert_eq!(said("false-done-rate", old), ["HEAD = 1"]);
+}
+
+#[test]
+fn what_nobody_recorded_is_named() {
+    let states = "states = [[\"HEAD\", \"a1\"]]";
+    assert_eq!(said("independent-review", states), why(Reason::NoReview));
+    assert_eq!(said("failure-free-bound", ""), why(Reason::NoTrials));
+    assert_eq!(
+        said("build-time", "ways = { unit = \"alone\" }"),
+        why(Reason::NoBuildStep)
+    );
+    // A zero is a value only beside its trials, and a failure is no zero.
+    let trials = "trials = [[\"a\", 20, 1], [\"b\", 3, 0]]";
+    assert_eq!(said("failure-free-bound", trials), ["b = 63.16"]);
+}
+
+/// The checks before and after the programs, and what runs alone, add up. The units of one step
+/// follow each other. A run that used an earlier pass does not count.
+#[test]
+fn the_longest_path_follows_the_order_of_the_steps() {
+    let text = r#"ways = { a = "beside", b = "beside", c = "alone" }
+[[any.fault.runs]]
+wall_ms = 1
+steps = [["check", "clean"], ["a@x", "clean"], ["a@y", "clean"], ["b", "clean"], ["last", "clean"], ["c", "clean"]]
+step_ms = [["check", 1000], ["a@x", 4000], ["a@y", 5000], ["b", 8000], ["last", 2000], ["c", 3000]]
+[[any.fault.runs]]
+wall_ms = 1
+steps = [["a", "clean"], ["c", "clean"]]
+step_ms = [["c", 3000]]"#;
+    assert_eq!(said("check-graph-span", text), ["longest path = 15"]);
+}
+
+#[test]
+fn a_run_of_some_steps_or_with_a_failure_checks_no_state() {
+    let run = |more: &str| {
+        let text = format!(
+            "states = [[\"HEAD\", \"a1\"]]\n[[any.fault.runs]]\ntree = \"a1\"\n\
+             steps = [[\"unit\", \"clean\"]]\n{more}"
+        );
+        said("false-done-rate", &text)
+    };
+    assert_eq!(run("wall_ms = 1"), ["clear"]);
+    assert_eq!(run(""), ["HEAD = 1"]);
+    let red =
+        "wall_ms = 1\n[[any.fault.runs]]\ntree = \"b2\"\nwall_ms = 1\nsteps = [[\"a\", \"clean\"]]";
+    assert_eq!(run(red), ["clear"], "another state is no doubt");
+}

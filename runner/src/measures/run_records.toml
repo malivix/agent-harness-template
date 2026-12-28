@@ -3,20 +3,20 @@
 [unknown-share]
 name = "Unknown share of the whole answer **(own)**"
 area = "Trust in the checks"
-claim = "absence"
+claim = "presence"
 scope = "run"
 level = "medium"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["change", "tree", "runs", "evidence"]
+facts = ["change", "tree", "runs"]
 trust = "approximate: a line that ran is not a line that was checked"
-computes = "Per changed code line one bit for each kind: run, proven, mutated, reviewed. Four shares and the list of lines with no bit. A tool that only read the file (engine, formatter, secret scan) sets no bit. A kind without a report is unknown, not 0; O(ranges + lines / 64)."
+computes = "Per changed code line one bit for each kind: run (coverage, or the tests that reached a mutant), mutated, reviewed, proven. The lines with no bit are listed with the shares of the two that have a report. A tool that only read the file (engine, formatter, secret scan) sets no bit. A kind without a report is unknown, not 0; O(changed lines x ranges)."
 threshold = 'each changed line that no test ran, no proof covers, no fault tried and no reviewer read is listed; four shares, one per kind, never joined with "read"'
-unknown_when = "no coverage report: the kind run is unknown"
+unknown_when = "no report for a kind: today no proof has one, so the row is never clear unless somebody else reviewed these files"
 fault = "A new line that the formatter and the engine read but no test runs: the share for run counts it."
 lookalike = "A changed comment or blank line is not counted."
-proof = "rig"
+proof = "planted"
 
 [false-done-rate]
 name = "False done rate"
@@ -25,13 +25,13 @@ claim = "absence"
 scope = "run"
 level = "strong"
 limit = { kind = "fixed" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["runs", "history"]
-trust = "exact for the hash comparison; the rate depends on having a record of every hand-over"
-computes = "Hash the final tree (tracked plus unignored files); done is false if no run record has this hash with every required step passed; rate = false / hand-overs in the period; O(files) to hash, O(1) lookup."
-threshold = "record hash = final hash, else unknown"
-unknown_when = "shallow or partial clone"
+facts = ["runs"]
+trust = "exact for the comparison; there is no rate, because nobody records a handover"
+computes = "The Git tree of HEAD and of the open files against the trees of the runs on record that ran all checks and in which none failed; O(records)."
+threshold = "a green run on record has the same tree"
+unknown_when = "the ledger cannot be read"
 fault = "A file edited after the last green run."
 lookalike = "Only a file under an ignored output folder changed after the run."
 proof = "planted"
@@ -44,13 +44,13 @@ claim = "value"
 scope = "run"
 level = "medium"
 limit = { kind = "fixed", over = 60 }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["runs"]
 trust = "exact order statistics; the values depend on the load of the machine"
-computes = "Sort wall times of the last n runs per tier and per step; print median and nearest-rank 95th percentile with n; under 20 runs print no percentile; O(n log n)."
+computes = "Wall times of the last 50 runs of harness verify without the name of a step; median and nearest-rank 95th percentile; O(n log n)."
 threshold = "60 s (owner)"
-unknown_when = "input unread"
+unknown_when = "under 20 runs on record"
 fault = "A step that grew so that the median of the runs passes 60 s."
 lookalike = "One slow run in 50 while the machine was busy leaves the median alone."
 proof = "planted"
@@ -63,15 +63,15 @@ claim = "value"
 scope = "run"
 level = "medium"
 limit = { kind = "fixed", over = 60 }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["runs", "settings"]
+facts = ["runs"]
 trust = "approximate: step times are measured with the other steps running, so T1 is too high under load"
-computes = "T1 = sum of step times, Tinf = longest weighted path over the needs-edges in topological order, parallelism = T1/Tinf; O(V+E)."
-threshold = "Tinf below the 60 s target, else more cores cannot help"
-unknown_when = "input unread"
-fault = "A new dependency edge that puts two 40 s steps in a row: Tinf 80 s."
-lookalike = "A new 40 s step beside another 40 s step leaves Tinf at 40 s."
+computes = "From the last run on record in which each step ran: the longest check, program and check of each stretch, and the programs that run alone, added up. gates.toml has no needs-edges: parallel and the order decide; O(steps)."
+threshold = "below the 60 s target, else more cores cannot help"
+unknown_when = "no run on record in which each step ran"
+fault = "Two steps of 40 s, one after the other: 80 s."
+lookalike = "Two steps of 40 s with parallel = true: 40 s."
 proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
 
@@ -82,17 +82,16 @@ claim = "value"
 scope = "run"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
+run = "schedule"
+languages = ["any"]
 facts = ["runs"]
 trust = "approximate: other load on the machine"
-computes = "Wall time of build steps from verify records, cold and warm marked, compared with own past; O(records)."
+computes = "The last wall time of each step that only builds, with a new and with an old build folder apart and with the compiler; O(records)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "input unread"
+unknown_when = "no step only builds, or no run on record has its time"
 fault = "Warm build from 5 to 25 s"
 lookalike = "First build after a toolchain update"
 proof = "smoke"
-limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
 
 [independent-review]
 name = "Independent review of the final commit"
@@ -101,13 +100,13 @@ claim = "absence"
 scope = "run"
 level = "strong"
 limit = { kind = "fixed" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["marks", "history"]
+facts = ["runs"]
 trust = "exact: that it happened; not how good it was"
-computes = "Compare the tree hash of the reviewed state with that of the final commit and reviewer with author session; O(1)."
+computes = "The Git tree of each mark of a reviewer or the owner against that of HEAD, and its session against the one of the first run with these files; O(marks)."
 threshold = "yes for code changes"
-unknown_when = "no review or mark on record; shallow or partial clone"
+unknown_when = "no review on record, or no session"
 fault = "A commit pushed after the review"
 lookalike = "A rebase that leaves the tree of the change equal"
 proof = "planted"
@@ -120,13 +119,13 @@ claim = "value"
 scope = "run"
 level = "medium"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["runs", "evidence"]
+facts = ["runs"]
 trust = "exact: only for independent trials drawn from the real use; fixed tests are not trials"
 computes = "Next to each zero over n independent random trials print 1-0.05^(1/n); O(1)."
 threshold = "print beside each zero"
-unknown_when = "report absent or cut"
+unknown_when = "no report says how many random trials a test made"
 fault = "0 failures in 100 random cases shows at most 3 %"
 lookalike = "A fixed suite run 100 times must not be shown as n=100"
 proof = "planted"

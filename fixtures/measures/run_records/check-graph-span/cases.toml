@@ -1,0 +1,36 @@
+# Two steps, one after the other or beside each other.
+[any.fault]
+found = ["longest path = 80"]
+ways = { unit = "alone", rig = "alone" }
+
+[[any.fault.runs]]
+wall_ms = 90000
+steps = [["unit", "clean"], ["rig", "clean"]]
+step_ms = [["unit", 40000], ["rig", 40000]]
+
+[any.lookalike]
+found = ["longest path = 40"]
+ways = { unit = "beside", rig = "beside" }
+
+[[any.lookalike.runs]]
+wall_ms = 90000
+steps = [["unit", "clean"], ["rig", "clean"]]
+step_ms = [["unit", 40000], ["rig", 40000]]
+
+[any.beyond]
+found = ["longest path = 60.5"]
+ways = { unit = "alone", rig = "alone" }
+
+[[any.beyond.runs]]
+wall_ms = 90000
+steps = [["unit", "clean"], ["rig", "clean"]]
+step_ms = [["unit", 20500], ["rig", 40000]]
+
+[any.within]
+found = ["longest path = 60"]
+ways = { unit = "alone", rig = "alone" }
+
+[[any.within.runs]]
+wall_ms = 90000
+steps = [["unit", "clean"], ["rig", "clean"]]
+step_ms = [["unit", 20000], ["rig", 40000]]

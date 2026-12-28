@@ -324,8 +324,13 @@ mod tests {
         drop(Room::open(&parent, two, soon()).unwrap());
         assert!(folder.exists(), "it is in use");
         drop(first);
-        drop(Room::open(&parent, two, soon()).unwrap());
-        assert!(!folder.exists());
+        // A program that another test starts can hold the lock until it has begun.
+        let is_gone = (0..100).any(|_| {
+            drop(Room::open(&parent, two, soon()).unwrap());
+            std::thread::sleep(PAUSE);
+            !folder.exists()
+        });
+        assert!(is_gone);
         assert!(!lock.exists());
     }
 }

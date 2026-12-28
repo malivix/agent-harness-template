@@ -7,7 +7,7 @@ Usage: python3 -B cargo_test_targets.py [--jobs N] [--deadline-s S] [-- <cargo t
 The job count comes from --jobs, else HARNESS_TEST_JOBS, else 4. Through `harness verify` the
 runner clears the environment, so the gate runs 4 locally, and `ci_env` sets
 HARNESS_TEST_JOBS=1 in CI; a shell variable has no effect there. One job runs plain
-`cargo test` with the same arguments. Arguments after a second `--` go to each test binary.
+`cargo test --no-fail-fast` with the same arguments. Arguments after a second `--` go to each test binary.
 
 With more jobs, each target prints a start line, and its output is printed whole when it
 ends. The run fails if the build, any binary or the doc tests fail; every target still runs.
@@ -214,7 +214,7 @@ def main(argv):
     if jobs == 1:
         sys.stdout.flush()
         rest = ["--", *test_args] if test_args else []
-        return subprocess.run([cargo, "test", *cargo_args, *rest]).returncode
+        return subprocess.run([cargo, "test", "--no-fail-fast", *cargo_args, *rest]).returncode
     # The deadline counts from here, so it covers the build.
     limit = None if deadline is None else (time.monotonic() + deadline, deadline)
     for number in SIGNALS:

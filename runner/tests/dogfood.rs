@@ -329,8 +329,10 @@ echo late
             .unwrap();
             fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
             let line = install_line();
-            let short = line.replace(" 1800", " 0.3");
-            assert_ne!(short, line);
+            // The last word is the limit in seconds.
+            let (command, limit) = line.rsplit_once(' ').unwrap();
+            assert!(limit.parse::<u32>().is_ok(), "{line}");
+            let short = format!("{command} 0.3");
             let result = install(&root, &short)
                 .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
                 .output()

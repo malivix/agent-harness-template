@@ -84,6 +84,14 @@ parser = "exit-code"
 measure = "QM-82"
 timeout_s = 600
 
+# Small changes of the code, a sample of 100 places: which of them does no test notice? It only
+# reports. `harness verify mutants` asks the same about a change. Proposed.
+[[gates.scheduled]]
+id = "mutants"
+check = "mutants"
+report_only = true
+timeout_s = 1500
+
 # ---- Quality rows
 
 [[quality]]

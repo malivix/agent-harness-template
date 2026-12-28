@@ -140,7 +140,7 @@ fn rust_and_core_reproduce_the_roundtrip_gates() {
                 "test-integrity",
                 "measures",
             ],
-            "scheduled" => &["links-online"],
+            "scheduled" => &["links-online", "mutants"],
             _ => &[],
         };
         assert_eq!(extra, expected, "{tier}");

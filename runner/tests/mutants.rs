@@ -1,0 +1,296 @@
+//! `harness verify mutants` from the command to the answer, on a small crate.
+
+#[path = "support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+
+    use super::support::Scratch;
+
+    const PROJECT: &str = "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"git\"\n";
+    const GATES: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n\n[[fast]]\nid = \"none\"\n\
+                         program = \"true\"\nparser = \"exit-code\"\nmeasure = \"QM-01\"\n";
+    const QUALITY: &str = "version = 1\n[[row]]\nqm = \"QM-01\"\nstep = \"none\"\ntier = \"fast\"\n\
+                           mode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\n\
+                           tool = \"true\"\n";
+    const CODE: &str = "pub fn is_small(size: u32) -> bool {\n    size < 10\n}\n\
+                        pub fn is_old(age: u32) -> bool {\n    age < 7\n}\n\
+                        #[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn small() {\n        \
+                        assert!(is_small(3) && !is_small(30));\n    }\n    #[test]\n    fn old() {\n        \
+                        assert!(is_old(6) && !is_old(7));\n    }\n}\n";
+    /// Counts each start of Cargo in a place that a build can write.
+    const CARGO: &str = "#!/bin/sh\n[ -z \"$CARGO_TARGET_DIR\" ] || echo \"$1\" >>\"$CARGO_TARGET_DIR/starts\"\n\
+                         exec \"$REAL\" \"$@\"\n";
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn git(root: &Path, args: &[&str]) {
+        let done = Command::new("git")
+            .current_dir(root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+    }
+
+    /// A crate on a branch with open edits: an edge without a test and one with a test.
+    fn project(name: &str) -> Scratch {
+        let scratch = Scratch::new(name);
+        let root: &Path = &scratch;
+        write(&root.join("harness/project.toml"), PROJECT);
+        write(&root.join("harness/gates.toml"), GATES);
+        write(&root.join("harness/quality.toml"), QUALITY);
+        write(
+            &root.join("Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+        );
+        write(&root.join("src/lib.rs"), "");
+        write(
+            &root.join(".gitignore"),
+            "target\n.harness\n.artifacts\ntools\n",
+        );
+        git(root, &["init", "--quiet", "--initial-branch=main"]);
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "--quiet", "-m", "feat: start"]);
+        git(root, &["switch", "--quiet", "--create", "work"]);
+        write(&root.join("note.md"), "# Note\n");
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "--quiet", "-m", "docs: note"]);
+        write(&root.join("src/lib.rs"), CODE);
+        let cargo = root.join("tools/cargo");
+        // A whole path: the shim has no say in which Cargo that is.
+        let real = std::env::var("CARGO").unwrap();
+        write(&cargo, &CARGO.replace("$REAL", &real));
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&cargo, mode).unwrap();
+        scratch
+    }
+
+    fn harness(root: &Path, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+        let path = std::env::var_os("PATH").unwrap();
+        let mut folders = vec![root.join("tools")];
+        folders.extend(std::env::split_paths(&path));
+        command
+            .current_dir(root)
+            .args(args)
+            .env("PATH", std::env::join_paths(folders).unwrap())
+            .env("XDG_CACHE_HOME", cache(root))
+            .env_remove("CI")
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("CARGO_TARGET_DIR");
+        command
+    }
+
+    /// Outside of the project, as the cache folder of a user is.
+    fn cache(root: &Path) -> PathBuf {
+        root.parent().unwrap().join("cache")
+    }
+
+    fn text(output: &Output) -> String {
+        let all = [&output.stdout[..], &output.stderr[..]].concat();
+        String::from_utf8(all).unwrap()
+    }
+
+    /// Every file of the checkout but those of the runner itself.
+    fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut all = BTreeMap::new();
+        let mut open = vec![root.to_path_buf()];
+        while let Some(folder) = open.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                // Each run copies the reports of its steps to `target/quality`.
+                let is_report = path.ends_with("target/quality");
+                if is_report || [".git", ".harness", ".artifacts"].contains(&&*name) {
+                    continue;
+                }
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    all.insert(path.clone(), std::fs::read(&path).unwrap());
+                }
+            }
+        }
+        all
+    }
+
+    fn assert_unchanged(root: &Path, before: &BTreeMap<PathBuf, Vec<u8>>) {
+        let now = files(root);
+        let names = now.keys().chain(before.keys());
+        let changed: Vec<_> = names
+            .filter(|path| now.get(*path) != before.get(*path))
+            .collect();
+        assert!(changed.is_empty(), "{changed:?}");
+    }
+
+    /// False where this computer has no sandbox. Then the command says so and claims nothing.
+    fn is_answered(printed: &str) -> bool {
+        let is_missing = printed.contains("did not run") && printed.contains("sandbox");
+        assert!(is_missing || !printed.contains("did not run"), "{printed}");
+        !is_missing
+    }
+
+    /// The only room below the cache folder.
+    fn room(root: &Path) -> PathBuf {
+        let rooms = std::fs::read_dir(cache(root).join("harness/mutants")).unwrap();
+        let mut rooms = rooms.map(|entry| entry.unwrap().path());
+        rooms.find(|path| path.is_dir()).unwrap()
+    }
+
+    #[test]
+    fn a_missing_test_is_a_warning_and_the_checkout_stays_as_it_is() {
+        let root = project("mutants-named");
+        let before = files(&root);
+        let output = harness(&root, &["verify", "mutants"]).output().unwrap();
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(0), "{printed}");
+        assert_unchanged(&root, &before);
+        if !is_answered(&printed) {
+            return;
+        }
+        assert!(
+            printed.contains("`size <= 10` in place of `size < 10`"),
+            "{printed}"
+        );
+        assert!(printed.contains("src/lib.rs:2"), "{printed}");
+        assert!(!printed.contains("age"), "{printed}");
+        // `true` and `false` in place of a body are one change.
+        assert!(printed.contains("3 of 4 changes noticed"), "{printed}");
+        let starts = std::fs::read_to_string(room(&root).join("build/starts")).unwrap();
+        let builds = starts.lines().filter(|line| *line == "test").count();
+        assert_eq!(builds, 1, "one build for all changes: {starts}");
+    }
+
+    #[test]
+    fn a_plain_run_does_not_try_anything() {
+        let root = project("mutants-plain");
+        let output = harness(&root, &["verify", "--skip", "agents-md"])
+            .output()
+            .unwrap();
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(0), "{printed}");
+        assert!(!printed.contains("mutant"), "{printed}");
+        assert!(!cache(&root).join("harness/mutants").exists());
+    }
+
+    #[test]
+    fn two_runs_at_the_same_time_give_the_same_answer() {
+        let root = project("mutants-twice");
+        let start = || {
+            let mut command = harness(&root, &["verify", "mutants"]);
+            command.stdout(Stdio::piped()).stderr(Stdio::piped());
+            command.spawn().unwrap()
+        };
+        let both = [start(), start()].map(|run| run.wait_with_output().unwrap());
+        for output in both {
+            let printed = text(&output);
+            assert_eq!(output.status.code(), Some(0), "{printed}");
+            if is_answered(&printed) {
+                assert!(printed.contains("1 not noticed"), "{printed}");
+            }
+        }
+    }
+
+    const PYTHON: &str = "import os\nimport shutil\n\n\ndef is_small(size):\n    return size < 10\n\n\n\
+                          def is_old(age):\n    return age < 7\n\n\n\
+                          def count(limit):\n    own = [0]\n    while True:\n        step(own)\n        \
+                          if own[0] >= limit:\n            return own[0]\n\n\n\
+                          def step(own):\n    own[0] += 1\n\n\n\
+                          def clear(root, force):\n    if force:\n        \
+                          shutil.rmtree(root, ignore_errors=True)\n";
+    const PYTHON_TEST: &str = "from code_a import clear, count, is_old, is_small\n\n\n\
+                               def test_small():\n    assert is_small(3) and not is_small(30)\n\n\n\
+                               def test_old():\n    assert is_old(6) and not is_old(7)\n\n\n\
+                               def test_count():\n    assert count(3) == 3\n\n\n\
+                               def test_clear():\n    clear(\"ROOT\", False)\n";
+    const GO: &str = "package a\n\nimport \"os\"\n\nfunc IsSmall(size int) bool {\n\treturn size < 10\n}\n\n\
+                      func IsOld(age int) bool {\n\treturn age < 7\n}\n\n\
+                      func Count(limit int) int {\n\town := 0\n\tfor {\n\t\tstep(&own)\n\t\t\
+                      if own >= limit {\n\t\t\treturn own\n\t\t}\n\t}\n}\n\n\
+                      func step(own *int) {\n\t*own++\n}\n\n\
+                      func Clear(root string, force bool) {\n\tif force {\n\t\t_ = os.RemoveAll(root)\n\t}\n}\n";
+    const GO_TEST: &str = "package a\n\nimport \"testing\"\n\n\
+                           func TestSmall(t *testing.T) {\n\tif !IsSmall(3) || IsSmall(30) {\n\t\tt.Fatal()\n\t}\n}\n\n\
+                           func TestOld(t *testing.T) {\n\tif !IsOld(6) || IsOld(7) {\n\t\tt.Fatal()\n\t}\n}\n\n\
+                           func TestCount(t *testing.T) {\n\tif Count(3) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\n\
+                           func TestClear(t *testing.T) {\n\tClear(\"ROOT\", false)\n}\n";
+
+    /// The same edge, loop and deleted folder in another language.
+    fn harm(root: &Path, line: &str) {
+        let before = files(root);
+        let output = harness(root, &["verify", "mutants"]).output().unwrap();
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(0), "{printed}");
+        assert_unchanged(root, &before);
+        if is_answered(&printed) {
+            assert!(
+                printed.contains("`size <= 10` in place of `size < 10`"),
+                "{printed}"
+            );
+            assert!(printed.contains(line), "{printed}");
+            assert!(!printed.contains("age"), "{printed}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_finds_the_edge_and_survives_a_loop_and_a_deleted_folder() {
+        let root = project("mutants-python");
+        write(&root.join(".venv/.gitignore"), "*\n");
+        for args in [
+            &["venv", "--quiet", "--offline", "--allow-existing", ".venv"][..],
+            &[
+                "pip",
+                "install",
+                "--quiet",
+                "--offline",
+                "--python",
+                ".venv/bin/python",
+                "pytest",
+            ],
+        ] {
+            let done = Command::new("uv").current_dir(&*root).args(args).status();
+            assert!(done.unwrap().success());
+        }
+        write(&root.join("src/lib.rs"), "");
+        write(
+            &root.join("pyproject.toml"),
+            "[project]\nname = \"a\"\nversion = \"0.1.0\"\n",
+        );
+        write(&root.join("code_a.py"), PYTHON);
+        let folder = root.display().to_string();
+        write(
+            &root.join("tests/test_code_a.py"),
+            &PYTHON_TEST.replace("ROOT", &folder),
+        );
+        harm(&root, "code_a.py:6");
+    }
+
+    #[test]
+    #[ignore = "needs Go; run with --ignored"]
+    fn go_finds_the_edge_and_survives_a_loop_and_a_deleted_folder() {
+        let root = project("mutants-go");
+        write(&root.join("src/lib.rs"), "");
+        write(&root.join("go.mod"), "module example.test/a\n\ngo 1.21\n");
+        write(&root.join("a.go"), GO);
+        let folder = root.display().to_string();
+        write(&root.join("a_test.go"), &GO_TEST.replace("ROOT", &folder));
+        harm(&root, "a.go:6");
+    }
+}

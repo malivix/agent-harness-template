@@ -954,15 +954,21 @@ fn rows_copy<'a>(defaults: &'a [SeedChange<'_>], steps: &[String]) -> Option<&'a
     let quality = changes.find(|change| change.entry.path == QUALITY)?;
     let (copy, offered) = quality.copy()?;
     let file = crate::config::quality::QualityFile::from_toml(offered).ok()?;
-    let has_row = file.rows.iter().any(|row| steps.contains(&row.step));
+    let mut steps = steps.iter().map(|id| id.trim_end_matches(SCHEDULED));
+    let has_row = steps.any(|id| file.rows.iter().any(|row| row.step == id));
     has_row.then_some(copy)
 }
+
+/// What stands after the ID of a scheduled step: a step of the same name can run in both tiers.
+const SCHEDULED: &str = " (scheduled)";
 
 /// The IDs of all steps in the text of a gates file. `None` when it is no such file.
 fn step_ids(text: &str) -> Option<BTreeSet<String>> {
     let file = crate::config::gates::GatesFile::from_toml(text).ok()?;
-    let steps = file.fast.into_iter().chain(file.full).chain(file.scheduled);
-    Some(steps.map(|step| step.id).collect())
+    let steps = file.fast.into_iter().chain(file.full).map(|step| step.id);
+    let scheduled = file.scheduled.into_iter();
+    let scheduled = scheduled.map(|step| step.id + SCHEDULED);
+    Some(steps.chain(scheduled).collect())
 }
 
 /// Compare pack defaults with the lock, including updates at the same version.

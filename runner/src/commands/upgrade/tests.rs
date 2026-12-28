@@ -872,6 +872,34 @@ fn an_upgrade_names_the_steps_that_the_project_lacks() {
     assert!(!root.join("harness/quality.toml.harness-new").exists());
 }
 
+/// The project has the step in its default run, and the new one is for the scheduled run.
+#[test]
+fn an_upgrade_names_a_scheduled_step_of_a_known_name() {
+    let fixture = Fixture::new("upgrade_new_scheduled");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let gates = root.join("harness/gates.toml");
+    let text = std::fs::read_to_string(&gates).unwrap();
+    let at = text.find("[[scheduled]]\nid = \"measures\"").unwrap();
+    let end = text[at + 1..]
+        .find("[[")
+        .map_or(text.len(), |end| at + 1 + end);
+    let old = format!("{}{}", &text[..at], &text[end..]);
+    std::fs::write(&gates, &old).unwrap();
+    let mut lock = Lock::load(&root).unwrap().unwrap();
+    lock.set(seed_entry("harness/gates.toml", digest(old.as_bytes())));
+    lock.write(&root).unwrap();
+    std::fs::write(&gates, format!("{old}# ours\n")).unwrap();
+    for mode in [Mode::Check, Mode::Apply] {
+        let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
+        let named = "do not have the steps measures (scheduled); to turn one on, copy it from \
+                     harness/gates.toml.harness-new";
+        assert!(lines.contains(named), "{lines}");
+        // The packs give no row for this step, so there is no such copy.
+        assert!(!lines.contains("quality.toml"), "{lines}");
+    }
+    assert!(!root.join("harness/quality.toml.harness-new").exists());
+}
+
 /// The copy of the rows is named only when it is written and has a row of a new step.
 #[test]
 fn an_upgrade_names_the_rows_of_a_new_step_where_they_are() {

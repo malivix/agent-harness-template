@@ -147,3 +147,10 @@ tool = "lychee"
 args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "README.md", "AGENTS.md", "docs/*.md", "docs/guide/**/*.md", "docs/research/**/*.md", "runner/NOTES.md"]
 parser = "exit-code"
 measure = "QM-82"
+
+# The measures that look at past runs and past commits. They wait for this run, so the default one
+# computes nothing for them.
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true

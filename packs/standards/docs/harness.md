@@ -157,7 +157,7 @@ Review each `protected-diff` finding. Add each new [exception file](security.md#
 
 ### HAR-01 Run the gate before reporting done
 
-- Rule: Report done only when the CI `required` job is green on the pull request and, unless the change is small, an independent review left no open blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
+- Rule: Report done only when the CI `required` job is green on the pull request and, for a [risky change](agent-conduct.md#autonomy-tiers), an independent review left no open blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
 
 ### HAR-02 Work in a worktree
 
@@ -279,7 +279,7 @@ For a pull request, CI runs `commits`, `test-integrity`, `test-lists`, `protecte
 - With a local runner crate, CI builds the runner at the merge base within 1800 s, unless its release build has the same sources (R-376). A failed build gives `merge-base-build` and exit 4.
 - A **core path** is a `[critical]` path of `harness/policy.toml`, a pack build input such as a lockfile, or a path of the compiled minimum: the policy, gate, quality, tool and project files, workflows, `CODEOWNERS` and `.githooks/`.
 
-Ordinary checks and tool settings have no such protection. The independent review covers them.
+Ordinary checks and tool settings have no such protection. A change to them needs no review by default: name it in the pull request and in your report. The owner decides whether it gets one.
 
 ### 12.2 Owner approval at the head commit
 

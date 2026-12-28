@@ -1,11 +1,11 @@
 ---
 name: review-change
-description: Get one independent review of a risky change and act on it. Use before you hand over a change to security, data, money, interfaces, concurrency, a removal or the harness, and when the user asks to review a change.
+description: Get one independent review of a risky change and act on it. Use before you hand over a change to security, money, concurrency, or code that deletes, migrates or replaces stored data in bulk, and when the user asks to review a change. Not for other changes.
 ---
 
 # Review a change
 
-Small repairs, texts and dependency updates with green checks need no review.
+Only the changes that `AGENTS.md` names under "Done means" need a review. If yours is none of them and nobody asked, stop here: `harness verify` is enough.
 
 1. Commit. Take the full commit IDs of the merge base and the head. If you cannot commit, run `git add -N .` and use `git diff HEAD`. Without Git, list the changed files.
 2. Write a brief: the task, the specification, both commit IDs and the folder. Leave out your opinion of the change.

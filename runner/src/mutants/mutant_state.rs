@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 pub enum MutantState {
     /// A test failed, or the program broke.
     Noticed,
-    /// The tests did not end in time. That counts as noticed.
+    /// The tests did not end in time. The change can hang, or the computer is busy: nobody knows.
     Slow,
-    /// Every test that ran it passed.
+    /// Each test of the project was asked, and every one that ran it passed.
     Survived,
     /// All tests were asked, and none ran it.
     Unreached,
@@ -24,12 +24,18 @@ impl MutantState {
     /// True for a mutant that the tests answered.
     #[must_use]
     pub fn is_tried(self) -> bool {
-        matches!(self, Self::Noticed | Self::Slow | Self::Survived)
+        matches!(self, Self::Noticed | Self::Survived)
     }
 
     /// True when the tests noticed it.
     #[must_use]
     pub fn is_noticed(self) -> bool {
-        matches!(self, Self::Noticed | Self::Slow)
+        self == Self::Noticed
+    }
+
+    /// True when nobody knows what the tests say to it.
+    #[must_use]
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Slow | Self::NotTried)
     }
 }

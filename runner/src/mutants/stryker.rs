@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::list::Numbered;
 use super::shop::Shop;
 use super::suite::{Stop, Test};
-use super::trying::{Answer, Tried};
+use super::trying::{Answer, TOO_LONG, Tried};
 use super::{MutantKind, MutantState, Refusal};
 use crate::engine::answer::Reason;
 
@@ -35,6 +35,9 @@ const OTHERS: [&str; 11] = [
     "UnaryOperator",
     "UpdateOperator",
 ];
+
+/// What tools keep in `node_modules` for themselves. The copy starts without it.
+const WRITTEN: [&str; 4] = [".vite", ".vite-temp", ".cache", ".vitest-cache"];
 
 /// The report in the form of `mutation-testing-elements`.
 #[derive(Debug, Deserialize)]
@@ -119,8 +122,8 @@ pub(super) fn run(
     for parent in folder.ancestors() {
         let packages = shop.tools.join(parent).join("node_modules");
         if packages.is_dir() {
-            let link = shop.room.tree().join(parent).join("node_modules");
-            std::os::unix::fs::symlink(packages, link).map_err(failed)?;
+            let copied = shop.room.tree().join(parent).join("node_modules");
+            link_each(&packages, &copied).map_err(failed)?;
         }
     }
     let output = shop.room.run().join("stryker.json");
@@ -137,15 +140,44 @@ pub(super) fn run(
     }
     let report = std::fs::read(&output).ok();
     let report = report.and_then(|bytes| serde_json::from_slice::<Report>(&bytes).ok());
-    let report = report.ok_or_else(|| {
-        let line = text.lines().rfind(|line| !line.trim().is_empty());
-        let why = line.unwrap_or("it says nothing").trim();
-        Refusal::new(
-            format!("Stryker wrote no report: {why}"),
-            "make `npx stryker run` pass first",
-        )
-    })?;
+    let report =
+        report.ok_or_else(|| Refusal::new(why(&text), "make `npx stryker run` pass first"))?;
     Ok(read(&report, folder, places))
+}
+
+/// Why Stryker wrote no report, from what it printed. It ends at the first failing test, and its last
+/// line is only the version of Node.
+fn why(text: &str) -> String {
+    let mut lines = text.lines();
+    let error = lines.find_map(|line| Some(line.split_once(" ERROR ")?.1));
+    // The part of Stryker that speaks stands in color before the message.
+    let error = error.map(|line| line.split_once("\u{1b}[39m").map_or(line, |(_, own)| own));
+    if error.is_some_and(|own| own.contains("tests failed in the initial test run")) {
+        // A name has one tab before it, and its message two.
+        let names = lines
+            .take_while(|line| line.is_empty() || line.starts_with('\t'))
+            .filter_map(|line| line.strip_prefix('\t'))
+            .filter(|line| !line.starts_with('\t'));
+        let names: Vec<&str> = names.take(3).collect();
+        return format!("these tests fail without a change: {}", names.join(", "));
+    }
+    let last = || text.lines().rfind(|line| !line.trim().is_empty());
+    let line = error.or_else(last).unwrap_or("it says nothing");
+    format!("Stryker wrote no report: {}", line.trim())
+}
+
+/// Makes the folder `own` with a link to each entry of `packages`. The folder itself is no link: tools
+/// such as Vite write into it, and must not reach the checkout.
+fn link_each(packages: &Path, own: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(own)?;
+    for entry in std::fs::read_dir(packages)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if !WRITTEN.iter().any(|written| name == *written) {
+            std::os::unix::fs::symlink(entry.path(), own.join(name))?;
+        }
+    }
+    Ok(())
 }
 
 /// The settings of the project, as far as they are JSON, with ours in place of theirs.
@@ -222,7 +254,15 @@ fn read(report: &Report, folder: &Path, places: &[&Numbered]) -> Tried {
                 state,
                 reached_by: at(&covered),
                 noticed_by: at(&killed),
-                why: (state == MutantState::NotTried).then_some("Stryker has no such change"),
+                why: match state {
+                    MutantState::NotTried => Some("Stryker has no such change"),
+                    MutantState::Slow => Some(TOO_LONG),
+                    MutantState::Noticed
+                    | MutantState::Survived
+                    | MutantState::Unreached
+                    | MutantState::Equal => None,
+                },
+                is_outside: false,
                 infected: None,
             },
         );

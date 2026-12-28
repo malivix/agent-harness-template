@@ -155,6 +155,11 @@ mod tests {
         !is_missing
     }
 
+    /// False where a sandbox is missing.
+    fn has_sandbox(printed: &str) -> bool {
+        !(printed.contains("did not run") && printed.contains("sandbox"))
+    }
+
     /// The only room below the cache folder.
     fn room(root: &Path) -> PathBuf {
         let rooms = std::fs::read_dir(cache(root).join("harness/mutants")).unwrap();
@@ -257,10 +262,9 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
-    fn python_finds_the_edge_and_survives_a_loop_and_a_deleted_folder() {
-        let root = project("mutants-python");
+    /// A project with pytest in its `.venv` and no code yet.
+    fn python_project(name: &str) -> Scratch {
+        let root = project(name);
         write(&root.join(".venv/.gitignore"), "*\n");
         for args in [
             &["venv", "--quiet", "--offline", "--allow-existing", ".venv"][..],
@@ -282,6 +286,13 @@ mod tests {
             &root.join("pyproject.toml"),
             "[project]\nname = \"a\"\nversion = \"0.1.0\"\n",
         );
+        root
+    }
+
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_finds_the_edge_and_survives_a_loop_and_a_deleted_folder() {
+        let root = python_project("mutants-python");
         write(&root.join("code_a.py"), PYTHON);
         let folder = root.display().to_string();
         write(
@@ -289,6 +300,51 @@ mod tests {
             &PYTHON_TEST.replace("ROOT", &folder),
         );
         harm(&root, "code_a.py:6");
+    }
+
+    /// The one test of the edge stands in a file that does not load, and nothing hides that.
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_names_a_test_file_that_does_not_load_and_claims_nothing() {
+        let root = python_project("mutants-python-broken");
+        write(&root.join("code_a.py"), PYTHON);
+        let edge = "import not_there\nfrom code_a import is_small\n\n\n\
+                    def test_edge():\n    assert not is_small(10)\n";
+        write(&root.join("tests/test_edge.py"), edge);
+        let run = || text(&harness(&root, &["verify", "mutants"]).output().unwrap());
+        let printed = run();
+        if !has_sandbox(&printed) {
+            return;
+        }
+        assert!(
+            printed.contains("the tests do not load: tests/test_edge.py (ModuleNotFoundError"),
+            "it is not a project without tests: {printed}"
+        );
+        write(&root.join("tests/test_code_a.py"), PYTHON_TEST);
+        let named = run();
+        assert!(!named.contains("no test notices"), "{named}");
+        assert!(
+            named.contains("these tests do not load: tests/test_edge.py"),
+            "{named}"
+        );
+        assert!(named.contains("unknown: some tests do not load"), "{named}");
+        assert!(!named.contains("--no-limit"), "{named}");
+    }
+
+    /// `LIMIT` is made while the tests load, and only `test_limit` reads it.
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_tries_a_change_that_runs_while_the_tests_load() {
+        let root = python_project("mutants-python-load");
+        let code = "def half(size):\n    return 1 if size <= 8 else 2\n\n\nLIMIT = half(8)\n";
+        write(&root.join("code_a.py"), code);
+        let tests = "from code_a import LIMIT, half\n\n\ndef test_half():\n    assert half(3) == 1\n\n\n\
+                     def test_limit():\n    assert LIMIT == 1\n";
+        write(&root.join("tests/test_code_a.py"), tests);
+        let printed = text(&harness(&root, &["verify", "mutants"]).output().unwrap());
+        if is_answered(&printed) {
+            assert!(printed.contains("2 of 2 changes noticed"), "{printed}");
+        }
     }
 
     #[test]

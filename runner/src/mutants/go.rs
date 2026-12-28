@@ -61,6 +61,8 @@ pub(super) struct Go<'a> {
     programs: Vec<Program>,
     /// Packages that use a changed one.
     users: Vec<Package>,
+    /// The packages whose test program does not list its tests.
+    unloaded: Vec<String>,
 }
 
 impl<'a> Go<'a> {
@@ -86,6 +88,7 @@ impl<'a> Go<'a> {
             folders,
             programs: Vec::new(),
             users: Vec::new(),
+            unloaded: Vec::new(),
         })
     }
 
@@ -157,13 +160,14 @@ impl<'a> Go<'a> {
     }
 
     /// The tests in the programs from `first` on.
-    fn list(&self, first: usize, until: Instant) -> Vec<Test> {
+    fn list(&mut self, first: usize, until: Instant) -> Vec<Test> {
         let mut all = Vec::new();
         for (at, program) in self.programs.iter().enumerate().skip(first) {
             let mut command = self.command(program);
             command.args(["-test.list", "^(Test|Example|Fuzz)"]);
             let (text, status) = self.shop.test(&command, &[], until, |_| false);
             if status != Ok(0) {
+                self.unloaded.push(program.package.clone());
                 continue;
             }
             let is_test = |name: &&str| {
@@ -318,6 +322,10 @@ impl Suite for Go<'_> {
         (ended.status == 0).then_some(ended.text)
     }
 
+    fn unloaded(&self) -> Vec<String> {
+        self.unloaded.clone()
+    }
+
     fn is_near(&self, test: &Test) -> bool {
         self.programs[test.program].is_near
     }
@@ -355,7 +363,7 @@ impl Suite for Go<'_> {
                 let ids = notes.unwrap_or_default();
                 let ids = ids.lines().filter_map(|id| id.parse().ok());
                 if word.is_some() {
-                    all.pairs.extend(ids.map(|id| (id, Some(test))));
+                    all.pairs.extend(ids.map(|id| (id, test)));
                 }
             }
         }

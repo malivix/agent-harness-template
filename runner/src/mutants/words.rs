@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::trying::{is_unknown, needs_time};
 use super::{Mutant, MutantKind, MutantReport, MutantState, ReportScope};
 use crate::message::{Place, Problem, count};
 
@@ -39,6 +40,16 @@ struct Change<'a> {
 impl<'a> Change<'a> {
     fn first(&self) -> &'a Mutant {
         self.mutants[0]
+    }
+
+    /// Why nobody knows the answer.
+    fn why(&self) -> Option<&'a str> {
+        self.first().why.as_deref()
+    }
+
+    /// True when there is nothing to try at this place, however long it takes.
+    fn is_never(&self) -> bool {
+        self.state == MutantState::NotTried && self.why().is_some_and(|why| !is_unknown(why))
     }
 
     fn tests(&self) -> usize {
@@ -93,8 +104,8 @@ fn change(mut mutants: Vec<&Mutant>) -> Change<'_> {
         own.find(|state| states.contains(state))
     };
     // A test that notices one of the two checks the function.
-    let state = first(&[MutantState::Noticed, MutantState::Slow])
-        .or_else(|| first(&[MutantState::NotTried]))
+    let state = first(&[MutantState::Noticed])
+        .or_else(|| first(&[MutantState::NotTried, MutantState::Slow]))
         .or_else(|| first(&[MutantState::Unreached, MutantState::Equal]))
         .unwrap_or(MutantState::Survived);
     // The one with the state stands for both.
@@ -163,7 +174,7 @@ fn problem(id: &str, change: &Change<'_>) -> Problem {
 }
 
 /// The first `most` names, and that there are more.
-fn few<'a>(names: impl ExactSizeIterator<Item = &'a str>, most: usize) -> String {
+pub(super) fn few<'a>(names: impl ExactSizeIterator<Item = &'a str>, most: usize) -> String {
     let more = names.len().saturating_sub(most);
     let shown: Vec<&str> = names.take(most).collect();
     let shown = shown.join(", ");
@@ -179,12 +190,16 @@ fn summary(report: &MutantReport, changes: &[Change<'_>]) -> String {
         let own = changes.iter().filter(|own| states.contains(&own.state));
         own.count()
     };
-    let noticed = number(&[MutantState::Noticed, MutantState::Slow]);
+    let noticed = number(&[MutantState::Noticed]);
     let survived = number(&[MutantState::Survived]);
     let unreached = number(&[MutantState::Unreached]);
     let equal = number(&[MutantState::Equal]);
     let all = noticed + survived + unreached + equal;
-    let mut text = format!("{noticed} of {} noticed", count(all, "change"));
+    let mut text = if all == 0 {
+        "no change has an answer".to_owned()
+    } else {
+        format!("{noticed} of {} noticed", count(all, "change"))
+    };
     if survived > 0 {
         text = format!("{text}, {survived} not noticed");
     }
@@ -194,18 +209,23 @@ fn summary(report: &MutantReport, changes: &[Change<'_>]) -> String {
     if equal > 0 {
         text = format!("{text}, {equal} without an effect");
     }
-    let open = number(&[MutantState::NotTried]);
-    let open = open + usize::try_from(report.above_limit).unwrap_or(usize::MAX);
-    if open > 0 {
-        text = format!("{text}; {} not tried", count(open, "change"));
+    let open: Vec<_> = changes.iter().filter(|own| own.state.is_open()).collect();
+    let never = open.iter().filter(|own| own.is_never()).count();
+    let unknown = open.len() - never;
+    let unknown = unknown.saturating_add(usize::try_from(report.above_limit).unwrap_or(usize::MAX));
+    if unknown > 0 {
+        text = format!("{text}; {} unknown", count(unknown, "change"));
+    }
+    if never > 0 {
+        text = format!("{text}; {} that cannot be tried", count(never, "change"));
     }
     let tests = report.tests_all.saturating_sub(report.tests_asked);
     if tests > 0 {
         let tests = usize::try_from(tests).unwrap_or(usize::MAX);
-        text = format!("{text}; {} not tried", count(tests, "slow test"));
+        text = format!("{text}; {} not asked", count(tests, "test"));
     }
     if report.tests_left_out {
-        text.push_str("; the programs below `tests/` were not tried");
+        text.push_str("; some test programs were not built in time");
     }
     text
 }
@@ -220,6 +240,18 @@ fn notes(report: &MutantReport, changes: &[Change<'_>]) -> Vec<String> {
         let names = few(places.iter().map(String::as_str), PLACES);
         notes.push(format!("no test runs {names}"));
     }
+    let mut unknown: BTreeMap<&str, usize> = BTreeMap::new();
+    for own in changes.iter().filter(|own| own.state.is_open()) {
+        if let Some(why) = own.why().filter(|why| is_unknown(why)) {
+            *unknown.entry(why).or_default() += 1;
+        }
+    }
+    let reasons = unknown.iter();
+    notes.extend(reasons.map(|(why, count)| format!("{count} unknown: {why}")));
+    if !report.tests_unloaded.is_empty() {
+        let names = few(report.tests_unloaded.iter().map(String::as_str), TESTS);
+        notes.push(format!("these tests do not load: {names}"));
+    }
     if !report.tests_failing.is_empty() {
         let failing = report.tests_failing.iter().map(String::as_str);
         let names = few(failing, TESTS);
@@ -230,8 +262,7 @@ fn notes(report: &MutantReport, changes: &[Change<'_>]) -> Vec<String> {
     for (language, why) in &report.left_out {
         notes.push(format!("{language} was not tried: {why}"));
     }
-    let time = changes.iter().any(|own| own.state == MutantState::NotTried);
-    let is_part = time || report.tests_all > report.tests_asked || report.above_limit > 0;
+    let is_part = report.above_limit > 0 || unknown.keys().any(|why| needs_time(why));
     if is_part && report.scope == ReportScope::Change {
         notes.push("try all: `cargo xtask verify mutants --no-limit`".to_owned());
     }

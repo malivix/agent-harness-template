@@ -196,7 +196,8 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Removes what is in the copy and not in the lists. A folder `target` belongs to the tests.
+/// Removes what is in the copy and not in the lists. A folder `target` beside a manifest belongs to the
+/// tests. When the manifest is gone, it goes too: Cargo takes each folder of a workspace for a package.
 fn remove_others(
     tree: &Path,
     folder: &Path,
@@ -207,7 +208,9 @@ fn remove_others(
         let entry = entry?;
         let path = entry.path();
         if entry.file_type()?.is_dir() {
-            if entry.file_name() != "target" {
+            let manifest = folder.join("Cargo.toml");
+            let manifest = manifest.strip_prefix(tree).unwrap_or(&manifest);
+            if entry.file_name() != "target" || !files.contains(manifest) {
                 remove_others(tree, &path, files, changed)?;
                 // Only an empty one goes.
                 let _kept = std::fs::remove_dir(&path);
@@ -279,12 +282,24 @@ mod tests {
         fixture.write("app/a.txt", "a");
         fixture.write("app/b/c.txt", "c");
         fixture.write("app/gone.txt", "g");
+        fixture.write("app/Cargo.toml", "");
+        fixture.write("app/crates/old/Cargo.toml", "");
         let checkout = fixture.root().join("app");
         let room = Room::open(&fixture.root().join("rooms"), &checkout, soon()).unwrap();
         let files = |names: &[&str]| names.iter().map(PathBuf::from).collect::<BTreeSet<_>>();
         let none = BTreeMap::new();
-        room.copy(&checkout, &files(&["a.txt", "b/c.txt", "gone.txt"]), &none)
-            .unwrap();
+        room.copy(
+            &checkout,
+            &files(&[
+                "Cargo.toml",
+                "a.txt",
+                "b/c.txt",
+                "gone.txt",
+                "crates/old/Cargo.toml",
+            ]),
+            &none,
+        )
+        .unwrap();
         let time = |name: &str| {
             let meta = room.tree().join(name).metadata().unwrap();
             meta.modified().unwrap()
@@ -294,15 +309,23 @@ mod tests {
         fixture.write("rooms/target-is-kept", "");
         std::fs::create_dir_all(room.tree().join("target")).unwrap();
         std::fs::write(room.tree().join("target/made"), "by a test").unwrap();
+        std::fs::create_dir_all(room.tree().join("crates/old/target/deep")).unwrap();
+        std::fs::write(room.tree().join("crates/old/target/deep/made"), "x").unwrap();
         let mutated = BTreeMap::from([(PathBuf::from("b/e.txt"), "e".to_owned())]);
-        room.copy(&checkout, &files(&["a.txt", "b/c.txt"]), &mutated)
-            .unwrap();
+        room.copy(
+            &checkout,
+            &files(&["Cargo.toml", "a.txt", "b/c.txt"]),
+            &mutated,
+        )
+        .unwrap();
         let read = |name: &str| std::fs::read_to_string(room.tree().join(name)).ok();
         assert_eq!(time("a.txt"), before);
         assert_eq!(read("b/c.txt").as_deref(), Some("d"));
         assert_eq!(read("b/e.txt").as_deref(), Some("e"));
         assert_eq!(read("gone.txt"), None);
         assert!(read("target/made").is_some());
+        // Cargo reads each folder in `crates` as a package.
+        assert!(!room.tree().join("crates").exists());
     }
 
     #[test]

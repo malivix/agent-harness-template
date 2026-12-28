@@ -23,7 +23,10 @@ struct Fake {
     tests: Vec<&'static str>,
     more: Option<Vec<&'static str>>,
     reaches: Vec<(&'static str, u32)>,
-    nameless: Vec<u32>,
+    /// Mutants that a program runs which some test of the program with this number starts.
+    outside: Vec<(u32, usize)>,
+    /// Parts of the tests that do not load.
+    unloaded: Vec<&'static str>,
     ways: Vec<(&'static str, u32, Way)>,
     red: Vec<&'static str>,
     /// They end only when they are asked alone.
@@ -64,6 +67,10 @@ impl Suite for Fake {
         false
     }
 
+    fn unloaded(&self) -> Vec<String> {
+        self.unloaded.iter().map(|own| (*own).to_owned()).collect()
+    }
+
     fn reach(&self, tests: &[Test], asked: &[usize], _: Instant) -> Reach {
         self.reached.borrow_mut().push(asked.len());
         let is_stuck = |at: &&usize| asked.len() > 1 && self.stuck.contains(&&*tests[**at].name);
@@ -76,11 +83,13 @@ impl Suite for Fake {
         });
         let place = |name: &str| asked.iter().copied().find(|&at| tests[at].name == name);
         let named = self.reaches.iter();
-        let named = named.filter_map(|(name, id)| place(name).map(|at| (*id, Some(at))));
-        let nameless = self.nameless.iter().map(|id| (*id, None));
+        let named = named.filter_map(|(name, id)| place(name).map(|at| (*id, at)));
+        let has_run =
+            |(_, program): &&(u32, usize)| asked.iter().any(|at| tests[*at].program == *program);
         Reach {
             told: told.collect(),
-            pairs: named.chain(nameless).collect(),
+            pairs: named.collect(),
+            outside: self.outside.iter().filter(has_run).copied().collect(),
             lost: lost.to_vec(),
             ..Reach::default()
         }
@@ -144,7 +153,6 @@ fn each_mutant_gets_the_answer_of_the_tests_that_run_it() {
     let mut fake = Fake {
         tests: vec!["a", "b", "red"],
         reaches: vec![("a", 1), ("a", 2), ("b", 2), ("b", 3), ("b", 4), ("red", 6)],
-        nameless: vec![5],
         ways: vec![
             ("b", 2, Way::Fails),
             ("b", 3, Way::Breaks),
@@ -159,10 +167,12 @@ fn each_mutant_gets_the_answer_of_the_tests_that_run_it() {
     assert_eq!(
         states(&tried),
         [
-            Survived, Noticed, Noticed, Slow, NotTried, NotTried, Unreached
+            Survived, Noticed, Noticed, Slow, Unreached, NotTried, Unreached
         ]
     );
     assert_eq!(tried.failing, ["red"]);
+    assert_eq!(tried.answers[&4].why, Some(TOO_LONG));
+    assert_eq!(tried.answers[&6].why, Some(ONLY_FAILING));
     assert_eq!(tried.answers[&2].noticed_by, [1]);
     // Only the tests that run it, and one more run for the one that failed.
     let own = fake.attempts.borrow();
@@ -227,6 +237,74 @@ fn tests_that_were_not_built_leave_a_doubt() {
     fake.more = Some(vec!["far"]);
     let whole = run(&mut fake, &plan(&[1], &none, Stop::AtFirst)).unwrap();
     assert_eq!(states(&whole), [MutantState::Unreached]);
+}
+
+#[test]
+fn a_change_is_unnoticed_only_when_each_test_was_asked() {
+    let fake = || Fake {
+        tests: vec!["a", "b"],
+        reaches: vec![("a", 1), ("b", 2)],
+        ways: vec![("b", 2, Way::Fails)],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let asked = |mut own: Fake| {
+        let tried = run(&mut own, &plan(&[1, 2], &none, Stop::AtFirst)).unwrap();
+        let why = tried.answers[&1].why;
+        (states(&tried), why)
+    };
+    assert_eq!(asked(fake()), (vec![Survived, Noticed], None));
+    let part = Fake {
+        more: Some(Vec::new()),
+        ..fake()
+    };
+    assert_eq!(asked(part), (vec![NotTried, Noticed], Some(OTHER_TESTS)));
+    let broken = Fake {
+        unloaded: vec!["tests/test_c.py"],
+        ..fake()
+    };
+    assert_eq!(asked(broken), (vec![NotTried, Noticed], Some(NOT_LOADED)));
+}
+
+#[test]
+fn a_project_whose_tests_do_not_load_is_not_one_without_tests() {
+    let none = BTreeSet::new();
+    let ask = |unloaded| {
+        let mut own = Fake {
+            unloaded,
+            ..Fake::default()
+        };
+        run(&mut own, &plan(&[1], &none, Stop::AtFirst))
+            .unwrap_err()
+            .why
+    };
+    assert_eq!(ask(vec!["test_a.py"]), "the tests do not load: test_a.py");
+    assert_eq!(ask(Vec::new()), "there is no test");
+}
+
+/// The tests `far` and `off` start a program, and nobody sees which of them runs the change there.
+#[test]
+fn a_change_that_a_started_program_runs_is_shown_to_all_tests_beside_it() {
+    let fake = |ways| Fake {
+        tests: vec!["near"],
+        more: Some(vec!["far", "off"]),
+        reaches: vec![("near", 1)],
+        outside: vec![(1, 1)],
+        ways,
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let mut noticed = fake(vec![("far", 1, Way::Fails)]);
+    let tried = run(&mut noticed, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&tried), [Noticed]);
+    assert_eq!(tried.answers[&1].noticed_by, [1]);
+    let mut missed = fake(Vec::new());
+    let whole = run(&mut missed, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&whole), [Survived]);
+    assert_eq!(whole.answers[&1].reached_by, [0], "it is known of one");
+    let own = missed.attempts.borrow();
+    let own: Vec<_> = own.iter().map(|(_, names)| names.join(" ")).collect();
+    assert_eq!(own, ["near", "far off"]);
 }
 
 #[test]

@@ -125,6 +125,10 @@ fn seen(row: &str, report: &MutantReport) -> Result<Seen, Reason> {
         // The report is about other lines than the row.
         return Err(Reason::NotReported);
     }
+    if [SCORE, SUBSUMING].contains(&row) && !report.asked_all() {
+        // What nobody noticed is then unknown, and the share would be too high.
+        return Err(Reason::PartUnread);
+    }
     match row {
         LIVE => Ok(survivors(report)),
         EMPTIED => Ok(emptied(report)),
@@ -176,7 +180,7 @@ fn words(own: &Mutant) -> String {
 }
 
 fn is_open(all: &[&Mutant]) -> bool {
-    all.iter().any(|own| own.state == MutantState::NotTried)
+    all.iter().any(|own| own.state.is_open())
 }
 
 /// Each function whose every body of the kind "does nothing" passes all tests.
@@ -330,4 +334,54 @@ fn witness(report: &MutantReport) -> Result<Seen, Reason> {
     }
     let own = noticed.iter().filter(|own| own.new_tests_only).count();
     Ok(shares([share("new tests only", "new", own, noticed.len())]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sample with one noticed change, and one that the tests which were asked did not notice.
+    fn sample(asked: u32, second: MutantState) -> MutantReport {
+        let mut report = MutantReport::new(String::new(), ReportScope::Sample);
+        (report.tests_asked, report.tests_all) = (asked, 4);
+        let own = |id, state| Mutant {
+            id,
+            path: "src/fee.rs".to_owned(),
+            line: id,
+            kind: MutantKind::Edge,
+            function: "fee".to_owned(),
+            was: "a < b".to_owned(),
+            now: "a <= b".to_owned(),
+            advice: String::new(),
+            state,
+            reached_by: vec!["one".to_owned()],
+            noticed_by: Vec::new(),
+            new_tests_only: false,
+            why: None,
+            infected: None,
+        };
+        report.mutants = vec![own(1, MutantState::Noticed), own(2, second)];
+        report
+    }
+
+    #[test]
+    fn a_share_needs_the_answer_of_each_test() {
+        let whole = seen(SCORE, &sample(4, MutantState::Survived)).unwrap();
+        let values: Vec<f64> = whole.facts.iter().map(|own| own.value).collect();
+        assert_eq!(values, [1.0, 2.0]);
+        let part = sample(3, MutantState::NotTried);
+        for row in [SCORE, SUBSUMING] {
+            assert_eq!(seen(row, &part).unwrap_err(), Reason::PartUnread, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_change_whose_tests_do_not_end_is_not_noticed() {
+        let slow = seen(SCORE, &sample(4, MutantState::Slow)).unwrap();
+        let values: Vec<f64> = slow.facts.iter().map(|own| own.value).collect();
+        assert_eq!(values, [1.0, 1.0]);
+        let mut change = sample(4, MutantState::Slow);
+        change.scope = ReportScope::Change;
+        assert_eq!(seen(LIVE, &change).unwrap().fault, Some(Reason::PartUnread));
+    }
 }

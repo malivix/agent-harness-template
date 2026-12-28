@@ -27,6 +27,9 @@ pub struct MutantReport {
     /// More tests are there that could not be built in time.
     #[serde(default)]
     pub tests_left_out: bool,
+    /// Parts of the tests that do not load, so nobody could ask them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests_unloaded: Vec<String>,
     /// How many places were left out because there were too many.
     #[serde(default)]
     pub above_limit: u32,
@@ -67,6 +70,7 @@ impl MutantReport {
             tests_asked: 0,
             tests_all: 0,
             tests_left_out: false,
+            tests_unloaded: Vec::new(),
             above_limit: 0,
             tests_failing: Vec::new(),
             is_all_new: false,
@@ -75,6 +79,13 @@ impl MutantReport {
             left_out: Vec::new(),
             mutants: Vec::new(),
         }
+    }
+
+    /// True when each test of the project was asked. Else a change that no test noticed is unknown,
+    /// and a share of the noticed ones would be too high.
+    #[must_use]
+    pub fn asked_all(&self) -> bool {
+        self.tests_asked >= self.tests_all && !self.tests_left_out && self.tests_unloaded.is_empty()
     }
 
     /// Writes the report to `path`.

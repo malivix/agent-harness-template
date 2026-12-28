@@ -1,5 +1,6 @@
 # Tests that check little notice 1 of 4. In the look-alike they notice all that they ran. A line
-# without a test, a change without an effect and one that was not tried lower nothing.
+# without a test, a change without an effect, one whose tests did not end and one that was not tried
+# lower nothing.
 
 [any.fault]
 found = ["noticed = 1 of 4 (25 %)", "at least = about 0.04559", "at most = about 0.6994"]
@@ -14,7 +15,7 @@ found = ["noticed = 1 of 4 (25 %)", "at least = about 0.04559", "at most = about
 '''
 
 [any.lookalike]
-found = ["noticed = 2 of 2 (100 %)", "at least = about 0.3424", "at most = about 1"]
+found = ["noticed = 1 of 1 (100 %)", "at least = about 0.2065", "at most = about 1"]
 [any.lookalike.files]
 "mutants.json" = '''
 {"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [

@@ -1,3 +1,4 @@
+use super::super::trying::{NO_TIME, NOT_LOADED, TOO_LONG};
 use super::*;
 
 fn mutant(id: u32, kind: MutantKind, function: &str, state: MutantState) -> Mutant {
@@ -87,7 +88,10 @@ fn true_and_false_are_one_change_and_count_only_together() {
 fn what_was_not_tried_is_said() {
     let mut own = report(vec![
         mutant(1, MutantKind::Edge, "a", MutantState::Unreached),
-        mutant(2, MutantKind::Edge, "a", MutantState::NotTried),
+        Mutant {
+            why: Some(NO_TIME.to_owned()),
+            ..mutant(2, MutantKind::Edge, "a", MutantState::NotTried)
+        },
     ]);
     (own.tests_all, own.tests_asked, own.above_limit) = (200, 36, 4);
     own.tests_failing = vec!["t::red".to_owned()];
@@ -95,13 +99,14 @@ fn what_was_not_tried_is_said() {
     let own = words("mutants", &own);
     assert_eq!(
         own.summary,
-        "0 of 1 change noticed, 1 on a line that no test runs; 5 changes not tried; \
-         164 slow tests not tried"
+        "0 of 1 change noticed, 1 on a line that no test runs; 5 changes unknown; \
+         164 tests not asked"
     );
     assert_eq!(
         own.notes,
         [
             "no test runs src/a.rs:10",
+            "1 unknown: the time was over",
             "left out, because it fails without a change: t::red",
             "Go was not tried: go is not installed",
             "try all: `cargo xtask verify mutants --no-limit`",
@@ -118,4 +123,35 @@ fn what_was_not_tried_is_said() {
     assert_eq!(words("mutants", &sample).notes, [""; 0]);
     let none = words("mutants", &report(Vec::new()));
     assert_eq!(none.summary, "no changed line to try");
+}
+
+#[test]
+fn more_time_is_offered_only_where_it_helps() {
+    let open = |id, state, why: &str| Mutant {
+        why: Some(why.to_owned()),
+        ..mutant(id, MutantKind::Edge, "a", state)
+    };
+    let mut own = report(vec![
+        mutant(1, MutantKind::Edge, "a", MutantState::Noticed),
+        open(2, MutantState::NotTried, "its type has no simple value"),
+        open(3, MutantState::NotTried, NOT_LOADED),
+        open(4, MutantState::Slow, TOO_LONG),
+    ]);
+    own.tests_unloaded = vec!["tests/test_b.py".to_owned()];
+    let said = words("mutants", &own);
+    assert_eq!(
+        said.summary,
+        "1 of 1 change noticed; 2 changes unknown; 1 change that cannot be tried"
+    );
+    assert_eq!(
+        said.notes,
+        [
+            "1 unknown: its tests did not end in time",
+            "1 unknown: some tests do not load",
+            "these tests do not load: tests/test_b.py",
+        ]
+    );
+    own.mutants.retain(|own| own.id > 1);
+    let none = words("mutants", &own).summary;
+    assert!(none.starts_with("no change has an answer; "), "{none}");
 }

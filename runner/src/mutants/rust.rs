@@ -82,6 +82,8 @@ pub(super) struct Rust<'a> {
     programs: Vec<Program>,
     /// Folders `target` in the copy, where tests may write.
     scratch: Vec<PathBuf>,
+    /// The programs that do not list their tests.
+    unloaded: Vec<String>,
 }
 
 impl<'a> Rust<'a> {
@@ -97,6 +99,7 @@ impl<'a> Rust<'a> {
             near: Vec::new(),
             programs: Vec::new(),
             scratch: Vec::new(),
+            unloaded: Vec::new(),
         };
         for file in files {
             let full = shop.checkout.join(file);
@@ -216,7 +219,7 @@ impl<'a> Rust<'a> {
             cargo.arg("--lib");
         }
         for package in &own.crates {
-            cargo.args(["-p", &package.name]);
+            cargo.args(["-p", &package.spec(&self.shop.room.tree())]);
             for setting in ["opt-level=0", "debug=false"] {
                 let key = format!("profile.dev.package.{}.{setting}", package.name);
                 cargo.args(["--config", &key]);
@@ -272,15 +275,16 @@ impl<'a> Rust<'a> {
     }
 
     /// The names of the tests in the programs from `first` on.
-    fn list(&self, first: usize, until: Instant) -> Vec<Test> {
+    fn list(&mut self, first: usize, until: Instant) -> Vec<Test> {
         let mut all = Vec::new();
         for (at, program) in self.programs.iter().enumerate().skip(first) {
             let mut command = self.command(program);
             command.args(["--list", "--format", "terse"]);
-            // One that does not know the question is no list of tests.
+            // One with a harness of its own can fail to know the question.
             let until = until.min(Instant::now() + Duration::from_secs(10));
             let (text, status) = self.shop.test(&command, &self.scratch, until, |_| false);
             if status != Ok(0) {
+                self.unloaded.push(program.file_name());
                 continue;
             }
             let names = text.lines().filter_map(|line| line.strip_suffix(": test"));
@@ -340,7 +344,24 @@ impl<'a> Rust<'a> {
     }
 }
 
+impl Program {
+    /// Its name as Cargo prints it, without the mark of the build.
+    fn file_name(&self) -> String {
+        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.rsplit_once('-').map_or(&*name, |(name, _)| name);
+        format!("the test program {name}")
+    }
+}
+
 impl Crate {
+    /// The name that only this package in the copy `tree` has. A package from outside can have the same
+    /// name, also in the same version.
+    fn spec(&self, tree: &Path) -> String {
+        let folder: PathBuf = tree.join(&self.folder).components().collect();
+        let (name, version) = (&self.name, &self.version);
+        format!("path+file://{}#{name}@{version}", folder.display())
+    }
+
     /// Whether the package ID of Cargo is about this one: `path+file:///a/b#name@1.0.0`, or
     /// `path+file:///a/name#1.0.0` when the folder has the name.
     fn is_named(&self, id: &str) -> bool {
@@ -494,7 +515,8 @@ impl Suite for Rust<'_> {
                 "RUSTC_WORKSPACE_WRAPPER",
                 self.shop.room.build().join("wrap"),
             )
-            .args(["rustc", "--offline", "--locked", "--lib", "-p", &own.name])
+            .args(["rustc", "--offline", "--locked", "--lib", "-p"])
+            .arg(own.spec(&self.shop.room.tree()))
             .arg("--")
             .arg(emit)
             .args(["-Copt-level=2", "-Ccodegen-units=1", "-Cdebuginfo=0"])
@@ -503,6 +525,10 @@ impl Suite for Rust<'_> {
         let ended = self.shop.build(&cargo, &[], until).ok()?;
         let text = std::fs::read_to_string(&file).ok()?;
         (ended.status == 0).then_some(text)
+    }
+
+    fn unloaded(&self) -> Vec<String> {
+        self.unloaded.clone()
     }
 
     fn is_near(&self, test: &Test) -> bool {
@@ -523,6 +549,7 @@ impl Suite for Rust<'_> {
             (Stop::AtEnd, until),
             &set,
             &mut |own, text, _status| {
+                let program = own.first().map_or(0, |test| tests[*test].program);
                 let place: BTreeMap<&str, usize> = own
                     .iter()
                     .map(|test| (tests[*test].name.as_str(), *test))
@@ -548,11 +575,14 @@ impl Suite for Rust<'_> {
                 let _read = std::fs::remove_file(&file);
                 let notes = String::from_utf8_lossy(&notes).into_owned();
                 let notes = notes.lines().filter_map(|line| line.split_once('\t'));
-                all.pairs.extend(
-                    notes.filter_map(|(id, name)| {
-                        Some((id.parse().ok()?, place.get(name).copied()))
-                    }),
-                );
+                for (id, name) in notes {
+                    let Ok(id) = id.parse() else { continue };
+                    match place.get(name) {
+                        Some(test) => all.pairs.push((id, *test)),
+                        // A thread of its own, or a program that a test has started.
+                        None => all.outside.push((id, program)),
+                    }
+                }
                 true
             },
         );

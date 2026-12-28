@@ -148,14 +148,21 @@ fn a_mutant_that_hangs_deletes_or_writes_does_no_harm() {
 }
 
 #[test]
-fn programs_below_tests_are_asked_too_and_their_threads_have_no_name() {
+fn programs_below_tests_are_asked_too_and_their_threads_and_programs_have_no_name() {
     let code = "pub fn half(size: u32) -> u32 {\n    if size > 4 {\n        return size / 2;\n    }\n    size\n}\n\
-                pub fn far(size: u32) -> bool {\n    size == 1\n}\n";
+                pub fn far(size: u32) -> bool {\n    size == 1\n}\n\
+                pub fn deep(size: u32) -> bool {\n    size == 2\n}\n";
     let fixture = rust("mutants_rust_programs", code, "");
+    fixture.write(
+        "src/main.rs",
+        "fn main() {\n    assert!(app::deep(2));\n    app::half(8);\n}\n",
+    );
     fixture.write(
         "tests/whole.rs",
         "#[test]\nfn halves() {\n    assert_eq!(app::half(8), 4);\n}\n#[test]\nfn is_far() {\n    \
-         assert!(std::thread::spawn(|| app::far(1)).join().unwrap());\n}\n",
+         assert!(std::thread::spawn(|| app::far(1)).join().unwrap());\n}\n#[test]\nfn starts() {\n    \
+         let own = std::process::Command::new(env!(\"CARGO_BIN_EXE_app\")).status();\n    \
+         assert!(own.unwrap().success());\n}\n",
     );
     let Some(report) = tried(&fixture, ReportScope::Change) else {
         return;
@@ -166,8 +173,12 @@ fn programs_below_tests_are_asked_too_and_their_threads_have_no_name() {
         "{left:?}"
     );
     assert!(
-        left.contains(&"8: NotTried size != 1".to_owned()),
-        "{left:?}"
+        left.contains(&"8: Noticed size != 1".to_owned()),
+        "a thread of a test: {left:?}"
+    );
+    assert!(
+        left.contains(&"11: Noticed size != 2".to_owned()),
+        "a program that a test starts: {left:?}"
     );
 }
 
@@ -196,10 +207,33 @@ fn a_package_with_only_a_program_is_tried_beside_a_library() {
 }
 
 #[test]
+fn a_package_is_tried_beside_an_older_one_with_its_name() {
+    let code = "pub fn is_old(age: u32) -> bool {\n    age < old::limit()\n}\n";
+    let tests =
+        "    #[test]\n    fn old_one() {\n        assert!(is_old(6) && !is_old(7));\n    }\n";
+    let fixture = rust("mutants_rust_same_name", "", "");
+    let more = "\n[workspace]\nexclude = [\"before\"]\n\n[dependencies]\n\
+                old = { package = \"app\", path = \"before\" }\n";
+    fixture.write("Cargo.toml", &format!("{MANIFEST}{more}"));
+    let before = MANIFEST.replace("0.1.0", "0.0.9");
+    fixture.write("before/Cargo.toml", &before);
+    fixture.write("before/src/lib.rs", "pub fn limit() -> u32 { 7 }\n");
+    fixture.commit("feat: start again");
+    let tests = format!("#[cfg(test)]\nmod tests {{\n    use super::*;\n{tests}}}\n");
+    fixture.write("src/lib.rs", &format!("{code}{tests}"));
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    let left = said(&report);
+    let own = "2: Noticed age <= old::limit()".to_owned();
+    assert!(left.contains(&own), "{left:?}");
+}
+
+#[test]
 fn a_sample_asks_the_compiler_which_survivors_are_the_same_program() {
-    // `<=` in `least` gives the same number, and `is_small` has no test for its edge. The compiler
+    // `<=` in `least` gives the same number, which its text does not show, and `is_small` has no test for its edge. The compiler
     // writes no code for `first`, so it cannot answer there.
-    let code = "pub fn least(a: u32, b: u32) -> u32 {\n    if a < b { a } else { b }\n}\n\
+    let code = "pub fn least(a: u32, b: u32) -> u32 {\n    let is_less = a < b;\n    if is_less { a } else { b }\n}\n\
                 #[inline(never)]\npub fn is_small(size: u32) -> bool {\n    size < 10\n}\n\
                 pub fn first<T: PartialOrd>(a: T, b: T) -> bool {\n    a < b\n}\n";
     let tests = "    #[test]\n    fn all() {\n        assert_eq!(least(1, 2) + least(4, 3), 4);\n        \
@@ -211,10 +245,10 @@ fn a_sample_asks_the_compiler_which_survivors_are_the_same_program() {
     let left = said(&report);
     assert!(left.contains(&"2: Equal a <= b".to_owned()), "{left:?}");
     assert!(
-        left.contains(&"6: Survived size <= 10".to_owned()),
+        left.contains(&"7: Survived size <= 10".to_owned()),
         "{left:?}"
     );
-    assert!(left.contains(&"9: Survived a <= b".to_owned()), "{left:?}");
+    assert!(left.contains(&"10: Survived a <= b".to_owned()), "{left:?}");
     assert_eq!(report.compared, Some(2), "nobody can tell about `first`");
 }
 

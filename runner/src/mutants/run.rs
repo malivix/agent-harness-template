@@ -370,6 +370,7 @@ fn add(
     report.tests_asked += count(tried.asked);
     report.tests_all += count(tried.tests.len() - tried.ignored);
     report.tests_left_out |= tried.is_part;
+    report.tests_unloaded.extend(tried.unloaded.iter().cloned());
     if let Some(compared) = tried.compared {
         *report.compared.get_or_insert(0) += count(compared);
     }
@@ -390,8 +391,10 @@ fn add(
                 mutant.why = answer.why.map(str::to_owned);
                 mutant.infected = answer.infected.map(count);
                 let is_new = |name: &String| trying::is_new(name, new_tests);
-                mutant.new_tests_only =
-                    !mutant.noticed_by.is_empty() && mutant.noticed_by.iter().all(is_new);
+                // An old test that ran it without its name was perhaps not asked.
+                mutant.new_tests_only = !answer.is_outside
+                    && !mutant.noticed_by.is_empty()
+                    && mutant.noticed_by.iter().all(is_new);
             }
             None if mutant.why.is_none() => {
                 mutant.why = Some("the compiler does not take it".to_owned());

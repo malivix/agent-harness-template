@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use super::super::{Ask, Clock, MutantReport, ReportScope, run as run_all};
+use super::why;
 use crate::engine::{Limits, sources};
 use crate::fixture::Fixture;
 
@@ -58,9 +59,10 @@ fn a_report_of_stryker_answers_for_the_same_changes() {
         "node_modules/@stryker-mutator/vitest-runner/package.json",
         "{}",
     );
-    // It answers only when it was asked for the line, and leaves what it was asked beside the answer.
+    // Vite writes into `node_modules` when the project has a configuration. The script answers only when
+    // it was asked for the line, and leaves what it was asked beside the answer.
     let script = format!(
-        "#!/bin/sh\ngrep -q 'src/a.ts:2-2' \"$2\" || exit 3\ngrep -q '\"testRunner\":\"vitest\"' \"$2\" || exit 4\n\
+        "#!/bin/sh\nmkdir node_modules/.vite-temp || exit 5\ngrep -q 'src/a.ts:2-2' \"$2\" || exit 3\ngrep -q '\"testRunner\":\"vitest\"' \"$2\" || exit 4\n\
          cat >\"$(dirname \"$2\")/stryker.json\" <<'END'\n{REPORT}\nEND\n"
     );
     fixture.write("node_modules/.bin/stryker", &script);
@@ -93,4 +95,23 @@ fn a_report_of_stryker_answers_for_the_same_changes() {
             "5 isYoung: Noticed src/a.test.ts: is young",
         ]
     );
+}
+
+#[test]
+fn the_reason_of_a_failed_run_is_what_stopped_it() {
+    let color = |line: &str| format!("\u{1b}[91m17:10:59 (7) ERROR {line}");
+    let end = "Error: stop\n    at run (file:///a.js:65:27)\n\nNode.js v26.15.1\n";
+    let tests = color("DryRunExecutor\u{1b}[39m One or more tests failed in the initial test run:");
+    let text = format!("{tests}\n\ta > b\n\t\tnot awaited\n\n\tc\n\t\tno\n{end}");
+    assert_eq!(why(&text), "these tests fail without a change: a > b, c");
+    let other = color("Stryker\u{1b}[39m No tests were found");
+    assert_eq!(
+        why(&format!("{other}\n{end}")),
+        "Stryker wrote no report: No tests were found"
+    );
+    assert_eq!(
+        why("sh: node: not found\n"),
+        "Stryker wrote no report: sh: node: not found"
+    );
+    assert_eq!(why(""), "Stryker wrote no report: it says nothing");
 }

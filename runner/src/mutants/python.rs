@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use serde_json::json;
 
 use super::Refusal;
@@ -74,6 +75,15 @@ pub(super) struct Python<'a> {
     /// The names of the changed modules.
     near: BTreeSet<String>,
     servers: Servers,
+    /// The files and classes of tests that do not load.
+    unloaded: Vec<String>,
+}
+
+/// What the plugin says about the tests of a project.
+#[derive(Debug, Deserialize)]
+struct Listed {
+    tests: Vec<String>,
+    broken: Vec<String>,
 }
 
 impl<'a> Python<'a> {
@@ -105,6 +115,7 @@ impl<'a> Python<'a> {
             files: files.to_vec(),
             near: files.iter().filter_map(stem).collect(),
             servers: Servers::default(),
+            unloaded: Vec::new(),
         }
     }
 
@@ -136,9 +147,9 @@ impl<'a> Python<'a> {
         command
     }
 
-    /// Writes what is asked. The plugin sees it only when it is whole.
-    fn ask(&self, ask: &serde_json::Value) -> Option<()> {
-        let path = self.shop.room.run().join("ask");
+    /// Writes what is asked of a process in the mode `mode`. The plugin sees it only when it is whole.
+    fn ask(&self, mode: &str, ask: &serde_json::Value) -> Option<()> {
+        let path = self.shop.room.run().join(format!("ask-{mode}"));
         let part = path.with_extension("new");
         std::fs::write(&part, ask.to_string()).ok()?;
         std::fs::rename(&part, &path).ok()
@@ -182,7 +193,7 @@ impl<'a> Python<'a> {
             command.env("HARNESS_REACH", reach);
         }
         let ask = json!({"mutant": mutant, "stop": stop == Stop::AtFirst, "tests": names});
-        self.ask(&ask).ok_or(End::Late)?;
+        self.ask("once", &ask).ok_or(End::Late)?;
         // Code that runs while the tests load has the mutant too.
         command.env("HARNESS_MUTANT", mutant.to_string());
         let (_text, status) = self.shop.test(&command, &[], until, |_| false);
@@ -217,7 +228,7 @@ impl<'a> Python<'a> {
                 "number": number,
                 "seconds": left.as_secs_f64(),
             });
-            self.ask(&ask)?;
+            self.ask("serve", &ask)?;
             let done = self.shop.room.run().join(format!("done-{number}"));
             // It stops the fork itself. When it says nothing after that, it is gone.
             let word = server.wait(&done, until + Duration::from_secs(2));
@@ -239,6 +250,15 @@ impl<'a> Python<'a> {
         let all = (0..self.projects.len()).map(of);
         all.filter(|(_, own)| !own.is_empty()).collect()
     }
+}
+
+/// The process in which tests run.
+#[derive(Clone, Copy, Debug)]
+enum Start {
+    /// A fork of one that has loaded the tests without the mutant, when that is safe.
+    Loaded,
+    /// A new one, which loads them with the mutant.
+    New,
 }
 
 /// What the plugin said.
@@ -350,10 +370,10 @@ impl Suite for Python<'_> {
             let command = self.pytest(at, "list", &BTreeSet::new());
             let (text, status) = self.shop.test(&command, &[], until, |_| false);
             let list = self.shop.room.run().join("tests");
-            let names = std::fs::read(&list).ok();
-            let names = names.and_then(|own| serde_json::from_slice::<Vec<String>>(&own).ok());
+            let listed = std::fs::read(&list).ok();
+            let listed = listed.and_then(|own| serde_json::from_slice::<Listed>(&own).ok());
             let _read = std::fs::remove_file(&list);
-            let Some(names) = names else {
+            let Some(listed) = listed else {
                 let why = match status {
                     Err(Reason::Deadline) => "it took all the time".to_owned(),
                     _ => last_line(&text),
@@ -361,9 +381,15 @@ impl Suite for Python<'_> {
                 let why = format!("pytest does not load the tests: {why}");
                 return Err(Refusal::new(why, "make `pytest --collect-only` pass first"));
             };
-            all.extend(names.into_iter().map(|name| Test { program: at, name }));
+            self.unloaded.extend(listed.broken);
+            let names = listed.tests.into_iter();
+            all.extend(names.map(|name| Test { program: at, name }));
         }
         Ok(all)
+    }
+
+    fn unloaded(&self) -> Vec<String> {
+        self.unloaded.clone()
     }
 
     fn is_near(&self, test: &Test) -> bool {
@@ -402,7 +428,9 @@ impl Suite for Python<'_> {
                 let place = parts.next().and_then(|text| text.parse::<usize>().ok());
                 let test = place.and_then(|place| own.get(place).copied());
                 match (word, id, test) {
-                    (Some("ran"), Some(id), _) => all.pairs.push((id, test)),
+                    (Some("ran"), Some(id), Some(test)) => all.pairs.push((id, test)),
+                    // It ran while the tests were loaded.
+                    (Some("ran"), Some(id), None) => all.outside.push((id, at)),
                     (Some("both"), Some(id), _) => all.both.push(id),
                     (Some("other"), Some(id), Some(test)) => all.infected.push((id, test)),
                     _ => {}
@@ -434,12 +462,29 @@ impl Suite for Python<'_> {
         ))
     }
 
-    fn attempt(
+    fn attempt(&self, mutant: u32, of: (&[Test], &[usize]), stop: Stop, until: Instant) -> Attempt {
+        self.ask_with(mutant, of, (stop, until), Start::Loaded)
+    }
+
+    fn attempt_from_start(
+        &self,
+        mutant: u32,
+        of: (&[Test], &[usize]),
+        stop: Stop,
+        until: Instant,
+    ) -> Attempt {
+        self.ask_with(mutant, of, (stop, until), Start::New)
+    }
+}
+
+impl Python<'_> {
+    /// Runs the tests with `mutant` on.
+    fn ask_with(
         &self,
         mutant: u32,
         (tests, asked): (&[Test], &[usize]),
-        stop: Stop,
-        until: Instant,
+        (stop, until): (Stop, Instant),
+        start: Start,
     ) -> Attempt {
         let mut all = Attempt {
             passed: Vec::new(),
@@ -452,10 +497,16 @@ impl Suite for Python<'_> {
         }
         for (at, own) in self.parts(tests, asked) {
             let (what, how) = ((tests, at, &own[..]), (mutant, stop, until));
-            let said = match self.forked(what, how) {
+            let forked = match start {
+                Start::Loaded => self.forked(what, how),
+                Start::New => None,
+            };
+            let said = match forked {
                 Some(said) => said,
                 None => self.once(what, how, None).unwrap_or_default(),
             };
+            // A file that does not load with the mutant has no test to ask.
+            let is_silent = said.tests.len() < own.len();
             for (test, word, _) in said.tests {
                 if word == "failed" {
                     all.failed.push(test);
@@ -465,7 +516,7 @@ impl Suite for Python<'_> {
             }
             if said.is_late {
                 all.end = End::Late;
-            } else if !said.is_whole {
+            } else if !said.is_whole || (is_silent && all.failed.is_empty()) {
                 all.end = End::Broke;
             }
             if all.end != End::Whole || (stop == Stop::AtFirst && !all.failed.is_empty()) {

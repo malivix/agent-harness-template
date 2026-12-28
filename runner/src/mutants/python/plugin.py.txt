@@ -1,6 +1,6 @@
 """Runs chosen tests of pytest and says what each of them did.
 
-`HARNESS_MODE` is `list`, `once` for one run of the tests in `HARNESS_ASK`, or `serve`: then the tests
+`HARNESS_MODE` is `list`, `once` for one run of the tests in the request, or `serve`: then the tests
 are loaded once, and each request runs in a fork.
 """
 
@@ -17,8 +17,10 @@ import pytest
 MODE = os.environ["HARNESS_MODE"]
 # Not among the files that a test may delete with all others in its folder.
 RUN = os.environ["HARNESS_RUN"]
-ASK = os.path.join(RUN, "ask")
+# A process that serves can wait beside one that runs once, and must not take its request.
+ASK = os.path.join(RUN, f"ask-{MODE}")
 SAID = os.path.join(RUN, "said")
+_broken = []
 _state = {"file": None, "failed": False, "skipped": False, "seconds": 0.0}
 
 
@@ -29,10 +31,19 @@ def _whole(path, text):
 
 
 @pytest.hookimpl(tryfirst=True)
+def pytest_collectreport(report):
+    # pytest itself would stop here. The other tests still say something, and these are named.
+    if report.failed:
+        lines = [line[1:].strip() for line in report.longreprtext.splitlines() if line[:1] == "E"]
+        why = f" ({lines[0][:120]})" if lines and lines[0] else ""
+        _broken.append(f"{report.nodeid or 'the tests'}{why}")
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtestloop(session):
     items = {item.nodeid: item for item in session.items}
     if MODE == "list":
-        _whole(os.path.join(RUN, "tests"), json.dumps(list(items)))
+        _whole(os.path.join(RUN, "tests"), json.dumps({"tests": list(items), "broken": _broken}))
     elif MODE == "once":
         _run(items, _read(ASK))
     else:

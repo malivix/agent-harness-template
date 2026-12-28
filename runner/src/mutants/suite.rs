@@ -36,8 +36,11 @@ pub(super) struct Told {
 pub(super) struct Reach {
     /// The tests that ended.
     pub(super) told: Vec<Told>,
-    /// Which mutant which test reached. `None` for code that ran under the name of no test.
-    pub(super) pairs: Vec<(u32, Option<usize>)>,
+    /// Which mutant which test reached.
+    pub(super) pairs: Vec<(u32, usize)>,
+    /// The mutants that ran under the name of no test, such as in a program that a test starts, each
+    /// with the [program](Test::program) whose tests ran then.
+    pub(super) outside: Vec<(u32, usize)>,
     /// The mutants whose two values are known each time they run.
     pub(super) both: Vec<u32>,
     /// Which of them gave another value in which test.
@@ -95,6 +98,11 @@ pub(super) trait Suite {
         None
     }
 
+    /// The parts of the tests that do not load, so that nobody can ask them.
+    fn unloaded(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// True for a test that stands beside the changed code.
     fn is_near(&self, test: &Test) -> bool;
 
@@ -114,4 +122,15 @@ pub(super) trait Suite {
 
     /// Runs some tests with `mutant` on: all tests, and the positions of those that are asked.
     fn attempt(&self, mutant: u32, of: (&[Test], &[usize]), stop: Stop, until: Instant) -> Attempt;
+
+    /// The same, but `mutant` is on before the first test starts, also while the tests load.
+    fn attempt_from_start(
+        &self,
+        mutant: u32,
+        of: (&[Test], &[usize]),
+        stop: Stop,
+        until: Instant,
+    ) -> Attempt {
+        self.attempt(mutant, of, stop, until)
+    }
 }

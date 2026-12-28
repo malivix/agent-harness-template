@@ -1,6 +1,6 @@
 //! The `Shop` type: runs the tools and tests of a project in the sandbox of its room.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
@@ -32,6 +32,8 @@ impl Shop<'_> {
         let kept = |name: &str, below: &str| {
             std::env::var_os(name).unwrap_or_else(|| home.join(below).into_os_string())
         };
+        let [cache, path] = ["GOMODCACHE", "GOPATH"].map(std::env::var_os);
+        let modules = modules_of_go(cache, path, &home);
         command
             .env("HOME", self.room.home())
             .env("XDG_CONFIG_HOME", self.room.home().join("config"))
@@ -46,7 +48,7 @@ impl Shop<'_> {
             .env("CARGO_TARGET_DIR", self.room.build())
             .env("CARGO_BUILD_BUILD_DIR", self.room.build())
             .env("RUSTC_WRAPPER", "")
-            .env("GOMODCACHE", kept("GOMODCACHE", "go/pkg/mod"))
+            .env("GOMODCACHE", modules)
             .env("GOCACHE", self.room.build().join("go"))
             .env("GOPROXY", "off")
             .env("GOTOOLCHAIN", "local")
@@ -105,5 +107,38 @@ impl Shop<'_> {
                 (String::from_utf8_lossy(&text).into_owned(), Err(reason))
             }
         }
+    }
+}
+
+/// Where Go keeps the modules that it has: `cache` is `GOMODCACHE` and `path` is `GOPATH`.
+fn modules_of_go(cache: Option<OsString>, path: Option<OsString>, home: &Path) -> PathBuf {
+    let is_set = |own: &OsString| !own.is_empty();
+    if let Some(cache) = cache.filter(is_set) {
+        return PathBuf::from(cache);
+    }
+    let first = path
+        .filter(is_set)
+        .and_then(|own| std::env::split_paths(&own).next());
+    first.unwrap_or_else(|| home.join("go")).join("pkg/mod")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_modules_of_go_are_where_go_puts_them() {
+        let of = |cache: Option<&str>, path: Option<&str>| {
+            modules_of_go(
+                cache.map(Into::into),
+                path.map(Into::into),
+                Path::new("/home"),
+            )
+        };
+        assert_eq!(of(None, None), Path::new("/home/go/pkg/mod"));
+        assert_eq!(of(None, Some("/a:/b")), Path::new("/a/pkg/mod"));
+        assert_eq!(of(Some("/c"), Some("/a")), Path::new("/c"));
+        // Go reads an empty variable as none.
+        assert_eq!(of(Some(""), Some("")), Path::new("/home/go/pkg/mod"));
     }
 }

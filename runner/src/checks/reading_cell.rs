@@ -11,7 +11,9 @@ use crate::engine::facts::{FactGroup, FactSet, SideSet, SourceSet};
 use crate::engine::{self, Checkout, Limits, ReadPlan, Work};
 use crate::exit::HarnessError;
 use crate::formats::{self, FormatKind, Formats};
+use crate::git::FilesTree;
 use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
+use crate::verify::plan::Tier;
 
 /// The reading of the engine, for all checks of a run. It is made when the first check asks.
 ///
@@ -32,6 +34,10 @@ pub struct ReadingCell {
     second: OnceLock<Box<Read>>,
     /// The answers of adapters that have passed their probes and checks.
     evidence: Mutex<Vec<Evidence>>,
+    /// True for the scheduled run, in which the rows are due that no other run asks for.
+    pub(super) is_scheduled: bool,
+    /// Which files the run is about.
+    tree: Option<FilesTree>,
 }
 
 /// What was read of the project at one time, and what the rows say about it.
@@ -63,7 +69,31 @@ impl ReadingCell {
             first: Read::default(),
             second: OnceLock::new(),
             evidence: Mutex::default(),
+            is_scheduled: false,
+            tree: None,
         }
+    }
+
+    /// The same cell for a run of `tier`.
+    #[must_use]
+    pub fn in_tier(self, tier: Tier) -> Self {
+        Self {
+            is_scheduled: tier == Tier::Scheduled,
+            ..self
+        }
+    }
+
+    /// The same cell for a run about the files of `tree`.
+    pub(crate) fn with_tree(self, tree: FilesTree) -> Self {
+        Self {
+            tree: Some(tree),
+            ..self
+        }
+    }
+
+    /// Which files the run is about. `None` for a run of some steps, or over the index.
+    pub(crate) fn tree(&self) -> Option<&FilesTree> {
+        self.tree.as_ref()
     }
 
     fn read(&self) -> &Read {

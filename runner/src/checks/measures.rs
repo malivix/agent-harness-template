@@ -70,7 +70,13 @@ fn broken(fault: &str) -> CheckOutput {
 
 /// The run that the checks belong to.
 pub(crate) fn when_of(ctx: &CheckContext<'_>) -> RunWhen {
-    if ctx.ci { RunWhen::Ci } else { RunWhen::Verify }
+    if ctx.reading.is_some_and(|cell| cell.is_scheduled) {
+        RunWhen::Schedule
+    } else if ctx.ci {
+        RunWhen::Ci
+    } else {
+        RunWhen::Verify
+    }
 }
 
 /// True for a row that has to be answered in the run `when`. A planned one has no answer.

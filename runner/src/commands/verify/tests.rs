@@ -1982,6 +1982,7 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
         wall: Some(Duration::from_millis(1500)),
         started,
         head: None,
+        tree: None,
     };
     let rows = [RowKind::Fail, RowKind::Unknown].map(|kind| Row {
         report_findings: None,
@@ -2019,6 +2020,7 @@ fn a_failure_record_holds_the_first_finding() {
         wall: None,
         started: Instant::now(),
         head: None,
+        tree: None,
     };
     let rows = [
         &[

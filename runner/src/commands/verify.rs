@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks::inventory_checkout::BaseCheckout;
-use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn, ReadingCell};
+use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn};
 use crate::commands::Report;
 use crate::config::gates::{Action, GatesFile, Step};
 use crate::config::project::{Project, Vcs};
@@ -927,7 +927,11 @@ fn run_view(
     )?;
     let approval = approval_of(root, vars, merge_base, &planned, options)?;
     let context = CheckContext {
-        reading: Some(&ReadingCell::of_run(root, asking::adapters(&planned))),
+        reading: Some(&ledger_rows::cell(
+            root,
+            (options, &planned),
+            (&run_dir, &inputs.changed),
+        )),
         root,
         merge_base,
         staged: options.staged,

@@ -41,7 +41,7 @@ pub const SESSION_VARS: &[&str] = &[
 
 /// The record kinds, each one file. A folder can also hold the `hook`, `owner` and `note` files
 /// of an older version, which nothing reads.
-pub const KINDS: &[&str] = &["verify", "run", "blocked"];
+pub const KINDS: &[&str] = &["verify", "run", "blocked", "value"];
 
 /// One ledger record. A key it does not know is ignored: an older record has a `prev` hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +79,24 @@ pub struct Entry {
     /// The time a `run` record's whole tier took. A run of only some steps has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wall_ms: Option<u64>,
+    /// The Git tree of the files that a `run` record is about, open edits included. It is missing
+    /// when a file changed during the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The time of each step of a `run` record that ran to its end. One that reused an earlier pass
+    /// has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub step_ms: Vec<(String, u64)>,
+    /// Whether a build folder came into being during the run. `None` when the runner knows none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cold: Option<bool>,
+    /// The compiler of that build folder, such as `rustc 1.100.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// For a `value` record: the row, the item and the value of each measure that is compared with
+    /// its own past.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<(String, String, serde_json::Value)>,
 }
 
 impl Entry {
@@ -99,6 +117,11 @@ impl Entry {
             measured: false,
             steps: Vec::new(),
             wall_ms: None,
+            tree: None,
+            step_ms: Vec::new(),
+            cold: None,
+            tool: None,
+            values: Vec::new(),
         }
     }
 }

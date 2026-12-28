@@ -3,25 +3,28 @@
 //! - one `verify` record per `FAIL` or `UNKNOWN` row, classed by rule ([`classify`]), with the
 //!   QM IDs of its step record;
 //! - one `verify` record of class `flaky` per clean pass after failure on the same clean commit;
-//! - one `run` record with step outcomes. A report, finding or missing result cannot
-//!   establish a clean pass.
+//! - one `run` record with step outcomes and times, and with the files that it checked. A report,
+//!   finding or missing result cannot establish a clean pass;
+//! - one `value` record per scheduled run, with the measures that are compared with their past.
 //!
 //! A ledger fault is ignored: the ledger never changes the run's outcome (report-first).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
-use std::path::Path;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::{Options, RecordPaths, RunInput};
+use crate::checks::ReadingCell;
 use crate::config::gates::Action;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
+use crate::measures::{Catalog, LimitKind};
 use crate::record::{StepRecord, StepState};
 use crate::verify::crates::CARGO_FAILED;
-use crate::verify::plan::Tier;
+use crate::verify::plan::{PlannedStep, Tier, Verdict};
 use crate::verify::render::{Row, RowKind};
 
 /// The facts of the run the records share.
@@ -41,6 +44,22 @@ pub(super) struct RunFacts<'a> {
     pub started: Instant,
     /// The commit when the tree is clean.
     pub head: Option<String>,
+    /// The Git tree of the files when none changed during the run.
+    pub tree: Option<String>,
+}
+
+/// The cell for what the checks of a run read. It also asks Git, beside the run, which files these
+/// are.
+pub(super) fn cell(
+    root: &Path,
+    (options, planned): (&Options, &[PlannedStep]),
+    (run_dir, changed): (&Path, &[PathBuf]),
+) -> ReadingCell {
+    let cell = ReadingCell::of_run(root, super::asking::adapters(planned)).in_tier(options.tier);
+    if options.staged || options.partial() || !root.join(".git").exists() {
+        return cell;
+    }
+    cell.with_tree(git::FilesTree::start(root, run_dir.join("tree"), changed))
 }
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
@@ -51,9 +70,15 @@ pub(super) fn record_run(
     rows: &[Row],
     status: Option<git::Started>,
 ) {
+    let tree = run.context.reading.and_then(ReadingCell::tree);
+    let (head, tree) = match (status, tree) {
+        (Some(status), Some(tree)) => tree.at_end(status),
+        (status, _) => (clean_head(status), None),
+    };
     let facts = RunFacts {
         paths,
-        head: clean_head(status),
+        head,
+        tree,
         tier: options.tier.name(),
         run,
         now: crate::clock::now(),
@@ -157,7 +182,96 @@ pub(super) fn record(
         .wall
         .and_then(|wall| u64::try_from(wall.as_millis()).ok());
     run.summary = format!("{} step outcomes", run.steps.len());
+    run.tree.clone_from(&facts.tree);
+    run.step_ms = step_times(facts.run.run_dir);
+    if !run.step_ms.is_empty() {
+        (run.cold, run.tool) = build_folders(facts.run);
+    }
     let _ignored = append(&ledger_root, &stamp(run), facts.started).is_ok();
+    if facts.tier == Tier::Scheduled.name() && facts.wall.is_some() {
+        let mut value = Entry::new("value", facts.tier, Class::Run, facts.now);
+        value.values = values(facts.run.run_dir);
+        if !value.values.is_empty() {
+            value.summary = format!("{} values", value.values.len());
+            let _ignored = append(&ledger_root, &stamp(value), facts.started).is_ok();
+        }
+    }
+}
+
+/// The file `name` of a run folder.
+fn json_of(run_dir: &Path, name: &str) -> serde_json::Value {
+    let text = std::fs::read(run_dir.join(name)).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// The time of each step that ran to its end, from `timing.json`.
+fn step_times(run_dir: &Path) -> Vec<(String, u64)> {
+    let timing = json_of(run_dir, "timing.json");
+    let steps = timing["steps"].as_array().into_iter().flatten();
+    let steps = steps.filter(|step| step["reused"] != true && step["cut"].is_null());
+    let time = |step: &serde_json::Value| {
+        Some((step["step"].as_str()?.to_owned(), step["wall_ms"].as_u64()?))
+    };
+    steps.filter_map(time).collect()
+}
+
+/// Whether Cargo made a build folder during the run, and the compiler that it names. Other
+/// languages leave no such mark, so for them nobody knows.
+fn build_folders(run: &RunInput<'_>) -> (Option<bool>, Option<String>) {
+    let start = SystemTime::now().checked_sub(run.started.elapsed());
+    let steps = run.planned.iter().filter(|own| own.verdict == Verdict::Run);
+    let folders: BTreeSet<&Path> = steps
+        .filter(|own| matches!(own.step.action, Action::Program { .. }))
+        .map(|own| own.step.dir.as_deref().map_or(Path::new(""), Path::new))
+        .collect();
+    let (mut cold, mut tool) = (None, None);
+    for folder in folders {
+        let target = run.root.join(folder).join("target");
+        // Cargo writes it once, when it makes the folder.
+        let made = target.join("CACHEDIR.TAG").metadata();
+        let Some(made) = made.and_then(|meta| meta.modified()).ok() else {
+            continue;
+        };
+        let is_new = start.is_some_and(|start| made >= start);
+        cold = Some(cold.unwrap_or(false) || is_new);
+        let info = json_of(&target, ".rustc_info.json");
+        let outputs = info["outputs"].as_object().into_iter().flatten();
+        let mut lines = outputs.filter_map(|(_, own)| own["stdout"].as_str());
+        let version = lines.find_map(|text| text.strip_prefix("rustc ")?.split_whitespace().next());
+        tool = tool.or_else(|| version.map(|version| format!("rustc {version}")));
+    }
+    (cold, tool)
+}
+
+/// More values than this are a list of files, and no past is kept for them.
+const VALUES: usize = 20;
+
+/// The values of the rows that are compared with their own past, from `profile.json`.
+fn values(run_dir: &Path) -> Vec<(String, String, serde_json::Value)> {
+    let profile = json_of(run_dir, "profile.json");
+    let Ok(catalog) = Catalog::load() else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    for row in profile["rows"].as_array().into_iter().flatten() {
+        let own = row["row"].as_str().and_then(|name| catalog.find(name));
+        let found = row["found"].as_array();
+        let (Some(own), Some(found)) = (own, found) else {
+            continue;
+        };
+        if own.text.limit.kind != LimitKind::Trend || found.len() > VALUES {
+            continue;
+        }
+        all.extend(found.iter().map(|one| {
+            let item = [&one["path"], &one["item"]].map(|part| part.as_str().unwrap_or_default());
+            (
+                own.id.0.to_owned(),
+                item.join(" ").trim().to_owned(),
+                one["value"].clone(),
+            )
+        }));
+    }
+    all
 }
 
 /// A successful gate can still report findings. Only a matching result with

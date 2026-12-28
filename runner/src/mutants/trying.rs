@@ -42,6 +42,8 @@ pub(super) struct Tried {
     pub(super) failing: Vec<String>,
     /// How long each test took.
     pub(super) seconds: BTreeMap<String, f64>,
+    /// How many survivors the compiler compared. `None` when it was not asked.
+    pub(super) compared: Option<usize>,
     /// Some tests could not be built in time.
     pub(super) is_part: bool,
 }

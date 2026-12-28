@@ -42,6 +42,7 @@ pub use changed_lines::ChangedLines;
 pub use evidence::Evidence;
 pub use evidence_fact::EvidenceFact;
 pub use left_out::LeftOut;
+pub(crate) use mutation::of_run as of_mutants;
 pub use not_built_adapter::NotBuiltAdapter;
 pub use old_reports::OldReports;
 pub use placed_probe::PlacedProbe;

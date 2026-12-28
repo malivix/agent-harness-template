@@ -1,7 +1,7 @@
 //! The `Suite` trait: the tests of a project in one language, with the mutants behind their switch.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::Refusal;
@@ -100,6 +100,12 @@ pub(super) trait Suite {
 
     /// Runs the tests at the positions `asked` with all mutants off.
     fn reach(&self, tests: &[Test], asked: &[usize], until: Instant) -> Reach;
+
+    /// The code that the compiler makes from the file `path` of the copy, without what no program can
+    /// see. `None` when nobody can tell.
+    fn code(&self, _path: &Path, _until: Instant) -> Option<String> {
+        None
+    }
 
     /// What the runs so far showed to be wrong with the copy.
     fn fault(&self) -> Option<Refusal> {

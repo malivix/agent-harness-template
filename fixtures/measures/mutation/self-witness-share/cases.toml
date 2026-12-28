@@ -1,0 +1,20 @@
+# Only the new test of the change notices it. A change that only adds code has nothing but new tests,
+# so nothing is said about it.
+
+[any.fault]
+found = ["new tests only = 1 of 1 (100 %)"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["new"], "new_tests_only": true}
+]}
+'''
+
+[any.lookalike]
+is_unknown = true
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "is_all_new": true, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["new"], "new_tests_only": true}
+]}
+'''

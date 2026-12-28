@@ -17,6 +17,8 @@ pub(super) struct Shop<'a> {
     pub(super) sandbox: &'a Sandbox,
     /// The checkout. It is only read.
     pub(super) checkout: &'a Path,
+    /// Where the tools of the project are installed, such as its `.venv`.
+    pub(super) tools: &'a Path,
     /// How many tests run side by side.
     pub(super) threads: usize,
 }

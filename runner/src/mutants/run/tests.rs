@@ -154,3 +154,62 @@ fn programs_below_tests_are_asked_too_and_their_threads_have_no_name() {
         "{left:?}"
     );
 }
+
+#[test]
+fn a_sample_asks_the_compiler_which_survivors_are_the_same_program() {
+    // `<=` in `least` gives the same number, and `is_small` has no test for its edge. The compiler
+    // writes no code for `first`, so it cannot answer there.
+    let code = "pub fn least(a: u32, b: u32) -> u32 {\n    if a < b { a } else { b }\n}\n\
+                #[inline(never)]\npub fn is_small(size: u32) -> bool {\n    size < 10\n}\n\
+                pub fn first<T: PartialOrd>(a: T, b: T) -> bool {\n    a < b\n}\n";
+    let tests = "    #[test]\n    fn all() {\n        assert_eq!(least(1, 2) + least(4, 3), 4);\n        \
+                 assert!(is_small(3) && !is_small(30));\n        assert!(first(1, 2) && !first(2, 1));\n    }\n";
+    let fixture = rust("mutants_rust_equal", code, tests);
+    let Some(report) = tried(&fixture, ReportScope::Sample) else {
+        return;
+    };
+    let left = said(&report);
+    assert!(left.contains(&"2: Equal a <= b".to_owned()), "{left:?}");
+    assert!(
+        left.contains(&"6: Survived size <= 10".to_owned()),
+        "{left:?}"
+    );
+    assert!(left.contains(&"9: Survived a <= b".to_owned()), "{left:?}");
+    assert_eq!(report.compared, Some(2), "nobody can tell about `first`");
+}
+
+#[test]
+fn a_helper_that_a_new_caller_uses_is_tried_before_and_after_the_change() {
+    let helper = "pub fn rate(size: u32) -> u32 {\n    if size > 5 { 2 } else { 1 }\n}\n\
+                  pub fn is_old(age: u32) -> bool {\n    age >= 7\n}\n";
+    let tests = |more: &str| {
+        format!(
+            "#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn old() {{\n        \
+             assert!(is_old(7) && !is_old(6));\n        assert_eq!(rate(9), 2);\n    }}\n{more}}}\n"
+        )
+    };
+    let fixture = Fixture::outside_home("mutants_both_sides");
+    fixture.git_init();
+    fixture.write("Cargo.toml", MANIFEST);
+    fixture.write(".gitignore", "target\n");
+    fixture.write("src/lib.rs", &format!("{helper}{}", tests("")));
+    fixture.commit("feat: start");
+    let caller = "pub fn price(size: u32) -> u32 {\n    size * rate(size)\n}\n";
+    let new = "    #[test]\n    fn sells() {\n        assert_eq!(price(5), 5);\n    }\n";
+    fixture.write("src/lib.rs", &format!("{helper}{caller}{}", tests(new)));
+    let Some(report) = tried(&fixture, ReportScope::Sample) else {
+        return;
+    };
+    let line = |at: u32| {
+        let own = report.both_sides.iter().filter(|own| own.line == at);
+        own.map(|own| (own.noticed_by.join(" "), own.noticed_before.join(" ")))
+            .collect::<Vec<_>>()
+    };
+    let pair = |now: &str, before: &str| (now.to_owned(), before.to_owned());
+    let (rate, old) = (line(2), line(5));
+    assert!(
+        rate.contains(&pair("tests::sells", "")),
+        "only the new caller shows it: {rate:?}"
+    );
+    assert_eq!(old, [pair("tests::old", "tests::old")]);
+}

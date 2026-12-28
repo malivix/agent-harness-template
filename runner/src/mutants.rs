@@ -4,7 +4,9 @@
 //! copy, so trying one costs a run of its tests and no build. Mutated code runs only inside of a
 //! sandbox of the system.
 
+mod both_sides;
 mod clock;
+mod equal;
 mod go;
 mod list;
 mod mutant;
@@ -27,6 +29,7 @@ mod tries;
 mod trying;
 mod words;
 
+pub use both_sides::BothSides;
 pub use clock::Clock;
 pub use mutant::Mutant;
 pub use mutant_kind::MutantKind;

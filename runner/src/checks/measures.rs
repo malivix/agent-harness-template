@@ -159,18 +159,27 @@ impl AfterRun<'_> {
 }
 
 /// All judged rows of a run whose steps have ended with `steps`, in the order of the catalog.
-/// `None` when the step `measures` judged nothing.
+/// `None` when the step `measures` judged nothing and no check offered an answer.
 pub(crate) fn judge_after<'a>(
     ctx: &CheckContext<'a>,
     steps: &[StepRecord],
 ) -> Option<AfterRun<'a>> {
     let cell = ctx.reading?;
-    let early = cell.judged()?;
+    let evidence = cell.evidence();
+    let early = cell.judged();
+    if early.is_none() && !evidence.iter().any(|own| own.request.is_empty()) {
+        return None;
+    }
     let when = when_of(ctx);
     let (shared, project) = (cell.for_run(when).ok()?, cell.project(when).ok()?);
     let limits = Limits::report(Instant::now() + LATE_TIME);
     let catalog = &project.catalog;
-    let is_late = |row: &&Row| run::is_due(row, when) && !run::is_due_in_step(row, when);
+    // Somebody can name a check whose rows are due in no plain run. Then its answer is judged.
+    let is_offered = |row: &Row| evidence.iter().any(|own| own.is_offered_for(row.id.0));
+    let is_late = |row: &&Row| {
+        let is_late = run::is_due(row, when) && !run::is_due_in_step(row, when);
+        (early.is_some() && is_late) || is_offered(row)
+    };
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
     let runs = Runs {
         steps: steps.to_vec(),
@@ -181,7 +190,6 @@ pub(crate) fn judge_after<'a>(
     } else {
         Err(Reason::UndeclaredFact)
     };
-    let evidence = cell.evidence();
     let commits = commits(shared, &rows, &limits);
     let parts = ViewParts {
         fixtures: fixtures.as_ref().map_err(|reason| *reason),
@@ -191,7 +199,7 @@ pub(crate) fn judge_after<'a>(
     };
     let late = run::run(&parts, &rows, &limits).ok()?;
     let place = |judged: &Judged| catalog.rows().iter().position(|row| row.id == judged.row);
-    let mut all: Vec<Judged> = early.iter().cloned().chain(late).collect();
+    let mut all: Vec<Judged> = early.into_iter().flatten().cloned().chain(late).collect();
     all.sort_by_cached_key(place);
     Some(AfterRun {
         judged: all,

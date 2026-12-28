@@ -6,6 +6,7 @@
 use std::time::{Duration, Instant};
 
 use super::{CheckContext, CheckOutput, CheckRun};
+use crate::adapters;
 use crate::exit::HarnessError;
 use crate::mutants::{self, Ask, Clock, MutantReport, ReportScope, Tries};
 
@@ -59,6 +60,7 @@ pub fn run(ctx: &CheckContext<'_>, check: &mut CheckRun) -> Result<CheckOutput, 
             if let Some(folder) = &check.run_dir {
                 report.write(&folder.join(MutantReport::FILE))?;
             }
+            cell.keep_evidence(adapters::of_mutants(&report));
             check.told = Some(mutants::words(ID, &report));
             // It has looked at the change itself and at each place in it.
             let places = u64::try_from(report.mutants.len()).unwrap_or(u64::MAX);

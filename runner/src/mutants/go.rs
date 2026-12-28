@@ -308,6 +308,16 @@ impl Suite for Go<'_> {
         Some(self.list(first, until))
     }
 
+    fn code(&self, path: &Path, until: Instant) -> Option<String> {
+        let mut go = self.shop.tool("go");
+        go.current_dir(self.shop.room.tree().join(path.parent()?))
+            .args(["build", "-gcflags=-S", "-o"])
+            .arg(self.shop.room.build().join("go-code"))
+            .arg(".");
+        let ended = self.shop.build(&go, &[], until).ok()?;
+        (ended.status == 0).then_some(ended.text)
+    }
+
     fn is_near(&self, test: &Test) -> bool {
         self.programs[test.program].is_near
     }

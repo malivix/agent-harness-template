@@ -13,6 +13,9 @@ const MOST: usize = 60;
 /// How many places a sample has.
 const SAMPLE: usize = 100;
 
+/// How many places of unchanged lines are tried on both sides.
+const UNCHANGED: usize = 30;
+
 /// A place with its number and its file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Numbered {
@@ -31,13 +34,18 @@ pub(super) struct List {
     pub(super) files: Vec<(SourceLanguage, PathBuf, Vec<LineRange>)>,
     /// The names of the tests that the change adds.
     pub(super) new_tests: BTreeSet<String>,
+    /// The change only adds lines to the files with places.
+    pub(super) is_all_new: bool,
     /// How many places are above the limit.
     pub(super) above: usize,
 }
 
 /// The places for `scope`. A change has no limit when `clock` has none.
 pub(super) fn list(set: &SourceSet, scope: ReportScope, clock: Clock) -> List {
-    let mut out = List::default();
+    let mut out = List {
+        is_all_new: scope == ReportScope::Change,
+        ..List::default()
+    };
     let heads = set.files.iter().filter(|file| file.side.has(SideSet::HEAD));
     for file in heads.filter(|file| !file.look.is_link()) {
         let Some(language) = file.language else {
@@ -60,6 +68,7 @@ pub(super) fn list(set: &SourceSet, scope: ReportScope, clock: Clock) -> List {
             continue;
         }
         let path = file.path.to_path_buf();
+        out.is_all_new &= changed.is_some_and(|own| own.removed.is_empty());
         out.files.push((language, path.clone(), lines.to_vec()));
         let is_wanted = |line: u32| scope == ReportScope::Sample || is_in(lines, line);
         let found = places::find(language, &text, &is_wanted).unwrap_or_default();
@@ -70,7 +79,40 @@ pub(super) fn list(set: &SourceSet, scope: ReportScope, clock: Clock) -> List {
             place,
         }));
     }
-    choose(&mut out, scope, clock);
+    let most = match scope {
+        ReportScope::Sample => SAMPLE,
+        ReportScope::Change if clock.is_open() => usize::MAX,
+        ReportScope::Change => MOST,
+    };
+    choose(&mut out, scope, most);
+    out
+}
+
+/// Places on lines that the change left alone, in files that it changed.
+pub(super) fn unchanged(set: &SourceSet) -> List {
+    let mut out = List::default();
+    for changed in set.change.files.iter().filter(|own| !own.added.is_empty()) {
+        let mut files = set.files.iter().filter(|file| file.side.has(SideSet::HEAD));
+        let file = files.find(|file| file.path == changed.path && !file.look.is_link());
+        let Some((file, language)) = file.and_then(|file| Some((file, file.language?))) else {
+            continue;
+        };
+        if !is_product(file) {
+            continue;
+        }
+        let Ok(text) = std::fs::read(set.root.join(&file.path)) else {
+            continue;
+        };
+        let is_wanted = |line: u32| !is_in(&changed.added, line);
+        let found = places::find(language, &text, &is_wanted).unwrap_or_default();
+        out.all.extend(found.into_iter().map(|place| Numbered {
+            id: 0,
+            path: file.path.to_path_buf(),
+            language,
+            place,
+        }));
+    }
+    choose(&mut out, ReportScope::Sample, UNCHANGED);
     out
 }
 
@@ -85,7 +127,7 @@ fn is_product(file: &SourceFile) -> bool {
 }
 
 /// Leaves out what is above the limit, and numbers the rest by path and line.
-fn choose(out: &mut List, scope: ReportScope, clock: Clock) {
+fn choose(out: &mut List, scope: ReportScope, most: usize) {
     let before = out.all.len();
     match scope {
         // The same places as long as their lines stay, and spread over all files.
@@ -93,19 +135,18 @@ fn choose(out: &mut List, scope: ReportScope, clock: Clock) {
             out.all.retain(|own| own.place.edit.is_ok());
             out.all
                 .sort_by_cached_key(|own| mark(&own.path, &own.place));
-            out.all.truncate(SAMPLE);
+            out.all.truncate(most);
         }
-        ReportScope::Change if !clock.is_open() => {
+        ReportScope::Change => {
             // One that cannot be tried takes the place of no other.
             out.all
                 .sort_by_key(|own| (own.place.edit.is_err(), own.place.kind));
             let can = out.all.partition_point(|own| own.place.edit.is_ok());
             let rest = out.all.split_off(can);
-            out.all.truncate(MOST);
+            out.all.truncate(most);
             out.all.extend(rest);
             out.above = before - out.all.len();
         }
-        ReportScope::Change => {}
     }
     out.all.sort_by(|one, two| {
         let key = |own: &Numbered| (own.path.clone(), own.place.line, own.place.kind);

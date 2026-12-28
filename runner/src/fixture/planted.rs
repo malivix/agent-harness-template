@@ -60,6 +60,15 @@ const CASES: &[(&str, Rows)] = &[
         "type-escapes",
         "unsafe-code",
         "unsafe-package"),
+    cases!("mutation":
+        "commit-relevant-mutants",
+        "compiler-equal-mutants",
+        "emptied-functions",
+        "live-mutants-changed-lines",
+        "mutation-score",
+        "pie-sensitivity",
+        "self-witness-share",
+        "subsuming-mutation-score"),
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),

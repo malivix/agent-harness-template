@@ -1,0 +1,20 @@
+# A helper that the change left alone has a new caller, and only its test notices the first change.
+# The look-alike has the same effect before and after.
+
+[any.fault]
+found = ["relevant = 1 of 2 (50 %)"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "both_sides": [{"path": "src/fee.rs", "line": 3, "function": "rate", "noticed_by": ["sells"], "noticed_before": []}, {"path": "src/fee.rs", "line": 4, "function": "rate", "noticed_by": ["old"], "noticed_before": ["old"]}], "mutants": [
+
+]}
+'''
+
+[any.lookalike]
+found = ["relevant = 0 of 2 (0 %)"]
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "both_sides": [{"path": "src/fee.rs", "line": 3, "function": "rate", "noticed_by": ["old"], "noticed_before": ["old"]}, {"path": "src/fee.rs", "line": 4, "function": "rate", "noticed_by": [], "noticed_before": []}], "mutants": [
+
+]}
+'''

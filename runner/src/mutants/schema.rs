@@ -82,6 +82,54 @@ fn close(
     out.spans.push((begin..out.text.len(), id));
 }
 
+/// `text` with the mutant alone and without the switch.
+pub(super) fn apply(language: SourceLanguage, text: &str, own: &Edit) -> String {
+    let is_python = language == SourceLanguage::Python;
+    let code = &text[own.whole.clone()];
+    let new = match &own.shape {
+        Shape::Return(value) if value.starts_with("var ") => format!("{value}; "),
+        Shape::Return(value) if is_python => format!("return {value}\n{}", margin(own, text)),
+        Shape::Return(value) => format!("return {value}; "),
+        Shape::Instead(other) => format!("({other})"),
+        Shape::Turned if is_python => format!("(not ({code}))"),
+        Shape::Turned => format!("!({code})"),
+        Shape::LeftOut if is_python => "None".to_owned(),
+        Shape::LeftOut => "{}".to_owned(),
+    };
+    replaced(text, own, &new)
+}
+
+/// `text` with the end of the program at the place of the mutant.
+pub(super) fn apply_end(language: SourceLanguage, text: &str, own: &Edit) -> String {
+    let is_value = matches!(own.shape, Shape::Instead(_) | Shape::Turned);
+    let new = match (language, is_value) {
+        (SourceLanguage::Python, true) => "(1 / 0)".to_owned(),
+        (SourceLanguage::Python, false) if own.whole.is_empty() => {
+            format!("raise SystemExit\n{}", margin(own, text))
+        }
+        (SourceLanguage::Python, false) => "exit(77)".to_owned(),
+        (SourceLanguage::Go, true) => "func() bool { panic(77) }()".to_owned(),
+        (SourceLanguage::Go, false) => "panic(77); ".to_owned(),
+        (_, true) => "std::process::abort()".to_owned(),
+        (_, false) => "{ std::process::abort(); } ".to_owned(),
+    };
+    replaced(text, own, &new)
+}
+
+fn replaced(text: &str, own: &Edit, new: &str) -> String {
+    format!(
+        "{}{new}{}",
+        &text[..own.whole.start],
+        &text[own.whole.end..]
+    )
+}
+
+/// The space before the first statement of a function in Python.
+fn margin<'a>(own: &Edit, text: &'a str) -> &'a str {
+    let start = text[..own.whole.start].rfind('\n').map_or(0, |at| at + 1);
+    &text[start..own.whole.start]
+}
+
 /// The text before and behind the code that a mutant is about.
 fn around(language: SourceLanguage, id: u32, own: &Edit, text: &str) -> (String, String) {
     let pair = |before: String, behind: &str| (before, behind.to_owned());
@@ -89,8 +137,7 @@ fn around(language: SourceLanguage, id: u32, own: &Edit, text: &str) -> (String,
     if language == SourceLanguage::Python {
         return match &own.shape {
             Shape::Return(value) => {
-                let start = text[..own.whole.start].rfind('\n').map_or(0, |at| at + 1);
-                let margin = &text[start..own.whole.start];
+                let margin = margin(own, text);
                 pair(
                     format!("if _zz_mutants.on({id}): return {value}\n{margin}"),
                     "",

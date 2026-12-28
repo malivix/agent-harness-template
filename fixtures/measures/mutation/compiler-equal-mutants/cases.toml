@@ -1,0 +1,21 @@
+# The compiler makes the same program from one survivor. In the look-alike it makes another one.
+
+[any.fault]
+found = ["equal = at least 1"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "compared": 2, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "equal", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''
+
+[any.lookalike]
+found = ["equal = at least 0"]
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "compared": 2, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''

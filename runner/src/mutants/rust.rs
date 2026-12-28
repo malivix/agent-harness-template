@@ -464,6 +464,34 @@ impl Suite for Rust<'_> {
         Some(self.list(first, until))
     }
 
+    fn code(&self, path: &Path, until: Instant) -> Option<String> {
+        let spaces = self.workspaces.iter();
+        let all = spaces.flat_map(|space| space.crates.iter().map(move |own| (space, own)));
+        let near = all.filter(|(_, package)| path.starts_with(&package.folder));
+        let (space, own) = near.max_by_key(|(_, package)| package.folder.as_os_str().len())?;
+        self.lock(space, until).ok()?;
+        let file = self.shop.room.build().join("code.s");
+        let _old = std::fs::remove_file(&file);
+        let mut emit = std::ffi::OsString::from("--emit=asm=");
+        emit.push(&file);
+        let mut cargo = self.shop.tool("cargo");
+        cargo
+            .current_dir(self.shop.room.tree().join(&space.folder))
+            .env(
+                "RUSTC_WORKSPACE_WRAPPER",
+                self.shop.room.build().join("wrap"),
+            )
+            .args(["rustc", "--offline", "--locked", "--lib", "-p", &own.name])
+            .arg("--")
+            .arg(emit)
+            .args(["-Copt-level=2", "-Ccodegen-units=1", "-Cdebuginfo=0"])
+            // Else a small function has no code of its own.
+            .arg("-Clink-dead-code");
+        let ended = self.shop.build(&cargo, &[], until).ok()?;
+        let text = std::fs::read_to_string(&file).ok()?;
+        (ended.status == 0).then_some(text)
+    }
+
     fn is_near(&self, test: &Test) -> bool {
         self.near.iter().any(|near| {
             let rest = test.name.strip_prefix(near.as_str());

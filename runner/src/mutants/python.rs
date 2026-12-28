@@ -21,6 +21,7 @@ use server::{Server, Servers};
 
 const SWITCH: &str = include_str!("python/switch.py.txt");
 const PLUGIN: &str = include_str!("python/plugin.py.txt");
+const CODE: &str = include_str!("python/code.py");
 const START: &str = include_str!("python/start.py.txt");
 
 /// Files that stand at the top of a project.
@@ -91,7 +92,7 @@ impl<'a> Python<'a> {
                 continue;
             }
             projects.push(Project {
-                python: python_of(shop.checkout, &folder),
+                python: python_of(shop.tools, &folder),
                 folder,
                 from: from.into_iter().collect(),
                 without: Vec::new(),
@@ -409,6 +410,14 @@ impl Suite for Python<'_> {
             }
         }
         all
+    }
+
+    fn code(&self, path: &Path, until: Instant) -> Option<String> {
+        let mut command = self.shop.tool(&self.projects.first()?.python);
+        command.args(["-c", CODE]).arg(path);
+        command.current_dir(self.shop.room.tree());
+        let ended = self.shop.build(&command, &[], until).ok()?;
+        (ended.status == 0).then_some(ended.text)
     }
 
     fn fault(&self) -> Option<Refusal> {

@@ -13,7 +13,10 @@ use super::schema::{self, Written};
 use super::shop::Shop;
 use super::suite::{Built, Stop, Suite};
 use super::trying::{self, Plan, Tried};
-use super::{Clock, Mutant, MutantReport, MutantState, Refusal, ReportScope, Room, room, rust};
+use super::{
+    Clock, Mutant, MutantReport, MutantState, Refusal, ReportScope, Room, both_sides, equal, room,
+    rust,
+};
 use crate::engine::answer::Reason;
 use crate::engine::facts::{SideSet, SourceLanguage, SourceSet};
 
@@ -74,24 +77,26 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
         room: &room,
         sandbox: &sandbox,
         checkout: &checkout,
+        tools: &checkout,
         threads: std::thread::available_parallelism().map_or(2, NonZero::get),
     };
-    let mut groups: BTreeMap<Language, Vec<&Numbered>> = BTreeMap::new();
-    for own in &found.all {
-        groups
-            .entry(Language::of(own.language))
-            .or_default()
-            .push(own);
-    }
+    let groups = Language::groups(&found.all);
+    let files = files_of(set);
+    report.is_all_new = found.is_all_new;
     let mut refusals = Vec::new();
     let count = groups.len();
     for (at, (language, own)) in groups.into_iter().enumerate() {
         let clock = ask.clock.part(u32::try_from(count - at).unwrap_or(1));
         let work = Work {
             shop: &shop,
-            ask,
+            files: &files,
             found: &found,
+            stop: match ask.scope {
+                ReportScope::Change => Stop::AtFirst,
+                ReportScope::Sample => Stop::AtEnd,
+            },
             clock,
+            compares: ask.scope == ReportScope::Sample || ask.clock.is_open(),
         };
         match work.language(language, &own) {
             Ok(tried) => add(&mut report, &own, &tried, &found.new_tests),
@@ -112,12 +117,15 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
         return Err(first);
     }
     report.mutants.sort_by_key(|own| own.id);
+    if ask.scope == ReportScope::Sample {
+        report.both_sides = both_sides::run(set, &shop, &parent, ask.clock);
+    }
     Ok(report)
 }
 
 /// The languages that differ in how tests run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Language {
+pub(super) enum Language {
     Rust,
     Python,
     Go,
@@ -134,6 +142,15 @@ impl Language {
                 Self::TypeScript
             }
         }
+    }
+
+    /// The places of each language.
+    pub(super) fn groups(all: &[Numbered]) -> BTreeMap<Self, Vec<&Numbered>> {
+        let mut groups: BTreeMap<Self, Vec<&Numbered>> = BTreeMap::new();
+        for own in all {
+            groups.entry(Self::of(own.language)).or_default().push(own);
+        }
+        groups
     }
 
     fn name(self) -> &'static str {
@@ -160,11 +177,22 @@ fn tree_of(root: &Path, commit: &str) -> Option<String> {
 }
 
 /// All that the work on one language needs.
-struct Work<'a> {
-    shop: &'a Shop<'a>,
-    ask: &'a Ask<'a>,
-    found: &'a List,
-    clock: Clock,
+pub(super) struct Work<'a> {
+    pub(super) shop: &'a Shop<'a>,
+    /// The files of the checkout.
+    pub(super) files: &'a BTreeSet<PathBuf>,
+    pub(super) found: &'a List,
+    pub(super) stop: Stop,
+    pub(super) clock: Clock,
+    /// Whether the compiler is asked about the survivors.
+    pub(super) compares: bool,
+}
+
+/// The files that are there now.
+pub(super) fn files_of(set: &SourceSet) -> BTreeSet<PathBuf> {
+    let heads = set.files.iter();
+    let heads = heads.filter(|file| file.side.has(SideSet::HEAD));
+    heads.map(|file| file.path.to_path_buf()).collect()
 }
 
 impl Work<'_> {
@@ -181,7 +209,11 @@ impl Work<'_> {
         }
     }
 
-    fn language(&self, language: Language, places: &[&Numbered]) -> Result<Tried, Refusal> {
+    pub(super) fn language(
+        &self,
+        language: Language,
+        places: &[&Numbered],
+    ) -> Result<Tried, Refusal> {
         let mut suite = self.suite(language)?;
         let built = self.build(&mut *suite, places)?;
         let mut order: Vec<&&Numbered> = places
@@ -195,33 +227,55 @@ impl Work<'_> {
         let old: BTreeMap<String, f64> = old
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        let stop = match self.ask.scope {
-            ReportScope::Change => Stop::AtFirst,
-            ReportScope::Sample => Stop::AtEnd,
-        };
         let plan = Plan {
             mutants: &order,
             new_tests: &self.found.new_tests,
-            stop,
+            stop: self.stop,
             clock: self.clock,
             seconds: &old,
             threads: self.shop.threads,
         };
-        let tried = trying::run(&mut *suite, &plan)?;
+        let mut tried = trying::run(&mut *suite, &plan)?;
         let mut times = old;
         times.extend(tried.seconds.clone());
         if let Ok(text) = serde_json::to_string(&times) {
             self.shop.room.keep_note(&note, &text);
         }
+        if self.compares {
+            self.compare(&*suite, places, &mut tried)?;
+        }
         Ok(tried)
+    }
+
+    /// Takes the survivors out that the compiler makes the same program from.
+    fn compare(
+        &self,
+        suite: &dyn Suite,
+        places: &[&Numbered],
+        tried: &mut Tried,
+    ) -> Result<(), Refusal> {
+        let survived = |own: &&&Numbered| {
+            let answer = tried.answers.get(&own.id);
+            answer.is_some_and(|answer| answer.state == MutantState::Survived)
+        };
+        let survivors: Vec<&Numbered> = places.iter().filter(survived).copied().collect();
+        if !survivors.is_empty() {
+            let root = self.shop.checkout;
+            self.shop.room.copy(root, self.files, &BTreeMap::new())?;
+        }
+        let (equal, count) = equal::find(suite, self.shop, &survivors, self.clock.end());
+        tried.compared = Some(count);
+        for id in equal {
+            if let Some(answer) = tried.answers.get_mut(&id) {
+                answer.state = MutantState::Equal;
+            }
+        }
+        Ok(())
     }
 
     /// Builds the tests with as many mutants as the compiler takes, and gives their numbers.
     fn build(&self, suite: &mut dyn Suite, places: &[&Numbered]) -> Result<BTreeSet<u32>, Refusal> {
         let root = self.shop.checkout;
-        let heads = self.ask.sources.files.iter();
-        let heads = heads.filter(|file| file.side.has(SideSet::HEAD));
-        let files: BTreeSet<PathBuf> = heads.map(|file| file.path.to_path_buf()).collect();
         let mut kept: BTreeMap<u32, (&Numbered, &Edit)> = BTreeMap::new();
         for own in places {
             if let Ok(edit) = &own.place.edit {
@@ -251,7 +305,7 @@ impl Work<'_> {
                 kept.remove(id);
             }
             suite.add_switch(&mut texts)?;
-            self.shop.room.copy(root, &files, &texts)?;
+            self.shop.room.copy(root, self.files, &texts)?;
             let refused = match suite.build(self.clock.end())? {
                 Built::Ready => return Ok(kept.into_keys().collect()),
                 Built::Refused(bytes) => bytes,
@@ -305,6 +359,9 @@ fn add(
     report.tests_asked += count(tried.asked);
     report.tests_all += count(tried.tests.len() - tried.ignored);
     report.tests_left_out |= tried.is_part;
+    if let Some(compared) = tried.compared {
+        *report.compared.get_or_insert(0) += count(compared);
+    }
     report.tests_failing.extend(tried.failing.iter().cloned());
     let names = |tests: &[usize]| -> Vec<String> {
         tests

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Mutant, ReportScope};
+use super::{BothSides, Mutant, ReportScope};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 
@@ -33,6 +33,16 @@ pub struct MutantReport {
     /// Tests that fail on the code as it is, so they said nothing.
     #[serde(default)]
     pub tests_failing: Vec<String>,
+    /// The change only adds code, so no old test can know it.
+    #[serde(default)]
+    pub is_all_new: bool,
+    /// For how many survivors the compiler was asked whether they are the same program. `None` when
+    /// it was not asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<u32>,
+    /// Mutants of unchanged lines in changed files, tried before and after the change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub both_sides: Vec<BothSides>,
     /// Languages with changed lines that were not tried, each with the reason.
     #[serde(default)]
     pub left_out: Vec<(String, String)>,
@@ -59,6 +69,9 @@ impl MutantReport {
             tests_left_out: false,
             above_limit: 0,
             tests_failing: Vec::new(),
+            is_all_new: false,
+            compared: None,
+            both_sides: Vec::new(),
             left_out: Vec::new(),
             mutants: Vec::new(),
         }
@@ -83,18 +96,34 @@ impl MutantReport {
     /// # Errors
     ///
     /// [`Reason::ToolAbsent`] when there is none, [`Reason::TooLarge`] above 64 MiB, and
-    /// [`Reason::ToolFailed`] for a cut one or another form.
+    /// the reasons of [`MutantReport::parse`].
     pub fn read(path: &Path) -> Result<Self, Reason> {
         let meta = path.metadata().map_err(|_error| Reason::ToolAbsent)?;
         if meta.len() > BYTES {
             return Err(Reason::TooLarge);
         }
         let text = std::fs::read(path).map_err(|_error| Reason::Unreadable)?;
-        let found: Self = serde_json::from_slice(&text).map_err(|_error| Reason::ToolFailed)?;
+        Self::parse(&text)
+    }
+
+    /// Reads the text of a report.
+    ///
+    /// # Errors
+    ///
+    /// [`Reason::ReportCut`] for one that ends too early, and [`Reason::UnknownForm`] for another
+    /// form.
+    pub fn parse(text: &[u8]) -> Result<Self, Reason> {
+        let found: Self = serde_json::from_slice(text).map_err(|error| {
+            if error.is_eof() {
+                Reason::ReportCut
+            } else {
+                Reason::UnknownForm
+            }
+        })?;
         if found.format == Self::FORMAT {
             Ok(found)
         } else {
-            Err(Reason::ToolFailed)
+            Err(Reason::UnknownForm)
         }
     }
 }
@@ -131,8 +160,8 @@ mod tests {
         assert_eq!(own.kind, MutantKind::LeftOutCall);
         assert_eq!(own.state, MutantState::NotTried);
         assert_eq!((report.tests_asked, report.tests_all), (2, 3));
-        assert_eq!(read("cut.json"), Err(Reason::ToolFailed));
-        assert_eq!(read("later.json"), Err(Reason::ToolFailed));
+        assert_eq!(read("cut.json"), Err(Reason::ReportCut));
+        assert_eq!(read("later.json"), Err(Reason::UnknownForm));
         assert_eq!(read("none.json"), Err(Reason::ToolAbsent));
     }
 }

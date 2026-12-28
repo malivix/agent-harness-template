@@ -1,0 +1,20 @@
+# Two tests see another value, and a limit behind it hides that from both. In the look-alike no test
+# runs the place, so nothing is said about the other two shares.
+
+[any.fault]
+found = ["run = 3 of 4 (75 %)", "see another value = 2 of 3 (66.67 %)", "fail = 0 of 2 (0 %)"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a", "b", "c"], "noticed_by": [], "new_tests_only": false, "infected": 2}
+]}
+'''
+
+[any.lookalike]
+found = ["run = 0 of 4 (0 %)"]
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "unreached", "reached_by": [], "noticed_by": [], "new_tests_only": false, "infected": 0}
+]}
+'''

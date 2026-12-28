@@ -61,7 +61,7 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 
 ### GIT-06 Pull requests stay small
 
-- Rule: Keep a pull request under the QM-92 size, without lock files, snapshots and generated files. A larger one needs a `Large-change:` trailer and the reviewer's acceptance, not the owner's.
+- Rule: Keep a pull request under the QM-92 size, without lock files, snapshots and generated files. A larger one needs a `Large-change:` trailer with the reason. If the change gets a review, the reviewer must accept it, not the owner.
 
 ### GIT-07 The pull request body carries the evidence
 

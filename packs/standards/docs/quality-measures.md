@@ -59,7 +59,7 @@ These limits lack evidence. An ADR can lower QM-10 to 60 and QM-12 to 4.
 | QM-40.disclosed | The same, with the trailer | harness, git | fast | report | none | `test-integrity` |
 | QM-40 | A test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base | the lister | full | report | 0 | `test-lists` |
 
-QM-40 findings never fail the run. The trailer discloses a weakened test and never approves it: the independent review decides. `test-integrity` compares the text of the changed tests in Rust, Python, JavaScript, TypeScript and Go: files whose name or folder says `test`, `spec` or `e2e`, and Rust test code. It does not read an expected value in a constant, a table or a snapshot file, and an assertion that moves to another test is no finding.
+QM-40 findings never fail the run. The trailer discloses a weakened test and never approves it: the reviewer decides, or the owner when the change gets no review. `test-integrity` compares the text of the changed tests in Rust, Python, JavaScript, TypeScript and Go: files whose name or folder says `test`, `spec` or `e2e`, and Rust test code. It does not read an expected value in a constant, a table or a snapshot file, and an assertion that moves to another test is no finding.
 
 ### 3.6 Test strength and input space
 

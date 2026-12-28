@@ -4,7 +4,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 ## Next
 
-- **Agents ask for an independent review only where the risk is high:** security, money, concurrency, and code that deletes, overwrites or migrates stored data. In a trial of 0.7.0 on small changes, agents took 2.4 times as long as without a harness, and every one of them started a reviewer. The review and its repairs were a large part of that time. The price: a fault in a removal, a public interface, a rule used in two places, or agent, harness and CI files now meets only the checks. Ask for a review when you want one there. How much time this saves is not measured yet.
+- **Agents ask for an independent review only where the risk is high:** security, money, concurrency, and code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. In a trial of 0.7.0 on small changes, agents took 2.4 times as long as without a harness, and every one of them started a reviewer. The review and its repairs were a large part of that time. The price: a fault in a removal, a public interface, a rule used in two places, or agent, harness and CI files now meets only the checks. Ask for a review when you want one there. How much time this saves is not measured yet.
 
 ## 0.7.0 (2026-12-28)
 

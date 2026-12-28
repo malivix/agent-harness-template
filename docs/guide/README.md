@@ -104,7 +104,7 @@ flowchart LR
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
-| Which changes need a review | Risky ones only: security, money, concurrency, and code that deletes, overwrites or migrates stored data. Ask for a review when you want one for another change. |
+| Which changes need a review | Risky ones only: security, money, concurrency, and code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. Ask for a review when you want one for another change. |
 | A decision for the owner | The agent names it in its report and continues. |
 | Nothing can continue, or the spec is wrong | `harness blocked "<reason>"` |
 

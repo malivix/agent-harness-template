@@ -30,7 +30,7 @@
 ## Done means
 
 1. Run `{{runner}} verify` once before handover. It must end with `verify passed`. Commit.
-2. Use the `review-change` skill, even if you cannot commit, only for changes to security, money, concurrency, or code that deletes, overwrites or migrates stored data. Review nothing else unless asked.
+2. Use the `review-change` skill, even if you cannot commit, only for changes to security, money, concurrency, or code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. Review nothing else unless asked.
 3. With a remote, open a pull request (`ship-a-change` skill). Start the next task while CI runs.
 4. Report in at most 100 plain words: what each change does for the user, merged or not; what you checked and did not; what the owner must decide.
 <!-- harness:managed:end -->

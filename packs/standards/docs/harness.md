@@ -279,7 +279,7 @@ For a pull request, CI runs `commits`, `test-integrity`, `test-lists`, `protecte
 - With a local runner crate, CI builds the runner at the merge base within 1800 s, unless its release build has the same sources (R-376). A failed build gives `merge-base-build` and exit 4.
 - A **core path** is a `[critical]` path of `harness/policy.toml`, a pack build input such as a lockfile, or a path of the compiled minimum: the policy, gate, quality, tool and project files, workflows, `CODEOWNERS` and `.githooks/`.
 
-Ordinary checks and tool settings have no such protection. The independent review covers them.
+Ordinary checks and tool settings have no such protection. A change to them needs no review by default: name it in the pull request, and ask for a review when it makes a check weaker.
 
 ### 12.2 Owner approval at the head commit
 

@@ -24,7 +24,7 @@
 //! branch code builds it first: `build.rs`, the branch cargo config and `tools install`. That
 //! code can skip the merge-base run or write `$CARGO_HOME/config.toml`, which the merge-base
 //! build still reads. Such a change touches a core path, which `protected-diff` reports as
-//! `QM-108.core`; the independent review is the stop.
+//! `QM-108.core`; only a person or a review on request stops it.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

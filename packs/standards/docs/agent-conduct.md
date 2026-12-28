@@ -1,6 +1,6 @@
 # Agent conduct
 
-Status: **Decided**, except the tiers and the risky change: **Proposed**
+Status: **Decided**, except the tiers and what counts as data loss in a risky change: **Proposed**
 Owner: the owner
 Date: 2026-12-23
 
@@ -20,7 +20,7 @@ Act first. Ask only for what this table gives to the owner. `harness/policy.toml
 - When nobody can answer, a T3 or T4 act counts as refused: queue it and continue. For a choice within T0 to T2, take the option that is easy to undo and record it.
 - Protected files need no extra approval. Review them in the pull request.
 
-A **risky change** touches security, money, concurrency, or code that deletes, overwrites or migrates stored data. It needs one independent review. Every other change needs none, unless the owner asks for one.
+A **risky change** touches security, money, concurrency, or code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. It needs one independent review. Every other change needs none, unless the owner asks for one.
 
 ## Rules
 

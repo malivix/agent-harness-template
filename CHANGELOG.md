@@ -28,6 +28,7 @@ A plain `harness verify` has no new check. What is new runs only when you ask fo
 
 **What is better**
 
+- The program that CI builds from source is about half as large, because it holds no symbols. Packed, it had grown above the 16 MiB that a prepared worker restores.
 - When a change leaves a test check in `harness/gates.toml` but gives it a `uses` or `when_changed` that fits nothing, `harness verify` warns and names it. Before, it said only "not set up".
 - `harness upgrade` no longer asks for two pull requests after the first one is merged.
 - `generated-drift` names a line below the block of `harness sync` in `CODEOWNERS` that takes a protected path away from the owner. It is a note and fails nothing.

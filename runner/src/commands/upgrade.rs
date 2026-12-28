@@ -257,7 +257,10 @@ fn notices(
         Some(text) => Ok(Project::parse(text, &root.join(FILE))?),
         None => Project::load(root),
     };
-    let pins = project.as_ref().ok().map(|own| pins_for(own, source, from));
+    let pins = project.as_ref().ok().map(|own| {
+        let merged = merged_install_line(root, own);
+        pins_for(own, &merged, source, from)
+    });
     let ci = ci_notice(root, project.as_ref().ok());
     let mut lines = policy_notice::with_project(root, source, project);
     let pins = match pins.transpose() {
@@ -434,8 +437,9 @@ struct Pins {
     set: Vec<(&'static str, &'static str, String)>,
     /// Each pin that only the project knows.
     open: Vec<String>,
-    /// The version that a line of the project's own must install, in a pull request before this one.
-    first: Option<String>,
+    /// The version that a line of the project's own must install, in a pull request before this one,
+    /// and whether that line says which version it installs.
+    first: Option<(String, bool)>,
 }
 
 impl Pins {
@@ -455,12 +459,17 @@ impl Pins {
                 self.open.join(", ")
             )
         });
-        let first = self.first.as_ref().map(|new| {
+        let first = self.first.as_ref().map(|(new, says)| {
+            let done = if *says {
+                String::new()
+            } else {
+                format!(". When it already installs {new}, the first is done")
+            };
             format!(
                 "upgrade: this needs two pull requests, because CI installs the runner with a line \
                  of your own and takes it from the default branch. In the first, change only \
                  install_harness under [ci] in harness/project.toml, so that it installs {new}, \
-                 and merge it. The upgrade is the second; until then CI installs the old runner"
+                 and merge it. The upgrade is the second; until then CI installs the old runner{done}"
             )
         });
         set.chain(open).chain(first).collect()
@@ -480,13 +489,46 @@ impl Pins {
     }
 }
 
-/// The pins that `project` needs for `source`. `from` is the version of the lock.
+/// The install line that CI takes for a pull request of this branch: the one at its merge base. A
+/// project without Git or without that commit has only its own.
+fn merged_install_line(root: &Path, project: &crate::config::project::Project) -> String {
+    let own = &project.ci.install_harness;
+    if own.trim().is_empty() || !root.join(".git").exists() {
+        return own.clone();
+    }
+    let base = crate::git::merge_base(root, project.default_branch());
+    let base = base.ok().flatten();
+    let trusted = crate::config::project::Project::load_trusted(root, base.as_deref(), project);
+    trusted.map_or_else(|_unread| own.clone(), |found| found.ci.install_harness)
+}
+
+/// Whether a line of the project's own installs the version `new`. `None` when it names no version
+/// and no commit, such as `make install-harness`.
+fn line_installs(line: &str, new: &str, commit: Option<&str>) -> Option<bool> {
+    use crate::config::project::pins::{is_commit, is_version};
+    let words = line.split(|sign: char| !(sign.is_ascii_alphanumeric() || ".-".contains(sign)));
+    let mut known = None;
+    for word in words.map(|word| word.trim_matches(['.', '-'])) {
+        let is_new = word.strip_prefix('v').unwrap_or(word) == new || Some(word) == commit;
+        if is_new {
+            return Some(true);
+        }
+        if is_version(word) || is_commit(word) {
+            known = Some(false);
+        }
+    }
+    known
+}
+
+/// The pins that `project` needs for `source`. `from` is the version of the lock and `merged` the
+/// install line of [`merged_install_line`].
 ///
 /// # Errors
 ///
 /// Returns the line that says that this template folder is older than the pinned runner.
 fn pins_for(
     project: &crate::config::project::Project,
+    merged: &str,
     source: &Source,
     from: &str,
 ) -> Result<Pins, String> {
@@ -529,7 +571,10 @@ fn pins_for(
                 pins.open
                     .push(format!("in install_harness under [ci] {tag}"));
             }
-            (None, _) if due => pins.first = Some(new.clone()),
+            (None, commit) if due => {
+                let done = line_installs(merged, new, commit.as_deref());
+                pins.first = (done != Some(true)).then(|| (new.clone(), done.is_some()));
+            }
             _ => {}
         }
     } else if installs && let Some(commit) = commit_in(&harness.template_repo, source) {

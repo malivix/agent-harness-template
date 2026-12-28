@@ -1,10 +1,12 @@
 //! The `Suite` trait: the tests of a project in one language, with the mutants behind their switch.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::Refusal;
+use super::list::Numbered;
+use super::sandbox::Localhost;
 
 /// One test.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +49,8 @@ pub(super) struct Reach {
     pub(super) infected: Vec<(u32, usize)>,
     /// The tests that the project itself leaves out.
     pub(super) ignored: Vec<usize>,
+    /// The tests that ran and left a part of themselves out.
+    pub(super) partly: Vec<usize>,
     /// The tests that said nothing before the program was stopped or broke, in the order in which
     /// they start.
     pub(super) lost: Vec<usize>,
@@ -71,6 +75,23 @@ pub(super) struct Attempt {
     pub(super) end: End,
 }
 
+/// Tests that take longer to build.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct More {
+    pub(super) tests: Vec<Test>,
+    /// Not all could be built in time.
+    pub(super) is_late: bool,
+}
+
+/// The mutants about which tests alone cannot say all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Marks {
+    /// They stand where a build can leave the code out. One that nobody runs was perhaps not built.
+    pub(super) conditional: BTreeSet<u32>,
+    /// They also run while other code is built, and there they are off.
+    pub(super) at_build: BTreeSet<u32>,
+}
+
 /// When a run of tests may end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Stop {
@@ -92,15 +113,36 @@ pub(super) trait Suite {
     /// The tests in what was built.
     fn tests(&mut self, until: Instant) -> Result<Vec<Test>, Refusal>;
 
-    /// More tests, which take longer to build. `None` when there are none, and `Some` of an empty
-    /// list when they could not be built in time.
-    fn more(&mut self, _until: Instant) -> Option<Vec<Test>> {
-        None
+    /// More tests, which take longer to build.
+    fn more(&mut self, _until: Instant) -> More {
+        More::default()
     }
 
     /// The parts of the tests that do not load, so that nobody can ask them.
     fn unloaded(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Other tests that are there and that nobody asks, each in a few words with the reason. As long as
+    /// there is one, no mutant is called unnoticed.
+    fn unasked(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The names by which a script or another language starts or loads what is tested.
+    fn names(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
+    /// What is special about some of the `places`.
+    fn marks(&self, _places: &[&Numbered]) -> Marks {
+        Marks::default()
+    }
+
+    /// Lets the tests reach this computer over the network from now on, or no longer. False when
+    /// that makes no difference.
+    fn set_localhost(&self, _to: Localhost) -> bool {
+        false
     }
 
     /// True for a test that stands beside the changed code.

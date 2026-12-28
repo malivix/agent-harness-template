@@ -1,12 +1,13 @@
 //! The `Shop` type: runs the tools and tests of a project in the sandbox of its room.
 
+use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-use super::Room;
-use super::sandbox::Sandbox;
+use super::sandbox::{Localhost, Sandbox};
+use super::{Refusal, Room};
 use crate::adapters::overlay::guarded::{self, Ended};
 use crate::engine::answer::Reason;
 
@@ -21,7 +22,12 @@ pub(super) struct Shop<'a> {
     pub(super) tools: &'a Path,
     /// How many tests run side by side.
     pub(super) threads: usize,
+    /// A tool or test has met a disk without room.
+    pub(super) is_full: Cell<bool>,
 }
+
+/// What the system says when nothing more fits on a disk.
+const NO_SPACE: &str = "No space left on device";
 
 impl Shop<'_> {
     /// A command whose home and temporary folder are in the room, and which asks no server. The
@@ -57,6 +63,26 @@ impl Shop<'_> {
         command
     }
 
+    /// The file that tells a program without its variables which mutant is on.
+    pub(super) fn switch(&self) -> PathBuf {
+        self.room.run().join("switch")
+    }
+
+    /// The path of [`Shop::switch`] as a text in the code of Rust and Go.
+    pub(super) fn switch_text(&self) -> String {
+        serde_json::Value::from(self.switch().to_string_lossy()).to_string()
+    }
+
+    /// Empties what the last tests wrote and turns `mutant` on for the next ones, or none for 0. They
+    /// note what they reach in the file `reach`.
+    pub(super) fn ready(&self, mutant: u32, reach: Option<&Path>) -> Result<(), Refusal> {
+        self.room.clean()?;
+        let reach = reach.map(Path::display).map(|own| own.to_string());
+        let text = format!("{mutant}\n{}\n", reach.unwrap_or_default());
+        let done = self.room.put(&self.switch(), text.as_bytes());
+        done.map_err(|error| Refusal::new(error.to_string(), ""))
+    }
+
     /// Runs a tool that builds: it writes in `build` and in the folders `more`.
     pub(super) fn build(
         &self,
@@ -67,15 +93,40 @@ impl Shop<'_> {
         let mut open = vec![self.room.build(), self.room.run()];
         open.extend([self.room.home(), self.room.tmp()]);
         open.extend(more.iter().cloned());
+        self.make(&open).map_err(|_error| self.failed())?;
         let held = self.sandbox.hold(command, &open);
-        guarded::run(&held, &self.room.log(), until)
+        let ended = guarded::run(&held, &self.room.log(), until);
+        match &ended {
+            Ok(own) if own.status != 0 && own.text.contains(NO_SPACE) => self.is_full.set(true),
+            Err(Reason::ToolFailed) => return Err(self.failed()),
+            _ => {}
+        }
+        ended
+    }
+
+    /// Makes the folders in which a program may write. One that is a link would open another folder.
+    fn make(&self, open: &[PathBuf]) -> std::io::Result<()> {
+        open.iter()
+            .try_for_each(|folder| self.room.folder_at(folder))
+    }
+
+    /// The reason for a program that did not start. A full disk is the usual one.
+    fn failed(&self) -> Reason {
+        self.is_full.set(self.is_full.get() || self.room.is_full());
+        Reason::ToolFailed
+    }
+
+    /// See [`Suite::set_localhost`](super::suite::Suite::set_localhost).
+    pub(super) fn set_localhost(&self, to: Localhost) -> bool {
+        self.sandbox.set_localhost(to)
     }
 
     /// The command in the sandbox of tests, and a folder `name` for its log. For a program that runs
     /// beside others.
     pub(super) fn held(&self, command: &Command, name: &str) -> Option<(Command, PathBuf)> {
         let log = self.room.log().join(name);
-        std::fs::create_dir_all(&log).ok()?;
+        self.room.folder_at(&log).ok()?;
+        self.make(&self.open()).ok()?;
         Some((self.sandbox.hold(command, &self.open()), log))
     }
 
@@ -99,14 +150,22 @@ impl Shop<'_> {
     ) -> (String, Result<i32, Reason>) {
         let mut open = self.open();
         open.extend(more.iter().cloned());
+        if self.make(&open).is_err() {
+            return (String::new(), Err(self.failed()));
+        }
         let held = self.sandbox.hold(command, &open);
-        match guarded::watch(&held, &self.room.log(), until, is_enough) {
+        let (text, status) = match guarded::watch(&held, &self.room.log(), until, is_enough) {
             Ok(ended) => (ended.text, Ok(ended.status)),
             Err(reason) => {
                 let text = std::fs::read(self.room.log().join("output")).unwrap_or_default();
                 (String::from_utf8_lossy(&text).into_owned(), Err(reason))
             }
+        };
+        // A test can write these words for a reason of its own.
+        if text.contains(NO_SPACE) && self.room.is_full() {
+            self.is_full.set(true);
         }
+        (text, status)
     }
 }
 

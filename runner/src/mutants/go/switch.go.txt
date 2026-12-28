@@ -2,14 +2,26 @@
 import (
 	zzos "os"
 	zzstrconv "strconv"
+	zzstrings "strings"
 	zzsync "sync"
 )
 
 var (
-	zzMutant, _ = zzstrconv.Atoi(zzos.Getenv("HARNESS_MUTANT"))
-	zzReach     = zzos.Getenv("HARNESS_REACH")
-	zzSeen      zzsync.Map
+	zzMutant, zzReach = zzSaid()
+	zzSeen            zzsync.Map
 )
+
+// A test can start a program without its variables. The file says the same.
+func zzSaid() (int, string) {
+	which, hasOne := zzos.LookupEnv("HARNESS_MUTANT")
+	reach, hasOther := zzos.LookupEnv("HARNESS_REACH")
+	if !hasOne && !hasOther {
+		text, _ := zzos.ReadFile(@FILE@)
+		which, reach, _ = zzstrings.Cut(string(text), "\n")
+	}
+	id, _ := zzstrconv.Atoi(which)
+	return id, zzstrings.TrimSpace(reach)
+}
 
 func zzMutantOn(id int) bool {
 	if zzReach == "" {

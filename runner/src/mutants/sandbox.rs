@@ -2,11 +2,13 @@
 //!
 //! A mutant can delete a folder above the right one, or send where it should not. The build runs in
 //! the sandbox too, because a build script is code of the project. All is read-only but the folders
-//! that are named. A program reaches only this computer, and signals only what runs beside it.
+//! that are named. A program reaches no other computer, and signals only what runs beside it. On macOS
+//! it reaches this computer over the network only after a test has shown that it needs that.
 //!
 //! Nobody can switch it off. Where the system has none, or the [trial](Sandbox::trial) shows that it
 //! holds nothing back, no mutant runs.
 
+use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,6 +20,18 @@ use crate::adapters::overlay::guarded;
 const TRIAL: &str = include_str!("sandbox/trial.sh");
 const MACOS: &str = include_str!("sandbox/macos.sb");
 const LINUX: &str = include_str!("sandbox/linux.sh");
+
+/// What lets a program on macOS reach this computer over the network, with all servers on it. Linux
+/// needs no such rule: each program there gets a network of its own, without them.
+const LOCALHOST: &str = "(allow network-bind network-inbound (local ip \"localhost:*\"))\n\
+                         (allow network-outbound (remote ip \"localhost:*\"))\n";
+
+/// Whether a program reaches this computer over the network.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Localhost {
+    Open,
+    Closed,
+}
 
 /// The time for the trial. A blocked call answers at once.
 const TRIAL_TIME: Duration = Duration::from_secs(5);
@@ -64,6 +78,7 @@ const BEGINNINGS: [&str; 3] = ["LC_", "CARGO_PROFILE_", "CARGO_TARGET_"];
 pub(super) struct Sandbox {
     /// The folder of the room, as the system names it.
     room: PathBuf,
+    localhost: Cell<Localhost>,
 }
 
 impl Sandbox {
@@ -71,7 +86,14 @@ impl Sandbox {
     pub(super) fn new(room: &Path) -> Self {
         Self {
             room: room.to_path_buf(),
+            localhost: Cell::new(Localhost::Closed),
         }
+    }
+
+    /// Changes what the next programs can reach. False where that makes no difference.
+    pub(super) fn set_localhost(&self, to: Localhost) -> bool {
+        self.localhost.set(to);
+        cfg!(target_os = "macos")
     }
 
     /// `command` in the sandbox. Only what is below `open` can be written.
@@ -82,6 +104,9 @@ impl Sandbox {
         if cfg!(target_os = "macos") {
             held.arg("/usr/bin/sandbox-exec");
             let mut profile = MACOS.to_owned();
+            if self.localhost.get() == Localhost::Open {
+                profile.push_str(LOCALHOST);
+            }
             for (at, folder) in open.iter().enumerate() {
                 held.arg("-D").arg(joined(&format!("OPEN{at}="), folder));
                 let rule = format!(

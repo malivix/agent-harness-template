@@ -6,6 +6,8 @@ use super::*;
 use crate::engine::{Limits, sources};
 use crate::fixture::Fixture;
 
+mod unasked;
+
 #[test]
 fn the_language_with_most_places_comes_last_and_gets_the_time_that_is_left() {
     let fixture = rust(

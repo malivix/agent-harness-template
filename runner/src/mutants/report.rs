@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::{BothSides, Mutant, ReportScope};
 use crate::engine::answer::Reason;
@@ -30,6 +31,12 @@ pub struct MutantReport {
     /// Parts of the tests that do not load, so nobody could ask them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tests_unloaded: Vec<String>,
+    /// Tests that are there and that this run cannot ask, each with the reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests_unasked: Vec<String>,
+    /// Tests that leave themselves or a part of themselves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests_skipped: Vec<String>,
     /// How many places were left out because there were too many.
     #[serde(default)]
     pub above_limit: u32,
@@ -71,6 +78,8 @@ impl MutantReport {
             tests_all: 0,
             tests_left_out: false,
             tests_unloaded: Vec::new(),
+            tests_unasked: Vec::new(),
+            tests_skipped: Vec::new(),
             above_limit: 0,
             tests_failing: Vec::new(),
             is_all_new: false,
@@ -85,16 +94,26 @@ impl MutantReport {
     /// and a share of the noticed ones would be too high.
     #[must_use]
     pub fn asked_all(&self) -> bool {
-        self.tests_asked >= self.tests_all && !self.tests_left_out && self.tests_unloaded.is_empty()
+        let silent = [
+            &self.tests_unloaded,
+            &self.tests_unasked,
+            &self.tests_skipped,
+            &self.tests_failing,
+        ];
+        self.tests_asked >= self.tests_all
+            && !self.tests_left_out
+            && silent.iter().all(|own| own.is_empty())
     }
 
-    /// Writes the report to `path`.
+    /// Writes the report to `path`, without the tokens and keys that a text of the project can hold.
     ///
     /// # Errors
     ///
     /// When the file cannot be written.
     pub fn write(&self, path: &Path) -> Result<(), HarnessError> {
-        let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::other);
+        let own = serde_json::to_value(self).map(hidden);
+        let text = own.and_then(|own| serde_json::to_vec_pretty(&own));
+        let text = text.map_err(std::io::Error::other);
         let done = text.and_then(|text| std::fs::write(path, text));
         done.map_err(|error| HarnessError::Environment {
             what: format!("cannot write {}: {error}", path.display()),
@@ -139,11 +158,54 @@ impl MutantReport {
     }
 }
 
+/// `value` without the tokens and keys in its texts, as on the screen.
+fn hidden(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(crate::checks::secrets::hidden(&text)),
+        Value::Array(all) => Value::Array(all.into_iter().map(hidden).collect()),
+        Value::Object(all) => {
+            let all = all.into_iter();
+            Value::Object(all.map(|(name, own)| (name, hidden(own))).collect())
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => value,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
     use crate::mutants::{MutantKind, MutantState};
+
+    #[test]
+    fn a_token_in_a_text_of_the_project_does_not_reach_the_file() {
+        let token = ["ghp_", "Zk3Rw9Tq5Lx1", "Vb7Nc2Md8Hf4", "Js6Pg0Ya5Ue3"].concat();
+        let mut own = MutantReport::new(String::new(), ReportScope::Change);
+        own.tests_unloaded = vec![format!("tests/a.py ({token})")];
+        own.left_out = vec![("Go".to_owned(), token.clone())];
+        let fixture = Fixture::new("mutants_report_hidden");
+        let path = fixture.root().join("one.json");
+        own.write(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains(&token), "{text}");
+        assert!(MutantReport::read(&path).unwrap().tests_unloaded[0].starts_with("tests/a.py ("));
+    }
+
+    #[test]
+    fn a_test_that_said_nothing_makes_a_share_too_high() {
+        let own = MutantReport::new(String::new(), ReportScope::Change);
+        assert!(own.asked_all());
+        for change in [
+            |other: &mut MutantReport| other.tests_unasked.push("a".to_owned()),
+            |other: &mut MutantReport| other.tests_skipped.push("a".to_owned()),
+            |other: &mut MutantReport| other.tests_failing.push("a".to_owned()),
+            |other: &mut MutantReport| other.tests_unloaded.push("a".to_owned()),
+        ] {
+            let mut other = own.clone();
+            change(&mut other);
+            assert!(!other.asked_all());
+        }
+    }
 
     /// Another unit reads this file, so its words stay.
     #[test]

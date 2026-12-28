@@ -1,5 +1,8 @@
 //! The tests of Python: pytest, with a plugin that says which test runs.
 //!
+//! The tests of each project that names a changed module are asked too, and a test file that pytest does
+//! not load is named.
+//!
 //! The tests are loaded once, and each mutant runs in a fork of that process. When the tests start a
 //! thread while they load, a fork is not safe, and each mutant gets a process of its own.
 
@@ -12,28 +15,22 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::Refusal;
+use super::list::Numbered;
+use super::sandbox::Localhost;
 use super::shop::Shop;
-use super::suite::{Attempt, Built, End, Reach, Stop, Suite, Test, Told};
+use super::suite::{Attempt, Built, End, Marks, More, Reach, Stop, Suite, Test, Told};
 use crate::engine::answer::Reason;
 
+mod projects;
 mod server;
 
+use projects::{Project, is_conditional, projects};
 use server::{Server, Servers};
 
 const SWITCH: &str = include_str!("python/switch.py.txt");
 const PLUGIN: &str = include_str!("python/plugin.py.txt");
 const CODE: &str = include_str!("python/code.py");
 const START: &str = include_str!("python/start.py.txt");
-
-/// Files that stand at the top of a project.
-const TOPS: [&str; 6] = [
-    "pyproject.toml",
-    "setup.py",
-    "setup.cfg",
-    "pytest.ini",
-    "tox.ini",
-    "requirements.txt",
-];
 
 /// Compiles each file and names the first place where it is wrong.
 const COMPILE: &str = r#"
@@ -54,19 +51,7 @@ for path in sys.argv[1:]:
 const TOOLS: &str = "import importlib.util as u, pytest; \
                      print(*(name for name in ('xdist', 'pytest_cov') if u.find_spec(name)))";
 
-/// A folder with tests of its own.
-#[derive(Debug)]
-struct Project {
-    /// Relative to the checkout.
-    folder: PathBuf,
-    python: PathBuf,
-    /// The folders from which its modules are loaded, relative to the checkout.
-    from: BTreeSet<PathBuf>,
-    /// Arguments that turn plugins off.
-    without: Vec<String>,
-}
-
-/// The tests of the changed projects.
+/// The tests of the changed projects, and of those that use them.
 #[derive(Debug)]
 pub(super) struct Python<'a> {
     shop: &'a Shop<'a>,
@@ -77,6 +62,8 @@ pub(super) struct Python<'a> {
     servers: Servers,
     /// The files and classes of tests that do not load.
     unloaded: Vec<String>,
+    /// Tests that nobody asks, each with the reason.
+    unasked: Vec<String>,
 }
 
 /// What the plugin says about the tests of a project.
@@ -84,38 +71,28 @@ pub(super) struct Python<'a> {
 struct Listed {
     tests: Vec<String>,
     broken: Vec<String>,
+    /// What the settings or the files themselves leave out.
+    left_out: Vec<String>,
+    /// The whole path of each file that pytest looked at, with the names of its tests.
+    files: BTreeMap<PathBuf, BTreeSet<String>>,
+    /// Files whose tests are not known.
+    closed: BTreeSet<PathBuf>,
+    /// It asks the examples in the documentation.
+    has_examples: bool,
 }
 
 impl<'a> Python<'a> {
-    /// The projects around the changed `files`.
-    pub(super) fn new(shop: &'a Shop<'a>, files: &[PathBuf]) -> Self {
-        let mut projects: Vec<Project> = Vec::new();
-        for file in files {
-            let folder = project_of(shop.checkout, file);
-            let from = [
-                folder.clone(),
-                folder.join("src"),
-                above_package(shop.checkout, file),
-            ];
-            if let Some(known) = projects.iter_mut().find(|own| own.folder == folder) {
-                known.from.extend(from);
-                continue;
-            }
-            projects.push(Project {
-                python: python_of(shop.tools, &folder),
-                folder,
-                from: from.into_iter().collect(),
-                without: Vec::new(),
-            });
-        }
+    /// The projects around the `changed` files among all `files`, and those that use them.
+    pub(super) fn new(shop: &'a Shop<'a>, changed: &[PathBuf], files: &BTreeSet<PathBuf>) -> Self {
         let stem = |file: &PathBuf| Some(file.file_stem()?.to_string_lossy().into_owned());
         Self {
             shop,
-            projects,
-            files: files.to_vec(),
-            near: files.iter().filter_map(stem).collect(),
+            projects: projects(shop.checkout, shop.tools, changed, files),
+            files: changed.to_vec(),
+            near: changed.iter().filter_map(stem).collect(),
             servers: Servers::default(),
             unloaded: Vec::new(),
+            unasked: Vec::new(),
         }
     }
 
@@ -142,6 +119,8 @@ impl<'a> Python<'a> {
             .env("PYTHONHASHSEED", "0")
             .args(["-m", "pytest", "-q", "-p", "_zz_plugin"])
             .args(["-p", "no:cacheprovider", "-p", "no:randomly"])
+            // A project can turn each warning into an error, and a new pytest warns about old tests.
+            .args(["-W", "ignore::pytest.PytestDeprecationWarning"])
             .args(&own.without)
             .args(paths);
         command
@@ -151,7 +130,8 @@ impl<'a> Python<'a> {
     fn ask(&self, mode: &str, ask: &serde_json::Value) -> Option<()> {
         let path = self.shop.room.run().join(format!("ask-{mode}"));
         let part = path.with_extension("new");
-        std::fs::write(&part, ask.to_string()).ok()?;
+        let room = self.shop.room;
+        room.put(&part, ask.to_string().as_bytes()).ok()?;
         std::fs::rename(&part, &path).ok()
     }
 
@@ -159,7 +139,7 @@ impl<'a> Python<'a> {
     fn said(&self, own: &[usize]) -> Said {
         let path = self.shop.room.run().join("said");
         let text = std::fs::read(&path).unwrap_or_default();
-        let _read = std::fs::remove_file(&path);
+        self.shop.room.forget(&path);
         let text = String::from_utf8_lossy(&text).into_owned();
         let mut said = Said::default();
         for line in text.lines() {
@@ -271,33 +251,6 @@ struct Said {
     is_late: bool,
 }
 
-/// The nearest folder above `file` that looks like a project, or the checkout.
-fn project_of(checkout: &Path, file: &Path) -> PathBuf {
-    let mut above = file.ancestors().skip(1);
-    let own = above.find(|folder| {
-        let has = |name: &&str| checkout.join(folder).join(name).is_file();
-        TOPS.iter().any(has)
-    });
-    own.unwrap_or(Path::new("")).to_path_buf()
-}
-
-/// The folder from which the outermost package around `file` is loaded.
-fn above_package(checkout: &Path, file: &Path) -> PathBuf {
-    let mut above = file.ancestors().skip(1);
-    let own = above.find(|folder| !checkout.join(folder).join("__init__.py").is_file());
-    own.unwrap_or(Path::new("")).to_path_buf()
-}
-
-/// The Python of the project: that of its environment, or the one of the user.
-fn python_of(checkout: &Path, folder: &Path) -> PathBuf {
-    let places = [folder, Path::new("")];
-    let mut all = places.iter().flat_map(|place| {
-        [".venv", "venv"].map(|name| checkout.join(place).join(name).join("bin/python"))
-    });
-    all.find(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from("python3"))
-}
-
 impl Suite for Python<'_> {
     fn add_switch(&mut self, _files: &mut BTreeMap<PathBuf, String>) -> Result<(), Refusal> {
         let home = self.home();
@@ -308,9 +261,8 @@ impl Suite for Python<'_> {
             ("sitecustomize.py", START),
         ];
         let write = || -> std::io::Result<()> {
-            std::fs::create_dir_all(&home)?;
             for (name, text) in files {
-                std::fs::write(home.join(name), text)?;
+                self.shop.room.put(&home.join(name), text.as_bytes())?;
             }
             Ok(())
         };
@@ -327,8 +279,12 @@ impl Suite for Python<'_> {
             let ended = self.shop.build(&command, &[], until);
             let ended = ended.ok().filter(|ended| ended.status == 0);
             let Some(ended) = ended else {
-                let python = self.projects[at].python.display();
-                let why = format!("pytest is not installed for {python}");
+                let own = &self.projects[at];
+                let why = format!("pytest is not installed for {}", own.python.display());
+                if !own.is_changed {
+                    // It says so when it is asked for its tests.
+                    continue;
+                }
                 return Err(Refusal::new(
                     why,
                     "install it in the `.venv` of the project",
@@ -367,25 +323,57 @@ impl Suite for Python<'_> {
     fn tests(&mut self, until: Instant) -> Result<Vec<Test>, Refusal> {
         let mut all = Vec::new();
         for at in 0..self.projects.len() {
-            let command = self.pytest(at, "list", &BTreeSet::new());
-            let (text, status) = self.shop.test(&command, &[], until, |_| false);
-            let list = self.shop.room.run().join("tests");
-            let listed = std::fs::read(&list).ok();
-            let listed = listed.and_then(|own| serde_json::from_slice::<Listed>(&own).ok());
-            let _read = std::fs::remove_file(&list);
-            let Some(listed) = listed else {
-                let why = match status {
-                    Err(Reason::Deadline) => "it took all the time".to_owned(),
-                    _ => last_line(&text),
-                };
-                let why = format!("pytest does not load the tests: {why}");
-                return Err(Refusal::new(why, "make `pytest --collect-only` pass first"));
-            };
-            self.unloaded.extend(listed.broken);
-            let names = listed.tests.into_iter();
-            all.extend(names.map(|name| Test { program: at, name }));
+            if self.projects[at].is_changed {
+                all.extend(self.list(at, until).map_err(|why| {
+                    let why = format!("pytest does not load the tests: {why}");
+                    Refusal::new(why, "make `pytest --collect-only` pass first")
+                })?);
+            }
         }
         Ok(all)
+    }
+
+    fn more(&mut self, until: Instant) -> More {
+        let mut more = More::default();
+        for at in 0..self.projects.len() {
+            if self.projects[at].is_changed || self.projects[at].visible.is_empty() {
+                continue;
+            }
+            match self.list(at, until) {
+                Ok(tests) => more.tests.extend(tests),
+                Err(_) if Instant::now() >= until => more.is_late = true,
+                Err(why) => {
+                    let folder = self.projects[at].folder.display();
+                    self.unasked.push(format!("the tests in {folder} ({why})"));
+                }
+            }
+        }
+        more
+    }
+
+    fn unasked(&self) -> Vec<String> {
+        self.unasked.clone()
+    }
+
+    fn names(&self) -> BTreeSet<String> {
+        let own = self.projects.iter().filter(|own| own.is_changed);
+        own.flat_map(|own| programs(&self.shop.checkout.join(&own.folder)))
+            .collect()
+    }
+
+    fn marks(&self, places: &[&Numbered]) -> Marks {
+        let mut marks = Marks::default();
+        for own in places {
+            let text = std::fs::read_to_string(self.shop.checkout.join(&own.path));
+            if text.is_ok_and(|text| is_conditional(&text, own.place.line)) {
+                marks.conditional.insert(own.id);
+            }
+        }
+        marks
+    }
+
+    fn set_localhost(&self, to: Localhost) -> bool {
+        self.shop.set_localhost(to)
     }
 
     fn unloaded(&self) -> Vec<String> {
@@ -421,7 +409,7 @@ impl Suite for Python<'_> {
             }
             all.lost.extend(open);
             let notes = std::fs::read(&file).unwrap_or_default();
-            let _read = std::fs::remove_file(&file);
+            self.shop.room.forget(&file);
             for line in String::from_utf8_lossy(&notes).lines() {
                 let mut parts = line.split('\t');
                 let (word, id) = (parts.next(), parts.next().and_then(|id| id.parse().ok()));
@@ -478,6 +466,53 @@ impl Suite for Python<'_> {
 }
 
 impl Python<'_> {
+    /// Asks pytest for the tests of the project `at`, and names those that it does not have.
+    fn list(&mut self, at: usize, until: Instant) -> Result<Vec<Test>, String> {
+        let command = self.pytest(at, "list", &BTreeSet::new());
+        let (text, status) = self.shop.test(&command, &[], until, |_| false);
+        let list = self.shop.room.run().join("tests");
+        let listed = std::fs::read(&list).ok();
+        let listed = listed.and_then(|own| serde_json::from_slice::<Listed>(&own).ok());
+        self.shop.room.forget(&list);
+        let Some(listed) = listed else {
+            return Err(match status {
+                Err(Reason::Deadline) => "it took all the time".to_owned(),
+                _ => last_line(&text),
+            });
+        };
+        self.unasked.extend(self.missing(at, &listed));
+        self.unloaded.extend(listed.broken);
+        self.unasked.extend(listed.left_out);
+        let names = listed.tests.into_iter();
+        Ok(names.map(|name| Test { program: at, name }).collect())
+    }
+
+    /// The tests in the files of the project `at` that pytest did not list.
+    fn missing(&self, at: usize, listed: &Listed) -> Vec<String> {
+        let own = &self.projects[at];
+        let tree = self.shop.room.tree();
+        let tree = tree.canonicalize().unwrap_or(tree);
+        let mut all = Vec::new();
+        for (file, names) in &own.visible {
+            let path = tree.join(file);
+            let place = file.display();
+            match listed.files.get(&path) {
+                _ if listed.closed.contains(&path) => {}
+                None => all.push(format!("{place} (pytest does not look at it)")),
+                Some(known) => {
+                    let left = names.difference(known);
+                    all.extend(
+                        left.map(|name| format!("{place}::{name} (pytest does not list it)")),
+                    );
+                }
+            }
+        }
+        if own.has_examples && !listed.has_examples {
+            all.push("the examples in the documentation (another tool runs them)".to_owned());
+        }
+        all
+    }
+
     /// Runs the tests with `mutant` on.
     fn ask_with(
         &self,
@@ -527,6 +562,19 @@ impl Python<'_> {
     }
 }
 
+/// The names of the programs that the project in `folder` installs.
+fn programs(folder: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(folder.join("pyproject.toml")).unwrap_or_default();
+    let manifest = text.parse::<toml::Table>().unwrap_or_default();
+    let of = |table: Option<&toml::Value>| {
+        let scripts = table.and_then(|own| own.get("scripts")?.as_table());
+        scripts.map(|own| own.keys().cloned().collect::<Vec<_>>())
+    };
+    let poetry = manifest.get("tool").and_then(|own| own.get("poetry"));
+    let all = [of(manifest.get("project")), of(poetry)];
+    all.into_iter().flatten().flatten().collect()
+}
+
 fn last_line(text: &str) -> String {
     let line = text.lines().rfind(|line| !line.trim().is_empty());
     line.unwrap_or("it says nothing").trim().to_owned()
@@ -538,25 +586,12 @@ mod tests {
     use crate::fixture::Fixture;
 
     #[test]
-    fn a_file_belongs_to_the_nearest_project_and_its_package_is_loaded_from_above() {
-        let fixture = Fixture::new("mutants_python_project");
-        fixture.write("pyproject.toml", "");
-        fixture.write("tools/a/setup.cfg", "");
-        fixture.write("tools/a/lib/pkg/__init__.py", "");
-        fixture.write("tools/a/lib/pkg/deep/__init__.py", "");
-        let file = Path::new("tools/a/lib/pkg/deep/x.py");
-        assert_eq!(project_of(fixture.root(), file), Path::new("tools/a"));
-        assert_eq!(
-            above_package(fixture.root(), file),
-            Path::new("tools/a/lib")
-        );
-        assert_eq!(
-            project_of(fixture.root(), Path::new("b/x.py")),
-            Path::new("")
-        );
-        assert_eq!(
-            python_of(fixture.root(), Path::new("")),
-            Path::new("python3")
-        );
+    fn a_script_can_start_the_programs_that_a_project_installs() {
+        let fixture = Fixture::new("mutants_python_programs");
+        let text = "[project]\nname = \"a\"\n[project.scripts]\none = \"a:b\"\n\
+                    [tool.poetry.scripts]\ntwo = \"a:b\"\n";
+        fixture.write("pyproject.toml", text);
+        assert_eq!(programs(fixture.root()), ["one", "two"]);
+        assert_eq!(programs(&fixture.root().join("none")), [""; 0]);
     }
 }

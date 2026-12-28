@@ -6,10 +6,12 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::commands::workon::build_output::{can_clone, clone_into, entries, profiles};
+use crate::mutants::Room;
 
-/// Clones from the build folder `from` to `to` what is not of the packages `own`. It does so only
-/// for an empty folder and where a clone costs no room, and a fault only makes the build longer.
-pub(super) fn take(from: &Path, to: &Path, own: &BTreeSet<String>) {
+/// Clones from the build folder `from` to that of `room` what is not of the packages `own`. It does so
+/// only for an empty folder and where a clone costs no room, and a fault only makes the build longer.
+pub(super) fn take(from: &Path, room: &Room, own: &BTreeSet<String>) {
+    let to = room.build();
     if to.join("debug").exists() || !from.is_dir() || !can_clone(from) {
         return;
     }
@@ -22,9 +24,14 @@ pub(super) fn take(from: &Path, to: &Path, own: &BTreeSet<String>) {
     for folder in ["build", "deps", ".fingerprint"] {
         let kept = entries(&debug.join(folder)).into_iter().filter(outside);
         let kept: Vec<PathBuf> = kept.collect();
+        let to = to.join("debug").join(folder);
+        // `cp` follows a link that a program has left there.
+        if room.folder_at(&to).is_err() {
+            return;
+        }
         // An argument list has a limit.
         for part in kept.chunks(1_000) {
-            let _slower = clone_into(&to.join("debug").join(folder), part.to_vec());
+            let _slower = clone_into(&to, part.to_vec());
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Tries the mutants of a project, one language after the other, and writes what came of them.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
@@ -8,6 +9,7 @@ use super::go::Go;
 use super::list::{List, Numbered, list};
 use super::place::Edit;
 use super::python::Python;
+use super::quiet::quiet;
 use super::sandbox::Sandbox;
 use super::schema::{self, Written};
 use super::shop::Shop;
@@ -15,7 +17,7 @@ use super::suite::{Built, Stop, Suite};
 use super::trying::{self, Plan, Tried};
 use super::{
     Clock, Mutant, MutantReport, MutantState, Refusal, ReportScope, Room, both_sides, equal, room,
-    rust, stryker,
+    rust, strays, stryker,
 };
 use crate::engine::answer::Reason;
 use crate::engine::facts::{SideSet, SourceLanguage, SourceSet};
@@ -79,18 +81,41 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
         checkout: &checkout,
         tools: &checkout,
         threads: std::thread::available_parallelism().map_or(2, NonZero::get),
+        is_full: Cell::new(false),
     };
-    let groups = turns(&found.all);
-    let files = files_of(set);
     report.is_all_new = found.is_all_new;
+    let done = each(ask, &shop, &found, &mut report);
+    room.keep_small();
+    done?;
+    report.mutants.sort_by_key(|own| own.id);
+    if ask.scope == ReportScope::Sample {
+        report.both_sides = both_sides::run(set, &shop, &parent, ask.clock);
+        room.keep_small();
+    }
+    Ok(report)
+}
+
+/// Tries the mutants of each language and adds the answers to `report`.
+///
+/// # Errors
+///
+/// When the disk is full, or when no language could be tried.
+fn each(
+    ask: &Ask<'_>,
+    shop: &Shop<'_>,
+    found: &List,
+    report: &mut MutantReport,
+) -> Result<(), Refusal> {
+    let groups = turns(&found.all);
+    let files = files_of(ask.sources);
     let mut refusals = Vec::new();
     let count = groups.len();
     for (at, (language, own)) in groups.into_iter().enumerate() {
         let clock = ask.clock.part(u32::try_from(count - at).unwrap_or(1));
         let work = Work {
-            shop: &shop,
+            shop,
             files: &files,
-            found: &found,
+            found,
             stop: match ask.scope {
                 ReportScope::Change => Stop::AtFirst,
                 ReportScope::Sample => Stop::AtEnd,
@@ -98,8 +123,13 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
             clock,
             compares: ask.scope == ReportScope::Sample || ask.clock.is_open(),
         };
-        match work.language(language, &own) {
-            Ok(tried) => add(&mut report, &own, &tried, &found.new_tests),
+        let tried = work.language(language, &own);
+        if shop.is_full.get() {
+            // What failed for want of room says nothing about a mutant.
+            return Err(room::full());
+        }
+        match tried {
+            Ok(tried) => add(report, &own, &tried, &found.new_tests),
             Err(refusal) => {
                 report
                     .left_out
@@ -111,16 +141,10 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
             }
         }
     }
-    if refusals.len() == count
-        && let Some(of_most) = refusals.pop()
-    {
-        return Err(of_most);
+    match refusals.pop() {
+        Some(of_most) if refusals.len() + 1 == count => Err(of_most),
+        _ => Ok(()),
     }
-    report.mutants.sort_by_key(|own| own.id);
-    if ask.scope == ReportScope::Sample {
-        report.both_sides = both_sides::run(set, &shop, &parent, ask.clock);
-    }
-    Ok(report)
 }
 
 /// The places of each language, the most last: what the others leave of their time is for them.
@@ -158,6 +182,16 @@ impl Language {
             groups.entry(Self::of(own.language)).or_default().push(own);
         }
         groups
+    }
+
+    /// The endings of its files.
+    fn endings(self) -> &'static [&'static str] {
+        match self {
+            Self::Rust => &["rs"],
+            Self::Python => &["py", "pyi"],
+            Self::Go => &["go"],
+            Self::TypeScript => stryker::ENDINGS,
+        }
     }
 
     fn name(self) -> &'static str {
@@ -209,9 +243,9 @@ impl Work<'_> {
         let files: BTreeSet<PathBuf> = own.map(|own| own.path.clone()).collect();
         let files: Vec<PathBuf> = files.into_iter().collect();
         match language {
-            Language::Rust => Ok(Box::new(rust::Rust::new(self.shop, &files)?)),
-            Language::Python => Ok(Box::new(Python::new(self.shop, &files))),
-            Language::Go => Ok(Box::new(Go::new(self.shop, &files)?)),
+            Language::Rust => Ok(Box::new(rust::Rust::new(self.shop, &files, self.files)?)),
+            Language::Python => Ok(Box::new(Python::new(self.shop, &files, self.files))),
+            Language::Go => Ok(Box::new(Go::new(self.shop, &files, self.files)?)),
             Language::TypeScript => Err(Refusal::new("Stryker has a switch of its own", "")),
         }
     }
@@ -238,12 +272,17 @@ impl Work<'_> {
         let old: BTreeMap<String, f64> = old
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        let marks = suite.marks(places);
+        let endings = language.endings();
+        let unasked = strays::strays(self.shop.checkout, self.files, endings, &suite.names());
         let plan = Plan {
             mutants: &order,
             new_tests: &self.found.new_tests,
             stop: self.stop,
             clock: self.clock,
             seconds: &old,
+            marks: &marks,
+            unasked: &unasked,
             threads: self.shop.threads,
         };
         let mut tried = trying::run(&mut *suite, &plan)?;
@@ -370,7 +409,10 @@ fn add(
     report.tests_asked += count(tried.asked);
     report.tests_all += count(tried.tests.len() - tried.ignored);
     report.tests_left_out |= tried.is_part;
-    report.tests_unloaded.extend(tried.unloaded.iter().cloned());
+    let quiet = |all: &[String]| all.iter().map(|own| quiet(own)).collect::<Vec<_>>();
+    report.tests_unloaded.extend(quiet(&tried.unloaded));
+    report.tests_unasked.extend(quiet(&tried.unasked));
+    report.tests_skipped.extend(tried.skipped.iter().cloned());
     if let Some(compared) = tried.compared {
         *report.compared.get_or_insert(0) += count(compared);
     }

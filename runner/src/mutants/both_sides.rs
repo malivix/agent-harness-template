@@ -49,7 +49,7 @@ pub(super) fn run(set: &SourceSet, shop: &Shop<'_>, parent: &Path, clock: Clock)
     if after.all.is_empty() {
         return Vec::new();
     }
-    let Some(files) = check_out(&set.root, base, &folder) else {
+    let Some(files) = check_out(&set.root, base, shop.room, &folder) else {
         return Vec::new();
     };
     let before = before(set, &folder, &after);
@@ -75,6 +75,7 @@ pub(super) fn run(set: &SourceSet, shop: &Shop<'_>, parent: &Path, clock: Clock)
         checkout: &folder,
         tools: shop.tools,
         threads: shop.threads,
+        is_full: std::cell::Cell::new(false),
     };
     let now = noticed(shop, &super::run::files_of(set), &after, clock.part(2));
     let then = noticed(&old, &files, &before, clock);
@@ -189,12 +190,13 @@ fn keyed(places: Vec<Place>) -> Vec<(Key, Place)> {
     keyed.collect()
 }
 
-/// Writes the files of the commit `base` into `folder`, and gives their names. The index of the
+/// Writes the files of the commit `base` into `folder` of `room`, and gives their names. The index of the
 /// checkout stays as it is.
-fn check_out(root: &Path, base: &str, folder: &Path) -> Option<BTreeSet<PathBuf>> {
-    let _old = std::fs::remove_dir_all(folder);
-    std::fs::create_dir_all(folder).ok()?;
+fn check_out(root: &Path, base: &str, room: &Room, folder: &Path) -> Option<BTreeSet<PathBuf>> {
     let index = folder.with_extension("index");
+    room.forget(folder);
+    room.forget(&index);
+    room.folder_at(folder).ok()?;
     let git = |args: &[&str]| {
         let mut git = Command::new("git");
         git.arg("-C")
@@ -210,7 +212,7 @@ fn check_out(root: &Path, base: &str, folder: &Path) -> Option<BTreeSet<PathBuf>
     let mut write = git(&["checkout-index", "--all", "--quiet"]);
     let is_written = is_read && write.arg(prefix).status().ok()?.success();
     let listed = git(&["ls-files", "-z"]).output().ok()?;
-    let _done = std::fs::remove_file(&index);
+    room.forget(&index);
     if !is_written || !listed.status.success() {
         return None;
     }

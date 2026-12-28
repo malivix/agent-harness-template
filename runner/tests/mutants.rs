@@ -358,4 +358,127 @@ mod tests {
         write(&root.join("a_test.go"), &GO_TEST.replace("ROOT", &folder));
         harm(&root, "a.go:6");
     }
+
+    /// The run about `root` prints `word`, and claims a missing test only when `word` does.
+    fn assert_says(root: &Path, word: &str) {
+        let printed = text(&harness(root, &["verify", "mutants"]).output().unwrap());
+        if has_sandbox(&printed) {
+            assert!(printed.contains(word), "{word}: {printed}");
+            let is_claimed = printed.contains("no test notices");
+            assert_eq!(is_claimed, word.contains("in place of"), "{printed}");
+        }
+    }
+
+    /// A library with a weak test in `core`, whose edge a test in another project notices.
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_asks_the_tests_of_a_project_that_uses_the_changed_one() {
+        let root = python_project("mutants-python-sibling");
+        let top = "[project]\nname = \"x\"\nversion = \"0.1.0\"\n";
+        for (path, text) in [
+            ("core/pyproject.toml", top),
+            ("core/src/core_lib/__init__.py", ""),
+            ("user/pyproject.toml", top),
+            ("user/user_lib.py", "from core_lib.size import is_small\n"),
+        ] {
+            write(&root.join(path), text);
+        }
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "feat: projects"]);
+        git(&root, &["branch", "--force", "main"]);
+        git(
+            &root,
+            &["commit", "--quiet", "--allow-empty", "-m", "feat: next"],
+        );
+        let code = "def is_small(size):\n    return size < 10\n";
+        write(&root.join("core/src/core_lib/size.py"), code);
+        let weak = "from core_lib.size import is_small\n\n\ndef test_size():\n    \
+                    assert is_small(3) and not is_small(30)\n";
+        write(&root.join("core/tests/test_size.py"), weak);
+        assert_says(&root, "`size <= 10` in place of `size < 10`");
+        let strong =
+            "from user_lib import is_small\n\n\ndef test_edge():\n    assert not is_small(10)\n";
+        write(&root.join("user/tests/test_edge.py"), strong);
+        assert_says(&root, "2 of 2 changes noticed");
+        // A test that this project does not start is no test that passed.
+        std::fs::remove_file(root.join("user/tests/test_edge.py")).unwrap();
+        write(&root.join("user/tests/edge_tests.py"), strong);
+        assert_says(
+            &root,
+            "user/tests/edge_tests.py (pytest does not look at it)",
+        );
+    }
+
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_names_each_test_that_leaves_itself_out() {
+        let root = python_project("mutants-python-out");
+        write(&root.join("code_a.py"), PYTHON);
+        write(&root.join("tests/test_code_a.py"), PYTHON_TEST);
+        let edge =
+            "from code_a import is_small\n\n\ndef test_edge():\n    assert not is_small(10)\n";
+        for (settings, before, word) in [
+            (
+                "",
+                "import pytest\npytestmark = pytest.mark.skip\n",
+                "skipped: tests/test_edge.py",
+            ),
+            (
+                "",
+                "import pytest\npytest.skip(allow_module_level=True)\n",
+                "tests/test_edge.py (skipped)",
+            ),
+            (
+                "addopts = \"-k 'not edge'\"\n",
+                "",
+                "test_edge.py::test_edge (the settings of pytest leave it out)",
+            ),
+            (
+                "testpaths = [\"tests/test_code_a.py\"]\n",
+                "",
+                "tests/test_edge.py (pytest does not look at it)",
+            ),
+        ] {
+            let top = "[project]\nname = \"a\"\nversion = \"0.1.0\"\n[tool.pytest.ini_options]\n";
+            write(&root.join("pyproject.toml"), &format!("{top}{settings}"));
+            write(&root.join("tests/test_edge.py"), &format!("{before}{edge}"));
+            assert_says(&root, word);
+        }
+    }
+
+    /// A module with a weak test, whose edge a test in another module notices.
+    #[test]
+    #[ignore = "needs Go; run with --ignored"]
+    fn go_asks_the_tests_of_another_module_and_names_those_that_it_leaves_out() {
+        let root = project("mutants-go-modules");
+        let weak = "package a\n\nimport \"testing\"\n\nfunc TestSmall(t *testing.T) {\n\t\
+                    if !IsSmall(3) || IsSmall(30) {\n\t\tt.Fatal()\n\t}\n}\n";
+        let code = "package a\n\nfunc IsSmall(size int) bool {\n\treturn size < 10\n}\n";
+        let strong = "package b\n\nimport (\n\t\"testing\"\n\n\t\"example.test/a\"\n)\n\n\
+                      func TestEdge(t *testing.T) {\n\tif a.IsSmall(10) {\n\t\tt.Fatal()\n\t}\n}\n";
+        for (path, text) in [
+            ("src/lib.rs", ""),
+            ("go.work", "go 1.21\n\nuse (\n\t./a\n\t./b\n)\n"),
+            ("a/go.mod", "module example.test/a\n\ngo 1.21\n"),
+            ("b/go.mod", "module example.test/b\n\ngo 1.21\n"),
+            ("b/b.go", "package b\n"),
+            ("a/a.go", code),
+            ("a/a_test.go", weak),
+        ] {
+            write(&root.join(path), text);
+        }
+        assert_says(&root, "`size <= 10` in place of `size < 10`");
+        write(&root.join("b/b_test.go"), strong);
+        assert_says(&root, "2 of 2 changes noticed");
+        let tagged = format!("//go:build slow\n\n{strong}");
+        write(&root.join("b/b_test.go"), &tagged);
+        assert_says(&root, "b/b_test.go (not for this build)");
+        std::fs::remove_file(root.join("b/b_test.go")).unwrap();
+        let part = weak.replace(
+            "\tif !IsSmall(3)",
+            "\tt.Run(\"edge\", func(t *testing.T) { t.Skip() })\n\tif !IsSmall(3)",
+        );
+        write(&root.join("a/a_test.go"), &part);
+        assert_says(&root, "skipped: example.test/a.TestSmall");
+    }
 }

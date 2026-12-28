@@ -77,6 +77,48 @@ fn nothing_outside_of_the_open_folders_can_be_written_or_deleted() {
     assert!(own.fixture.files().len() > before);
 }
 
+/// A second name of a file of the user would be a way to write it from inside.
+#[test]
+fn a_file_outside_gets_no_second_name_inside_and_is_not_written_through_a_link() {
+    let own = Try::new("mutants_sandbox_links");
+    if !own.can_run() {
+        return;
+    }
+    let script = format!(
+        "cd '{1}/run'; ln '{0}/kept.txt' hard; echo x >hard; ln -s '{0}/kept.txt' soft; echo x >soft; \
+         ln '{1}/tree/kept.txt' copy; echo x >copy; echo end",
+        own.checkout.display(),
+        own.room.display()
+    );
+    assert!(own.sh(&script).text.ends_with("end\n"));
+    let text = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+    assert_eq!(text(own.checkout.join("kept.txt")), "mine");
+    assert_eq!(text(own.room.join("tree/kept.txt")), "copy");
+}
+
+/// On Linux each program has a network of its own, so there is nothing to open.
+#[test]
+#[cfg(target_os = "macos")]
+fn a_server_of_the_user_is_out_of_reach_until_a_test_needs_it() {
+    let own = Try::new("mutants_sandbox_server");
+    if !own.can_run() {
+        return;
+    }
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let reaches = |to: Localhost| {
+        let sandbox = own.sandbox();
+        assert!(sandbox.set_localhost(to));
+        let mut command = Command::new("/usr/bin/nc");
+        command.args(["-z", "127.0.0.1", &port.to_string()]);
+        let held = sandbox.hold(&command, &[own.run()]);
+        let end = Instant::now() + Duration::from_secs(30);
+        guarded::run(&held, &own.log(), end).unwrap().status == 0
+    };
+    assert!(!reaches(Localhost::Closed));
+    assert!(reaches(Localhost::Open));
+}
+
 #[test]
 fn a_program_outside_cannot_be_stopped() {
     let own = Try::new("mutants_sandbox_signal");

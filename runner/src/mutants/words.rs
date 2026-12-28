@@ -252,6 +252,14 @@ fn notes(report: &MutantReport, changes: &[Change<'_>]) -> Vec<String> {
         let names = few(report.tests_unloaded.iter().map(String::as_str), TESTS);
         notes.push(format!("these tests do not load: {names}"));
     }
+    if !report.tests_unasked.is_empty() {
+        let names = few(report.tests_unasked.iter().map(String::as_str), TESTS);
+        notes.push(format!("not asked here: {names}"));
+    }
+    if !report.tests_skipped.is_empty() {
+        let names = few(report.tests_skipped.iter().map(String::as_str), TESTS);
+        notes.push(format!("skipped: {names}"));
+    }
     if !report.tests_failing.is_empty() {
         let failing = report.tests_failing.iter().map(String::as_str);
         let names = few(failing, TESTS);

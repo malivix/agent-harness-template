@@ -13,12 +13,18 @@ struct Line {
     package_id: Option<String>,
     executable: Option<PathBuf>,
     profile: Option<Profile>,
+    target: Option<Goal>,
     message: Option<Message>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Profile {
     test: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct Goal {
+    src_path: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,8 +43,8 @@ struct Span {
 /// What a build said.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Messages {
-    /// The package and the path of each program with tests.
-    pub(super) programs: Vec<(String, PathBuf)>,
+    /// Each program with tests: its package, its path and its first file.
+    pub(super) programs: Vec<(String, PathBuf, PathBuf)>,
     /// Where the errors are: the file as the compiler names it, and the byte.
     pub(super) errors: Vec<(PathBuf, usize)>,
 }
@@ -50,7 +56,9 @@ pub(super) fn messages(text: &str) -> Messages {
     for line in lines.filter_map(|line| serde_json::from_str::<Line>(line).ok()) {
         match line.reason.as_str() {
             "compiler-artifact" if line.profile.is_some_and(|own| own.test) => {
-                all.programs.extend(line.package_id.zip(line.executable));
+                let program = line.package_id.zip(line.executable).zip(line.target);
+                all.programs
+                    .extend(program.map(|((id, path), goal)| (id, path, goal.src_path)));
             }
             "compiler-message" => {
                 let message = line.message.filter(|own| own.level == "error");
@@ -129,13 +137,15 @@ mod tests {
 
     #[test]
     fn programs_and_places_of_errors_are_read() {
-        let text = r#"{"reason":"compiler-artifact","package_id":"p#a@1","executable":"/x/a","profile":{"test":true}}
+        let text = r#"{"reason":"compiler-artifact","package_id":"p#a@1","executable":"/x/a","target":{"src_path":"/s/a.rs"},"profile":{"test":true}}
 {"reason":"compiler-artifact","package_id":"p#a@1","executable":"/x/b","profile":{"test":false}}
 {"reason":"compiler-message","message":{"level":"warning","spans":[{"file_name":"w.rs","byte_start":1,"is_primary":true}]}}
 {"reason":"compiler-message","message":{"level":"error","spans":[{"file_name":"a.rs","byte_start":7,"is_primary":true},{"file_name":"b.rs","byte_start":9,"is_primary":false}]}}
 error: could not compile"#;
         let own = messages(text);
-        assert_eq!(own.programs, [("p#a@1".to_owned(), PathBuf::from("/x/a"))]);
+        let paths = ["/x/a", "/s/a.rs"].map(PathBuf::from);
+        let [path, first] = paths;
+        assert_eq!(own.programs, [("p#a@1".to_owned(), path, first)]);
         assert_eq!(own.errors, [(PathBuf::from("a.rs"), 7)]);
         assert_eq!(last_error(text), "error: could not compile");
     }

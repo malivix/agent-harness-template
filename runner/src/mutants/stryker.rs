@@ -2,7 +2,8 @@
 //! which test runs what, so there is nothing to build here.
 //!
 //! It gets the lines of our places and settings of our own, and its report is read back by line, kind
-//! and text. What it changes beyond that is not told.
+//! and text. What it changes beyond that is not told. It asks only the tests of one package, so the test
+//! files that its report does not name are named here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -12,11 +13,17 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::list::Numbered;
+use super::sandbox::Localhost;
 use super::shop::Shop;
 use super::suite::{Stop, Test};
-use super::trying::{Answer, TOO_LONG, Tried};
-use super::{MutantKind, MutantState, Refusal};
+use super::trying::{Answer, SKIPPED, TOO_LONG, Tried, UNASKED};
+use super::{MutantKind, MutantState, Refusal, Room, strays};
 use crate::engine::answer::Reason;
+
+mod others;
+
+/// The endings of files that it tries and of tests that it asks.
+pub(super) const ENDINGS: &[&str] = &["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
 
 /// The adapters of Stryker that say which test runs what.
 const RUNNERS: [&str; 4] = ["vitest", "jest", "mocha", "jasmine"];
@@ -35,6 +42,17 @@ const OTHERS: [&str; 11] = [
     "UnaryOperator",
     "UpdateOperator",
 ];
+
+/// What Stryker says when a test fails without a change. It ends then.
+const RED: &str = "tests failed in the initial test run";
+
+/// Which test files are asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    All,
+    /// Those that load a changed file by its name.
+    Near,
+}
 
 /// What tools keep in `node_modules` for themselves. The copy starts without it.
 const WRITTEN: [&str; 4] = [".vite", ".vite-temp", ".cache", ".vitest-cache"];
@@ -123,17 +141,28 @@ pub(super) fn run(
         let packages = shop.tools.join(parent).join("node_modules");
         if packages.is_dir() {
             let copied = shop.room.tree().join(parent).join("node_modules");
-            link_each(&packages, &copied).map_err(failed)?;
+            link_each(shop.room, &packages, &copied).map_err(failed)?;
         }
     }
     let output = shop.room.run().join("stryker.json");
     let config = shop.room.run().join("stryker.config.json");
-    let settings = settings(&own, folder, places, (runner, stop, &output));
-    std::fs::write(&config, settings.to_string()).map_err(failed)?;
     let mut command = shop.tool(program(&own));
     command.current_dir(&own).arg("run").arg(&config);
-    // It writes its own copy of the copy.
-    let (text, status) = shop.test(&command, &[shop.room.tree()], until, |_| false);
+    let ask = |which: Which| {
+        let settings = settings(&own, folder, places, (runner, stop, &output), which);
+        let written = shop.room.put(&config, settings.to_string().as_bytes());
+        written.map_err(failed)?;
+        // Its parts and some runners talk over this computer. It writes its own copy of the copy.
+        shop.set_localhost(Localhost::Open);
+        let said = shop.test(&command, &[shop.room.tree()], until, |_| false);
+        shop.set_localhost(Localhost::Closed);
+        Ok(said)
+    };
+    let (mut text, mut status) = ask(Which::All)?;
+    if text.contains(RED) {
+        // One that does not load the changed files cannot stop the others. It is named below.
+        (text, status) = ask(Which::Near)?;
+    }
     if status == Err(Reason::Deadline) {
         let help = "`cargo xtask verify mutants --no-limit` waits for it";
         return Err(Refusal::new("Stryker took all the time", help));
@@ -142,7 +171,33 @@ pub(super) fn run(
     let report = report.and_then(|bytes| serde_json::from_slice::<Report>(&bytes).ok());
     let report =
         report.ok_or_else(|| Refusal::new(why(&text), "make `npx stryker run` pass first"))?;
-    Ok(read(&report, folder, places))
+    let asked = report.test_files.keys().map(|file| folder.join(file));
+    let others = others::of(shop.checkout, files, folder, &asked.collect());
+    let names = others::names(shop.checkout, folder);
+    let mut tried = read(&report, folder, places);
+    tried.unasked = others.unasked;
+    tried
+        .unasked
+        .extend(strays::strays(shop.checkout, files, ENDINGS, &names));
+    tried.skipped = others.skipped;
+    doubt(&mut tried);
+    Ok(tried)
+}
+
+/// Takes the answers back that only all tests can give.
+fn doubt(tried: &mut Tried) {
+    let why = if !tried.unasked.is_empty() {
+        UNASKED
+    } else if !tried.skipped.is_empty() {
+        SKIPPED
+    } else {
+        return;
+    };
+    for own in tried.answers.values_mut() {
+        if [MutantState::Survived, MutantState::Unreached].contains(&own.state) {
+            (own.state, own.why) = (MutantState::NotTried, Some(why));
+        }
+    }
 }
 
 /// Why Stryker wrote no report, from what it printed. It ends at the first failing test, and its last
@@ -152,7 +207,7 @@ fn why(text: &str) -> String {
     let error = lines.find_map(|line| Some(line.split_once(" ERROR ")?.1));
     // The part of Stryker that speaks stands in color before the message.
     let error = error.map(|line| line.split_once("\u{1b}[39m").map_or(line, |(_, own)| own));
-    if error.is_some_and(|own| own.contains("tests failed in the initial test run")) {
+    if error.is_some_and(|own| own.contains(RED)) {
         // A name has one tab before it, and its message two.
         let names = lines
             .take_while(|line| line.is_empty() || line.starts_with('\t'))
@@ -168,8 +223,8 @@ fn why(text: &str) -> String {
 
 /// Makes the folder `own` with a link to each entry of `packages`. The folder itself is no link: tools
 /// such as Vite write into it, and must not reach the checkout.
-fn link_each(packages: &Path, own: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(own)?;
+fn link_each(room: &Room, packages: &Path, own: &Path) -> std::io::Result<()> {
+    room.folder_at(own)?;
     for entry in std::fs::read_dir(packages)? {
         let entry = entry?;
         let name = entry.file_name();
@@ -186,6 +241,7 @@ fn settings(
     folder: &Path,
     places: &[&Numbered],
     (runner, stop, output): (&str, Stop, &Path),
+    which: Which,
 ) -> Value {
     let names = ["stryker.config.json", "stryker.conf.json"];
     let mut texts = names
@@ -212,8 +268,15 @@ fn settings(
         "incremental": false,
         "thresholds": { "high": 80, "low": 60, "break": null },
     });
+    let related = [("vitest", "related"), ("jest", "enableFindRelatedTests")];
     if let (Some(all), Some(ours)) = (all.as_object_mut(), ours.as_object()) {
         all.extend(ours.clone());
+        for (name, setting) in related {
+            let part = all.entry(name).or_insert_with(|| json!({}));
+            if let Some(part) = part.as_object_mut() {
+                part.insert(setting.to_owned(), Value::Bool(which == Which::Near));
+            }
+        }
     }
     all
 }

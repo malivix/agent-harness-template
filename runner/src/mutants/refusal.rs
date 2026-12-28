@@ -10,11 +10,12 @@ pub struct Refusal {
 }
 
 impl Refusal {
-    /// The reason `why` with the `help`.
+    /// The reason `why` with the `help`. A reason often holds what a tool of the project printed, so
+    /// passwords in it are hidden.
     #[must_use]
     pub fn new(why: impl Into<String>, help: impl Into<String>) -> Self {
         Self {
-            why: why.into(),
+            why: super::quiet::quiet(&why.into()),
             help: help.into(),
         }
     }

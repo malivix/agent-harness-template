@@ -3,7 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
-use super::super::suite::{Built, Reach, Told};
+use super::super::sandbox::Localhost;
+use super::super::suite::{Built, More, Reach, Told};
 use super::*;
 use MutantState::{NotTried, Noticed, Slow, Survived, Unreached};
 
@@ -29,6 +30,14 @@ struct Fake {
     unloaded: Vec<&'static str>,
     ways: Vec<(&'static str, u32, Way)>,
     red: Vec<&'static str>,
+    /// The project leaves them out.
+    skipped: Vec<&'static str>,
+    /// They pass only when they are asked alone.
+    shaky: Vec<&'static str>,
+    /// They pass only when this computer can be reached.
+    calling: Vec<&'static str>,
+    is_open: Cell<bool>,
+    unasked: Vec<&'static str>,
     /// They end only when they are asked alone.
     stuck: Vec<&'static str>,
     /// How many tests each run without a mutant asked.
@@ -59,8 +68,22 @@ impl Suite for Fake {
         Ok(tests_of(&self.tests, 0))
     }
 
-    fn more(&mut self, _: Instant) -> Option<Vec<Test>> {
-        self.more.as_ref().map(|more| tests_of(more, 1))
+    /// An empty list stands for one that was not built in time.
+    fn more(&mut self, _: Instant) -> More {
+        let more = self.more.as_ref().map(|more| tests_of(more, 1));
+        More {
+            is_late: more.as_ref().is_some_and(Vec::is_empty),
+            tests: more.unwrap_or_default(),
+        }
+    }
+
+    fn unasked(&self) -> Vec<String> {
+        self.unasked.iter().map(|own| (*own).to_owned()).collect()
+    }
+
+    fn set_localhost(&self, to: Localhost) -> bool {
+        self.is_open.set(to == Localhost::Open);
+        true
     }
 
     fn is_near(&self, _: &Test) -> bool {
@@ -76,9 +99,16 @@ impl Suite for Fake {
         let is_stuck = |at: &&usize| asked.len() > 1 && self.stuck.contains(&&*tests[**at].name);
         let end = asked.iter().position(|at| is_stuck(&at));
         let (asked, lost) = asked.split_at(end.unwrap_or(asked.len()));
+        let is_in = |names: &[&str], test: usize| names.contains(&&*tests[test].name);
+        let (skipped, asked): (Vec<usize>, Vec<usize>) = asked
+            .iter()
+            .copied()
+            .partition(|test| is_in(&self.skipped, *test));
         let told = asked.iter().map(|&test| Told {
             test,
-            passed: !self.red.contains(&tests[test].name.as_str()),
+            passed: !is_in(&self.red, test)
+                && (!is_in(&self.shaky, test) || asked.len() == 1)
+                && (!is_in(&self.calling, test) || self.is_open.get()),
             seconds: 0.01,
         });
         let place = |name: &str| asked.iter().copied().find(|&at| tests[at].name == name);
@@ -91,6 +121,7 @@ impl Suite for Fake {
             pairs: named.collect(),
             outside: self.outside.iter().filter(has_run).copied().collect(),
             lost: lost.to_vec(),
+            ignored: skipped,
             ..Reach::default()
         }
     }
@@ -134,12 +165,18 @@ impl Suite for Fake {
 
 fn plan<'a>(mutants: &'a [u32], new: &'a BTreeSet<String>, stop: Stop) -> Plan<'a> {
     static NONE: BTreeMap<String, f64> = BTreeMap::new();
+    static NO_MARKS: Marks = Marks {
+        conditional: BTreeSet::new(),
+        at_build: BTreeSet::new(),
+    };
     Plan {
         mutants,
         new_tests: new,
         stop,
         clock: Clock::new(Instant::now(), Some(Duration::from_secs(600))),
         seconds: &NONE,
+        marks: &NO_MARKS,
+        unasked: &[],
         threads: 4,
     }
 }
@@ -151,28 +188,23 @@ fn states(tried: &Tried) -> Vec<MutantState> {
 #[test]
 fn each_mutant_gets_the_answer_of_the_tests_that_run_it() {
     let mut fake = Fake {
-        tests: vec!["a", "b", "red"],
-        reaches: vec![("a", 1), ("a", 2), ("b", 2), ("b", 3), ("b", 4), ("red", 6)],
+        tests: vec!["a", "b"],
+        reaches: vec![("a", 1), ("a", 2), ("b", 2), ("b", 3), ("b", 4)],
         ways: vec![
             ("b", 2, Way::Fails),
             ("b", 3, Way::Breaks),
             ("b", 4, Way::Hangs),
         ],
-        red: vec!["red"],
         ..Fake::default()
     };
     let none = BTreeSet::new();
-    let ids = [1, 2, 3, 4, 5, 6, 7];
+    let ids = [1, 2, 3, 4, 5];
     let tried = run(&mut fake, &plan(&ids, &none, Stop::AtFirst)).unwrap();
     assert_eq!(
         states(&tried),
-        [
-            Survived, Noticed, Noticed, Slow, Unreached, NotTried, Unreached
-        ]
+        [Survived, Noticed, Noticed, Slow, Unreached]
     );
-    assert_eq!(tried.failing, ["red"]);
     assert_eq!(tried.answers[&4].why, Some(TOO_LONG));
-    assert_eq!(tried.answers[&6].why, Some(ONLY_FAILING));
     assert_eq!(tried.answers[&2].noticed_by, [1]);
     // Only the tests that run it, and one more run for the one that failed.
     let own = fake.attempts.borrow();
@@ -264,6 +296,72 @@ fn a_change_is_unnoticed_only_when_each_test_was_asked() {
         ..fake()
     };
     assert_eq!(asked(broken), (vec![NotTried, Noticed], Some(NOT_LOADED)));
+    let red = Fake {
+        tests: vec!["a", "b", "red"],
+        red: vec!["red"],
+        ..fake()
+    };
+    assert_eq!(asked(red), (vec![NotTried, Noticed], Some(FAILING)));
+    let skipped = Fake {
+        tests: vec!["a", "b", "only on Windows"],
+        skipped: vec!["only on Windows"],
+        ..fake()
+    };
+    assert_eq!(asked(skipped), (vec![NotTried, Noticed], Some(SKIPPED)));
+    let other = Fake {
+        unasked: vec!["the tests in `fuzz`"],
+        ..fake()
+    };
+    assert_eq!(asked(other), (vec![NotTried, Noticed], Some(UNASKED)));
+}
+
+#[test]
+fn a_change_that_a_build_can_leave_out_or_run_itself_is_not_judged_by_tests_alone() {
+    let mut fake = Fake {
+        tests: vec!["a"],
+        reaches: vec![("a", 1), ("a", 3)],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let marks = Marks {
+        conditional: BTreeSet::from([1, 2]),
+        at_build: BTreeSet::from([3]),
+    };
+    let marked = Plan {
+        marks: &marks,
+        ..plan(&[1, 2, 3], &none, Stop::AtFirst)
+    };
+    let tried = run(&mut fake, &marked).unwrap();
+    assert_eq!(states(&tried), [Survived, NotTried, NotTried]);
+    assert_eq!(tried.answers[&2].why, Some(NOT_BUILT));
+    assert_eq!(tried.answers[&3].why, Some(AT_BUILD));
+}
+
+#[test]
+fn a_test_that_failed_by_chance_or_for_want_of_a_server_is_asked_once_more() {
+    let fake = |calling| Fake {
+        tests: vec!["a", "shaky", "calling"],
+        reaches: vec![("a", 1)],
+        shaky: vec!["shaky"],
+        calling,
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let mut quiet = fake(Vec::new());
+    let tried = run(&mut quiet, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&tried), [Survived]);
+    assert!(!quiet.is_open.get(), "no test needs it");
+    let mut own = fake(vec!["calling"]);
+    let answered = run(&mut own, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&answered), [Survived]);
+    assert!(own.is_open.get());
+    let mut red = Fake {
+        red: vec!["calling"],
+        ..fake(Vec::new())
+    };
+    let failed = run(&mut red, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(failed.failing, ["calling"]);
+    assert!(!red.is_open.get(), "it helps nobody");
 }
 
 #[test]

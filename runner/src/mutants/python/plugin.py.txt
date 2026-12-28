@@ -21,7 +21,10 @@ RUN = os.environ["HARNESS_RUN"]
 ASK = os.path.join(RUN, f"ask-{MODE}")
 SAID = os.path.join(RUN, "said")
 _broken = []
-_state = {"file": None, "failed": False, "skipped": False, "seconds": 0.0}
+_left_out = []
+_files = {}
+_closed = set()
+_state = {"file": None, "failed": False, "skipped": False, "seconds": 0.0, "path": None}
 
 
 def _whole(path, text):
@@ -30,8 +33,35 @@ def _whole(path, text):
     os.replace(path + ".part", path)
 
 
+def _path(node):
+    return os.path.realpath(str(getattr(node, "path", None) or getattr(node, "fspath", "")))
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collectstart(collector):
+    path = _path(collector)
+    if os.path.isfile(path):
+        _files.setdefault(path, set())
+        _state["path"] = path
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_deselected(items):
+    _left_out.extend(f"{item.nodeid} (the settings of pytest leave it out)" for item in items)
+    for item in items:
+        _files.setdefault(_path(item), set()).add(_function(item))
+
+
+def _function(item):
+    return getattr(item, "originalname", None) or item.name.split("[")[0]
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_collectreport(report):
+    if report.skipped:
+        _left_out.append(f"{report.nodeid} (skipped)")
+    if not report.passed and _state["path"]:
+        _closed.add(_state["path"])
     # pytest itself would stop here. The other tests still say something, and these are named.
     if report.failed:
         lines = [line[1:].strip() for line in report.longreprtext.splitlines() if line[:1] == "E"]
@@ -43,7 +73,7 @@ def pytest_collectreport(report):
 def pytest_runtestloop(session):
     items = {item.nodeid: item for item in session.items}
     if MODE == "list":
-        _whole(os.path.join(RUN, "tests"), json.dumps({"tests": list(items), "broken": _broken}))
+        _whole(os.path.join(RUN, "tests"), json.dumps(_listed(items)))
     elif MODE == "once":
         _run(items, _read(ASK))
     else:
@@ -51,12 +81,25 @@ def pytest_runtestloop(session):
     return True
 
 
+def _listed(items):
+    for item in items.values():
+        _files.setdefault(_path(item), set()).add(_function(item))
+    return {
+        "tests": list(items),
+        "broken": _broken,
+        "left_out": _left_out,
+        "files": {path: sorted(names) for path, names in _files.items()},
+        "closed": sorted(_closed),
+        "has_examples": any(type(item).__name__ == "DoctestItem" for item in items.values()),
+    }
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_logreport(report):
     _state["seconds"] += report.duration
     if report.failed:
         _state["failed"] = True
-    elif report.skipped and report.when != "teardown":
+    elif report.skipped and report.when != "teardown" and not hasattr(report, "wasxfail"):
         _state["skipped"] = True
 
 

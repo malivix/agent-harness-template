@@ -43,10 +43,9 @@ pub(super) fn find(
 /// `None` when nobody can tell.
 fn is_equal(suite: &dyn Suite, shop: &Shop<'_>, own: &Numbered, until: Instant) -> Option<bool> {
     let edit = own.place.edit.as_ref().ok()?;
-    let file = shop.room.tree().join(&own.path);
     let text = std::fs::read_to_string(shop.checkout.join(&own.path)).ok()?;
     let code = |other: &str| {
-        std::fs::write(&file, other).ok()?;
+        shop.room.write(shop.checkout, &own.path, other).ok()?;
         suite.code(&own.path, until)
     };
     let compare = || {
@@ -58,6 +57,6 @@ fn is_equal(suite: &dyn Suite, shop: &Shop<'_>, own: &Numbered, until: Instant) 
     };
     let answer = compare();
     // The next one starts from the text as it is.
-    std::fs::write(&file, &text).ok()?;
+    shop.room.write(shop.checkout, &own.path, &text).ok()?;
     answer
 }

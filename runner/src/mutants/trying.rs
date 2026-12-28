@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use super::suite::{Attempt, End, Reach, Stop, Suite, Test};
+use super::sandbox::Localhost;
+use super::suite::{Attempt, End, Marks, Reach, Stop, Suite, Test};
 use super::words::few;
 use super::{Clock, MutantState, Refusal};
 
@@ -26,6 +27,9 @@ const REACH_PERCENT: u32 = 62;
 /// A mutant whose tests take longer than this waits for the others.
 const CHEAP: f64 = 2.0;
 
+/// The most failing tests that run once more alone before the first mutant.
+const AGAIN: usize = 10;
+
 /// The most tests that run once more to see whether they failed by chance.
 const CONFIRMED: usize = 3;
 
@@ -39,6 +43,10 @@ pub(super) struct Tried {
     pub(super) asked: usize,
     /// How many the project itself leaves out.
     pub(super) ignored: usize,
+    /// Those that the project itself leaves out, or parts of them.
+    pub(super) skipped: Vec<String>,
+    /// Those that nobody asks, in a few words each.
+    pub(super) unasked: Vec<String>,
     /// Those that fail there.
     pub(super) failing: Vec<String>,
     /// How long each test took.
@@ -76,6 +84,10 @@ pub(super) struct Plan<'a> {
     pub(super) clock: Clock,
     /// How long the tests took last time.
     pub(super) seconds: &'a BTreeMap<String, f64>,
+    /// What is special about some mutants.
+    pub(super) marks: &'a Marks,
+    /// Tests of other tools, which only those can ask.
+    pub(super) unasked: &'a [String],
     /// How many tests run side by side.
     pub(super) threads: usize,
 }
@@ -85,16 +97,33 @@ pub(super) const NO_TIME: &str = "the time was over";
 pub(super) const OTHER_TESTS: &str = "some tests were not asked";
 pub(super) const NOT_LOADED: &str = "some tests do not load";
 pub(super) const TOO_LONG: &str = "its tests did not end in time";
-const ONLY_FAILING: &str = "only tests that fail without it run it";
+pub(super) const UNASKED: &str = "some tests cannot be asked here";
+pub(super) const FAILING: &str = "some tests fail without a change";
+pub(super) const SKIPPED: &str = "some tests are skipped";
+const NOT_BUILT: &str = "this build can leave the line out";
+const AT_BUILD: &str = "it also runs while other code is built";
+
+/// All reasons that leave a question open. The others say that there is nothing to ask.
+const UNKNOWN: [&str; 9] = [
+    NO_TIME,
+    OTHER_TESTS,
+    NOT_LOADED,
+    TOO_LONG,
+    UNASKED,
+    FAILING,
+    SKIPPED,
+    NOT_BUILT,
+    AT_BUILD,
+];
 
 /// True for a reason that more time takes away.
 pub(super) fn needs_time(why: &str) -> bool {
     [NO_TIME, OTHER_TESTS].contains(&why)
 }
 
-/// True for a reason that leaves a question open. The others say that there is nothing to ask.
+/// True for a reason that leaves a question open.
 pub(super) fn is_unknown(why: &str) -> bool {
-    needs_time(why) || [NOT_LOADED, TOO_LONG, ONLY_FAILING].contains(&why)
+    UNKNOWN.contains(&why)
 }
 
 /// Asks the tests of `suite`, which is built.
@@ -107,20 +136,20 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
     let mut tests = suite.tests(until)?;
     let mut known = Known::default();
     ask(suite, (&tests, 0), plan, &mut known, until);
-    let mut is_part = false;
-    // They wait until the others have said what they know.
+    // They wait until the others have said what they know. Without them no mutant can be called
+    // unnoticed, so they get up to half of the time.
     let built_by = if plan.clock.is_open() {
         plan.clock.end()
     } else {
-        Instant::now() + (plan.clock.left() / 4).min(Duration::from_secs(15))
+        Instant::now() + plan.clock.left() / 2
     };
-    if let Some(more) = suite.more(built_by) {
-        is_part = more.is_empty();
-        let first = tests.len();
-        tests.extend(more);
-        let late = plan.clock.at(REACH_PERCENT + 10);
-        ask(suite, (&tests, first), plan, &mut known, late);
-    }
+    let more = suite.more(built_by);
+    let is_part = more.is_late;
+    let first = tests.len();
+    tests.extend(more.tests);
+    let late = plan.clock.at(REACH_PERCENT + 10);
+    ask(suite, (&tests, first), plan, &mut known, late);
+    once_more(suite, &tests, &mut known, late);
     if let Some(fault) = suite.fault() {
         return Err(fault);
     }
@@ -143,12 +172,9 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
     let mut tried = Tried {
         asked: known.passes.len(),
         ignored: known.ignored.len(),
-        failing: known
-            .passes
-            .iter()
-            .filter(|(_, passes)| !**passes)
-            .map(|(test, _)| tests[*test].name.clone())
-            .collect(),
+        skipped: names(&tests, known.ignored.union(&known.partly)),
+        unasked: [plan.unasked, &suite.unasked()].concat(),
+        failing: names(&tests, &known.failing()),
         seconds: known
             .seconds
             .iter()
@@ -158,12 +184,9 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
         unloaded,
         ..Tried::default()
     };
-    let all_asked = known.passes.len() + known.ignored.len() == tests.len() && !is_part;
-    known.doubt = if all_asked {
-        (!tried.unloaded.is_empty()).then_some(NOT_LOADED)
-    } else {
-        Some(OTHER_TESTS)
-    };
+    known.tests = tests.len();
+    known.doubt = doubt(&tried, &known);
+    known.marks = plan.marks.clone();
     let mut open = Vec::new();
     for (place, mutant) in plan.mutants.iter().enumerate() {
         if let Some(answer) = known.first_answer(&tests, *mutant) {
@@ -185,6 +208,49 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
     }
     tried.tests = tests;
     Ok(tried)
+}
+
+/// Asks those once more that said nothing useful. A test can fail by chance beside others, and it can
+/// need a server on this computer, which is out of reach until a test shows that it needs one.
+fn once_more(suite: &dyn Suite, tests: &[Test], known: &mut Known, until: Instant) {
+    for test in known.failing().into_iter().take(AGAIN) {
+        if Instant::now() >= until {
+            return;
+        }
+        known.hear(suite.reach(tests, &[test], until));
+    }
+    let failing = known.failing();
+    let silent: Vec<usize> = failing.union(&known.ignored).copied().collect();
+    if silent.is_empty() || Instant::now() >= until || !suite.set_localhost(Localhost::Open) {
+        return;
+    }
+    known.hear(suite.reach(tests, &silent, until));
+    if !silent
+        .iter()
+        .any(|test| known.passes.get(test) == Some(&true))
+    {
+        suite.set_localhost(Localhost::Closed);
+    }
+}
+
+/// Why a test that nobody asked can notice a mutant. Reasons that more time does not take away come
+/// first.
+fn doubt(tried: &Tried, own: &Known) -> Option<&'static str> {
+    let is_cut = own.passes.len() + own.ignored.len() < own.tests || tried.is_part;
+    let doubts = [
+        (!tried.unloaded.is_empty(), NOT_LOADED),
+        (!tried.unasked.is_empty(), UNASKED),
+        (!tried.failing.is_empty(), FAILING),
+        (!tried.skipped.is_empty(), SKIPPED),
+        (is_cut, OTHER_TESTS),
+    ];
+    let first = doubts.iter().find(|(is_there, _)| *is_there);
+    first.map(|(_, why)| *why)
+}
+
+fn names<'a>(tests: &[Test], own: impl IntoIterator<Item = &'a usize>) -> Vec<String> {
+    let own = own.into_iter();
+    own.map(|test| tests[*test].name.clone()).collect()
 }
 
 /// Runs the tests from position `first` on with all mutants off: those beside the change, then the
@@ -237,6 +303,8 @@ fn ask(
 /// What the tests said on the code as it is.
 #[derive(Debug, Default)]
 struct Known {
+    /// How many tests there are.
+    tests: usize,
     passes: BTreeMap<usize, bool>,
     seconds: BTreeMap<usize, f64>,
     reached: BTreeMap<u32, BTreeSet<usize>>,
@@ -247,6 +315,9 @@ struct Known {
     /// The tests that saw another value.
     infected: BTreeMap<u32, BTreeSet<usize>>,
     ignored: BTreeSet<usize>,
+    /// The tests that left a part of themselves out.
+    partly: BTreeSet<usize>,
+    marks: Marks,
     /// Why a test that nobody asked can notice a mutant. `None` when each test was asked.
     doubt: Option<&'static str>,
 }
@@ -254,7 +325,13 @@ struct Known {
 impl Known {
     /// Keeps what the tests said, and gives those that said nothing.
     fn hear(&mut self, reach: Reach) -> Vec<usize> {
+        for test in reach.ignored {
+            self.passes.remove(&test);
+            self.ignored.insert(test);
+        }
+        self.partly.extend(reach.partly);
         for told in reach.told {
+            self.ignored.remove(&told.test);
             self.passes.insert(told.test, told.passed);
             self.seconds.insert(told.test, told.seconds);
         }
@@ -268,8 +345,19 @@ impl Known {
         for (mutant, test) in reach.infected {
             self.infected.entry(mutant).or_default().insert(test);
         }
-        self.ignored.extend(reach.ignored);
         reach.lost
+    }
+
+    /// The tests that fail with all mutants off.
+    fn failing(&self) -> BTreeSet<usize> {
+        let failing = self.passes.iter().filter(|(_, passes)| !**passes);
+        failing.map(|(test, _)| *test).collect()
+    }
+
+    /// Why `mutant` is not called unnoticed although all tests that were asked pass.
+    fn doubt_about(&self, mutant: u32) -> Option<&'static str> {
+        let is_at_build = self.marks.at_build.contains(&mutant);
+        self.doubt.or(is_at_build.then_some(AT_BUILD))
     }
 
     /// The tests that ran `mutant` and pass without it.
@@ -299,11 +387,13 @@ impl Known {
         if !self.reaching(mutant).is_empty() || !self.beside(tests, mutant).is_empty() {
             return None;
         }
-        let has_run = self.reached.contains_key(&mutant) || self.outside.contains_key(&mutant);
-        let (state, why) = match self.doubt {
-            Some(doubt) => (MutantState::NotTried, Some(doubt)),
-            None if has_run => (MutantState::NotTried, Some(ONLY_FAILING)),
-            None => (MutantState::Unreached, None),
+        let is_conditional = self.marks.conditional.contains(&mutant);
+        let doubt = self.doubt_about(mutant);
+        let why = doubt.or(is_conditional.then_some(NOT_BUILT));
+        let state = if why.is_some() {
+            MutantState::NotTried
+        } else {
+            MutantState::Unreached
         };
         Some(Answer {
             state,
@@ -383,7 +473,7 @@ impl Known {
             | MutantState::Unreached
             | MutantState::Equal => None,
         };
-        if let (MutantState::Survived, Some(doubt)) = (state, self.doubt) {
+        if let (MutantState::Survived, Some(doubt)) = (state, self.doubt_about(mutant)) {
             // Those that were asked pass. That is no answer for the others.
             (state, why) = (MutantState::NotTried, Some(doubt));
         }
@@ -439,7 +529,14 @@ impl Trial<'_> {
             let own = self.attempt(&rest);
             match own.end {
                 End::Late if own.failed.is_empty() => return Err(MutantState::Slow),
-                End::Broke if own.failed.is_empty() => return Err(MutantState::Noticed),
+                End::Broke if own.failed.is_empty() => {
+                    // A busy computer can break a program too.
+                    let again = self.attempt(&rest);
+                    if again.end == End::Whole && again.failed.is_empty() {
+                        return Ok(Vec::new());
+                    }
+                    return Err(MutantState::Noticed);
+                }
                 End::Whole | End::Late | End::Broke => {}
             }
             if own.failed.is_empty() {

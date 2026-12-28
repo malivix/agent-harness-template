@@ -8,6 +8,8 @@ pub(super) enum Word {
     Passed,
     Failed,
     Skipped,
+    /// It passed, and a test inside of it left itself out.
+    Partly,
 }
 
 /// Each test by the name of its function, with its word and its seconds. A test inside of another
@@ -38,21 +40,29 @@ fn word(line: &str) -> Option<(&str, (Word, f64))> {
 pub(super) fn each(text: &str) -> BTreeMap<usize, (Word, f64)> {
     let mut all = BTreeMap::new();
     let mut last = None;
+    let mut is_part = false;
     for line in text.lines() {
         if line.starts_with("zz-start ") {
             last = None;
+            is_part = false;
         } else if let Some((_, end)) = line.split_once("zz-end ") {
             let mut parts = end.split(' ');
             let at = parts.next().and_then(|at| at.parse().ok());
             let is_fine = parts.next() == Some("0");
             // An example without the output that it should have is only built.
             let own = last.take().unwrap_or((Word::Skipped, 0.0));
-            let own = if is_fine { own } else { (Word::Failed, own.1) };
+            let own = match own {
+                _ if !is_fine => (Word::Failed, own.1),
+                (Word::Passed, seconds) if is_part => (Word::Partly, seconds),
+                own => own,
+            };
             if let Some(at) = at {
                 all.insert(at, own);
             }
         } else if let Some((_, own)) = word(line) {
             last = Some(own);
+        } else if line.trim_start().starts_with("--- SKIP: ") {
+            is_part = true;
         }
     }
     all
@@ -96,9 +106,11 @@ mod tests {
     #[test]
     fn a_test_that_breaks_the_program_has_failed_and_one_without_an_end_is_open() {
         let text = "zz-start 4\n--- PASS: TestA (0.00s)\nPASS\nzz-end 4 0\n\
+                    zz-start 5\n--- PASS: TestB (0.00s)\n    --- SKIP: TestB/one (0.00s)\nPASS\nzz-end 5 0\n\
                     zz-start 7\nboom\nzz-end 7 3\nzz-start 8\ntesting: warning\nzz-end 8 0\nzz-start 9\n";
         let own = each(text);
         assert_eq!(own[&4].0, Word::Passed);
+        assert_eq!(own[&5].0, Word::Partly);
         assert_eq!(own[&7].0, Word::Failed);
         assert_eq!(own[&8].0, Word::Skipped);
         assert!(!own.contains_key(&9));

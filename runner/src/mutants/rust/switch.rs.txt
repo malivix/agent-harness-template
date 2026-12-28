@@ -4,6 +4,7 @@ pub(crate) mod zz_mutants {
     extern crate std;
     use self::std::io::Write;
     use self::std::prelude::v1::*;
+    const FILE: &str = @FILE@;
     static STATE: self::std::sync::OnceLock<(u32, Option<self::std::path::PathBuf>)> =
         self::std::sync::OnceLock::new();
     self::std::thread_local! {
@@ -13,8 +14,16 @@ pub(crate) mod zz_mutants {
     pub(crate) fn on(id: u32) -> bool {
         let (which, reach) = STATE.get_or_init(|| {
             let which = self::std::env::var("HARNESS_MUTANT").ok();
-            let which = which.and_then(|text| text.parse().ok()).unwrap_or(0);
-            (which, self::std::env::var_os("HARNESS_REACH").map(Into::into))
+            let reach = self::std::env::var("HARNESS_REACH").ok();
+            // A test can start a program without its variables. The file says the same.
+            let text = match (&which, &reach) {
+                (None, None) => self::std::fs::read_to_string(FILE).unwrap_or_default(),
+                _ => String::new(),
+            };
+            let mut lines = text.lines().map(String::from);
+            let which = which.or_else(|| lines.next()).and_then(|text| text.parse().ok());
+            let reach = reach.or_else(|| lines.next()).filter(|path| !path.is_empty());
+            (which.unwrap_or(0), reach.map(Into::into))
         });
         if let Some(reach) = reach {
             note(id, reach);

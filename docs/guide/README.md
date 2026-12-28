@@ -135,15 +135,7 @@ To change one, use the [two pull requests of section 5](#5-the-owners-job). A `h
 - A warning is a question, not a verdict: some changes make no difference that a test should notice.
 - The changed code runs in a copy below your cache folder (`harness/mutants`) and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
 - It needs `sandbox-exec` (macOS) or `unshare` (Linux). Inside of another sandbox, and in many containers, it did not run and says why.
-- An existing project gets the scheduled sample with this block in `harness/gates.toml`:
-
-```toml
-[[scheduled]]
-id = "mutants"
-check = "mutants"
-report_only = true
-timeout_s = 1500
-```
+- The scheduled run has a step `mutants` that tries a sample of 100 places of the whole project. In an existing project, `harness upgrade` adds it, or names it when you edited `harness/gates.toml`.
 
 ### jj
 

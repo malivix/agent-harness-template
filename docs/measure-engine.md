@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 85 rows have code; every other row says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 93 rows have code; every other row says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
 
@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 85 rows have code today, and only 7 of them stand above weak.
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 93 rows have code today, and only 7 of them stand above weak.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -235,12 +235,12 @@ Each row with a number as limit has two tests: one for the value and one for the
 
 **Levels.** A row gets the lower one of two levels: what the catalog allows and what was proven. The [experiments](research/measure-engine-experiments.md) fix the proof for each path. No row has a proof yet.
 
-**A row that replaces an older check keeps the level of that check** without a trial. The catalog says so with `starts`. It holds only for what the older check did: a new language or a new source of facts is weak until its trial. Of the rows with code these six have it:
+**A row that replaces an older check keeps the level of that check** without a trial. The catalog says so with `starts`. It holds only for what the older check did: a new language or a new source of facts is weak until its trial. Of the rows with code these seven have it:
 
 | Level | Rows |
 | --- | --- |
 | strong | `commit-form`, `generated-equal-source`, `new-secrets`, `unsafe-code` (Rust alone) |
-| medium | `agent-instruction-length`, `suppressed-warnings` |
+| medium | `agent-instruction-length`, `fix-without-test`, `suppressed-warnings` |
 
 So `unsafe-package`, the same question for Go, is weak. So are the four rows that read the reports of tests, linters, formatters and compilers, although such steps could always fail a run: the adapters that read the reports are new.
 
@@ -256,7 +256,7 @@ Nearly all new rows are weak today. These stay weak for a known reason: all stat
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
 
-The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has four adapters of its own. `test_reports`, `tool_reports` and `coverage` read reports, so their step needs `reports`. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. It can run tests of Rust, Go and Python, not of TypeScript. No language pack has such a step yet: a project adds it, and without it these rows are not set up. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
+The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has five adapters of its own. `test_reports`, `tool_reports`, `coverage` and `mutation` read reports, so their step needs `reports`. `harness verify mutants` needs no such step: it hands its `mutants.json` over itself. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. It can run tests of Rust, Go and Python, not of TypeScript. No language pack has such a step yet: a project adds it, and without it these rows are not set up. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
 
 **A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
 

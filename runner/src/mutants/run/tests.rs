@@ -38,6 +38,8 @@ fn tried(fixture: &Fixture, scope: ReportScope) -> Option<MutantReport> {
     match run(&ask) {
         Ok(report) => Some(report),
         Err(refusal) => {
+            let is_needed = std::env::var_os("HARNESS_NEEDS_SANDBOX").is_some();
+            assert!(!is_needed, "{refusal:?}");
             let is_missing = refusal.why.contains("sandbox");
             assert!(is_missing, "{refusal:?}");
             // This Mac has one, unless the tests themselves run in a sandbox.

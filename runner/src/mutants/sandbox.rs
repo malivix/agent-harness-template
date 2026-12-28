@@ -2,14 +2,17 @@
 //!
 //! A mutant can delete a folder above the right one, or send where it should not. The build runs in
 //! the sandbox too, because a build script is code of the project. All is read-only but the folders
-//! that are named. A program reaches no other computer, and signals only what runs beside it. On macOS
-//! it reaches this computer over the network only after a test has shown that it needs that.
+//! that are named. A program reaches no other computer and no server of the user, and signals only what
+//! runs beside it. On macOS it reaches this computer over the network after a test has shown that it
+//! needs that.
 //!
 //! Nobody can switch it off. Where the system has none, or the [trial](Sandbox::trial) shows that it
 //! holds nothing back, no mutant runs.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -100,7 +103,8 @@ impl Sandbox {
     pub(super) fn hold(&self, command: &Command, open: &[PathBuf]) -> Command {
         let mut held = Command::new("/usr/bin/env");
         held.arg("-i").args(variables(command));
-        let place = command.get_current_dir().unwrap_or(&self.room);
+        let place = &plain(command.get_current_dir().unwrap_or(&self.room));
+        let open: Vec<PathBuf> = open.iter().map(|own| plain(own)).collect();
         if cfg!(target_os = "macos") {
             held.arg("/usr/bin/sandbox-exec");
             let mut profile = MACOS.to_owned();
@@ -117,11 +121,19 @@ impl Sandbox {
             }
             held.args(["-p", &profile]);
         } else {
+            let list = std::fs::read_to_string("/proc/net/unix").unwrap_or_default();
+            let closed = sockets(&list, &open, &is_socket);
+            // The runner has made the room, so this is the user.
+            let user = self.room.metadata().map(|own| (own.uid(), own.gid()));
+            let (user, group) = user.unwrap_or_default();
             held.args(["unshare", "--user", "--map-root-user", "--mount", "--net"])
                 .args(["--pid", "--fork", "--kill-child"])
                 .args(["/bin/sh", "-ec", LINUX, "sh"])
+                .args([user, group].map(|own| own.to_string()))
                 .arg(open.len().to_string())
-                .args(open)
+                .args(&open)
+                .arg(closed.len().to_string())
+                .args(closed)
                 .arg(place);
         }
         let limit = format!("ulimit -f {FILE_BLOCKS}; exec \"$@\"");
@@ -181,7 +193,7 @@ fn verdict(said: &str) -> Result<(), Refusal> {
         let help = if cfg!(target_os = "macos") {
             "report it: macOS has `sandbox-exec`"
         } else {
-            "let users make namespaces (`unshare --user --map-root-user true` must work)"
+            "let users make namespaces: `unshare --user --map-user=1 true` must work"
         };
         Refusal::new(why, help)
     })
@@ -218,6 +230,32 @@ fn variables(command: &Command) -> Vec<OsString> {
         name
     });
     pairs.collect()
+}
+
+/// The sockets with a place in the file system, from the `list` that Linux keeps of them. Those below
+/// `open` belong to the tests. A folder that is read-only does not stop a call to a server.
+fn sockets(list: &str, open: &[PathBuf], is_socket: &dyn Fn(&Path) -> bool) -> BTreeSet<PathBuf> {
+    // Seven words stand before the path, and one without a name has no path.
+    let path = |line: &str| {
+        let mut rest = line.trim_start();
+        for _ in 0..7 {
+            rest = rest.split_once(' ')?.1.trim_start();
+        }
+        Some(PathBuf::from(rest))
+    };
+    let all = list.lines().filter_map(path);
+    let all = all.filter(|own| own.is_absolute() && !open.iter().any(|at| own.starts_with(at)));
+    all.filter(|own| is_socket(own)).collect()
+}
+
+fn is_socket(path: &Path) -> bool {
+    let meta = path.symlink_metadata();
+    meta.is_ok_and(|meta| meta.file_type().is_socket())
+}
+
+/// `path` without a `/` at its end. The list of mounts has none, and the two are compared.
+fn plain(path: &Path) -> PathBuf {
+    path.components().collect()
 }
 
 fn joined(start: &str, path: &Path) -> OsString {

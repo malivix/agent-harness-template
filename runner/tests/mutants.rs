@@ -152,12 +152,15 @@ mod tests {
     fn is_answered(printed: &str) -> bool {
         let is_missing = printed.contains("did not run") && printed.contains("sandbox");
         assert!(is_missing || !printed.contains("did not run"), "{printed}");
-        !is_missing
+        has_sandbox(printed)
     }
 
-    /// False where a sandbox is missing.
+    /// False where a sandbox is missing. CI says where that may not be.
     fn has_sandbox(printed: &str) -> bool {
-        !(printed.contains("did not run") && printed.contains("sandbox"))
+        let is_missing = printed.contains("did not run") && printed.contains("sandbox");
+        let is_needed = std::env::var_os("HARNESS_NEEDS_SANDBOX").is_some();
+        assert!(!(is_missing && is_needed), "{printed}");
+        !is_missing
     }
 
     /// The only room below the cache folder.
@@ -409,6 +412,113 @@ mod tests {
         );
     }
 
+    /// Both projects have a test with the same name, and only one of the two notices the edges. The one
+    /// that is asked has to be the one that answers.
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_never_takes_the_answer_of_another_project() {
+        let root = python_project("mutants-python-names");
+        let top = "[project]\nname = \"x\"\nversion = \"0.1.0\"\n[tool.pytest.ini_options]\n";
+        let user = format!("{top}pythonpath = [\"../core\"]\n");
+        write(&root.join("core/pyproject.toml"), top);
+        write(&root.join("user/pyproject.toml"), &user);
+        let edges = 0..8;
+        let code = edges.clone().map(|at| {
+            format!(
+                "def is_small_{at}(size):\n    return size < {}\n\n\n",
+                10 + at
+            )
+        });
+        write(&root.join("core/sizes.py"), &code.collect::<String>());
+        let test = |far: &dyn Fn(u32) -> u32| {
+            let lines = edges.clone().map(|at| {
+                format!(
+                    "    assert sizes.is_small_{at}(1)\n    assert not sizes.is_small_{at}({})\n",
+                    far(at)
+                )
+            });
+            let lines: String = lines.collect();
+            format!("import sizes\n\n\ndef test_edge():\n{lines}")
+        };
+        let [weak, strong] = [test(&|_| 99), test(&|at| 10 + at)];
+        write(&root.join("core/tests/test_edge.py"), &weak);
+        write(&root.join("user/tests/test_edge.py"), &strong);
+        assert_says(&root, "16 of 16 changes noticed");
+        write(&root.join("user/tests/test_edge.py"), &weak);
+        assert_says(&root, "in place of");
+        let printed = text(&harness(&root, &["verify", "mutants"]).output().unwrap());
+        assert!(
+            !has_sandbox(&printed) || printed.contains("8 not noticed"),
+            "{printed}"
+        );
+    }
+
+    /// Each of these tests notices the edge when the project runs it, and pytest alone does not.
+    #[test]
+    #[ignore = "needs uv with pytest in its cache; run with --ignored"]
+    fn python_names_what_only_another_run_of_the_project_checks() {
+        let top = "[project]\nname = \"a\"\nversion = \"0.1.0\"\n";
+        let example = ">>> from code_a import is_small\n>>> is_small(10)\nFalse\n";
+        let case = "import unittest\nfrom code_a import is_small\n\n\n";
+        let base = "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n";
+        let own_base = "from help_a import Base\nfrom code_a import is_small\n\n\nclass Sizes(Base):\n    \
+                        def test_edge(self):\n        self.assertFalse(is_small(10))\n";
+        let loads = format!(
+            "{case}class Size(unittest.TestCase):\n    def check(self):\n        \
+             self.assertFalse(is_small(10))\n\n\ndef load_tests(loader, tests, pattern):\n    \
+             return unittest.TestSuite([Size(\"check\")])\n"
+        );
+        let drops = "def pytest_collection_modifyitems(items):\n    \
+                     items[:] = [own for own in items if \"slow\" not in own.name]\n";
+        let cases = "import pytest\nfrom code_a import is_small\n\n\n\
+                     @pytest.mark.parametrize(\"size\", [30, pytest.param(10, id=\"slow\")])\n\
+                     def test_edge(size):\n    assert not is_small(size)\n";
+        let ends = "import code_a\n\n\ndef pytest_sessionfinish(session):\n    \
+                    if code_a.is_small(10):\n        session.exitstatus = 1\n";
+        for (name, files, word) in [
+            (
+                "rst",
+                &[
+                    ("docs/use.rst", example),
+                    (
+                        "tox.ini",
+                        "[testenv]\ncommands = pytest --doctest-glob=*.rst\n",
+                    ),
+                ][..],
+                "docs/use.rst (its examples",
+            ),
+            (
+                "base",
+                &[("tests/help_a.py", base), ("tests/testedge.py", own_base)],
+                "tests/testedge.py (pytest does not look at it)",
+            ),
+            (
+                "loads",
+                &[("tests/test_edge.py", &*loads)],
+                "tests/test_edge.py::load_tests (pytest does not list it)",
+            ),
+            (
+                "drops",
+                &[("tests/conftest.py", drops), ("tests/test_edge.py", cases)],
+                "test_edge[slow] (the settings of pytest leave it out)",
+            ),
+            (
+                "ends",
+                &[("tests/conftest.py", ends)],
+                "tests/conftest.py (what it checks at the end",
+            ),
+        ] {
+            let root = python_project(&format!("mutants-python-else-{name}"));
+            write(&root.join("pyproject.toml"), top);
+            write(&root.join("code_a.py"), PYTHON);
+            write(&root.join("tests/test_code_a.py"), PYTHON_TEST);
+            for (path, text) in files {
+                write(&root.join(path), text);
+            }
+            assert_says(&root, word);
+        }
+    }
+
     #[test]
     #[ignore = "needs uv with pytest in its cache; run with --ignored"]
     fn python_names_each_test_that_leaves_itself_out() {
@@ -480,5 +590,69 @@ mod tests {
         );
         write(&root.join("a/a_test.go"), &part);
         assert_says(&root, "skipped: example.test/a.TestSmall");
+    }
+
+    /// None of these tests loads the changed package. The first one is asked in spite of that, and the
+    /// others notice the edge in a run of their own.
+    #[test]
+    #[ignore = "needs Go; run with --ignored"]
+    fn go_asks_what_starts_the_program_and_names_what_needs_a_tag() {
+        let code = "package a\n\nfunc IsSmall(size int) bool {\n\treturn size < 10\n}\n";
+        let weak = "package a\n\nimport \"testing\"\n\nfunc TestSmall(t *testing.T) {\n\t\
+                    if !IsSmall(3) || IsSmall(30) || IsSmall(edge) {\n\t\tt.Fatal()\n\t}\n}\n";
+        let main = "package main\n\nimport \"example.test/m/a\"\n\nfunc main() {\n\t\
+                    if a.IsSmall(10) {\n\t\tpanic(1)\n\t}\n}\n";
+        let starts = "package e2e\n\nimport (\n\t\"os/exec\"\n\t\"testing\"\n)\n\n\
+                      func TestEdge(t *testing.T) {\n\t\
+                      if err := exec.Command(\"go\", \"run\", \"../cmd/app\").Run(); err != nil {\n\t\t\
+                      t.Fatal(err)\n\t}\n}\n";
+        let tagged = format!("//go:build e2e\n\n{starts}");
+        let other = "module example.test/e2e\n\ngo 1.21\n";
+        let strict = "//go:build strict\n\npackage a\n\nconst edge = 10\n";
+        let plain = "//go:build !strict\n\npackage a\n\nconst edge = 30\n";
+        for (name, files, word) in [
+            (
+                "run",
+                &[("e2e/e2e_test.go", starts)][..],
+                "3 of 4 changes noticed",
+            ),
+            (
+                "tag",
+                &[("e2e/e2e_test.go", &*tagged)],
+                "e2e/e2e_test.go (not for this build)",
+            ),
+            (
+                "module",
+                &[("e2e/go.mod", other), ("e2e/e2e_test.go", starts)],
+                "e2e/e2e_test.go (it is in a module of its own)",
+            ),
+            (
+                "value",
+                &[("a/one_test.go", strict), ("a/two_test.go", plain)],
+                "a/one_test.go (not for this build)",
+            ),
+            (
+                "code",
+                &[("a/one.go", strict), ("a/two.go", plain)],
+                "a/one.go (it needs a build tag)",
+            ),
+        ] {
+            let root = project(&format!("mutants-go-else-{name}"));
+            write(&root.join("src/lib.rs"), "");
+            write(&root.join("go.mod"), "module example.test/m\n\ngo 1.21\n");
+            write(&root.join("a/a.go"), code);
+            write(&root.join("a/a_test.go"), weak);
+            write(&root.join("cmd/app/main.go"), main);
+            if !files.iter().any(|(path, _)| path.starts_with("a/")) {
+                write(
+                    &root.join("a/edge_test.go"),
+                    "package a\n\nconst edge = 30\n",
+                );
+            }
+            for (path, text) in files {
+                write(&root.join(path), text);
+            }
+            assert_says(&root, word);
+        }
     }
 }

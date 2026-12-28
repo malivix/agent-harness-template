@@ -91,16 +91,41 @@ fn remove(path: &Path) -> Result<()> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         meta => meta?,
     };
-    if !meta.is_dir() {
-        return std::fs::remove_file(path);
-    }
-    match std::fs::remove_dir_all(path) {
-        // A program can lock a folder for itself.
+    let remove = if meta.is_dir() {
+        std::fs::remove_dir_all
+    } else {
+        std::fs::remove_file
+    };
+    match remove(path) {
+        // A program can lock a folder for itself, and on macOS mark a file as fixed.
         Err(error) if error.kind() == ErrorKind::PermissionDenied => {
-            open_up(path)?;
-            std::fs::remove_dir_all(path)
+            unmark(path);
+            if meta.is_dir() {
+                open_up(path)?;
+                // In a folder that was locked nobody saw the marks.
+                unmark(path);
+            }
+            remove(path)
         }
         done => done,
+    }
+}
+
+/// Takes the marks away that keep `path` and all in it from being deleted. It follows no link.
+fn unmark(path: &Path) {
+    if cfg!(target_os = "macos") {
+        let mut find = std::process::Command::new("/usr/bin/find");
+        find.arg("-P").arg(path);
+        find.args([
+            "-exec",
+            "/usr/bin/chflags",
+            "-h",
+            "nouchg,nouappnd",
+            "{}",
+            "+",
+        ]);
+        // What still stands in the way says so when it is removed.
+        let _said = find.stderr(std::process::Stdio::null()).status();
     }
 }
 
@@ -114,4 +139,53 @@ fn open_up(folder: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    /// A program can mark a file so that nobody deletes it, not even its owner.
+    #[test]
+    fn a_file_that_is_marked_as_fixed_goes_too() {
+        let fixture = Fixture::new("mutants_inside_fixed");
+        for path in [
+            "room/run/deep/a",
+            "room/run/deep/own/b",
+            "room/one",
+            "other/kept",
+        ] {
+            fixture.write(path, "x");
+        }
+        let root = fixture.root().canonicalize().unwrap();
+        let mark = |flag: &str, path: &str| {
+            let mut chflags = std::process::Command::new("/usr/bin/chflags");
+            let done = chflags.arg(flag).arg(root.join(path)).status();
+            assert!(done.unwrap().success());
+        };
+        let link = root.join("room/run/deep/link");
+        std::os::unix::fs::symlink(root.join("other/kept"), link).unwrap();
+        let fixed = [
+            "other/kept",
+            "room/one",
+            "room/run/deep/own/b",
+            "room/run/deep/own",
+            "room/run/deep",
+        ];
+        for path in fixed {
+            mark("uchg", path);
+        }
+        let room = root.join("room");
+        let inside = Inside(&room);
+        let done = [room.join("run"), room.join("one")].map(|path| inside.remove(&path).is_ok());
+        let is_other_fixed = std::fs::write(root.join("other/kept"), "y").is_err();
+        for path in fixed {
+            if root.join(path).exists() {
+                mark("nouchg", path);
+            }
+        }
+        assert_eq!(done, [true, true]);
+        assert!(is_other_fixed, "what a link names stays as it is");
+    }
 }

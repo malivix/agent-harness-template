@@ -45,6 +45,9 @@ impl Try {
         // Only a sandbox that is not there may keep the tests below from looking.
         if let Err(refusal) = &done {
             assert!(!refusal.why.contains("did not hold"), "{refusal:?}");
+            // CI sets it, so that these tests cannot pass there without a look.
+            let is_needed = std::env::var_os("HARNESS_NEEDS_SANDBOX").is_some();
+            assert!(!is_needed, "{refusal:?}");
         }
         done.is_ok()
     }
@@ -94,6 +97,139 @@ fn a_file_outside_gets_no_second_name_inside_and_is_not_written_through_a_link()
     let text = |path: PathBuf| std::fs::read_to_string(path).unwrap();
     assert_eq!(text(own.checkout.join("kept.txt")), "mine");
     assert_eq!(text(own.room.join("tree/kept.txt")), "copy");
+}
+
+/// A crate at the top of the project has an empty path, and joined to a folder that leaves a `/` behind.
+#[test]
+fn a_folder_with_a_slash_at_its_end_is_open() {
+    let own = Try::new("mutants_sandbox_slash");
+    if !own.can_run() {
+        return;
+    }
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "echo x >\"$0/new\" && echo inside"]);
+    command.arg(own.run()).current_dir(own.run().join(""));
+    let held = own.sandbox().hold(&command, &[own.run().join("")]);
+    let ended = guarded::run(&held, &own.log(), Instant::now() + Duration::from_secs(30));
+    assert_eq!(ended.unwrap().text, "inside\n");
+}
+
+/// On Linux the program that makes the sandbox may change mounts. What runs in it may not, also not
+/// from a further space of its own.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_program_inside_cannot_open_what_is_closed() {
+    let own = Try::new("mutants_sandbox_rights");
+    if !own.can_run() {
+        return;
+    }
+    let file = own.checkout.join("kept.txt");
+    let file = file.display();
+    let checkout = own.checkout.display();
+    let tries = format!(
+        "for place in / '{checkout}' '{}'; do mount -o remount,bind,rw \"$place\"; umount -l \"$place\"; \
+         done; echo x >'{file}'; mount --bind '{checkout}' '{}'; echo x >'{}/kept.txt'",
+        own.room.display(),
+        own.run().display(),
+        own.run().display()
+    );
+    let deep =
+        format!("unshare --user --map-root-user --mount /bin/sh -c \"$0\"; {tries}; echo end");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", &deep, &tries]);
+    let held = own.sandbox().hold(&command, &[own.run()]);
+    let ended = guarded::run(&held, &own.log(), Instant::now() + Duration::from_secs(30));
+    let text = ended.unwrap().text;
+    assert!(text.ends_with("end\n"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(own.checkout.join("kept.txt")).unwrap(),
+        "mine",
+        "{text}"
+    );
+}
+
+/// A test that a file is closed to it fails for the user `root`.
+#[test]
+fn a_program_inside_is_the_user_and_not_root() {
+    use std::os::unix::fs::MetadataExt;
+    let own = Try::new("mutants_sandbox_user");
+    if !own.can_run() {
+        return;
+    }
+    let user = own.run().metadata().unwrap().uid();
+    let script = format!(
+        "cd '{}'; id -u; echo x >shut; chmod 000 shut; cat shut 2>/dev/null || echo shut",
+        own.run().display()
+    );
+    let said = own.sh(&script).text;
+    let expected = if user == 0 {
+        "0\nx\n".to_owned()
+    } else {
+        format!("{user}\nshut\n")
+    };
+    assert_eq!(said, expected);
+}
+
+/// A database or Docker listens on such a file, and a folder that is read-only does not stop a call.
+#[test]
+fn a_socket_of_the_user_is_out_of_reach_and_one_of_the_tests_is_not() {
+    let own = Try::new("mutants_sandbox_socket");
+    if !own.can_run() {
+        return;
+    }
+    // The path of a socket has a limit, so the names are short from here.
+    let folder = Fixture::outside_home("sock");
+    let outside = folder.root().canonicalize().unwrap().join("s");
+    let Ok(_server) = std::os::unix::net::UnixListener::bind(&outside) else {
+        assert!(std::env::var_os("HARNESS_NEEDS_SANDBOX").is_none());
+        return;
+    };
+    let probe = folder.root().join("probe.rs");
+    let code = "use std::os::unix::net::{UnixListener, UnixStream};\nfn main() {\n    \
+                let outside = std::env::args().nth(1).unwrap();\n    \
+                std::env::set_current_dir(std::env::args().nth(2).unwrap()).unwrap();\n    \
+                let _own = UnixListener::bind(\"own\").unwrap();\n    \
+                println!(\"{} {}\", UnixStream::connect(outside).is_ok(), UnixStream::connect(\"own\").is_ok());\n}\n";
+    std::fs::write(&probe, code).unwrap();
+    let program = folder.root().join("probe");
+    let built = Command::new("rustc")
+        .args(["--edition=2024", "-o"])
+        .args([&program, &probe])
+        .status();
+    assert!(built.unwrap().success());
+    let said = |command: &Command| {
+        let end = Instant::now() + Duration::from_secs(30);
+        guarded::run(command, &own.log(), end).unwrap().text
+    };
+    let mut command = Command::new(&program);
+    command.arg(&outside).arg(own.run());
+    assert_eq!(said(&command), "true true\n", "the probe can see it");
+    std::fs::remove_file(own.run().join("own")).unwrap();
+    assert_eq!(
+        said(&own.sandbox().hold(&command, &[own.run()])),
+        "false true\n"
+    );
+}
+
+#[test]
+fn the_sockets_of_the_system_are_read_from_its_list() {
+    let line = |path: &str| format!("0000: 00000002 00000000 00010000 0001 01 123 {path}\n");
+    let own = [
+        "/run/a b",
+        "@hidden",
+        "/run/a b",
+        "own",
+        "/room/run/x",
+        "/gone",
+    ];
+    let list = format!(
+        "Num RefCount Protocol Flags Type St Inode Path\n{}\
+         0000: 00000003 00000000 00000000 0001 03 124\n",
+        own.map(line).concat()
+    );
+    let is_there = |path: &Path| path != Path::new("/gone");
+    let found = sockets(&list, &[PathBuf::from("/room/run")], &is_there);
+    assert_eq!(found, BTreeSet::from([PathBuf::from("/run/a b")]));
 }
 
 /// On Linux each program has a network of its own, so there is nothing to open.

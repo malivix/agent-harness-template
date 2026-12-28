@@ -1,7 +1,10 @@
-# Runs in user, mount, network and process spaces of its own. The arguments are the number of folders
-# that stay writable, these folders, the working folder and the program with its arguments.
-count=$1
-shift
+# Runs in user, mount, network and process spaces of its own. The arguments are the user and the group,
+# the number of folders that stay writable and these, the number of sockets that nobody may call and
+# these, the working folder and the program with its arguments.
+user=$1
+group=$2
+count=$3
+shift 3
 mount --make-rprivate /
 open=
 while [ "$count" -gt 0 ]; do
@@ -27,8 +30,18 @@ $place
     done
     mount -o "remount,bind,ro$keep" "$place"
 done </proc/self/mounts
+count=$1
+shift
+while [ "$count" -gt 0 ]; do
+    # One that this user cannot reach needs no cover.
+    mount --bind /dev/null "$1" 2>/dev/null || true
+    shift
+    count=$((count - 1))
+done
 mount -t proc proc /proc
-ip link set lo up 2>/dev/null || true
+ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null || true
 cd "$1"
 shift
-exec "$@"
+# A further user space, in which the program is the user again. All mounts belong to the space around
+# it, so nothing in here can change them.
+exec unshare --user --map-user="$user" --map-group="$group" "$@"

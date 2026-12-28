@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.6.0"           # `doctor` reports another version, and `verify --ci` refuses it
+# runner_version = "0.7.0"           # another version gives one warning
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 
@@ -43,7 +43,7 @@ workon_setup = []                    # a program and its arguments, run by `harn
 kind = "github"                      # "github" | "none"
 codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]  # `sync` writes the first; `init` puts an existing file there
 ci_runner = ["ubuntu-latest"]        # runs-on labels
-# required_runner = ["ubuntu-latest"]  # labels of the required job alone
+# required_runner = ["ubuntu-latest"]  # labels of the job that collects `[[ci.jobs]]`
 required_job = "required"            # the one CI job the branch ruleset requires
 
 [paths]
@@ -62,19 +62,12 @@ root_map = "AGENTS.md"
 claude_file = "CLAUDE.md"
 claude_import = "@AGENTS.md"         # first line of CLAUDE.md
 # agent_files = ["**/AGENTS.md"]     # replaces `[docs] agent_files`
-max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
-max_safety_lines = 20                # QM-96: the Safety section
-max_nested_lines = 40                # QM-96: a nested AGENTS.md
+max_lines = 0                        # limit of AGENTS.md and CLAUDE.md in lines; 0: none
+max_safety_lines = 0                 # limit of the Safety section
+max_nested_lines = 0                 # limit of a nested AGENTS.md
 own_deny = []                        # the project's own deny rules for Claude Code, added to the policy's
 own_ask = []                         # its own ask rules, added in the same way
-sections = [
-  { name = "Safety", required = true },
-  { name = "Commands", required = true },
-  { name = "Where things live", required = true },
-  { name = "How to work", required = true },
-  { name = "Rules easy to get wrong here", required = false },
-  { name = "Done means", required = true },
-]
+sections = []                        # such as { name = "Safety", required = true }: the map must have it
 
 [commits]
 max_header = 72                      # GIT-01, QM-91
@@ -90,15 +83,14 @@ design_folders = ["docs/plans/", "docs/decisions/"]
 # COMPAT-01 surface IDs that an Api-change trailer may name
 api_surfaces = ["cli", "envelope", "exit-codes", "error-codes", "config", "state", "api", "mcp", "sdk", "crates", "targets", "telemetry"]
 harness_change_trailer = "Harness-change"
-# R-11, R-344: a commit that changes one of these needs the trailer. `init` writes an empty list.
-harness_change_globs = ["harness/**", "packs/**", "runner/**", ".agents/**", "template/**"]
+harness_change_globs = []            # a commit that changes one of these paths needs that trailer
 
 [git]
 hooks_path = ".githooks"             # `doctor` warns when git runs hooks from this tracked folder
 
 [scope]
 # Files that mark every unit as changed
-build_inputs = ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/**", "clippy.toml", "rustfmt.toml", "deny.toml", ".config/nextest.toml", ".rustfmt.toml", ".clippy.toml"]
+build_inputs = ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/**", "clippy.toml", ".clippy.toml"]
 # Files that mark only `harness_packages`
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
 harness_packages = ["xtask"]
@@ -120,7 +112,7 @@ runner_rev = ""                      # the full commit ID CI installs; empty: th
 [repo]
 # packages = "cargo"                 # "cargo" | "globs" | "none"; left out: found from the files
 # package_arg = ["-p", "{name}"]     # how `{packages}` names one package
-# fast_deadline_s = 480              # the time limit of the `[[fast]]` steps
+# run_limit_s = 3600                 # the time limit of a run; after it, the result names what did not run
 env_passthrough = []                 # variables a step keeps from the parent environment
 one_run_per_step = false             # one run for all changed units instead of one per unit
 
@@ -138,21 +130,18 @@ require_runner_binary = false
 rust_on_runner_miss = false
 gh_version = "2.105.0"
 setup = []                           # one `run:` step each, before the tools
-setup_fast = []
+setup_fast = []                      # more lines after `setup`, not in the scheduled job
 setup_full = []
-tool_install = "shared"              # "shared" | "tier"
-schedule = ["17 3 * * *"]            # empty: no scheduled workflow
+schedule = []                        # such as ["17 3 * * *"]: a scheduled workflow, off by default
 cache_paths = []
 cache_key_files = []
 cache_when_changed = []
 one_pr_changes = false               # a branch may change the CI setup and the workflow together
-rerun_on_review = true
+# rerun_on_review = true             # by default a review starts CI only where an approval can pass a check
 # [[ci.jobs]]
-# id = "coverage"
-# steps = ["coverage"]
+# id = "slow-tests"
+# steps = ["test-slow"]
 # shards = 1
-
-# [next_ci]                          # proposed `[ci]` values; see "Stage a CI change" in the guide
 
 # [[test_list]]                      # `test-lists` compares the names at the head and the merge base
 # unit = "app"

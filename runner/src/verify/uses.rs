@@ -13,6 +13,9 @@ use crate::config::gates::Step;
 use crate::exit::HarnessError;
 use crate::git;
 
+/// Why a step that the project does not use is left out.
+pub const NOT_SET_UP: &str = "not set up in this project";
+
 /// Whether the project uses a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Uses {
@@ -53,7 +56,7 @@ pub fn uses(root: &Path, step: &Step) -> Uses {
         return Uses::Yes;
     }
     Uses::No(format!(
-        "not set up in this project; to turn it on, add {}",
+        "{NOT_SET_UP}; to turn it on, add {}",
         plain.join(" or ")
     ))
 }

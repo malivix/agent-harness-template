@@ -33,12 +33,12 @@ use std::time::{Duration, Instant};
 
 use super::base_text::{BaseRun, joined};
 use super::{Options, Outcome, PrInputs, RecordPaths, Row, RowKind, event, render};
-use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
+use crate::config::gates::{GatesFile, SETUP_LIMIT_S};
 use crate::config::project::{HarnessCrate, Project};
 use crate::exit::{ExitCode, HarnessError};
 use crate::git;
 use crate::verify::base::{self, BaseFacts, BasePlan};
-use crate::verify::plan::{CrateScope, Place};
+use crate::verify::plan::{CrateScope, Place, Tier};
 use crate::verify::run_step::{Deadline, Listing, OutputMode, bounded_output};
 
 /// The marker files of the merge base, under `[harness] crate_dir` of its
@@ -77,20 +77,14 @@ pub(super) fn run(
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Outcome, HarnessError> {
-    let facts = facts(root, options, pr)?;
+    let (facts, tiers) = facts(root, options, pr)?;
     match base::plan(&facts) {
         BasePlan::BranchOnly { reason } => {
             progress(reason);
             super::run_in(root, options, vars, started)
         }
         BasePlan::BaseCore { sha, steps } => {
-            let core = Options {
-                filter: steps.clone(),
-                skip: Vec::new(),
-                shard: None,
-                ..options.clone()
-            };
-            let gate = gate_from_base(root, &core, vars, &sha)?;
+            let gate = gate_from_base(root, &core_runs(options, &tiers, &steps), vars, &sha)?;
             let branch = Options {
                 core_reports: steps,
                 base_result: Some(gate.code),
@@ -143,14 +137,50 @@ pub(super) fn record(
         ],
         shown: render::Shown::default(),
     });
-    (render::record_lines(&combined, dir), worse(code, failure))
+    // A failure counts more than a tool that is missing.
+    let code = match failure {
+        ExitCode::Failed => render::code_of(&combined),
+        ExitCode::Success | ExitCode::Usage | ExitCode::Config | ExitCode::Environment => {
+            worse(code, failure)
+        }
+    };
+    (render::record_lines(&combined, dir), code)
+}
+
+/// The core steps that each tier of the merge base holds.
+type Tiers = Vec<(Tier, Vec<String>)>;
+
+/// The runs of the core `steps`, one for each tier that holds some: a merge base of an older
+/// version knows only the words of the tiers. An ID in two tiers runs once.
+fn core_runs(options: &Options, tiers: &Tiers, steps: &[String]) -> Vec<Options> {
+    let mut left = steps.to_vec();
+    let mut runs = Vec::new();
+    for (tier, held) in tiers {
+        let (own, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|id| held.contains(id));
+        left = rest;
+        if !own.is_empty() {
+            runs.push(Options {
+                tier: *tier,
+                form: super::one::Form::Tier,
+                filter: own,
+                skip: Vec::new(),
+                shard: None,
+                ..options.clone()
+            });
+        }
+    }
+    runs
 }
 
 /// Check branch configuration before building. Use the same comparison and target as the passes.
-fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, HarnessError> {
+fn facts(
+    root: &Path,
+    options: &Options,
+    pr: &PrInputs,
+) -> Result<(BaseFacts, Tiers), HarnessError> {
     GatesFile::load(root)?;
     let Some(merge_base) = pr.effective_base() else {
-        return Ok(BaseFacts::default());
+        return Ok((BaseFacts::default(), Vec::new()));
     };
     // The core steps come from the default-branch tip, the copy the merge-base run plans
     // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
@@ -158,30 +188,43 @@ fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, Har
         Some(tip) => git::show(root, tip.as_str(), GATES_FILE)?,
         None => None,
     };
+    let tiers = match options.form {
+        super::one::Form::Whole => vec![Tier::Fast, Tier::Full],
+        super::one::Form::Tier | super::one::Form::One => vec![options.tier],
+    };
+    let tiers: Tiers = tiers
+        .into_iter()
+        .map(|tier| {
+            let core = base::core_steps(text.as_deref(), tier, &options.filter);
+            (tier, without(core, &options.skip))
+        })
+        .collect();
+    let mut core_steps: Vec<String> = Vec::new();
+    for id in tiers.iter().flat_map(|(_, ids)| ids) {
+        if !core_steps.contains(id) {
+            core_steps.push(id.clone());
+        }
+    }
     let harness = harness_crate(root, &merge_base)?;
     if harness.crate_dir.trim_matches('/').is_empty() {
-        return Ok(BaseFacts {
+        let facts = BaseFacts {
             engine: base::Engine::Installed,
-            core_steps: without(
-                base::core_steps(text.as_deref(), options.tier, &options.filter),
-                &options.skip,
-            ),
+            core_steps,
             merge_base: Some(merge_base),
             ..BaseFacts::default()
-        });
+        };
+        return Ok((facts, tiers));
     }
     let manifest = in_crate(&harness.crate_dir, CRATE_MANIFEST);
     let base_run = in_crate(&harness.crate_dir, BASE_RUN_FILE);
-    Ok(BaseFacts {
+    let facts = BaseFacts {
         engine: base::Engine::Crate,
         base_has_xtask: git::has_path(root, &merge_base, &manifest)?,
         base_has_base_run: git::has_path(root, &merge_base, &base_run)?,
-        core_steps: without(
-            base::core_steps(text.as_deref(), options.tier, &options.filter),
-            &options.skip,
-        ),
+        core_steps,
         merge_base: Some(merge_base),
-    })
+    };
+    Ok((facts, tiers))
 }
 
 /// `steps` without the `--skip` IDs: another CI job runs those core steps.
@@ -221,7 +264,7 @@ const LOG: &str = "merge-base.log";
 /// afterwards, whatever the result. When this program is that build already, it runs them itself.
 fn gate_from_base(
     root: &Path,
-    options: &Options,
+    runs: &[Options],
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<BaseRun, HarnessError> {
@@ -230,7 +273,7 @@ fn gate_from_base(
         && let Ok(own) = std::env::current_exe()
     {
         let line = format!("merge-base build: not needed, {sha} holds the same runner");
-        return run_core(root, &own, options, vars, (sha, line));
+        return run_cores(root, &own, runs, vars, (sha, line));
     }
     let prefix = base_prefix(root, vars)?;
     let dir = reserve_checkout(root, &prefix)?;
@@ -242,7 +285,7 @@ fn gate_from_base(
         }
         return Err(error);
     }
-    let result = build_then_run(root, &dir, options, vars, sha);
+    let result = build_then_run(root, &dir, runs, vars, sha);
     git::remove_checkout(root, &dir)?;
     result
 }
@@ -413,7 +456,7 @@ fn build_profile(crate_dir: &Path) -> Result<&'static str, HarnessError> {
 fn build_then_run(
     root: &Path,
     dir: &Path,
-    options: &Options,
+    runs: &[Options],
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<BaseRun, HarnessError> {
@@ -455,18 +498,68 @@ fn build_then_run(
         harness.binary_name(),
         std::env::consts::EXE_SUFFIX
     ));
-    run_core(root, &binary, options, vars, (sha, line))
+    run_cores(root, &binary, runs, vars, (sha, line))
 }
 
-/// Runs the core steps with the merge base's runner `binary`, after the line on its build.
+/// Does each of `runs` with the merge base's runner `binary`, after the `line` on its build.
+fn run_cores(
+    root: &Path,
+    binary: &Path,
+    runs: &[Options],
+    vars: &[(OsString, OsString)],
+    (sha, line): (&str, String),
+) -> Result<BaseRun, HarnessError> {
+    progress(&line);
+    let paths = RecordPaths::new(root, &Project::load(root)?);
+    let folder = |options: &Options| match options.rows {
+        super::Rows::Gate => paths.gate.clone(),
+        super::Rows::ReportOnly => paths.report.clone(),
+    };
+    let mut all = BaseRun {
+        code: ExitCode::Success,
+        steps: Vec::new(),
+        records: runs.first().map_or_else(PathBuf::new, folder),
+        output: String::new(),
+        log: None,
+    };
+    // Each run clears the records of the one before.
+    let mut kept: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    for options in runs {
+        let (code, output) = run_core(root, binary, options, vars, sha)?;
+        all.code = worse(all.code, code);
+        all.output.push_str(&output);
+        for id in &options.filter {
+            let path = all.records.join(format!("{id}.json"));
+            kept.extend(std::fs::read(&path).ok().map(|bytes| (path, bytes)));
+        }
+        all.steps.extend(options.filter.iter().cloned());
+    }
+    for (path, bytes) in kept.iter().filter(|(path, _)| !path.exists()) {
+        std::fs::write(path, bytes).map_err(|error| HarnessError::Environment {
+            what: format!("cannot write {}: {error}", path.display()),
+            install: "check the free space and the rights of that folder".to_owned(),
+        })?;
+    }
+    // The text of the run shows what counts. This is for a reader who doubts it.
+    let log = paths.gate.with_file_name(LOG);
+    let is_kept = std::fs::create_dir_all(paths.gate.parent().unwrap_or(root))
+        .and_then(|()| std::fs::write(&log, &all.output));
+    let shown = log.strip_prefix(root).unwrap_or(&log).display().to_string();
+    if is_kept.is_ok() {
+        progress(&format!("its whole output: {shown}"));
+        all.log = Some(shown);
+    }
+    Ok(all)
+}
+
+/// Runs the core steps of one tier with the merge base's runner `binary`.
 fn run_core(
     root: &Path,
     binary: &Path,
     options: &Options,
     vars: &[(OsString, OsString)],
-    (sha, line): (&str, String),
-) -> Result<BaseRun, HarnessError> {
-    progress(&line);
+    sha: &str,
+) -> Result<(ExitCode, String), HarnessError> {
     progress(&format!("merge-base run: {sha}"));
     let mut gate = Command::new(binary);
     gate.current_dir(root)
@@ -485,33 +578,16 @@ fn run_core(
             });
         }
     };
-    let paths = RecordPaths::new(root, &Project::load(root)?);
     let output = [ran.stdout, ran.stderr].concat();
-    // The text of the run shows what counts. This is for a reader who doubts it.
-    let log = paths.gate.with_file_name(LOG);
-    let is_kept = std::fs::create_dir_all(paths.gate.parent().unwrap_or(root))
-        .and_then(|()| std::fs::write(&log, &output));
-    let shown = log.strip_prefix(root).unwrap_or(&log).display().to_string();
-    if is_kept.is_ok() {
-        progress(&format!("its whole output: {shown}"));
-    }
-    Ok(BaseRun {
-        log: is_kept.is_ok().then_some(shown),
-        code: exit_code(ran.status),
-        steps: options.filter.clone(),
-        records: match options.rows {
-            super::Rows::Gate => paths.gate,
-            super::Rows::ReportOnly => paths.report,
-        },
-        output: String::from_utf8_lossy(&output).into_owned(),
-    })
+    let output = String::from_utf8_lossy(&output).into_owned();
+    Ok((exit_code(ran.status), output))
 }
 
 /// Give Cargo its own setup budget. Both verification passes keep their clocks.
 fn run_build(build: &mut Command, sha: &str) -> Result<(), HarnessError> {
     let deadline = Deadline {
         start: Instant::now(),
-        limit: Duration::from_secs(u64::from(FAST_DEADLINE_S)),
+        limit: Duration::from_secs(u64::from(SETUP_LIMIT_S)),
         place: Place::Ci,
     };
     let failed = |why: String, help: &str| HarnessError::Environment {
@@ -531,7 +607,7 @@ fn run_build(build: &mut Command, sha: &str) -> Result<(), HarnessError> {
             "install the pinned toolchain from `rust-toolchain.toml`",
         )),
         Err(error) => Err(failed(
-            format!("{error} (setup limit {FAST_DEADLINE_S} s)"),
+            format!("{error} (setup limit {SETUP_LIMIT_S} s)"),
             "check Cargo output, build locks and worker load",
         )),
     }
@@ -714,18 +790,17 @@ mod tests {
     #[test]
     fn skip_and_step_split_the_merge_base_core_steps() {
         let text = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
-                    [[full]]\nid = \"commits\"\ncheck = \"commits\"\n\
                     [[full]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n\
                     [[full]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\n\
                     [[full]]\nid = \"test-all\"\nprogram = \"cargo\"\ntimeout_s = 9\n";
         let moved = vec!["test-integrity".to_owned(), "test-all".to_owned()];
         let full = without(base::core_steps(Some(text), Tier::Full, &[]), &moved);
         let own = base::core_steps(Some(text), Tier::Full, &moved);
-        assert_eq!(full, ["commits", "protected-diff"]);
+        assert_eq!(full, ["protected-diff"]);
         assert_eq!(own, ["test-integrity"]);
         let mut all = [full, own].concat();
         all.sort();
-        assert_eq!(all, ["commits", "protected-diff", "test-integrity"]);
+        assert_eq!(all, ["protected-diff", "test-integrity"]);
     }
 
     #[test]

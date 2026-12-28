@@ -393,10 +393,8 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let old_pin = project
         .as_ref()
         .is_ok_and(|project| has_old_pin(&checkout, project));
-    // The install line is a CI command that holds the template URL, so it stays out.
     if let Ok(project) = &project
-        && let Err(HarnessError::Environment { what, .. }) =
-            runner_pin::check(project, runner_pin::RUNNING)
+        && let Some(what) = runner_pin::warning(project, runner_pin::RUNNING)
     {
         facts.runner_pin = if old_pin {
             new_pin_line(&checkout, &what)

@@ -9,7 +9,7 @@ These rules apply to concurrent code in any language.
 ### ASYNC-05 Every outside wait has a deadline
 
 - Rule: Set a deadline for each wait on a network, child process, socket, pipe, file lock or caller. The deadline error names the wait and its limit. Pure code uses a timer port.
-- Checked by: `pack:test-all`, `review`.
+- Checked by: `pack:test`, `review`.
 
 Create HTTP clients only with the one project builder, which sets connection and read timeouts.
 

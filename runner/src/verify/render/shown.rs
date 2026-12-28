@@ -39,6 +39,8 @@ pub struct Shown {
     pub result: String,
     /// What is wrong, or what a step found that only reports.
     pub problems: Vec<Problem>,
+    /// All that is said about a step that only reports and broke, or about the form of the commits.
+    pub line: Option<String>,
     /// More facts about the step.
     pub notes: Vec<String>,
     /// What to do about all problems.
@@ -136,6 +138,50 @@ pub(crate) fn result_of(findings: &[&Finding], examined: u64) -> String {
     count(number, "finding")
 }
 
+/// The line of a step that only reports and gave no report. `log` is where it says more.
+pub(super) fn broke_line(why: &str, log: Option<&str>) -> String {
+    let log = log.map_or_else(String::new, |log| format!("; log: {log}"));
+    format!("broke: {why}; it only reports, so nothing fails{log}")
+}
+
+/// What a run says about a broken step that only reports. `failed` is what it would say if
+/// the step could fail the run. What the step found before stays.
+pub(super) fn broken(failed: Shown) -> Shown {
+    let mut problems = failed.problems.into_iter();
+    let first = problems.next().unwrap_or_default();
+    let why: Vec<&str> = std::iter::once(&first.fact)
+        .chain(
+            first
+                .notes
+                .iter()
+                .filter(|note| !note.starts_with("full log: ")),
+        )
+        .map(String::as_str)
+        .collect();
+    Shown {
+        line: Some(broke_line(&why.join("; "), failed.log.as_deref())),
+        problems: problems.collect(),
+        ..Shown::default()
+    }
+}
+
+/// What a run says about the form of the commits: one line. The log has the rest.
+fn of_commits(end: &StepEnd<'_>, output: &CheckOutput) -> Shown {
+    let line = output.findings.first().map(|first| {
+        let number = output.findings.len();
+        let first = first.message.trim_end_matches('.');
+        if number == 1 {
+            return format!("{first}; this blocks nothing");
+        }
+        let log = short_path(end.log);
+        format!("{number} to correct, first: {first}; this blocks nothing; all: {log}")
+    });
+    Shown {
+        line,
+        ..Shown::default()
+    }
+}
+
 pub(super) fn shown(end: &StepEnd<'_>, kind: RowKind, incomplete: Option<&str>) -> Shown {
     let mut shown = of_ending(end, kind, incomplete);
     if !shown.problems.is_empty() {
@@ -219,6 +265,9 @@ fn of_output(
     output: &CheckOutput,
 ) -> Shown {
     let id = end.step.id.as_str();
+    if matches!(&end.step.action, Action::Check(check) if check == crate::checks::commits::ID) {
+        return of_commits(end, output);
+    }
     let all: Vec<&Finding> = output.findings.iter().collect();
     match kind {
         RowKind::Fail => {
@@ -278,7 +327,7 @@ fn of_output(
                 ..Shown::default()
             }
         }
-        RowKind::Defer | RowKind::Skip | RowKind::GateDiff => Shown::default(),
+        RowKind::Missing | RowKind::Defer | RowKind::Skip | RowKind::GateDiff => Shown::default(),
     }
 }
 

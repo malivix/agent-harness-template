@@ -37,7 +37,9 @@ fn a_sweep_removes_only_what_killed_runs_left() {
     // A killed run drops nothing, and the system opens its lock.
     let killed = || {
         let mut room = std::mem::ManuallyDrop::new(Room::open(fixture.root()).unwrap());
-        drop(room.lock.take());
+        // Another test can start a program right now. Its child holds a copy of the open file for a
+        // moment, so closing ours would not open the lock yet.
+        room.lock.take().unwrap().unlock().unwrap();
         room.folder().to_path_buf()
     };
     let (young, dead) = (killed(), killed());

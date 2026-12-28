@@ -10,9 +10,9 @@ Every option here keeps the standard installer and all checks. R numbers are [ru
 | Need | Section |
 | --- | --- |
 | An unclear or failed run | [Diagnosis](#diagnose-a-stopped-ci-run), [result](#read-the-result), [failed links](#find-failed-links-in-a-scheduled-run) |
-| A timeout of the fast tier | [Fast deadline](#set-the-fast-deadline) |
+| A run that reached its time limit | [Time limit](#set-the-time-limit-of-a-run) |
 | A valid `Cargo.lock` after a merge | [Rust merge](#check-a-rust-merge-before-a-long-build) |
-| Setup commands for one job | [Setup by job](#select-setup-and-tools-by-job) |
+| Setup commands for some jobs | [Setup by job](#select-setup-by-job) |
 | A faster or stricter runner install | [Runner options](#choose-how-ci-gets-the-runner), [`runner-miss`](#check-a-worker-before-ci) |
 | A faster tool install | [Tool options](#choose-how-ci-gets-the-tools) |
 | Faster builds | [Compiler cache](#use-a-rust-compiler-cache), [build folder cache](../../packs/standards/docs/harness.md#123-ci-caches), [more jobs](../../packs/standards/docs/harness.md#12-ci-layout) |
@@ -21,8 +21,8 @@ Every option here keeps the standard installer and all checks. R numbers are [ru
 ## Change a CI setting
 
 1. Upgrade the runner first. An older runner rejects an unknown key.
-2. Edit `harness/project.toml` through a [staged CI change](README.md#stage-a-ci-change) or [two pull requests](README.md#5-the-owners-job).
-3. Run `harness sync`. Review both workflows and run `actionlint .github/workflows/ci.yml`.
+2. Edit `harness/project.toml` through [two pull requests](README.md#5-the-owners-job). The version, commit ID and digests of the runner need [only one](README.md#upgrade-the-runner).
+3. Run `harness sync`. Review the workflow and run `actionlint .github/workflows/ci.yml`.
 
 Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later on Linux or macOS.
 `$template` is the absolute path of a clean, trusted template clone at the reviewed `runner_rev`.
@@ -35,8 +35,9 @@ Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later o
 | A clean checkout has generated drift | Compare the revision in `harness --version` with the trusted `runner_rev`. Install that revision before `harness sync`. |
 | `pr-inputs` stops verification | The checkout or target branch changed. Retry in a fresh checkout that no other process uses. |
 | `gate.json` says that all passed, but the job fails | The checks of the default branch failed. Read the last line of the log. |
-| A `report_only` step fails | Only findings are reports. A timeout, a signal or a nonzero exit without findings still fails. |
-| CI is down | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Checks that only CI runs then give no result (R-258). Check the same commit in CI later. |
+| `warning: <check>: broke` | A check that only reports did not finish. It fails nothing. Its log says why. |
+| Exit code 4 | A pinned tool is missing. Only its checks did not run. Run `harness tools install`. |
+| CI is down | Run `HARNESS_CI_UNAVAILABLE=1 harness verify --ci` locally. Checks that only CI runs then give no result (R-258). Check the same commit in CI later. |
 
 `harness doctor` cannot confirm what a worker can reach. An old pass does not prove the current merge preview or [review state](../../packs/standards/docs/harness.md#122-owner-approval-at-the-head-commit).
 
@@ -46,18 +47,16 @@ The last line of the log names each failed check. A pull request has one last li
 
 A passing `protected-diff` can still list files for review (R-286). The log shows at most ten. Without the gate log, review the entire diff.
 
-## Set the fast deadline
+## Set the time limit of a run
 
-1. Find the slow steps of a cold run in `timing.json` in the run folder. Check for cache misses.
-2. Set 1 to 3600 seconds. The default is 480 (R-297).
+A run stops after 3600 seconds. The result then names what was stopped and what did not run. A check that must pass has no limit of its own, so a cold build has the time that it needs. To change the limit, set 1 to 21600 seconds:
 
-   ```toml
-   [repo]
-   fast_deadline_s = 600
-   ```
+```toml
+[repo]
+run_limit_s = 5400
+```
 
-In Git, the value at the merge base counts. The deadline does not extend step limits, setup, lock waits or the workflow timeout.
-A `budget:` line only warns that the step limits add up to more. Keep separate crate checks: a combined run can hide an undeclared dependency feature.
+A branch can change it for its own run. The job in CI gets an hour more for its setup. The slow steps are in `timing.json` in the run folder. To find a test that hangs sooner, set a limit for each test in your test runner.
 
 ## Check a Rust merge before a long build
 
@@ -79,18 +78,9 @@ Two valid branches can merge into an invalid lockfile (R-253).
 3. For `no matching package named`, check the name and fill the cache. For `cannot update the lock file`, merge the target into the branch and repair the lockfile.
 4. Delete the clone. Repeat if either commit changes.
 
-## Select setup and tools by job
+## Select setup by job
 
-```toml
-[ci]
-setup_fast = ["rustfmt --version"]
-setup_full = ["cargo --version"]
-tool_install = "tier"
-```
-
-The extra lists run after `setup`, only in their job (R-296). The scheduled job runs only `setup` and installs all pins.
-With `"tier"`, the fast and full jobs install the tools of their tier. The default `"shared"` leaves out only scheduled tools.
-Read [tool selection](../packs.md#tool-selection) first, then test both jobs with empty tool folders. If a script misses a tool, use `"shared"`.
+`[ci] setup` runs in every job. The lines of `setup_fast` and `setup_full` run after it, in the jobs that check a change and not in the scheduled one (R-296).
 
 ## Choose how CI gets the runner
 
@@ -106,8 +96,9 @@ Read [tool selection](../packs.md#tool-selection) first, then test both jobs wit
 - Leave `[ci] install_harness` and `[harness] crate_dir` empty.
 - A fingerprint covers one build for one OS and CPU. Change it together with `runner_rev`.
 - After a miss, CI builds from source. A green build can hide a miss: look for `restored the pinned runner` in each install log.
+- `runner-miss: no verified runner (download)` names why the file did not arrive, such as `the server answered HTTP 503`. A fault of the network is tried three times. A file with a wrong checksum is refused at once and never asked for again.
 - To go back to the source build, clear `runner_fingerprint` and `runner_archive`.
-- Clone, restore and build share eight minutes. The source build skips optimization, so also measure verification.
+- Clone, restore and build share 30 minutes. The source build skips optimization, so also measure verification.
 
 ### Reuse the installed runner
 
@@ -175,7 +166,7 @@ By default, every job installs Rust. With these keys:
 | Job | `require_runner_binary` | `rust_on_runner_miss` |
 | --- | --- | --- |
 | Upgrade check | No Rust | On a miss |
-| Fast and full with no Rust pack and `rust_components = []` | No Rust | On a miss |
+| The checks, with no Rust pack and `rust_components = []` | No Rust | On a miss |
 | All others | Rust | Rust |
 
 If a custom tool needs Cargo, supply it on the worker.
@@ -186,7 +177,7 @@ With a required binary, all jobs except the upgrade check can skip the template 
 
 1. Check that no setup command needs other template files.
 2. On isolated workers, set `HARNESS_TEMPLATE_MIRROR` to a read-only **bare** mirror and `HARNESS_TEMPLATE_TOOLS_ONLY=1`.
-3. Expect `restored pinned tools without a clone` in the fast, full and scheduled jobs. To go back, set `0`.
+3. Expect `restored pinned tools without a clone` in each job. To go back, set `0`.
 
 ## Choose how CI gets the tools
 

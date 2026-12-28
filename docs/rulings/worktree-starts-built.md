@@ -1,0 +1,1 @@
+- worktree-starts-built: **Proposed.** `harness workon` gives a new worktree the build output of the main checkout where the file system shares the blocks of a copy (APFS, Btrfs, XFS). Cargo then builds only the packages of the project. Elsewhere nothing is copied and nothing is said, because a real copy costs gigabytes.

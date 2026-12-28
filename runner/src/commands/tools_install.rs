@@ -657,6 +657,16 @@ pub(super) fn only_scheduled(gates: &GatesFile, key: &str) -> bool {
     names(&gates.scheduled) && !names(&gates.fast) && !names(&gates.full)
 }
 
+/// True when steps name the tool `key` and each of them only reports.
+fn only_for_reports(gates: &GatesFile, key: &str) -> bool {
+    let mut steps = [&gates.fast, &gates.full, &gates.scheduled]
+        .into_iter()
+        .flatten()
+        .filter(|step| step.tool.as_deref() == Some(key) || calls(gates, step, key))
+        .peekable();
+    steps.peek().is_some() && steps.all(|step| step.report_only)
+}
+
 /// Keep unassigned pins. A program or an in-process check can use them indirectly.
 pub(super) fn outside_tier(gates: &GatesFile, tier: Tier, key: &str) -> bool {
     let names = |step: &Step| step.tool.as_deref() == Some(key);
@@ -717,6 +727,24 @@ fn fetch_tool(root: &Path, tool: &Tool, timeout: Option<u32>) -> Result<(), Harn
     Ok(())
 }
 
+/// Installs the pin of one tool when it is not there yet, and says which it was.
+fn install_pin(
+    root: &Path,
+    tool: &Tool,
+    gates: Option<&GatesFile>,
+    tier: Option<Tier>,
+    timeout: Option<u32>,
+) -> Result<&'static str, HarnessError> {
+    if trusted_for(root, tool, gates, tier)? {
+        return Ok("already installed");
+    }
+    remove_untrusted(root, tool)?;
+    fetch_tool(root, tool, timeout)?;
+    verify_installed(tool, &tool_probe::installed(root, tool, gates, tier)?)?;
+    write_record(root, tool)?;
+    Ok("installed")
+}
+
 /// Runs the command for the main checkout. It downloads; an agent may run it, under the
 /// owner's decision of 2026-11-29.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
@@ -771,18 +799,25 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             ));
             continue;
         }
-        if trusted_for(&root, tool, gates.as_ref(), tier)? {
-            lines.push(format!("{} {}: already installed", tool.key, tool.version));
-            continue;
+        let done = install_pin(&root, tool, gates.as_ref(), tier, timeout);
+        let only_reports = gates
+            .as_ref()
+            .is_some_and(|gates| only_for_reports(gates, &tool.key));
+        match done {
+            Ok(state) => lines.push(format!("{} {}: {state}", tool.key, tool.version)),
+            // A report must not stop the checks that need the other tools.
+            Err(error) if only_reports => {
+                crate::verify::cancellation::check()?;
+                let error = error.to_string();
+                lines.push(format!(
+                    "{} {}: not installed, so its report has no result: {}",
+                    tool.key,
+                    tool.version,
+                    error.lines().next().unwrap_or_default()
+                ));
+            }
+            Err(error) => return Err(error),
         }
-        remove_untrusted(&root, tool)?;
-        fetch_tool(&root, tool, timeout)?;
-        verify_installed(
-            tool,
-            &tool_probe::installed(&root, tool, gates.as_ref(), tier)?,
-        )?;
-        write_record(&root, tool)?;
-        lines.push(format!("{} {}: installed", tool.key, tool.version));
     }
     if !deferred.is_empty() {
         lines.extend(deferred);

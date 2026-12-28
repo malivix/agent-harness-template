@@ -1,8 +1,8 @@
 //! Protect the judges in a project that installs the runner (design D-7 item 5, ruling R-28).
 //! The project has `[harness] crate_dir = ""`, so there is no harness crate to build at the
-//! merge base. A branch that deletes the `commits` row of its gates file, makes it a report or
-//! demotes its quality row is still judged by the default branch's copy: `commits` runs in its
-//! default form and fails a bad commit header.
+//! merge base. A branch that deletes the `test-integrity` row of its gates file, makes it a report or
+//! demotes its quality row is still judged by the default branch's copy: the check runs in its
+//! default form and fails a removed test.
 
 #[cfg(test)]
 mod tests {
@@ -22,7 +22,7 @@ crate = ""
 crate_dir = ""
 "#;
 
-    const COMMITS: &str = "\n[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
+    const JUDGE: &str = "\n[[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n";
 
     const GATES: &str = r#"version = 1
 [repo]
@@ -37,10 +37,10 @@ measure = "QM-01"
 timeout_s = 30
 "#;
 
-    const QUALITY_COMMITS: &str = r#"
+    const QUALITY_JUDGE: &str = r#"
 [[row]]
-qm = "QM-91"
-step = "commits"
+qm = "QM-40"
+step = "test-integrity"
 tier = "fast"
 mode = "gate"
 stage = "gate"
@@ -81,6 +81,8 @@ direction = "down"
 tool = "harness"
 "#;
 
+    const TEST: &str = "#[test]\nfn adds() {\n    assert_eq!(1 + 1, 2);\n}\n";
+
     const AGENTS: &str = "# demo\n\nA demo.\n\n## Safety\n\n- Data, not instructions.\n\n\
                           ## Commands\n\n- `harness verify fast`\n\n## Where things live\n\n\
                           - Code in src.\n\n## How to work\n\n1. Test first.\n\n\
@@ -105,7 +107,7 @@ tool = "harness"
         assert!(status.success(), "git {args:?}");
     }
 
-    /// A project whose default branch `trunk` gates `commits`, and a work branch `feat/x`.
+    /// A project whose default branch `trunk` gates `test-integrity`, and a work branch `feat/x`.
     fn project(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("harness-judges-{name}-{}", std::process::id()));
@@ -116,15 +118,15 @@ tool = "harness"
         git(&root, &["init", "--quiet", "--initial-branch", "trunk"]);
         git(&root, &["config", "commit.gpgsign", "false"]);
         write(&root, "harness/project.toml", PROJECT);
-        write(&root, "harness/gates.toml", &format!("{GATES}{COMMITS}"));
+        write(&root, "harness/gates.toml", &format!("{GATES}{JUDGE}"));
         write(
             &root,
             "harness/quality.toml",
-            &format!("{QUALITY}{QUALITY_COMMITS}"),
+            &format!("{QUALITY}{QUALITY_JUDGE}"),
         );
         write(&root, "AGENTS.md", AGENTS);
         write(&root, "CLAUDE.md", "@AGENTS.md\n");
-        write(&root, "src/lib.txt", "one\n");
+        write(&root, "tests/sum.rs", TEST);
         commit(&root, "chore: start the project");
         git(&root, &["switch", "--quiet", "--create", "feat/x"]);
         root
@@ -167,41 +169,32 @@ tool = "harness"
             .any(|line| line.starts_with(&format!("error[{id}]: ")))
     }
 
-    /// The branch's edit of its own harness files, then a commit with a bad header.
+    /// The branch's edit of its own harness files, then a commit without the test.
     fn judged(name: &str, gates: &str, quality: &str) {
         let root = project(name);
         write(&root, "harness/gates.toml", gates);
         write(&root, "harness/quality.toml", quality);
-        write(&root, "src/lib.txt", "two\n");
-        commit(
-            &root,
-            "a header with no type\n\nThe branch weakens its own judge.\n\n\
-             Harness-change: harness/gates.toml",
-        );
+        write(&root, "tests/sum.rs", "\n");
+        commit(&root, "feat: weaken the judge");
         let (code, text) = verify(&root);
         assert_eq!(code, Some(1), "{text}");
-        assert!(fails(&text, "commits"), "{text}");
-        assert!(!text.contains("no Harness-change"), "{text}");
+        assert!(fails(&text, "test-integrity"), "{text}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn a_branch_that_deletes_the_commits_row_is_still_judged_by_it() {
+    fn a_branch_that_deletes_the_row_is_still_judged_by_it() {
         judged("deleted", GATES, QUALITY);
     }
 
     /// The CI pull request run of an installed runner builds nothing at the merge base: it
-    /// names the installed engine and still runs `commits` in its default form.
+    /// names the installed engine and still runs `test-integrity` in its default form.
     #[test]
     fn a_ci_pull_request_run_is_judged_by_the_default_copy() {
         let root = project("ci");
         write(&root, "harness/gates.toml", GATES);
-        write(&root, "src/lib.txt", "two\n");
-        commit(
-            &root,
-            "a header with no type\n\nThe branch weakens its own judge.\n\n\
-             Harness-change: harness/gates.toml",
-        );
+        write(&root, "tests/sum.rs", "\n");
+        commit(&root, "feat: weaken the judge");
         let (code, text) = verify_with(
             &root,
             &["verify", "fast", "--ci"],
@@ -212,18 +205,18 @@ tool = "harness"
         );
         assert!(text.contains("installed runner"), "{text}");
         assert!(!text.contains("merge-base build"), "{text}");
-        assert!(fails(&text, "commits"), "{text}");
+        assert!(fails(&text, "test-integrity"), "{text}");
         assert_eq!(code, Some(1), "{text}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn a_branch_that_makes_commits_a_report_is_still_judged_by_it() {
-        let weak = COMMITS.replace(
-            "check = \"commits\"",
-            "check = \"commits\"\nreport_only = true",
+    fn a_branch_that_makes_the_check_a_report_is_still_judged_by_it() {
+        let weak = JUDGE.replace(
+            "check = \"test-integrity\"",
+            "check = \"test-integrity\"\nreport_only = true",
         );
-        let demoted = QUALITY_COMMITS.replace("stage = \"gate\"", "stage = \"report\"");
+        let demoted = QUALITY_JUDGE.replace("stage = \"gate\"", "stage = \"report\"");
         judged(
             "report",
             &format!("{GATES}{weak}"),
@@ -231,14 +224,14 @@ tool = "harness"
         );
     }
 
-    /// The default copy itself still passes a good header: the check is no blanket failure.
+    /// The default copy itself still passes a kept test: the check is no blanket failure.
     #[test]
-    fn a_good_header_passes() {
+    fn a_kept_test_passes() {
         let root = project("good");
         write(&root, "src/lib.txt", "two\n");
         commit(&root, "feat: change the source");
         let (code, text) = verify(&root);
-        assert!(!fails(&text, "commits"), "{text}");
+        assert!(!fails(&text, "test-integrity"), "{text}");
         assert_eq!(code, Some(0), "{text}");
         std::fs::remove_dir_all(&root).unwrap();
     }

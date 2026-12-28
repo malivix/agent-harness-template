@@ -1,0 +1,1 @@
+- coverage-on-request: **Proposed.** `diff-coverage` is in no normal run and in no CI job. It builds everything a second time and runs all tests again, and it only reports. `harness verify diff-coverage` runs it. The price: nobody sees the coverage of a change without asking.

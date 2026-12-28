@@ -661,3 +661,42 @@ fn a_key_with_text_before_each_line_is_hidden() {
     let only_named = format!("no -----BEGIN {kind} KEY----- in\nsrc/checks/secrets/tests/more\n");
     assert_eq!(hidden(&only_named), only_named);
 }
+
+/// A source line or a message can name the header of a key. What stands near it is no key.
+#[test]
+fn paths_and_commit_ids_near_the_name_of_a_header_are_shown() {
+    let named = format!("  --> no `-----BEGIN {} KEY-----` in this text", "PRIVATE");
+    for near in [
+        "at /srv/build/project/runner/checks/secrets/tests/more",
+        "at src/main/java/com/shop2/Order/ItemServiceFactoryProvider",
+        "at Sources/App2/Features/Checkout/PaymentMethodViewController",
+        "commit 03b00fd0993a50a3f7edec46d761fd109f6d09ec",
+        "sha256 03b00fd0993a50a3f7edec46d761fd109f6d09ec5d0a998bb0876ed88a0118d7",
+        "SHA1 03B00FD0993A50A3F7EDEC46D761FD109F6D09EC",
+        "test a_very_long_name aTestNameThatSaysWhatIsWrongInOneWholeSentence",
+    ] {
+        for text in [
+            format!("{named}\n{near}\n"),
+            format!("{named}\n1 | a\n2 | b\n{near}\n{near}\n"),
+            format!(
+                "-----BEGIN {} KEY-----\n{}\n",
+                "PRIVATE",
+                near.rsplit(' ').next().unwrap()
+            ),
+        ] {
+            assert_eq!(hidden(&text), text);
+        }
+    }
+}
+
+/// Text that is no key does not become one because it stands behind the last line of a key.
+#[test]
+fn what_follows_a_key_without_its_end_is_shown() {
+    let lines: Vec<String> = (0..3).map(|_| format!("web-1  | {}", mixed(64))).collect();
+    let after = "web-1  | at runner/checks/secrets/tests/more\n\
+                 web-1  | 03b00fd0993a50a3f7edec46d761fd109f6d09ec\n";
+    let begin = format!("web-1  | -----BEGIN {} KEY-----", "PRIVATE");
+    let shown = hidden(&format!("{begin}\n{}\n{after}", lines.join("\n")));
+    assert!(shown.ends_with(after), "{shown}");
+    assert_eq!(shown.matches("[hidden: private key]").count(), 3, "{shown}");
+}

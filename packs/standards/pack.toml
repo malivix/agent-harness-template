@@ -1,21 +1,22 @@
 # The standards pack: the rule files of the template (CODE, TEST, HAR, QM and the other
-# prefixes). No check reads them; each enforced rule is runner code. A project opts in with
-# `harness init --packs <language packs>,standards`, or by adding "standards" to `packs` in
-# harness/project.toml and running `harness upgrade`. Nothing detects it. The files install at
-# docs/standards/, beside agent-conduct.md, which every project gets. Ruling R-342.
+# prefixes), the autonomy tiers and the page for owner decisions. With it, each language pack
+# adds its own standards. No check reads them. A project opts in with
+# `harness init --packs <language packs>,standards` or `harness upgrade --packs standards`.
+# Nothing detects it. Rulings R-342 and light-by-default.
 
 version = 1
 
 [pack]
 name = "standards"
-version = "0.6.0"
-description = "The template's rule files under docs/standards/, beside agent-conduct.md."
+version = "0.7.0"
+description = "The template's rule files under docs/standards/ and docs/owner-queue.md."
 detect = []
 per_unit = false
 build_inputs = []
 
 [files]
 "docs/README.md" = "docs/standards/README.md"
+"docs/agent-conduct.md" = "docs/standards/agent-conduct.md"
 "docs/api-design.md" = "docs/standards/api-design.md"
 "docs/async.md" = "docs/standards/async.md"
 "docs/code.md" = "docs/standards/code.md"
@@ -27,9 +28,11 @@ build_inputs = []
 "docs/harness.md" = "docs/standards/harness.md"
 "docs/licensing.md" = "docs/standards/licensing.md"
 "docs/observability.md" = "docs/standards/observability.md"
+"docs/owner-queue.md" = "docs/owner-queue.md"
 "docs/performance.md" = "docs/standards/performance.md"
 "docs/quality-measures.md" = "docs/standards/quality-measures.md"
 "docs/research.md" = "docs/standards/research.md"
 "docs/security.md" = "docs/standards/security.md"
 "docs/testing.md" = "docs/standards/testing.md"
 "docs/writing.md" = "docs/standards/writing.md"
+"files/allowlist.toml" = "harness/allowlist.toml"

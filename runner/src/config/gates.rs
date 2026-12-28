@@ -27,7 +27,7 @@ mod parse_spec;
 pub use parse_spec::ParseSpec;
 
 mod gates_file;
-pub use gates_file::{GatesFile, budget};
+pub use gates_file::GatesFile;
 
 /// The placeholders an argument may be. Each one is a whole argument.
 pub const PLACEHOLDERS: &[&str] = &[
@@ -47,8 +47,12 @@ pub(crate) const NEXTEST_JUNIT: &str = "{nextest-junit}";
 /// The largest `timeout_s` of one step.
 pub(crate) const MAX_TIMEOUT_S: u32 = 3600;
 
-/// The deadline of the whole fast tier (harness.md).
-pub const FAST_DEADLINE_S: u32 = 480;
+/// The time that one setup command gets: a tool, the runner, or a build at the merge base.
+pub const SETUP_LIMIT_S: u32 = 1800;
+
+/// The time that one run gets when the project sets none, and the most it can set.
+pub(crate) const RUN_LIMIT_S: u32 = 3600;
+pub(crate) const MAX_RUN_LIMIT_S: u32 = 21_600;
 
 /// What a step runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -298,12 +302,9 @@ fn check_dir(id: &str, dir: Option<&str>, action: &Action) -> Result<(), String>
     Ok(())
 }
 
-/// Checks the timeout of a step. A program step needs one.
-fn check_timeout(id: &str, timeout_s: Option<u32>, action: &Action) -> Result<(), String> {
+/// Checks the limit of a step. It counts only for a step that reports.
+fn check_timeout(id: &str, timeout_s: Option<u32>) -> Result<(), String> {
     match timeout_s {
-        None if matches!(action, Action::Program { .. }) => Err(format!(
-            "step `{id}`: a program step needs `timeout_s`, at most {MAX_TIMEOUT_S}"
-        )),
         Some(0) => Err(format!("step `{id}`: `timeout_s` must be above 0")),
         Some(value) if value > MAX_TIMEOUT_S => Err(format!(
             "step `{id}`: `timeout_s = {value}` is over the limit of {MAX_TIMEOUT_S}"
@@ -522,7 +523,7 @@ fn check_step(
     let ci_env = raw.ci_env.unwrap_or_default();
     let shard_args = raw.shard_args.unwrap_or_default();
     let env_passthrough = raw.env_passthrough.unwrap_or_default();
-    check_timeout(&id, raw.timeout_s, &action)
+    check_timeout(&id, raw.timeout_s)
         .and_then(|()| check_dir(&id, raw.dir.as_deref(), &action))
         .and_then(|()| check_packages(&id, raw.packages, raw.scope, raw.dir.as_deref()))
         .and_then(|()| check_env(&id, raw.env.as_ref()))
@@ -635,9 +636,6 @@ fn check_file(
             format!("`{default_branch}` is not a valid branch name"),
         ));
     }
-    // Ruling R-19: a fast tier whose `timeout_s` values sum past the deadline still loads, so a
-    // monorepo with several packs works. `init` warns about it, and `verify` enforces the
-    // deadline on the steps it plans, which in a monorepo are the changed units only.
     let fast = check_tier(text, ("fast", raw.fast), registry)?;
     Ok(GatesFile {
         default_branch,
@@ -858,11 +856,9 @@ mod tests {
                 "links",
             ]
         );
-        let total: u32 = file.fast.iter().filter_map(|step| step.timeout_s).sum();
-        assert_eq!(total, 390);
         let step = &file.fast[0];
         assert_eq!(step.id, "fmt");
-        assert_eq!(step.timeout_s, Some(30));
+        assert_eq!(step.timeout_s, None);
         assert_eq!(
             step.action,
             Action::Program {
@@ -878,14 +874,13 @@ mod tests {
             full,
             [
                 "test-integrity",
-                "test-all",
                 "deps-policy",
                 "rust-audit",
-                "protected-diff",
-                "diff-coverage"
+                "protected-diff"
             ]
         );
-        assert_eq!(file.scheduled, []);
+        assert_eq!(file.scheduled.len(), 1);
+        assert_eq!(file.scheduled[0].id, "diff-coverage");
     }
 
     #[test]
@@ -927,9 +922,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_timeout() {
-        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\n";
-        assert!(config_message(parse(text)).contains("timeout_s"));
+    fn a_program_needs_no_limit_of_its_own() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"true\"\n";
+        assert_eq!(parse(text).unwrap().fast[0].timeout_s, None);
     }
 
     #[test]
@@ -1109,17 +1104,6 @@ mod tests {
         );
         assert!(file.full[0].defer_to_ci);
         assert_eq!(file.full[0].tool.as_deref(), Some("cargo-mutants"));
-    }
-
-    /// Ruling R-19: a fast tier over the deadline loads (it used to be refused); its budget
-    /// shows the overrun, which `init` warns about and `verify` enforces on planned steps.
-    #[test]
-    fn fast_tier_over_the_deadline_loads_with_its_budget() {
-        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\ntimeout_s = 400\n\
-                    [[fast]]\nid = \"b\"\nprogram = \"cargo\"\ntimeout_s = 81\n";
-        let file = parse(text).unwrap();
-        assert_eq!(file.fast_budget(), 481);
-        assert!(file.fast_budget() > FAST_DEADLINE_S);
     }
 
     #[test]

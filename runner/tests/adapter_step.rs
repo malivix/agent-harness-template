@@ -269,8 +269,13 @@ tool = "harness"
         let (open, lines) = verify(&root, &[]);
         assert!(!open.contains("never used"), "{open}\n{lines}");
         assert!(open.contains("unknown"), "{open}\n{lines}");
-        assert!(lines.contains("[lint-report]: no result: "), "{lines}");
-        assert!(lines.contains("could read no report"), "{lines}");
+        let broke = "warning: lint-report: broke: ";
+        let broke = lines.lines().find(|line| line.starts_with(broke));
+        let broke = broke.expect(&lines);
+        assert!(
+            broke.contains("the tool is missing: out/lint.sarif"),
+            "{lines}"
+        );
         assert!(!lines.contains("request_hash"), "{lines}");
     }
 
@@ -301,7 +306,6 @@ tool = "harness"
             "{old}\n{lines}"
         );
         assert!(old.contains(r#""outcome":"unknown""#), "{old}\n{lines}");
-        let why = "  = note: no step of this run wrote the report: out/lint.sarif\n";
-        assert!(lines.contains(why), "{lines}");
+        assert!(lines.contains("warning: lint-report: broke: "), "{lines}");
     }
 }

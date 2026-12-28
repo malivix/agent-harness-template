@@ -17,4 +17,8 @@ pub struct Approval {
     /// reason, when the checkout does not match the pull request event or the event file
     /// cannot be read. Then nothing is approved, and each finding names the reason.
     pub head: Result<String, String>,
+    /// Why GitHub did not give the reviews. Then nothing is approved, and each finding names it.
+    pub unread: Option<String>,
+    /// The title of the pull request, which the squash commit takes.
+    pub title: Option<String>,
 }

@@ -44,12 +44,6 @@ fn a_python_folder_without_git_gets_the_python_pack_and_no_drift() {
     assert!(!fixture.root().join(".github").exists());
     assert!(read(&fixture, "AGENTS.md").starts_with("# init_python_folder\n"));
     assert_eq!(read(&fixture, "CLAUDE.md"), "@AGENTS.md\n");
-    assert!(
-        fixture
-            .root()
-            .join("docs/standards/python/python.md")
-            .is_file()
-    );
     let lock = Lock::load(fixture.root()).unwrap().unwrap();
     assert_eq!(
         lock.template_version,
@@ -77,14 +71,11 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     fixture.write("crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
     fixture.write("apps/web/package.json", "{}\n");
     fixture.write(".gitignore", "/dist\n");
-    fixture.write(
-        "docs/standards/agent-conduct.md",
-        "# our own conduct rules\n",
-    );
+    fixture.write(".agents/agents/reviewer.md", "# our own reviewer\n");
     let report = run_in(fixture.root(), &options()).unwrap();
     let text = report.lines.join("\n");
     assert!(
-        text.contains("docs/standards/agent-conduct.md.harness-new"),
+        text.contains(".agents/agents/reviewer.md.harness-new"),
         "{text}"
     );
     let project = Project::load(fixture.root()).unwrap();
@@ -120,7 +111,6 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
         assert!(!fixture.root().join(path).exists(), "{path}");
         assert!(text.contains(path), "{path} in {text}");
     }
-    assert!(fixture.root().join("crates/AGENTS.md").is_file());
     assert!(fixture.root().join(".github/workflows/ci.yml").is_file());
     assert!(
         !fixture
@@ -252,7 +242,7 @@ fn init_installs_no_git_hook_and_leaves_the_git_config() {
 #[test]
 fn init_refuses_a_linked_folder() {
     for folder in [
-        ".claude", ".codex", ".github", ".harness", "docs", "harness",
+        ".agents", ".claude", ".codex", ".github", ".harness", "harness",
     ] {
         let fixture = Fixture::new(&format!("init_linked{folder}"));
         fixture.git_init();
@@ -355,24 +345,6 @@ fn init_names_the_tools_install_when_pins_are_missing() {
     assert!(last.ends_with("next: harness tools install"), "{last}");
 }
 
-/// Ruling R-19: a pack set whose fast tier sums past the deadline gets a warning, not a
-/// refusal.
-#[test]
-fn a_rust_and_python_monorepo_warns_about_the_fast_budget() {
-    let fixture = Fixture::new("init_rust_python_budget");
-    fixture.git_init();
-    fixture.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
-    fixture.write("crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
-    fixture.write("services/ml/pyproject.toml", "[project]\nname = \"ml\"\n");
-    let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
-    let text = report.lines.join("\n");
-    assert!(text.contains("init: warning: the fast steps"), "{text}");
-    assert!(text.contains("over the 480 s deadline"), "{text}");
-    let gates = GatesFile::load(fixture.root()).unwrap();
-    assert!(gates.fast_budget() > crate::config::gates::FAST_DEADLINE_S);
-}
-
 /// A crate below the root is the project's own: init writes no cargo file beside or above it.
 #[test]
 fn a_crate_in_a_subfolder_is_left_alone() {
@@ -434,7 +406,7 @@ fn init_keeps_an_existing_ci_workflow() {
     let report = run_in(fixture.root(), &options()).unwrap();
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
     assert_eq!(read(&fixture, ".github/workflows/ci.yml"), "name: ours\n");
-    assert!(read(&fixture, ".github/workflows/ci.yml.harness-new").contains("verify fast --ci"));
+    assert!(read(&fixture, ".github/workflows/ci.yml.harness-new").contains("harness verify --ci"));
     let text = report.lines.join("\n");
     assert!(
         text.contains(".github/workflows/ci.yml.harness-new"),
@@ -539,14 +511,15 @@ fn go_ci_installs_only_the_pack_tools_once() {
     for name in ["golangci-lint", "gotestsum", "govulncheck"] {
         assert!(tools.contains(&format!("[tool.{name}]")));
     }
-    for (file, installs) in [("ci", 2), ("scheduled", 1)] {
-        let workflow = read(&fixture, &format!(".github/workflows/{file}.yml"));
-        assert!(!workflow.contains("components:"), "{file}");
-        assert!(!workflow.contains("run: go install "), "{file}");
-        assert!(workflow.contains("rust-toolchain@"));
-        assert_eq!(
-            workflow.matches("run: harness tools install").count(),
-            installs
-        );
-    }
+    let workflow = read(&fixture, ".github/workflows/ci.yml");
+    assert!(!workflow.contains("components:"));
+    assert!(!workflow.contains("run: go install "));
+    assert!(workflow.contains("rust-toolchain@"));
+    assert_eq!(workflow.matches("run: harness tools install").count(), 1);
+    assert!(
+        !fixture
+            .root()
+            .join(".github/workflows/scheduled.yml")
+            .exists()
+    );
 }

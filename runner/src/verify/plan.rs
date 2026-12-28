@@ -188,8 +188,7 @@ pub(crate) fn plan_for_project(
     Ok(planned)
 }
 
-/// The checks that judge commits already made. A hook cannot fix a past commit, and the
-/// commit-msg hook, a plain `verify fast` and CI judge it (R-345).
+/// The checks that judge commits already made. A hook before a commit has nothing to say on them.
 const HISTORY_CHECKS: &[&str] = &["commits"];
 
 /// The checks that compare with `HEAD` when it is the merge base. Before the first commit of a
@@ -247,16 +246,10 @@ pub fn check_history(
     }
 }
 
-/// The harness checks that judge a change (design D-7 item 5, ruling R-28): the commit rules,
-/// the test checks, the protected paths and the secrets (R-391). This is code, not config, so a
+/// The harness checks that judge a change (design D-7 item 5, ruling R-28): the test
+/// checks, the protected paths and the secrets (R-391). This is code, not config, so a
 /// branch cannot shrink it.
-pub const CORE_CHECKS: &[&str] = &[
-    "commits",
-    "test-integrity",
-    "test-lists",
-    "protected-diff",
-    "secrets",
-];
+pub const CORE_CHECKS: &[&str] = &["test-integrity", "test-lists", "protected-diff", "secrets"];
 
 /// True when `step` runs one of [`CORE_CHECKS`].
 fn is_core_step(step: &Step) -> bool {
@@ -438,6 +431,7 @@ fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Result<Vec<PathBuf
     let shared = || {
         input.changed_files.iter().any(|path| {
             any_matches(&project.scope.build_inputs, std::slice::from_ref(path))
+                && crate::verify::crates::shapes_builds(path)
                 && !project.units.iter().any(|unit| unit.owns(path))
         })
     };
@@ -493,22 +487,13 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
     let selected = matches!(step.action, Action::Program { .. })
         && ((input.crates == CrateScope::AllUnits && step.scope == Scope::ChangedCrates)
             || step_dir(step).is_some_and(|dir| selected_dirs.iter().any(|unit| unit == dir)));
-    if !step.when_changed.is_empty() && !selected && !selected_by_path(input, step) {
+    if !step.when_changed.is_empty()
+        && !selected
+        && !any_matches(&step.when_changed, input.changed_files)
+    {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run
-}
-
-/// A run with `--ci` ignores the `!` globs: a test can read a document, so the step still runs before a merge.
-fn selected_by_path(input: &PlanInput<'_>, step: &Step) -> bool {
-    if input.place == Place::Local {
-        return any_matches(&step.when_changed, input.changed_files);
-    }
-    let globs = step
-        .when_changed
-        .iter()
-        .filter(|glob| !glob.starts_with('!'));
-    any_matches(&globs.cloned().collect::<Vec<_>>(), input.changed_files)
 }
 
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {

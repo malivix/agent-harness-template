@@ -37,7 +37,6 @@ struct Pull {
 struct Base {
     #[serde(rename = "ref")]
     name: String,
-    sha: String,
 }
 
 #[derive(Deserialize)]
@@ -93,18 +92,15 @@ pub(super) fn resolve(
                 .to_owned(),
         });
     }
-    let Some(target) =
-        git::preview_target(root, &pull.base.name, sha, &pull.base.sha, &pull.head.sha)?
-    else {
+    let Some(target) = git::preview_target(root, &pull.base.name, sha, &pull.head.sha)? else {
         return Err(unavailable(
             "checkout or target history disagrees with the event",
         ));
     };
     Ok(Some(Verified {
         checkout: git::ObjectId::parse(sha).ok_or_else(|| unavailable("invalid preview ID"))?,
-        target,
-        base: git::ObjectId::parse(&pull.base.sha)
-            .ok_or_else(|| unavailable("invalid first parent"))?,
+        target: target.tip,
+        base: target.base,
         branch: pull.base.name,
         event: Arc::from(text),
     }))

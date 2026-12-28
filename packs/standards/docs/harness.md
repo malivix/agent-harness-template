@@ -10,11 +10,11 @@ This standard covers the `harness` command, its files in `harness/` and continuo
 
 After a settings change, run `harness sync`. It writes the managed block of `AGENTS.md`, the `.claude` and `.codex` settings, `CODEOWNERS` and the workflows. `harness sync --check` finds drift.
 
-For a `.harness-new` copy, follow the `upgrade-harness` skill. A `.claude/rules/<area>.md` file starts with a `paths:` list and has at most 40 lines, one per rule, ID first.
+Merge each `.harness-new` copy into your file, then delete the copy.
 
 ## 2. AGENTS.md and CLAUDE.md
 
-`agents-md` checks the length and this order: a title and one sentence, `## Safety`, `## Commands`, `## Where things live` (no table), `## How to work` (up to seven steps), `## Rules easy to get wrong here` (optional), `## Done means`.
+`agents-md` checks that `AGENTS.md` exists, that `CLAUDE.md` imports it and that no `AGENTS.override.md` hides it. It checks lengths and required sections only when `[agents]` of `harness/project.toml` sets them.
 
 The project owns the text outside `<!-- harness:managed:start -->` and `<!-- harness:managed:end -->`. The nearest `AGENTS.md` takes precedence. `CLAUDE.md` starts with `@AGENTS.md` and repeats none of its lines.
 
@@ -29,15 +29,15 @@ The project owns the text outside `<!-- harness:managed:start -->` and `<!-- har
 | Setup looks off | `harness doctor` | Each `BLOCKER` line names one problem. |
 | A tool is missing | `harness tools install` | `--skip-scheduled` leaves out tools for scheduled steps. |
 
-To give each tool more than 480 s, end the install command with `--timeout-s <1 to 3600>`.
+To give each tool another limit than 1800 s, end the install command with `--timeout-s <1 to 3600>`.
 
 ### 3.1 Exit codes
 
 - 0: no check failed.
-- 1: a check failed or gave no result.
+- 1: a check failed or gave no result. This counts more than 4.
 - 2: usage error.
 - 3: a harness file is missing or invalid.
-- 4: Git, a pinned tool or the toolchain is missing or has the wrong version.
+- 4: Git, a pinned tool or the toolchain is missing or has the wrong version. A missing tool stops only the checks that need it.
 
 ### 3.2 workon
 
@@ -53,6 +53,7 @@ harness workon --remove [<repo>] <type>/<name>
 - `--remove` keeps the branch. It refuses local edits, and commits that no remote and no default branch hold, unless a merge into the default branch would change nothing, as after a squash merge.
 - `--remove` moves single ignored files, such as `.env`, and the `harness blocked` reports to `.worktrees/.kept/`. A folder that Git ignores as a whole, such as `target/`, goes.
 - `[workspace] workon_setup` of the default branch runs in the new worktree for at most 600 s. A failure only warns. Read `.artifacts/workon/setup.log`.
+- The new worktree gets the build output of the main checkout where the file system copies without cost, so Cargo builds no dependency again.
 
 ### 3.3 verify
 
@@ -60,7 +61,7 @@ harness workon --remove [<repo>] <type>/<name>
 harness verify [<step>...] [--staged] [--pre-commit] [--step <id>... | --skip <id>...] [--all-units] [--rerun]
 ```
 
-Without a step it runs the `[[fast]]` steps that the change selects and the built-in checks of `[[full]]` that are not deferred to CI, and names what only CI runs. A step ID has one meaning in all tiers. The target is 60 s. CI names a tier (section 12), which `--ci` and `--shard` need.
+Without a step it runs the `[[fast]]` steps that the change selects and the built-in checks of `[[full]]` that are not deferred to CI, and names what only CI runs. A step ID has one meaning in all tiers. The target is 60 s. `--ci` runs every check but the `[[scheduled]]` ones. `verify fast`, `full` and `scheduled` run one table of `harness/gates.toml`; `--shard` needs one.
 
 - `--staged` checks the staged files. It proves nothing for a clean commit.
 - `--pre-commit` runs the built-in checks except `commits`, and the steps with `pre_commit = true`.
@@ -74,7 +75,7 @@ Without `--rerun`, a local run reuses a program step's pass from the last 24 hou
 
 It does not compare files outside the checkout, the target of a link, an ignored file of a submodule, an edit that Git is told to hide, the Git history and index, a tool that the program starts and the step does not name in `tool`, or a chain of three or more units of one step that build on each other against the order of their names. Set `reuse = false` on a step that needs them.
 
-A fast step that cannot start within the tier's deadline (default 480 s) fails with `not started`. On Linux and macOS, `HARNESS_SUPERVISE_LOCAL=1` makes a local timeout stop the whole process group, as `--ci` does.
+A run has one time limit, `[repo] run_limit_s` (default 3600 s). After it, the run fails and names what was stopped and what did not run. On Linux and macOS, `HARNESS_SUPERVISE_LOCAL=1` makes a local timeout stop the whole process group, as `--ci` does.
 
 A second run in one checkout waits for `.artifacts/verify.lock`. Do not delete it. Step results are in `<scratch>/quality/<step>.json`, and the last ten log folders in `.artifacts/verify/<time>/`.
 
@@ -84,10 +85,13 @@ The result is on stdout, also when a setting is wrong or a tool is missing. Only
 | --- | --- | --- |
 | `error[<check>]` | It blocks: a finding, a non-zero exit, a time limit, or no start | `FAIL` |
 | `error[<check>]: no result` | The check has inputs but read none, or its output cannot be read | `UNKNOWN` |
-| `warning[<check>]` | It does not block: a finding of a row that only reports, or of `report_only = true`. An audit that broke, for example without network, says `did not finish`. | `REPORT` or `PASS` |
+| `warning[<check>]` | It does not block: a finding of a row that only reports, or of `report_only = true`. | `REPORT` or `PASS` |
+| `warning: <check>: broke` | A check that only reports did not finish, for example without network | `REPORT` |
+| `error[<check>]: did not run` | Its tool is missing. Exit code 4 | `MISSING` |
 | `note: only CI runs` | `defer_to_ci = true` without `--ci` | `DEFER` |
 | `note: did not run` | No matching change, not set up, or no version control | `SKIP` |
-| (nothing) | The branch removed or changed a check of the default branch. `protected-diff` lists the file. | `GATE-DIFF` |
+| `error[tests]` | The branch took out the only check that ran the tests of a part of the project. Put it back or add another one. | `FAIL` |
+| `warning[<check>]: did not run` | The branch removed this check of the default branch. A check that it only changed runs and prints nothing. `protected-diff` lists the file. | `GATE-DIFF` |
 
 The last line is one of these. Search for `^(error: )?verify (passed|failed|incomplete|did not run|did not finish)`; for a program, read the exit code or `gate.json`.
 
@@ -101,7 +105,7 @@ error: verify did not run: harness/gates.toml is not valid
 
 ## 4. Hooks
 
-The harness installs no hooks, because a tracked hook folder lets a checked-out branch run programs. In your own untracked `.git/hooks`, `pre-commit` can run `harness verify fast --staged --pre-commit` and `commit-msg` can run `harness commit-msg "$1"`.
+The harness installs no hooks, because a tracked hook folder lets a checked-out branch run programs. In your own untracked `.git/hooks`, `pre-commit` can run `harness verify --staged --pre-commit`.
 
 ## 5. harness/gates.toml
 
@@ -118,10 +122,10 @@ The file has one `[[fast]]`, `[[full]]` or `[[scheduled]]` table per step.
 | `scope` | `"workspace"` (default) or `"changed-units"` |
 | `packages` | `"all"` (default), or `"lib"` for changed units with a library target |
 | `when_changed` | Globs that must match a changed path. A `!` glob excludes paths; a run with `--ci` ignores it. |
-| `timeout_s` | Required for a program, at most 3600 |
+| `timeout_s` | Optional, at most 3600. It counts only for a step that reports |
 | `defer_to_ci` | Required for a tool with `ci_only = true` |
 | `pre_commit` | True for a program step of about a second |
-| `report_only` | True only when no QM row of the step has stage `gate`. A timeout still fails. |
+| `report_only` | True only when no QM row of the step has stage `gate`. Nothing that happens to the step fails the run |
 
 A placeholder is an argument of its own: `{packages}` (changed units), `{core_packages}` (those with `core = true`), `{diff_file}` (the diff from the merge base), `{junit}` (an XML path, instead of `report`) or `{nextest-junit}` (after `--tool-config-file`).
 
@@ -191,7 +195,7 @@ An exact rule, such as a cycle or a format diff, can go straight to `gate` when 
 
 ### HAR-09 A step that examined nothing fails
 
-- Rule: A step with inputs that reports zero or no `examined` count gives `no result` and fails the run, even when `report_only` is true.
+- Rule: A step with inputs that reports zero or no `examined` count gives `no result` and fails the run, unless it only reports. A test step whose changed crates or units hold no test is a note while others of the same step have some (`no-test-in-a-part`, **Proposed**).
 - Checked by: `test`.
 
 ### HAR-10 Every step has one QM row
@@ -233,8 +237,8 @@ A plan records at most one lesson per batch: the situation, the change and the v
 
 ### HAR-16 Loaded instruction text has a budget
 
-- Rule: A line added to `AGENTS.md`, `CLAUDE.md` or a `.claude/rules` file replaces a line or carries a HAR-15 verdict. Knowledge for one situation goes in a skill, a script or a check.
-- Checked by: `agents-md` (line counts), `review`.
+- Rule: A line added to `AGENTS.md` or `CLAUDE.md` replaces a line or carries a HAR-15 verdict. Knowledge for one situation goes in a skill, a script or a check.
+- Checked by: `agents-md` (line counts, when `[agents]` sets them), `review`.
 
 ## 10. Debt ratchet
 
@@ -252,18 +256,18 @@ Give each agent a new context. Neither one edits files. Without subagents, start
 
 ## 12. CI layout
 
-- `fast` runs `harness verify fast --ci`.
-- `full` runs `harness verify full --ci`, without the steps of `[[ci.jobs]]`.
-- Each `[[ci.jobs]]` row runs its own steps beside `full` (**Proposed**, R-331).
-- `required` fails unless every verification job succeeded. The ruleset requires only this job.
-- The scheduled workflow runs `harness verify scheduled --ci` nightly and weekly. Its `upgrade-check` job fails when an upgrade to the pinned template revision is due.
+- `required` runs `harness verify --ci`: each check once, the cheap ones first. The ruleset requires only this job.
+- With `[[ci.jobs]]`, each row runs its own steps beside a job `check`, and `required` fails unless all of them succeeded (**Proposed**, R-331).
+- With `[ci] schedule`, such as `["17 3 * * *"]`, a second workflow runs `harness verify scheduled --ci`. Its `upgrade-check` job fails when an upgrade to the pinned template revision is due.
 
 ```toml
 [[ci.jobs]]
 id = "tests"
-steps = ["test-all"]
+steps = ["test"]
 shards = 2   # optional; the step needs `shard_args`
 ```
+
+**Which tests run.** A pull request runs the tests of the changed crates or units and of the crates that use them. A push to the default branch runs the tests of all of them, once, so a fault that a pull request could not see is red there (`selective-pull-requests`, **Proposed**).
 
 Put a step that reads another step's output in the same row. Job labels are in `[forge] ci_runner` and `required_runner`.
 
@@ -271,8 +275,8 @@ Put a step that reads another step's output in the same row. Job labels are in `
 
 For a pull request, CI runs `commits`, `test-integrity`, `test-lists`, `protected-diff` and `secrets` with the default branch's settings, also when the branch removes or weakens them (R-28, **Proposed**). A failure in either run fails CI, and the stricter stage applies.
 
-- Check out the event commit with full history. If the checkout disagrees with the event, start a new run.
-- With a local runner crate, CI builds the runner at the merge base within 480 s, unless its release build has the same sources (R-376). A failed build gives `merge-base-build` and exit 4.
+- Check out the event commit with full history. A target branch that moved after the event was written is no fault. If the checkout is not the merge of the pull request onto that branch, start a new run (`preview-names-its-base`).
+- With a local runner crate, CI builds the runner at the merge base within 1800 s, unless its release build has the same sources (R-376). A failed build gives `merge-base-build` and exit 4.
 - A **core path** is a `[critical]` path of `harness/policy.toml`, a pack build input such as a lockfile, or a path of the compiled minimum: the policy, gate, quality, tool and project files, workflows, `CODEOWNERS` and `.githooks/`.
 
 Ordinary checks and tool settings have no such protection. The independent review covers them.
@@ -283,7 +287,7 @@ An approval is a code owner's review of the head commit. Comments and commit sta
 
 Without it, an ADR moved to Accepted fails, and the `QM-108` and `QM-40` report rows list the other changes. A project can gate those `QM-108` rows.
 
-A review or its dismissal starts both tiers again (**Proposed**). With `[ci] rerun_on_review = false` (**Proposed**, R-333), rerun the jobs by hand when a gating row waits for an approval.
+A review or its dismissal starts CI again only where an approval can pass a check: with a `[[deny_content]]` rule, or with a `QM-108` row that gates (**Proposed**). `[ci] rerun_on_review` sets it to always or never. With never, rerun the job by hand after an approval.
 
 ### 12.3 CI caches
 

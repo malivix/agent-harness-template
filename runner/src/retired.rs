@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "upstream",
     "link-locations",
     "ledger",
+    "commit-msg",
 ];
 
 /// Every retired command whose exit 0 a caller relies on.
@@ -59,7 +60,7 @@ pub fn command(args: &[String]) -> Option<(String, ExitCode)> {
     let verdict = VERDICTS.iter().find(named);
     let found = *verdict.or_else(|| COMMANDS.iter().find(named))?;
     let instead = match found {
-        "owner-queue" => "edit docs/owner-queue.md yourself",
+        "owner-queue" => "name the decision in your report",
         "ledger" => "read the files in .harness/ledger/ of the main checkout",
         _ => "remove the call",
     };

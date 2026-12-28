@@ -37,8 +37,8 @@ const MANY_ENTRIES: usize = 64;
 /// Each path from the root with its stamp, always in the same order.
 pub(super) type Files = Vec<(PathBuf, u64)>;
 
-/// `None` when git cannot list the files or there are too many.
-pub(super) fn read(root: &Path, scratch: &Path) -> Option<Files> {
+/// The files that `listed` names. `None` when git cannot list them or there are too many.
+pub(super) fn read(root: &Path, scratch: &Path, listed: git::Started) -> Option<Files> {
     let own = [".artifacts", crate::workspace::WORKTREES].map(|folder| root.join(folder));
     let skipped: Vec<_> = own.into_iter().chain([scratch.to_path_buf()]).collect();
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
@@ -48,7 +48,7 @@ pub(super) fn read(root: &Path, scratch: &Path) -> Option<Files> {
         threads: threads.min(MAX_THREADS),
         files: Vec::new(),
     };
-    let mut found = git::ignored(root).ok()?;
+    let mut found = git::ignored_of(listed).ok()?;
     found.sort();
     for path in found {
         walk.visit(&root.join(path))?;

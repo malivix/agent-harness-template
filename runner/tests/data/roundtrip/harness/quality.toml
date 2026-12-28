@@ -77,7 +77,7 @@ tool = "clippy"
 [[row]]
 qm = "QM-38"
 step = "test"
-tier = "fast (changed crates), full (workspace)"
+tier = "fast (changed crates; all on the default branch)"
 mode = "gate"
 stage = "gate"
 threshold = "0"
@@ -85,16 +85,6 @@ direction = "down"
 tool = "cargo-nextest"
 
 # Plan 4 task 8: QM-38 on the full tier's workspace run.
-[[row]]
-qm = "QM-38"
-step = "test-all"
-tier = "fast (changed crates), full (workspace)"
-mode = "gate"
-stage = "gate"
-threshold = "0"
-direction = "down"
-tool = "cargo-nextest"
-
 [[row]]
 qm = "QM-39"
 step = "doctest"
@@ -197,8 +187,8 @@ tool = "syn and git xtask"
 qm = "QM-91"
 step = "commits"
 tier = "fast"
-mode = "gate"
-stage = "gate"
+mode = "report"
+stage = "report"
 threshold = "header 72 characters; trailer at least 8 words; 0 merge commits but those of the default branch"
 direction = "down"
 tool = "git xtask"
@@ -239,7 +229,7 @@ threshold = "0 known advisories"
 direction = "down"
 tool = "cargo-deny"
 
-# QM-96: AGENTS.md and CLAUDE.md limits, sections in order, and no repeated line.
+# QM-96: each agent reads AGENTS.md, and the limits of `[agents]` hold where the project sets them.
 [[row]]
 qm = "QM-214"
 step = "secrets"
@@ -266,7 +256,7 @@ step = "agents-md"
 tier = "fast"
 mode = "gate"
 stage = "gate"
-threshold = "100 lines; Safety at most 20 lines; crate AGENTS.md at most 40 lines"
+threshold = "0 agents that read no `AGENTS.md`; the limits of `[agents]` where the project sets them"
 direction = "down"
 tool = "xtask"
 
@@ -347,7 +337,7 @@ tool = "xtask with `gh`, merge-base build"
 [[row]]
 qm = "QM-52"
 step = "diff-coverage"
-tier = "full (CI)"
+tier = "scheduled"
 mode = "report"
 stage = "report"
 threshold = "90 percent"

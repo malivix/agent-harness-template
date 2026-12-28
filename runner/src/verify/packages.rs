@@ -111,7 +111,7 @@ pub fn changed_packages(
         };
         if !owners.is_empty() {
             touched.extend(owners);
-        } else if matches(&project.scope.build_inputs) {
+        } else if matches(&project.scope.build_inputs) && crates::shapes_builds(path) {
             return all();
         } else if matches(&project.scope.harness_inputs) {
             touched.extend(harness_packages(project, workspace));

@@ -15,7 +15,7 @@ use crate::verify::uses::{Uses, uses};
 use crate::walk;
 
 /// The row ID.
-const ID: &str = "code";
+pub(super) const ID: &str = "code";
 
 /// The code extensions, with the pack that checks them, if one does.
 const CODE: &[(&str, Option<&str>)] = &[
@@ -130,6 +130,28 @@ pub(super) fn row(
     }))
 }
 
+/// The changed code files outside the folder of every program step that can fail a run, such as those
+/// of a new unit that `harness/gates.toml` does not have. A step without a folder reads all.
+pub(super) fn outside(root: &Path, gates: &GatesFile, changed: &[PathBuf]) -> Vec<PathBuf> {
+    let programs = gates.fast.iter().chain(&gates.full);
+    let programs =
+        programs.filter(|step| matches!(step.action, Action::Program { .. }) && !step.report_only);
+    let folders: BTreeSet<Option<&Path>> = programs.map(step_dir).collect();
+    if folders.is_empty() || folders.contains(&None) {
+        return Vec::new();
+    }
+    let is_code = |path: &Path| {
+        let ext = path.extension();
+        ext.is_some_and(|ext| CODE.iter().any(|(own, _)| ext == *own)) && !is_support(path)
+    };
+    let is_read = |path: &Path| folders.iter().flatten().any(|dir| path.starts_with(dir));
+    changed
+        .iter()
+        .filter(|path| is_code(path) && !is_read(path) && root.join(path).is_file())
+        .cloned()
+        .collect()
+}
+
 /// A quiet change may select no input. Check what the whole workspace can supply.
 /// A legacy command without package arguments can also run once on its own.
 fn has_input(root: &Path, step: &Step, workspace: &[Crate], rows: &[Row]) -> bool {
@@ -167,7 +189,7 @@ fn code_files(root: &Path) -> Result<Vec<CodeFile>, HarnessError> {
 
 /// True for a file that supports the project and is not its code: under `docs/`, `harness/` or
 /// a hidden folder, or a copy of someone else's code.
-fn is_support(path: &Path) -> bool {
+pub(super) fn is_support(path: &Path) -> bool {
     if path.iter().any(crate::scaffold::detect::copied_name) {
         return true;
     }
@@ -245,6 +267,31 @@ mod tests {
         assert!(text.contains("no pack checks this language"), "{text}");
         assert!(text.contains("harness/gates.toml"), "{text}");
         assert!(!text.contains("package.json"), "{text}");
+    }
+
+    #[test]
+    fn changed_code_outside_every_checked_folder_is_named() {
+        let fixture = Fixture::new("outside_every_unit");
+        for path in ["web/a.ts", "extra/b.py", "extra/notes.md", "docs/conf.py"] {
+            fixture.write(path, "x\n");
+        }
+        let files = [
+            "web/a.ts",
+            "extra/b.py",
+            "extra/notes.md",
+            "docs/conf.py",
+            "extra/gone.py",
+        ];
+        let changed: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+        let named = |gates: &str| {
+            let gates = GatesFile::from_toml(gates).unwrap();
+            outside(fixture.root(), &gates, &changed)
+        };
+        let of_web = format!("{CORE}{TEST}dir = \"web\"\n");
+        assert_eq!(named(&of_web), [PathBuf::from("extra/b.py")]);
+        // A step of the root can read each folder, and `row` speaks when no step checks code.
+        assert_eq!(named(&format!("{CORE}{TEST}")), Vec::<PathBuf>::new());
+        assert_eq!(named(CORE), Vec::<PathBuf>::new());
     }
 
     /// A pack step that the project has not set up checks nothing.

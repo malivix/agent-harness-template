@@ -118,6 +118,23 @@ pub fn parse(
     Ok(parsed)
 }
 
+/// True when the output says that there was no test to run. Vitest and jest then fail.
+pub(super) fn ran_none(output: &ProgramOutput) -> bool {
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = without_colour(&text);
+    let has_no_file = || text.lines().any(says_no_file);
+    tests_run(&text) == Some(0) && (output.status == Some(0) || has_no_file())
+}
+
+/// The line of vitest and jest when no file holds a test.
+fn says_no_file(line: &str) -> bool {
+    line.starts_with("No test files found") || line.starts_with("No tests found")
+}
+
 /// The tests that ran, over every summary in `text`; `None` when it holds no summary.
 fn tests_run(text: &str) -> Option<u64> {
     let mut total: Option<u64> = None;
@@ -126,7 +143,7 @@ fn tests_run(text: &str) -> Option<u64> {
     for line in text.lines() {
         let counts: Vec<u64> = if TESTS.is_match(line) {
             numbers(&RAN, line)
-        } else if line.starts_with("No test files found") || line.starts_with("No tests found") {
+        } else if says_no_file(line) {
             Vec::new()
         } else {
             let found = [&*NODE, &*MOCHA].map(|known| numbers(known, line)).concat();

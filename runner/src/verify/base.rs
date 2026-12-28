@@ -40,7 +40,7 @@ pub const NO_BASE_RUN: &str = "base build has no merge-base run: branch build";
 pub const NO_CORE_STEP: &str = "no core step of the merge base runs in this tier: branch build";
 
 /// The step IDs that run from the merge-base build: the core checks of harness.md. The branch build runs them only as report rows.
-pub const CORE_STEPS: &[&str] = &["commits", "test-integrity", "protected-diff"];
+pub const CORE_STEPS: &[&str] = &["test-integrity", "protected-diff"];
 
 /// Keep compilation paths stable across runs. Only the name repeats.
 /// Git can still own a missing path after an interrupted checkout.
@@ -70,7 +70,7 @@ pub(crate) fn reserve_build(
 fn registered_path(root: &Path, path: &Path) -> Result<bool, HarnessError> {
     let limit = Deadline {
         start: std::time::Instant::now(),
-        limit: std::time::Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S)),
+        limit: std::time::Duration::from_secs(u64::from(crate::config::gates::SETUP_LIMIT_S)),
         place: Place::Ci,
     };
     let failed = |reason: String| HarnessError::Environment {
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn no_harness_at_base_runs_branch_build() {
-        let mut input = facts(&["commits"]);
+        let mut input = facts(&["test-integrity"]);
         input.base_has_xtask = false;
         input.base_has_base_run = false;
         assert_eq!(
@@ -224,7 +224,7 @@ mod tests {
     /// build of the project's own `Cargo.toml` is tried, even when its marker paths exist.
     #[test]
     fn an_installed_engine_runs_the_core_steps_in_the_branch_pass() {
-        let mut input = facts(&["commits"]);
+        let mut input = facts(&["test-integrity"]);
         input.engine = Engine::Installed;
         assert_eq!(
             plan(&input),
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn base_without_base_run_runs_branch_build() {
-        let mut input = facts(&["commits"]);
+        let mut input = facts(&["test-integrity"]);
         input.base_has_base_run = false;
         assert_eq!(
             plan(&input),
@@ -252,7 +252,10 @@ mod tests {
 
     #[test]
     fn core_steps_run_from_the_base() {
-        assert_eq!(plan(&facts(&["commits"])), base_core(&["commits"]));
+        assert_eq!(
+            plan(&facts(&["test-integrity"])),
+            base_core(&["test-integrity"])
+        );
         assert_eq!(
             plan(&facts(&["test-integrity", "protected-diff"])),
             base_core(&["test-integrity", "protected-diff"])
@@ -284,27 +287,23 @@ mod tests {
 
     const GATES: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n\n\
                          [[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\ntimeout_s = 30\n\n\
-                         [[fast]]\nid = \"commits\"\ncheck = \"commits\"\n\n\
+                         [[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n\n\
                          [[full]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\n\n\
-                         [[full]]\nid = \"gone\"\ncheck = \"a-check-this-build-lacks\"\n\n\
-                         [[full]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n";
+                         [[full]]\nid = \"gone\"\ncheck = \"a-check-this-build-lacks\"\n";
 
     #[test]
     fn core_steps_read_the_tier_of_the_base_file() {
-        assert_eq!(core_steps(Some(GATES), Tier::Fast, &[]), ["commits"]);
-        assert_eq!(
-            core_steps(Some(GATES), Tier::Full, &[]),
-            ["protected-diff", "test-integrity"]
-        );
+        assert_eq!(core_steps(Some(GATES), Tier::Fast, &[]), ["test-integrity"]);
+        assert_eq!(core_steps(Some(GATES), Tier::Full, &[]), ["protected-diff"]);
         assert_eq!(core_steps(Some(GATES), Tier::Scheduled, &[]), [""; 0]);
     }
 
     #[test]
     fn core_steps_keep_the_step_filter() {
-        let filter = ["test-integrity".to_owned(), "fmt".to_owned()];
+        let filter = ["protected-diff".to_owned(), "fmt".to_owned()];
         assert_eq!(
             core_steps(Some(GATES), Tier::Full, &filter),
-            ["test-integrity"]
+            ["protected-diff"]
         );
         assert_eq!(core_steps(Some(GATES), Tier::Fast, &filter), [""; 0]);
     }
@@ -315,16 +314,22 @@ mod tests {
     /// that `protected-diff` reports.
     #[test]
     fn a_branch_that_changes_a_core_check_is_judged_by_the_merge_base_copy() {
-        let branch = GATES.replace("[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n\n", "");
+        let branch = GATES.replace(
+            "[[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n\n",
+            "",
+        );
         assert_eq!(core_steps(Some(&branch), Tier::Fast, &[]), [""; 0]);
         let base_steps = core_steps(Some(GATES), Tier::Fast, &[]);
-        assert_eq!(plan(&facts(&["commits"])), base_core(&["commits"]));
-        assert_eq!(base_steps, ["commits"]);
+        assert_eq!(
+            plan(&facts(&["test-integrity"])),
+            base_core(&["test-integrity"])
+        );
+        assert_eq!(base_steps, ["test-integrity"]);
         let core = crate::checks::protected_diff::core_globs("runner", &[]);
         for path in [
             "harness/gates.toml",
             "harness/policy.toml",
-            "runner/src/checks/commits.rs",
+            "runner/src/checks/test_integrity.rs",
             "runner/src/verify/base.rs",
         ] {
             assert!(

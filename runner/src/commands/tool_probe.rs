@@ -5,20 +5,20 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
+use crate::config::gates::{GatesFile, SETUP_LIMIT_S};
 use crate::config::tools::{self, Installed};
 use crate::exit::HarnessError;
 use crate::verify::plan::{Place, Tier};
 use crate::verify::run_step::{Deadline, Listing, capture_output};
 
-/// Setup has no tier clock. Use the existing fast limit for unassigned tools
+/// Setup has no tier clock. Use the setup limit for unassigned tools
 /// and diagnostics. Preserve terminal signals in interactive sessions. For
 /// unattended setup, use the same group cleanup as CI verification.
 pub(super) fn setup_deadline(seconds: Option<u32>) -> Deadline {
     let terminal = io::stdin().is_terminal();
     Deadline {
         start: Instant::now(),
-        limit: Duration::from_secs(u64::from(seconds.unwrap_or(FAST_DEADLINE_S))),
+        limit: Duration::from_secs(u64::from(seconds.unwrap_or(SETUP_LIMIT_S))),
         place: if terminal { Place::Local } else { Place::Ci },
     }
 }

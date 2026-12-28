@@ -72,6 +72,6 @@ Migrate a project file only in memory, unless the command writes that file. Supp
 
 | Support tier | Promise | CI proof |
 | --- | --- | --- |
-| 1 | Release artifact. A failure of the full tier blocks the release. | `test-all` on that OS and architecture |
+| 1 | Release artifact. A failed check blocks the release. | `test` on that OS and architecture |
 | 2 | Release artifact. It builds, lints and runs `--version` and one real call. | a lint job and a smoke job |
 | 3 | None | none |

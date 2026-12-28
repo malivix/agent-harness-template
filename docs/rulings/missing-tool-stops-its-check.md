@@ -1,0 +1,1 @@
+- missing-tool-stops-its-check: **Proposed.** A pinned tool that is missing or has the wrong version stops only the checks that need it. The run names them and ends with exit code 4, or with 1 when a check failed. A program that `harness/tools.toml` does not pin and that is not installed is a failed check (exit code 1), because the harness does not know how to install it.

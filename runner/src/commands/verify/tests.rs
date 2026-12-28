@@ -116,8 +116,6 @@ fn parses_every_flag() {
 #[test]
 fn bad_command_lines_are_usage() {
     for words in [
-        &["--ci"][..],
-        &["test", "--ci"][..],
         &["--shard", "1/2"][..],
         &["--from-base"][..],
         &["--staged", "fast"][..],
@@ -580,6 +578,8 @@ fn fast_ci_run_reads_the_head_without_github() {
         reviews: Vec::new(),
         owners: crate::github::CodeOwners::default(),
         head: Ok(head),
+        unread: None,
+        title: None,
     };
     let options = parse_options(&args(&["fast", "--ci"])).unwrap();
     // Only the head read can give this offline: the full read asks `gh` for the reviews first.
@@ -1515,7 +1515,7 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     let mut options = parse_options(&args(&["fast", "--ci"])).unwrap();
     options.core_reports = vec!["commits".to_owned()];
     let paths = RecordPaths::new(fixture.root(), &crate::config::project::DEFAULTS);
-    start_records(&paths, &options, crate::config::project::Vcs::Git).unwrap();
+    start_records(&paths, &options, git_status(fixture.root())).unwrap();
     assert!(base_record.exists(), "the merge-base record was cleared");
     let quality = QualityFile::from_toml("version = 1\n").unwrap();
     let planned = [
@@ -1559,7 +1559,7 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     start_records(
         &paths,
         &parse_options(&args(&["fast"])).unwrap(),
-        crate::config::project::Vcs::Git,
+        git_status(fixture.root()),
     )
     .unwrap();
     assert!(!base_record.exists());
@@ -1822,46 +1822,29 @@ fn deadline_before_start_reports_no_tool_run_and_keeps_failures() {
     let steps = timing["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 2);
     for step in steps {
-        assert_eq!(step["deadline_before_start"], true);
+        assert_eq!(step["cut"], "not-started");
         assert_eq!(step["wall_ms"], 0);
     }
 }
 
+/// After the limit of the run its text names what was stopped and what did not start.
 #[test]
-fn budget_note_names_the_two_largest_totals_in_plan_order() {
-    let fixture = Fixture::new("budget_note_names_the_two_largest_totals_in_plan_order");
-    let quality = QualityFile::from_toml("version = 1\n").unwrap();
-    let mut planned = [
-        check_step("fmt", Verdict::Run),
-        check_step("lint", Verdict::Run),
-        check_step("build", Verdict::Run),
-        check_step("test", Verdict::Run),
+fn the_limit_note_names_what_did_not_run() {
+    let step = |id: &str, cut| StepTime {
+        cut,
+        ..StepTime::of(id, Duration::ZERO)
+    };
+    let steps = [
+        step("fmt", None),
+        step("test", Some(Cut::Stopped)),
+        step("doc", Some(Cut::NotStarted)),
     ];
-    for (entry, timeout) in planned.iter_mut().zip([200, 300, 400, 300]) {
-        entry.step.timeout_s = Some(timeout);
-    }
-    // Two units run `fmt`, so its total equals the single `build` limit.
-    planned[0].step.scope = crate::config::gates::Scope::ChangedCrates;
-    planned[0].step.action = Action::Program {
-        program: "fmt".to_owned(),
-        args: args(&["{packages}"]),
-    };
-    let mut project = Project::default();
-    project.workspace.layout = crate::config::project::Layout::Monorepo;
-    let mut context = context(fixture.root());
-    context.project = &project;
-    let expansion = Expansion {
-        packages: args(&["api", "web"]),
-        ..Expansion::default()
-    };
-    let mut run = input(fixture.root(), &planned, &context, &quality, &[]);
-    run.expansion = &expansion;
-    let note = over_budget(Some(Duration::from_secs(480)), &per_unit::split(&run)).unwrap();
+    let limit = Some(Duration::from_secs(600));
     assert_eq!(
-        note,
-        "the time limits of these checks are 1400 s together, over the 480 s of the run; \
-         largest: fmt 2 x 200 s, build 1 x 400 s; timing.json has the real times"
+        limit_note(limit, &steps).unwrap(),
+        "the run reached its time limit of 600 s; stopped: test; did not run: doc"
     );
+    assert_eq!(limit_note(limit, &steps[..1]), None);
 }
 
 #[test]
@@ -1998,6 +1981,7 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
         now: 0,
         wall: Some(Duration::from_millis(1500)),
         started,
+        head: None,
     };
     let rows = [RowKind::Fail, RowKind::Unknown].map(|kind| Row {
         report_findings: None,
@@ -2034,6 +2018,7 @@ fn a_failure_record_holds_the_first_finding() {
         now: 0,
         wall: None,
         started: Instant::now(),
+        head: None,
     };
     let rows = [
         &[
@@ -2066,50 +2051,8 @@ fn a_failure_record_holds_the_first_finding() {
 #[cfg(unix)]
 mod link_locations;
 
-#[test]
-fn staged_deadline_at_the_default_tip_uses_the_committed_limit() {
-    let repo = Fixture::new("tip_deadline");
-    repo.git_init();
-    repo.write(
-        "harness/gates.toml",
-        r#"version = 1
-[repo]
-default_branch = "main"
-[[fast]]
-id = "fmt"
-program = "true"
-parser = "exit-code"
-measure = "QM-01"
-timeout_s = 600
-"#,
-    );
-    repo.write("harness/quality.toml", "version = 1\n");
-    repo.write(".gitignore", "/.artifacts/\n/target/\n/.harness/\n");
-    let file = "harness/project.toml";
-    repo.write(file, "[repo]\nfast_deadline_s = 550\n");
-    repo.commit("base");
-    repo.commit("tip");
-    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    repo.git(&[
-        "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/main",
-    ]);
-    repo.branch("feat/change");
-    repo.write(file, "[repo]\nfast_deadline_s = 900\n");
-    repo.git(&["add", file]);
-    let opts = parse_options(&args(&["fast", "--staged", "--step", "fmt"])).unwrap();
-    let env = vec![(OsString::from("PATH"), std::env::var_os("PATH").unwrap())];
-    let report = run_in(repo.root(), &opts, &env, Instant::now())
-        .unwrap()
-        .report();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
-    assert!(
-        report
-            .lines
-            .join("\n")
-            .contains("over the 550 s of the run"),
-        "{:?}",
-        report.lines
-    );
+/// The state of the tree, as a gate run asks for it.
+fn git_status(root: &Path) -> (crate::config::project::Vcs, Option<git::Started>) {
+    let status = git::start_status(root).unwrap();
+    (crate::config::project::Vcs::Git, Some(status))
 }

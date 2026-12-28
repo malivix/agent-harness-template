@@ -10,7 +10,7 @@ pub(crate) mod escapes;
 mod fixes;
 mod source;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -25,6 +25,7 @@ use crate::git;
 use crate::measures::{self, Catalog};
 use crate::profile::{self, Line};
 use crate::record::{Finding, StepRecord};
+use crate::together;
 use crate::walk::path_text;
 
 /// The rows that every project starts with.
@@ -120,10 +121,20 @@ impl View {
         records: &[StepRecord],
     ) -> Result<Self, HarnessError> {
         let rules = rules(git::show(ctx.root, base, OWN)?.as_deref())?;
-        let files = changed_files(ctx, base)?;
-        let commits = git::commits(ctx.root, base)?;
+        // Three questions to Git that do not depend on each other.
+        let patterns = [PATTERNS, dependencies::PATTERNS].concat();
+        let others = || {
+            together::both(
+                || git::tracked_files(ctx.root),
+                || git::commits(ctx.root, base),
+            )
+        };
+        let diff = || git::whole_file_diff(ctx.root, base, &patterns);
+        let (diff, (tracked, commits)) = together::both(diff, others);
+        let (diff, tracked, commits) = (diff?, tracked?, commits?);
+        let files = changed_files(ctx, &diff, &tracked);
         let mut found = fixes::found(ctx, &commits, &files);
-        found.extend(dependencies::found(ctx.root, &commits, &files)?);
+        found.extend(dependencies::found((ctx.root, &tracked), &commits, &files));
         found.extend(escapes::found(&files));
         let checks = records.iter().flat_map(|record| &record.findings);
         found.extend(checks.filter_map(copied));
@@ -237,10 +248,8 @@ fn copied(finding: &Finding) -> Option<Found> {
     (finding.qm == duplicates::QM).then(|| Found::one("new copy", &place).in_source(source))
 }
 
-fn changed_files(ctx: &CheckContext<'_>, base: &str) -> Result<Vec<Changed>, HarnessError> {
-    let patterns = [PATTERNS, dependencies::PATTERNS].concat();
-    let mut found = sides(&git::whole_file_diff(ctx.root, base, &patterns)?);
-    let tracked = git::tracked_files(ctx.root)?;
+fn changed_files(ctx: &CheckContext<'_>, diff: &str, tracked: &BTreeSet<PathBuf>) -> Vec<Changed> {
+    let mut found = sides(diff);
     let untracked = ctx
         .changed_files
         .iter()
@@ -272,7 +281,7 @@ fn changed_files(ctx: &CheckContext<'_>, base: &str) -> Result<Vec<Changed>, Har
             text,
         }
     });
-    Ok(changed.collect())
+    changed.collect()
 }
 
 fn has_word(path: &Path, wanted: &[&str]) -> bool {

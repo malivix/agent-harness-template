@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::settings::{problem, split_help};
-use super::{Block, Ending, Problem, RunText, Unmet, Verdict, count};
+use super::{Block, Ending, RunText, Verdict};
 use crate::exit::HarnessError;
 use crate::verify::cancellation;
 
@@ -30,7 +30,6 @@ pub fn stopped(error: &HarnessError, root: Option<&Path>) -> RunText {
                 ..RunText::default()
             }
         }
-        HarnessError::Unmet(checks) => unmet(checks),
         HarnessError::Usage(text) => {
             // It has the form of a wrong command line.
             let text = text.strip_prefix("error: ").unwrap_or(text);
@@ -73,33 +72,6 @@ fn outside() -> RunText {
             "go to your project, or make this folder one: `git init`, then `harness init`"
                 .to_owned(),
         ],
-        ..RunText::default()
-    }
-}
-
-/// One line for each check whose tool is missing. No other check ran either.
-fn unmet(checks: &[Unmet]) -> RunText {
-    let problem = |one: &Unmet| {
-        Problem::new(&one.check, format!("did not run: {}", one.fact))
-            .note(format!("looked in {}", one.place))
-            .help(one.help.clone())
-    };
-    let names: Vec<&str> = checks.iter().map(|one| one.check.as_str()).collect();
-    let their = if names.len() == 1 {
-        "its tool"
-    } else {
-        "their tools"
-    };
-    RunText {
-        blocks: vec![Block {
-            is_close: true,
-            ..Block::error(checks.iter().map(problem).collect())
-        }],
-        verdict: Verdict::did_not_run(format!(
-            "{} cannot start without {their} ({})",
-            count(names.len(), "check"),
-            names.join(", ")
-        )),
         ..RunText::default()
     }
 }

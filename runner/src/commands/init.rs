@@ -15,7 +15,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::pack::merge::{Application, Merged, is_new, merge_for};
 use crate::pack::render::Unit;
 use crate::pack::{self, Pack};
-use crate::scaffold::adopt::{self, ProjectFile};
+use crate::scaffold::adopt;
 use crate::scaffold::detect::{self, Asked, Choice};
 use crate::scaffold::files;
 use crate::scaffold::install::install_all;
@@ -185,13 +185,12 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     let (project_file, text) = project_text(root, &source, &settings, &merged)?;
     check_paths(root, &source, &lock.packs, &text).map_err(before_writing)?;
     let mut lines = Vec::new();
-    let whose = unfinished::begin(root, project_file)?;
+    unfinished::begin(root)?;
     match project_file {
         ProjectFile::New => crate::sync::write_inside(root, PROJECT, &text)?,
         ProjectFile::Kept => lines.push(format!("init: kept the project's {PROJECT}")),
     }
-    let map = crate::config::read(&source.template().join("AGENTS.md"))?;
-    lines.extend(adopt::agents_file(root, &map, whose)?);
+    lines.extend(adopt::part_files(root)?);
     lines.extend(adopt::own_rules(root)?);
     lines.extend(install_files(root, &source, &mut lock)?);
     lines.extend(write_seeds(root, &merged, &mut lock)?);
@@ -200,10 +199,6 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     }
     lines.extend(sync_and_lock(root, &mut lock)?);
     unfinished::end(root)?;
-    lines.extend(budget_line(
-        &merged,
-        crate::config::project::Project::load(root)?.fast_deadline_s(),
-    )?);
     lines.push(format!(
         "init: {} files installed; packs {}; layout {}; vcs {}",
         lock.files.len(),
@@ -249,7 +244,6 @@ fn after_install(root: &Path, error: HarnessError) -> HarnessError {
         }
         other @ (HarnessError::Config { .. }
         | HarnessError::PendingCopy(_)
-        | HarnessError::Unmet(_)
         | HarnessError::Usage(_)) => other,
     }
 }
@@ -277,27 +271,8 @@ fn before_writing(error: HarnessError) -> HarnessError {
             what: format!("{what}. init wrote nothing"),
             install: format!("{install}, then run `harness init` again"),
         },
-        other
-        @ (HarnessError::Usage(_) | HarnessError::PendingCopy(_) | HarnessError::Unmet(_)) => other,
+        other @ (HarnessError::Usage(_) | HarnessError::PendingCopy(_)) => other,
     }
-}
-
-/// The warning of a merged fast tier whose `timeout_s` values sum past the deadline (ruling
-/// R-19). `init` does not refuse it: `verify` keeps the deadline on the steps it plans, which
-/// in a monorepo are the changed units only.
-fn budget_line(
-    merged: &crate::pack::merge::Merged,
-    deadline: u32,
-) -> Result<Option<String>, HarnessError> {
-    use crate::config::gates::GatesFile;
-    let total = GatesFile::from_toml(&merged.gates)?.fast_budget();
-    Ok((total > deadline).then(|| {
-        format!(
-            "init: warning: the fast steps' timeout_s values sum to {total} s, over the \
-             {deadline} s deadline of harness verify; a run that plans them all may FAIL \
-             with timeouts. Lower timeout_s in harness/gates.toml, or move steps to the full tier"
-        )
-    }))
 }
 
 /// The warning of a git project whose CI has no template commit to install the runner from.
@@ -358,7 +333,7 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
     let mut lines = Vec::new();
     if quick {
         lines.push(format!(
-            "init: For the first fast check, run {runner} tools install --tier fast."
+            "init: To start with fewer tools, run {runner} tools install --tier fast."
         ));
     }
     lines.push(format!(
@@ -508,6 +483,15 @@ fn used_names(apps: &[Application<'_>]) -> Vec<String> {
         }
     }
     names
+}
+
+/// Whose project file it is.
+#[derive(Clone, Copy, Debug)]
+enum ProjectFile {
+    /// `init` writes it.
+    New,
+    /// The project had it, so it stays as it is.
+    Kept,
 }
 
 /// The text of `harness/project.toml`: the project's own, else the template's with the answers.

@@ -27,11 +27,19 @@ pub struct ReadingCell {
     /// The adapters that a step of this run asks. The rows of the other ones have no answer, so
     /// nothing is read for them.
     adapters: Vec<String>,
+    first: Read,
+    /// What was read after [`ReadingCell::renew`].
+    second: OnceLock<Box<Read>>,
+    /// The answers of adapters that have passed their probes and checks.
+    evidence: Mutex<Vec<Evidence>>,
+}
+
+/// What was read of the project at one time, and what the rows say about it.
+#[derive(Debug, Default)]
+struct Read {
     set: OnceLock<Result<Arc<SourceSet>, String>>,
     project: OnceLock<Result<ProjectFacts, String>>,
     made: OnceLock<Result<SharedReading, String>>,
-    /// The answers of adapters that have passed their probes and checks.
-    evidence: Mutex<Vec<Evidence>>,
     /// The rows that the step `measures` judged, for the profile and the last lines.
     judged: OnceLock<Vec<Judged>>,
 }
@@ -52,12 +60,20 @@ impl ReadingCell {
             needs,
             units,
             adapters: Vec::new(),
-            set: OnceLock::new(),
-            project: OnceLock::new(),
-            made: OnceLock::new(),
+            first: Read::default(),
+            second: OnceLock::new(),
             evidence: Mutex::default(),
-            judged: OnceLock::new(),
         }
+    }
+
+    fn read(&self) -> &Read {
+        self.second.get().map_or(&self.first, |second| &**second)
+    }
+
+    /// Forgets what was read, because a step has changed a file since. It works once in a run, and
+    /// only while no check reads.
+    pub(crate) fn renew(&self) {
+        self.second.get_or_init(Box::default);
     }
 
     /// A cell for a run in which no row is due: only the head is read, and no unit writes notes.
@@ -83,6 +99,7 @@ impl ReadingCell {
     pub fn sources(&self) -> Result<&Arc<SourceSet>, String> {
         let list = || engine::sources(&self.root, self.target.as_deref(), &Limits::gate());
         let set = self
+            .read()
             .set
             .get_or_init(|| list().map(Arc::new).map_err(|error| error.to_string()));
         set.as_ref().map_err(Clone::clone)
@@ -99,7 +116,7 @@ impl ReadingCell {
             let read = ProjectFacts::read(self.sources()?, when);
             read.map_err(|error| error.to_string())
         };
-        let project = self.project.get_or_init(read);
+        let project = self.read().project.get_or_init(read);
         project.as_ref().map_err(Clone::clone)
     }
 
@@ -129,7 +146,7 @@ impl ReadingCell {
         let due = |entry: &&UnitEntry| rows.iter().any(|row| row.unit == entry.unit.name());
         let units = UNITS.iter().filter(due).map(|entry| entry.unit);
         let units: Vec<&'static dyn Unit> = self.units.iter().copied().chain(units).collect();
-        let made = self.made.get_or_init(|| self.make(needs, &units));
+        let made = self.read().made.get_or_init(|| self.make(needs, &units));
         made.as_ref().map_err(Clone::clone)
     }
 
@@ -149,14 +166,14 @@ impl ReadingCell {
 
     /// Keeps what the step `measures` judged. Only the first call counts.
     pub(super) fn keep_judged(&self, rows: Vec<Judged>) {
-        self.judged.get_or_init(|| rows);
+        self.read().judged.get_or_init(|| rows);
     }
 
     /// The rows that the step `measures` judged, in the order of the catalog. `None` before it
     /// ran, and when it could not read the project.
     #[must_use]
     pub fn judged(&self) -> Option<&[Judged]> {
-        self.judged.get().map(Vec::as_slice)
+        self.read().judged.get().map(Vec::as_slice)
     }
 
     /// The reading. The first caller makes it, and a fault stays for the run.
@@ -165,7 +182,10 @@ impl ReadingCell {
     ///
     /// The fault in words.
     pub fn get(&self) -> Result<&SharedReading, String> {
-        let made = self.made.get_or_init(|| self.make(self.needs, &self.units));
+        let made = self
+            .read()
+            .made
+            .get_or_init(|| self.make(self.needs, &self.units));
         made.as_ref().map_err(Clone::clone)
     }
 
@@ -244,6 +264,21 @@ mod tests {
         let first = cell.get().unwrap_err();
         assert_ne!(first, "");
         assert_eq!(cell.get().unwrap_err(), first);
-        assert!(cell.made.get().is_some(), "the second call made nothing");
+        assert!(
+            cell.first.made.get().is_some(),
+            "the second call made nothing"
+        );
+    }
+
+    #[test]
+    fn a_renewed_cell_reads_the_project_again() {
+        let cell = ReadingCell::new("no-such-folder".into(), None, FactSet::ALL, Vec::new());
+        cell.get().unwrap_err();
+        cell.renew();
+        assert!(cell.read().made.get().is_none(), "the old answer stays");
+        cell.get().unwrap_err();
+        let second = std::ptr::from_ref(cell.read());
+        cell.renew();
+        assert_eq!(std::ptr::from_ref(cell.read()), second, "once in a run");
     }
 }

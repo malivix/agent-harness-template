@@ -6,10 +6,13 @@ use std::path::Path;
 /// A whole table, or `table.key`.
 const UNUSED: &[&str] = &[
     "accept",
+    "next_ci",
     "hooks",
     "quality",
     "git.hooks",
     "project.env_prefix",
+    "repo.fast_deadline_s",
+    "ci.tool_install",
     "forge.rulesets",
     "paths.harness_dir",
     "paths.worktrees",

@@ -1,7 +1,4 @@
 //! R-345: the pre-commit hook judges the staged change, not the commits already on the branch.
-//! A bad earlier commit must not block the `git commit --amend` that fixes it, nor a further
-//! commit. The commit-msg hook still judges each new message, and a plain `verify fast` still
-//! fails on the bad commit.
 
 #[cfg(test)]
 mod support;
@@ -78,63 +75,6 @@ mod tests {
         root
     }
 
-    /// Git writes the message of a merge itself, and it is no `type(scope): summary`. The hook
-    /// lets it pass for the default branch only.
-    #[test]
-    #[cfg(unix)]
-    fn commit_msg_hook_accepts_a_merge_of_the_default_branch_only() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let root = branch_with_a_bad_commit("merge-of-default");
-        git(&root, &["commit", "--quiet", "-m", "feat: set three"]);
-        for branch in ["side", "trunk"] {
-            let from = if branch == "side" { "-c" } else { "--quiet" };
-            git(&root, &["switch", "--quiet", "work"]);
-            git(&root, &["switch", from, branch]);
-            write(&root, &format!("src/{branch}.txt"), "new\n");
-            write(&root, &format!("harness/{branch}.toml"), "");
-            git(&root, &["add", "--all"]);
-            git(&root, &["commit", "--quiet", "-m", "feat: add a file"]);
-        }
-        git(&root, &["switch", "--quiet", "work"]);
-        // `origin/HEAD` names the default branch, as for `verify`; the project file does not.
-        write(&root, "harness/project.toml", "version = 1\n");
-        git(&root, &["commit", "--quiet", "-am", "chore: drop the name"]);
-        for args in [
-            ["update-ref", "refs/remotes/origin/trunk", "trunk"],
-            [
-                "symbolic-ref",
-                "refs/remotes/origin/HEAD",
-                "refs/remotes/origin/trunk",
-            ],
-        ] {
-            git(&root, &args);
-        }
-        let hook = root.join(".git/hooks/commit-msg");
-        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-        let program = env!("CARGO_BIN_EXE_harness");
-        std::fs::write(
-            &hook,
-            format!("#!/bin/sh\nexec '{program}' commit-msg \"$1\"\n"),
-        )
-        .unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let merge = |branch: &str| {
-            own_repo(&mut Command::new("git"))
-                .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
-                .args(["merge", "--no-ff", "--no-edit", branch])
-                .current_dir(&*root)
-                .output()
-                .unwrap()
-        };
-        let trunk = merge("trunk");
-        assert!(trunk.status.success(), "{trunk:?}");
-        let side = merge("side");
-        assert!(!side.status.success(), "{side:?}");
-        let text = String::from_utf8_lossy(&side.stderr) + String::from_utf8_lossy(&side.stdout);
-        assert!(text.contains("commits: the header `Merge branch"), "{text}");
-    }
-
     #[test]
     fn pre_commit_does_not_judge_commits_that_exist() {
         let root = branch_with_a_bad_commit("hook");
@@ -142,30 +82,6 @@ mod tests {
         let text = String::from_utf8_lossy(&out.stdout);
         assert_eq!(out.status.code(), Some(0), "{text} {out:?}");
         assert!(!text.contains("commits"), "{text}");
-    }
-
-    #[test]
-    fn commit_msg_still_rejects_a_bad_new_message() {
-        let root = branch_with_a_bad_commit("message");
-        write(&root, "MSG", "another bad header\n");
-        let out = harness(&root, &["commit-msg", "MSG"]);
-        assert_eq!(out.status.code(), Some(1), "{out:?}");
-        write(&root, "MSG", "fix: a good header\n");
-        assert_eq!(
-            harness(&root, &["commit-msg", "MSG"]).status.code(),
-            Some(0)
-        );
-    }
-
-    #[test]
-    fn plain_verify_fast_still_fails_on_the_bad_commit() {
-        let root = branch_with_a_bad_commit("plain");
-        let out = harness(&root, &["verify", "fast", "--staged"]);
-        let text = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(out.status.code(), Some(1), "{text}");
-        assert!(text.contains("error[commits]: "), "{text}");
-        let whole = harness(&root, &["verify", "fast"]);
-        assert_eq!(whole.status.code(), Some(1), "{whole:?}");
     }
 
     /// QM-22: an agent sees a copied block before the first commit of its branch, also when the
@@ -278,64 +194,5 @@ mod tests {
             }
             assert_eq!(done.status.code(), check.status.code(), "{shown}\n{text}");
         }
-    }
-
-    /// A project whose `harness_change_globs` is `globs`, with `harness/gates.toml` staged.
-    fn staged_project(name: &str, globs: &str, path: &str) -> Scratch {
-        let root = Scratch::new(&format!("harness-trailer-{name}-{}", std::process::id()));
-        git(&root, &["init", "--quiet", "--initial-branch", "trunk"]);
-        git(&root, &["config", "commit.gpgsign", "false"]);
-        let project = format!("{PROJECT}[commits]\nharness_change_globs = {globs}\n");
-        write(&root, "harness/project.toml", &project);
-        write(&root, "harness/gates.toml", GATES);
-        write(&root, "docs/a.md", "one\n");
-        git(&root, &["add", "--all"]);
-        git(&root, &["commit", "--quiet", "-m", "chore: base"]);
-        write(&root, path, "two\n");
-        git(&root, &["add", "--all"]);
-        root
-    }
-
-    fn msg_code(root: &Path, text: &str) -> (Option<i32>, String) {
-        write(root, "MSG", text);
-        let out = harness(root, &["commit-msg", "MSG"]);
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into(),
-        )
-    }
-
-    #[test]
-    fn commit_msg_needs_the_trailer_for_a_staged_harness_path() {
-        let root = staged_project("on", "[\"harness/**\"]", "harness/gates.toml");
-        let (code, text) = msg_code(&root, "fix(x): change gates\n\nWhy.\n");
-        assert_eq!(code, Some(1), "{text}");
-        assert!(text.contains("has no Harness-change: trailer"), "{text}");
-        assert!(
-            text.contains(
-                "repeat your `git commit` command with `--trailer 'Harness-change: harness/gates.toml'`"
-            ),
-            "{text}"
-        );
-        assert!(!text.contains("--amend"), "{text}");
-        let (accepted, shown) = msg_code(
-            &root,
-            "fix(x): change gates\n\nWhy.\n\nHarness-change: harness/gates.toml\n",
-        );
-        assert_eq!(accepted, Some(0), "{shown}");
-    }
-
-    #[test]
-    fn commit_msg_ignores_harness_paths_with_empty_globs() {
-        let root = staged_project("off", "[]", "harness/gates.toml");
-        let (code, text) = msg_code(&root, "fix(x): change gates\n\nWhy.\n");
-        assert_eq!(code, Some(0), "{text}");
-    }
-
-    #[test]
-    fn commit_msg_accepts_a_docs_only_change_without_the_trailer() {
-        let root = staged_project("docs", "[\"harness/**\"]", "docs/a.md");
-        let (code, text) = msg_code(&root, "docs(x): reword\n\nWhy.\n");
-        assert_eq!(code, Some(0), "{text}");
     }
 }

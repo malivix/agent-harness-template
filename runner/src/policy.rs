@@ -361,36 +361,10 @@ mod tests {
     #[test]
     fn template_policy_parses() {
         let policy = Policy::parse(TEMPLATE, Path::new(FILE)).unwrap();
-        assert!(policy.commands.iter().any(|rule| rule.id == "gh-api-write"));
+        assert!(policy.commands.iter().any(|rule| rule.id == "forge-delete"));
         assert_eq!(policy.defaults.unmatched, Decision::Allow);
         let none: Vec<String> = Vec::new();
         assert!(policy.rules_for(&none).all(|rule| rule.pack.is_none()));
-    }
-
-    /// The template's `adr-accept` rule reaches an ADR in a subfolder of `docs/decisions`, as
-    /// the compiled-in floor does.
-    #[test]
-    fn the_template_adr_rule_reaches_subfolders() {
-        let policy = Policy::parse(TEMPLATE, Path::new(FILE)).unwrap();
-        let rule = policy
-            .deny_content
-            .iter()
-            .find(|rule| rule.get("id").and_then(toml::Value::as_str) == Some("adr-accept"))
-            .unwrap();
-        let globs: Vec<&str> = rule["paths"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(toml::Value::as_str)
-            .collect();
-        for path in ["docs/decisions/0001-a.md", "docs/decisions/old/0002-b.md"] {
-            assert!(
-                globs
-                    .iter()
-                    .any(|glob| crate::walk::glob_matches(glob, path)),
-                "{path}: {globs:?}"
-            );
-        }
     }
 
     #[test]

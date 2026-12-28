@@ -5,6 +5,8 @@
 retries = 0
 # One run names all failed tests, not only the first.
 fail-fast = false
+# A test that hangs ends after 10 minutes and is named. Without this it holds the run for an hour.
+slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The `test` parser reads this JUnit report at
 # target/nextest/default/junit.xml. JUnit XML is nextest's documented machine-readable output.

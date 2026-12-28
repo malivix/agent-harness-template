@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "python"
-version = "0.6.0"
+version = "0.7.0"
 description = "Python: ruff format and check, mypy, pytest with JUnit, pip-audit."
 detect = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"]
 per_unit = true
@@ -29,12 +29,7 @@ pattern = '^(?P<name>\S+::\S+)$'
 [standards]
 dir = "standards"
 
-[rules]
-dir = "rules"
-
-# ---- Gate steps. The fast-tier timeouts sum to 195 s (Proposed budget), so two python or go
-# units fit a project's 480 s fast tier beside core. The rust pack (390 s) leaves 90 s, which
-# only the typescript pack fits; such a project lowers one set by hand.
+# ---- Gate steps
 
 # QM-01: files ruff would reformat. The harness folders are excluded by name: ruff reads
 # .gitignore only inside a git repository, and .harness/tools holds the pinned tools' venvs.
@@ -50,7 +45,6 @@ pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>unformatted: .+)$'
 measure = "QM-01"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff.format", "ruff.toml#format", ".ruff.toml#format"]
-timeout_s = 15
 parallel = true
 pre_commit = true
 
@@ -65,7 +59,6 @@ pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff", "ruff.toml", ".ruff.toml"]
-timeout_s = 30
 parallel = true
 
 # QM-05: in code that was there before the harness and has no ruff settings, only what is
@@ -81,7 +74,6 @@ pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["!new", "!pyproject.toml#tool.ruff", "!ruff.toml", "!.ruff.toml"]
-timeout_s = 30
 parallel = true
 
 # Security faults that Ruff finds without a new tool: eval, exec, pickle, a shell with user
@@ -98,7 +90,6 @@ parser = "lines"
 pattern = '^(?P<path>.+?):(?:cell \d+:)?(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05.security"
 when_changed = ["**/*.py", "**/*.ipynb", "pyproject.toml", "ruff.toml", ".ruff.toml"]
-timeout_s = 15
 parallel = true
 
 # QM-05 (type part): mypy errors. Proposed: the catalogue has no type-check row; type errors are
@@ -113,21 +104,20 @@ pattern = '^(?P<path>[^:\s]+):(?P<line>\d+): error: (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.py", "**/*.pyi", "pyproject.toml", "uv.lock", "mypy.ini", ".mypy.ini"]
 uses = ["new", "pyproject.toml#tool.mypy", "mypy.ini", ".mypy.ini"]
-timeout_s = 60
 parallel = true
 
 # QM-38: failed tests, from the JUnit report pytest writes. No `tool`, so the project's own
 # copy in .venv runs, which sees its packages. With none there, the pinned copy below runs,
 # which sees only the standard library; a failing row then says so. `-v` names the test that
-# still runs when the time is over.
+# still runs when the time is over. With `-v` the header loads all of hypothesis where that is
+# installed (0.1 s a run), so there is none.
 [[gates.fast]]
 id = "py-test"
 program = "pytest"
-args = ["-v", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
+args = ["-v", "--no-header", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
 parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"
-timeout_s = 75
 parallel = true
 when_changed = ["**", "!**/*.md"]
 

@@ -29,22 +29,6 @@ fn stop(name: &str, error: &HarnessError, root: Option<&Path>) {
 }
 
 #[test]
-fn missing_tools() {
-    let one = |check: &str, tool: &str| Unmet {
-        check: check.to_owned(),
-        fact: format!("{tool} is not installed"),
-        place: ".harness/tools/bin".to_owned(),
-        help: "install the tools: `cargo xtask tools install`".to_owned(),
-    };
-    let checks = vec![
-        one("py-lint", "ruff 0.17.6"),
-        one("py-security", "ruff 0.17.6"),
-        one("py-types", "mypy 2.4.1"),
-    ];
-    stop("06", &HarnessError::Unmet(checks), None);
-}
-
-#[test]
 fn an_unknown_key_in_the_settings() {
     let fixture = Fixture::new("message_unknown_key");
     let text = "version = 1\n\n[[fast]]\nid = \"typo\"\nprogam = \"bash\"\n";

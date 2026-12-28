@@ -42,8 +42,6 @@ id = "measures"
 check = "measures"
 report_only = true
 
-# Fast program timeouts total 630 s, so a run prints a `budget:` note. The tier deadline stays at
-# 480 s and stops the run.
 # The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
 id = "runner-fmt"
@@ -51,7 +49,6 @@ program = "cargo"
 args = ["fmt", "--all", "--check"]
 dir = "runner"
 when_changed = ["runner/**"]
-timeout_s = 30
 parallel = true
 pre_commit = true
 parser = "exit-code"
@@ -66,28 +63,7 @@ args = ["clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warning
 dir = "runner"
 # Tests compile in the settings page of the guide, so a change of it can break the build.
 when_changed = ["runner/**", "packs/**", "template/**", "docs/guide/project-settings.md"]
-timeout_s = 180
 parallel = true
-parser = "exit-code"
-measure = "QM-05"
-
-# The build of the tests, with a limit of its own: after a complete rebuild it left the tests too
-# little of their 230 s, and the run failed without a failed test. It waits for clippy, which holds
-# the lock of the same build folder. A kept pass would not say that the folder is still there.
-[[fast]]
-id = "runner-build"
-ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0" }
-program = "cargo"
-args = ["test", "--locked", "--offline", "--no-run"]
-dir = "runner"
-# The list of `runner-test`.
-when_changed = [
-    "runner/**", "packs/**", "template/**", "migrations/**", "fixtures/**",
-    "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
-    "tools/cargo_test_targets.py", "docs/guide/project-settings.md",
-]
-timeout_s = 180
-reuse = false
 parser = "exit-code"
 measure = "QM-05"
 
@@ -96,22 +72,20 @@ id = "runner-test"
 # On a hosted worker with 4 processors, 8 test threads ran the suite in 27 s and 4 threads
 # in 36 s (R-326). Remove the setting if a timeout test fails under load.
 # The script builds once and runs test binaries four at a time locally, the doc tests included
-# (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
-# only the script, so its deadline, counted from its start, stops the build or the binaries
-# 10 s before the step timeout.
+# (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. The limit of
+# the run kills only the script, so its own deadline ends the build or the binaries before that.
 # A hosted worker builds everything anew, and there the optimizer costs more than it saves.
 ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
 # The tests start Git thousands of times. See runner/src/language.rs.
 env = { LANG = "C" }
 program = "python3"
-args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]
+args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "3000", "--", "--locked", "--offline"]
 dir = "runner"
 when_changed = [
     "runner/**", "packs/**", "template/**", "migrations/**", "fixtures/**",
     "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
     "tools/cargo_test_targets.py", "docs/guide/project-settings.md",
 ]
-timeout_s = 240
 parallel = true
 parser = "exit-code"
 # The line of each failed test, with its name and place, in place of "test failed".
@@ -124,7 +98,6 @@ program = "cargo"
 args = ["doc", "--locked", "--offline", "--no-deps"]
 dir = "runner"
 when_changed = ["runner/**"]
-timeout_s = 300
 parallel = true
 parser = "exit-code"
 measure = "QM-05"
@@ -137,7 +110,6 @@ program = "cargo"
 args = ["test", "--locked", "--offline", "--lib", "--", "--ignored"]
 dir = "runner"
 when_changed = ["runner/src/engine/**"]
-timeout_s = 600
 ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0" }
 parser = "exit-code"
 measure = "QM-38"
@@ -147,7 +119,6 @@ id = "test-targets-script"
 program = "python3"
 args = ["-B", "-m", "unittest", "tools.test_cargo_test_targets"]
 when_changed = ["tools/cargo_test_targets.py", "tools/test_cargo_test_targets.py"]
-timeout_s = 25
 parallel = true
 parser = "exit-code"
 measure = "QM-38"
@@ -158,7 +129,6 @@ id = "release-guide"
 program = "python3"
 args = ["-B", "-m", "unittest", "tools.test_release_assets.InstallGuide"]
 when_changed = ["RELEASE.md"]
-timeout_s = 25
 parallel = true
 parser = "exit-code"
 measure = "QM-38"
@@ -175,6 +145,5 @@ id = "links-online"
 program = "lychee"
 tool = "lychee"
 args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "README.md", "AGENTS.md", "docs/*.md", "docs/guide/**/*.md", "docs/research/**/*.md", "runner/NOTES.md"]
-timeout_s = 600
 parser = "exit-code"
 measure = "QM-82"

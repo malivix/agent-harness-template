@@ -127,7 +127,8 @@ pub(crate) fn run_entries(
         }
         for finding in &output.findings {
             lines.push(problem_line(entry.id, finding));
-            problems += 1;
+            // The form of a commit fails nothing, here as in `verify`.
+            problems += usize::from(entry.id != checks::commits::ID);
         }
     }
     let code = if problems == 0 {

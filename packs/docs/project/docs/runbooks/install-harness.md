@@ -8,7 +8,7 @@ Install the runner, keep project files and verify the installation.
 
 ## When to use
 
-Install once per project. If `harness/harness.lock` exists, use `upgrade-harness`.
+Install once per project. If `harness/harness.lock` exists, use `harness upgrade`.
 Before you apply its preview, [check missing files](#check-missing-files).
 
 ## Before you start
@@ -16,7 +16,6 @@ Before you apply its preview, [check missing files](#check-missing-files).
 Use the template clone at `~/src/agent-harness-template`.
 Replace `my-login` with the owner's GitHub login. Without GitHub, omit `--owner my-login`.
 
-Follow the [autonomy tiers](../standards/agent-conduct.md#autonomy-tiers).
 Review protected files in the PR. The owner controls the Git config and forge settings.
 Continue independent work while you wait.
 
@@ -85,13 +84,13 @@ Verify the forge rules before you rely on them. The default path checks report c
 
 ### Core instructions
 
-The core installs skills in `.agents/skills/`, agents in `.agents/agents/`, Claude rules in `.claude/rules/` and [agent-conduct.md](../standards/agent-conduct.md).
+The core installs three skills in `.agents/skills/` and the reviewer in `.agents/agents/`.
 
 1. Compare each file with its source under `~/src/agent-harness-template/template`. Keep intentional local edits.
    Expect regular files with content. The links check can accept a folder at a file path.
    Check the relative links with `readlink .claude/skills` and `readlink .claude/agents`.
    Expect `../.agents/skills` and `../.agents/agents`, respectively.
-2. For Git, after staging the installation, run `git ls-files --modified --others -- .agents .claude/agents .claude/skills .claude/rules`.
+2. For Git, after staging the installation, run `git ls-files --modified --others -- .agents .claude/agents .claude/skills`.
    Expect no core instruction or link in the output. Keep unrelated files out of the commit.
 3. Run `harness upgrade --check --from ~/src/agent-harness-template` against the same template.
    Expect `upgrade: up to date` when the settings match.

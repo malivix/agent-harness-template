@@ -2,8 +2,6 @@
 
 use std::path::PathBuf;
 
-use crate::message::Unmet;
-
 mod exit_code;
 pub use exit_code::ExitCode;
 
@@ -30,8 +28,6 @@ pub enum HarnessError {
         /// The command or step that fixes it.
         install: String,
     },
-    /// The tools of these checks are missing. There is at least one.
-    Unmet(Vec<Unmet>),
 }
 
 impl std::fmt::Display for HarnessError {
@@ -51,18 +47,6 @@ impl std::fmt::Display for HarnessError {
                 "pending-copy: kept `{path}`\nhelp: review the copy and move it aside before retrying"
             ),
             Self::Environment { what, install } => write!(f, "{what}; fix: {install}"),
-            Self::Unmet(checks) => {
-                for (at, one) in checks.iter().enumerate() {
-                    let start = if at == 0 { "" } else { "\n" };
-                    write!(
-                        f,
-                        "{start}step {}: {} in {}; ",
-                        one.check, one.fact, one.place
-                    )?;
-                    write!(f, "fix: {}", one.help)?;
-                }
-                Ok(())
-            }
         }
     }
 }
@@ -83,9 +67,7 @@ impl HarnessError {
         match self {
             Self::Usage(_) => ExitCode::Usage,
             Self::Config { .. } => ExitCode::Config,
-            Self::PendingCopy(_) | Self::Environment { .. } | Self::Unmet(_) => {
-                ExitCode::Environment
-            }
+            Self::PendingCopy(_) | Self::Environment { .. } => ExitCode::Environment,
         }
     }
 }

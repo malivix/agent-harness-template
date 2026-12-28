@@ -2,6 +2,102 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.7.0 (2026-12-28)
+
+Read the list [No longer checked by default](#no-longer-checked-by-default) too: this version is faster because it checks less.
+
+**Before you upgrade**
+
+- Install the 0.7.0 program first. An older one cannot read the new template.
+- The upgrade removes the longer texts that you never edited: the skills `write-test`, `write-docs`, `improve-harness` and `upgrade-harness`, the agent `fresh-reader`, the files in `.claude/rules/`, `crates/AGENTS.md`, `docs/owner-queue.md`, and in `docs/standards/` the page `agent-conduct.md` and the folders of the languages. A file that you edited stays. To keep the rule files and the owner page, upgrade with `--packs standards`; for `write-docs`, with `--packs docs`.
+- Your `harness/policy.toml` is yours, so its longer deny list stays. To take the shorter one, compare it with [the new file](template/harness/policy.toml) and run `harness sync`.
+- CI has one job, `required`, in place of `fast`, `full` and `required`. **If a branch rule names `fast` or `full`, remove those two when you merge the upgrade, or every pull request waits without end.**
+- An upgrade is now one pull request, also when your CI installs a fixed version. Install the new program first. `harness upgrade` sets the pin or says which value you must set. A first pull request for the pin is no longer needed. The exception: if you wrote your own `install_harness` line under `[ci]`, the upgrade says that it needs two pull requests, because CI takes that line only from your default branch.
+- If you never edited `harness/gates.toml`, `quality.toml` and `tools.toml`, the upgrade brings them up to date. If you edited one of them, all three stay and the new versions stand beside them. Then move `diff-coverage` to `[[scheduled]]` yourself, or CI builds and tests a second time for it.
+- No nightly workflow is written by default. If you have one, `harness upgrade` says so. Delete `.github/workflows/scheduled.yml`, or set `schedule` under `[ci]` to keep it.
+- `timeout_s` no longer stops a check that must pass. A run has one limit of an hour: `run_limit_s` under `[repo]` in `harness/project.toml`. `fast_deadline_s` has no effect any more. Give your test runner a limit for each test if a test of yours can hang.
+- A wrong commit message no longer fails CI, whatever your `quality.toml` says. `harness commit-msg` does nothing; remove the call from your Git hook.
+- The trailer `Harness-change:` is asked for only where `harness_change_globs` lists paths. Without that key, nothing asks for it any more.
+- `rust_toolchain` accepts only a version, `stable`, `beta` or `nightly`, with a date if you want. Other names, and a line break in any value that goes into the workflow, now stop with an error.
+- If you take a test check out of `harness/gates.toml`, put another one for the same tests in, or the run fails.
+- `[next_ci]` has no effect any more. `harness doctor` names each setting that nothing reads.
+- `[agents] max_lines`, `max_safety_lines`, `max_nested_lines` and `sections` now have the default "no limit". If you want the old limits, write them into `harness/project.toml`: 100, 20 and 40 lines.
+- A review no longer starts CI again, unless your policy has a `[[deny_content]]` rule or you made a `QM-108` row a gate. To keep the old way, set `rerun_on_review = true` under `[ci]`. A `harness/policy.toml` from an older version has such a rule, for accepted decision records, so there nothing changes until you remove the rule or set `rerun_on_review = false`.
+- If `[[ci.jobs]]` names a check that the upgrade took out, such as `test-all`, the workflow leaves it out and `harness upgrade` names it. Remove the name.
+- If you edited the skill `verify`, its link to the skill `ship-a-change` can be dead after the upgrade, and `links` fails. Take the new text from the `.harness-new` file beside it.
+- The upgrade removes `harness/allowlist.toml` and `harness/clippy.pure-crate.toml` if you never edited them. No check reads them. The pack `standards` keeps the first.
+
+**What is new**
+
+- `harness verify` is faster in a small project: checks that do not need each other run at the same time, and Git is started less often. In a small Rust and Python project a warm run took about half the time. No result changes.
+- New projects run pytest with `--no-header`, which saves 0.1 s a run where hypothesis is installed. An existing project can copy this into `harness/gates.toml`.
+- A pull request has one CI job, which runs each check once: cheap checks first, your tests once, no second build for coverage.
+- A pull request runs the tests of the crates or units that it changed and of the crates that use them. The push to your default branch runs the tests of all, once. **So a test that fails elsewhere is red after the merge, not before it.** This also holds for a project that still has the check `test-all`.
+- A generated file that is only older than its source no longer fails `generated-drift`: one line names it and says to run `harness sync`. The same holds for `AGENTS.md` and `CLAUDE.md`. An edit by hand of a workflow, `CODEOWNERS` or the agent settings still fails.
+- A changed crate or unit that has no test no longer fails the check while others of the same check have some: one line names it. When none of them has a test left, or the test runner missed a test that is there, the check fails.
+- A change that takes out the only check for the tests of a part of the project fails, so a failing test cannot leave together with its check. A renamed or replaced check is fine. A check that stays in the file but is switched off, for example with `uses`, is not seen: the run then says only that it is not set up.
+- A pull request cannot choose where CI gets the `harness` program, and no setting can add a step to the workflow.
+- When CI cannot download the runner, it says why, such as `the server answered HTTP 503`, and tries a fault of the network three times. A wrong checksum is still refused at once.
+- A path or a commit ID near a line that only names the header of a private key stays on the screen. Before, `[hidden: private key]` could stand in its place.
+- A test report with thousands of `&` characters is read at once.
+- CI no longer stops with exit code 4 when the target branch moved after a pull request was opened.
+- A missing tool stops only the checks that need it. The others run, and the run ends with exit code 4, or with 1 when one failed.
+- A check that only reports can never fail a run. If it breaks, one line says so.
+- Commit messages and the title of the pull request are reported in one line. No check needs a force-push.
+- A program of another version than the pinned one gives one warning in place of a failed run.
+- When a run reaches its time limit, the result names what was stopped and what did not run.
+- `harness workon` gives a new worktree the build output of the main checkout, on disks that copy without cost (APFS on a Mac, Btrfs and XFS on Linux). Cargo then builds no dependency again.
+- A change of the test settings alone no longer selects every crate.
+- `harness verify diff-coverage` gives the coverage of a change when you want it.
+- Agents read much less before they start: one page of rules with at most 350 words, and three short skills. A new project gets no other text to follow, and nobody must write a document because of the harness.
+- Only risky changes need an independent review: security, stored data, money, removals, public interfaces, a rule used in two places, concurrency, and agent, harness or CI files. Small repairs, texts and dependency updates with green checks need none.
+- After opening a pull request, agents go on with the next task. They do not wait for CI and do not turn on auto-merge without you.
+- The list of forbidden commands is shorter: what cannot be undone, what shows a secret, what goes round your merge rules, and what speaks for you, such as `gh pr review --approve`, `gh ruleset`, `gh auth login` and `gh api` calls that write. Agents can read with `gh api`, now also with `-X GET`.
+- When your branch takes a check out of `harness/gates.toml`, the run says that it did not run.
+- When you change code in a folder that no check reads, the run says so. This works when each of your checks has a folder.
+- A failure of GitHub while the reviews are read no longer stops the checks. Only what needs an approval fails, with the reason.
+- Checks that your project has not set up take one line in place of one each. `harness verify <check>` says how to turn one on.
+- A new Rust project stops a test that hangs after 10 minutes and names it.
+- `harness init` leaves your own `AGENTS.md` as it is and adds only its block. The check `agents-md` no longer asks for a title, an order of sections or a `## Safety` section, and no longer reports repeated lines.
+- An upgrade brings each new version of the rules, because they are all in the block that `harness sync` writes.
+
+### No longer checked by default
+
+Each line is a protection that is weaker than in 0.6.0.
+
+Tests:
+
+- A pull request tests only the crates or units that it changed and those that use them. A test that breaks elsewhere is red only after the merge.
+- When you remove the last test of one crate, the run only warns, as long as another crate of the same check has a test.
+- A change of the test, format or licence settings alone runs the tests of one crate or of none.
+- The coverage of a change is not measured. Ask for it with `harness verify diff-coverage`.
+- The race detector of Go runs only in CI, and there only for the units that a pull request changed.
+
+Limits of time:
+
+- A run has one limit of an hour, not one for each check. A test that hangs can hold a run that long. New Rust projects stop a test after 10 minutes; other languages have no limit for each test.
+
+What is now a line and not a failure:
+
+- Generated files that are older than their source. A new rule in `harness/policy.toml` has no effect until somebody runs `harness sync`.
+- Old rules in `AGENTS.md`, a changed or deleted block of rules there, and an edit of `CLAUDE.md` below its first line.
+- A `harness` program of another version than the pinned one, also in CI.
+- Commit messages and the title of a pull request, whatever your settings say.
+- A check that only reports and breaks, for example because its tool is missing.
+
+What runs only when you ask for it:
+
+- Without `schedule` under `[ci]` there is no nightly run. Then nobody checks links to other sites or whether a new version of the harness is out.
+
+Decisions and reviews:
+
+- In a new project nothing checks who accepts a decision record, also not with the pack `docs`. For that, write a `[[deny_content]]` rule in `harness/policy.toml`. An existing project keeps its rule.
+- Fewer changes need an independent review: only the risky kinds named above. After the review, a small fix gets no second look.
+- `CODEOWNERS` of a new project asks you for fewer files. No longer in it: `docs/standards/`, `docs/decisions/`, `supply-chain/`, `contracts/`, `vendor/`, licence files, `THREATS.md`, `.gitattributes`, `.worktreeinclude`, `docs/quality/history.jsonl`, `typos.toml`, `.rumdl.toml`, and for Rust `Cargo.toml`, `Cargo.lock` and the settings of the tools. Add those you want as `[[protected]]` in `harness/policy.toml`.
+- New projects no longer forbid agents `gh repo rename`, `gh repo archive` and `gh auth logout`, `refresh`, `setup-git` and `switch`. The rule for `gh api` names the writing methods in capital letters without quotes; before, it named every `-X`.
+- A pull request can choose which commit of the template judges it. Look at a changed `runner_rev` before you merge.
+- `AGENTS.md` has no limit of length, no fixed sections, and repeated lines are not reported.
+
 ## 0.6.0
 
 **Before you upgrade**

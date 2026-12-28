@@ -23,7 +23,7 @@ def digest(revision):
     return hashlib.sha256(label.encode() + GOOD).hexdigest()
 
 
-class RunnerCache(unittest.TestCase):
+class ReleaseCase(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
@@ -48,20 +48,9 @@ class RunnerCache(unittest.TestCase):
         )
         curl.chmod(0o755)
 
-    def fetch(self, name, pin=None, **extra):
-        job = self.root / name
-        job.mkdir()
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-B",
-                SCRIPT,
-                REV,
-                pin or digest(REV),
-                job,
-                "github:" + self.sha,
-            ],
+    def run_fetch(self, job, pin=None, **extra):
+        return subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, REV, pin or digest(REV), job, "github:" + self.sha],
             env={
                 "PATH": str(self.root),
                 "HARNESS_RELEASE_CACHE": str(self.cache),
@@ -72,12 +61,20 @@ class RunnerCache(unittest.TestCase):
             check=False,
             timeout=PROCESS_SECONDS,
         )
+
+    def fetch(self, name, pin=None, **extra):
+        job = self.root / name
+        job.mkdir()
+        result = self.run_fetch(job, pin, **extra)
+        self.said = result.stderr.decode()
         if result.returncode:
             self.assertFalse((job / "bin").exists())
             return False
         self.assertEqual((job / "bin/harness").read_bytes(), GOOD)
         return True
 
+
+class RunnerCache(ReleaseCase):
     def test_one_download_for_parallel_jobs_and_offline_retry(self):
         from concurrent.futures import ThreadPoolExecutor
 
@@ -107,6 +104,76 @@ class RunnerCache(unittest.TestCase):
     def test_no_cache_inside_project(self):
         self.assertTrue(self.fetch("nested", GITHUB_WORKSPACE=str(self.root)))
         self.assertEqual(list(self.cache.iterdir()), [])
+
+
+class Download(ReleaseCase):
+    """A failed download says why. Only a fault of the network is tried again."""
+
+    def answer(self, *steps):
+        """Each request takes the next step: a curl exit code with its message, or the file."""
+        self.requests.write_bytes(b"")
+        curl = self.root / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            "from pathlib import Path\n"
+            "import sys\n"
+            "requests = Path(__file__).parent/'requests'\n"
+            f"steps = {steps!r}\n"
+            "step = steps[min(len(requests.read_bytes()), len(steps) - 1)]\n"
+            "with requests.open('ab') as out: out.write(b'1')\n"
+            "if step is None:\n"
+            "    sys.stdout.buffer.write((requests.parent/'payload').read_bytes())\n"
+            "    sys.exit(0)\n"
+            "sys.stdout.buffer.write(b'part')\n"
+            "sys.exit((print(step[1], file=sys.stderr), step[0])[1])\n"
+        )
+        curl.chmod(0o755)
+
+    def test_a_network_fault_is_tried_again(self):
+        busy = (22, "curl: (22) The requested URL returned error: 503")
+        for cache in (str(self.cache), ""):
+            self.answer((6, "private-worker"), busy, None)
+            self.assertTrue(self.fetch(f"again{len(cache)}", HARNESS_RELEASE_CACHE=cache))
+            self.assertEqual(self.requests.read_bytes(), b"111")
+
+    def test_the_reason_is_named_after_a_fixed_number_of_tries(self):
+        cases = [
+            (6, "curl: (6) Could not resolve host: private-worker", 3, "the host name was not found"),
+            (28, "curl: (28) private-worker", 3, "it took too long"),
+            (22, "curl: (22) The requested URL returned error: 503", 3, "the server answered HTTP 503"),
+            (22, "curl: (22) The requested URL returned error: 404 private-worker", 1, "the server answered HTTP 404"),
+            (60, "curl: (60) private-worker", 1, "the certificate of the server is not trusted"),
+            (3, "private-worker", 1, "curl ended with code 3"),
+        ]
+        for code, message, tries, reason in cases:
+            with self.subTest(code=code, message=message):
+                self.answer((code, message))
+                self.assertFalse(self.fetch(f"{code}-{len(message)}"))
+                self.assertEqual(len(self.requests.read_bytes()), tries)
+                self.assertIn(f"(download): {reason}", self.said)
+                self.assertNotIn("private-worker", self.said)
+                self.assertNotIn(str(self.root), self.said)
+
+    def test_a_wrong_file_is_never_tried_again(self):
+        self.answer(None)
+        self.payload.write_bytes(b"other")
+        self.assertFalse(self.fetch("digest"))
+        self.assertIn("(archive-digest)", self.said)
+        self.payload.write_bytes(self.data)
+        self.assertFalse(self.fetch("build", "b" * 64))
+        self.assertIn("(fingerprint)", self.said)
+        self.assertEqual(self.requests.read_bytes(), b"11")
+
+    def test_a_worker_without_curl_says_so(self):
+        (self.root / "curl").unlink()
+        self.assertFalse(self.fetch("none"))
+        self.assertIn("(download): curl did not start", self.said)
+
+    def test_a_folder_that_cannot_be_used_says_so(self):
+        (self.root / "full" / "bin").mkdir(parents=True)
+        result = self.run_fetch(self.root / "full")
+        self.assertIn("(restore): File exists", result.stderr.decode())
+        self.assertNotIn(str(self.root), result.stderr.decode())
 
 
 class Runner(unittest.TestCase):

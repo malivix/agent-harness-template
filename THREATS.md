@@ -55,12 +55,12 @@ In CI, use disposable workers without other credentials and with one writer; mos
 
 ## T-06
 
-**A change hides a removed test, or a concurrent job shares a temporary folder** (tampering, denial of service).
+**A change hides a removed test or takes out its check, or a concurrent job shares a temporary folder** (tampering, denial of service).
 
-- Control: `test-integrity` names each test and assertion that a change takes away, and `test-lists` compares the names that the lister prints. A skipped comparison is reported and hides no finding. Each base build and inventory reserves its own folder, and the runner removes only that one.
-- Code: [test_integrity.rs](runner/src/checks/test_integrity.rs), [test_lists.rs](runner/src/checks/test_lists.rs), [base_run.rs](runner/src/commands/verify/base_run.rs), [inventory_checkout.rs](runner/src/checks/inventory_checkout.rs)
+- Control: `test-integrity` names each test and assertion that a change takes away, and `test-lists` compares the names that the lister prints. A skipped comparison is reported and hides no finding. A part of the project that loses its only test step fails the run, and so does a test step whose crates have no test left. A test step that stays in `harness/gates.toml` but is switched off, for example with `uses`, is named only as not set up. Each base build and inventory reserves its own folder, and the runner removes only that one.
+- Code: [test_integrity.rs](runner/src/checks/test_integrity.rs), [test_lists.rs](runner/src/checks/test_lists.rs), [lost_tests.rs](runner/src/commands/verify/lost_tests.rs), [no_tests.rs](runner/src/commands/verify/no_tests.rs), [base_run.rs](runner/src/commands/verify/base_run.rs), [inventory_checkout.rs](runner/src/checks/inventory_checkout.rs)
 - Test: [ci_base.rs](runner/tests/ci_base.rs), [tests.rs](runner/src/checks/test_integrity/tests.rs)
-- Open: a list cannot prove that a test ran. After an interruption, discard the worker.
+- Open: a list cannot prove that a test ran. The removal of a step whose command does not say that it runs tests is only a warning. After an interruption, discard the worker.
 
 ## T-07
 
@@ -82,12 +82,12 @@ In CI, use disposable workers without other credentials and with one writer; mos
 
 ## T-09
 
-**A branch installs an unreviewed runner or applies part of an old proposal** (tampering).
+**A branch chooses where the runner comes from, or adds a step to the workflow** (tampering).
 
-- Control: pins come from the merge base. An upgrade must match the starting revision and every proposed value, and add nothing else.
-- Code: [runner_upgrade.rs](runner/src/config/project/runner_upgrade.rs), [next_ci.rs](runner/src/config/project/next_ci.rs), [trusted.rs](runner/src/config/project/trusted.rs)
-- Test: [runner_upgrade.rs](runner/src/sync/tests/runner_upgrade.rs)
-- Open: a matching digest does not say who built the binary. Review the values before the merge.
+- Control: each key that names a source, a command or a path comes from the merge base, `install_harness` too. From the branch come only a version number, a full commit ID, a digest and a yes or no, each in a checked form. A value that would add a line to the workflow is refused.
+- Code: [trusted.rs](runner/src/config/project/trusted.rs), [pins.rs](runner/src/config/project/pins.rs), [project.rs](runner/src/config/project.rs)
+- Test: [trusted.rs](runner/src/config/project/trusted.rs), [pins.rs](runner/src/config/project/pins.rs)
+- Open: a pull request can pick another commit of the trusted template, also an older one with a known fault. It can also edit the workflow file itself; only a code owner review stops that. A matching digest does not say who built the binary. Review the values before the merge.
 
 ## T-10
 

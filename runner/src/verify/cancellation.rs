@@ -159,7 +159,7 @@ pub(crate) fn wait_for_lock(file: &std::fs::File, lock: Lock) -> std::io::Result
     if !is_local() {
         return file.lock();
     }
-    let limit = Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S));
+    let limit = Duration::from_secs(u64::from(crate::config::gates::SETUP_LIMIT_S));
     // Checkout contention was reported by the caller before opening the file.
     // The full report shares one clock. An uncontended write needs no wait.
     let try_now = || match file.try_lock() {

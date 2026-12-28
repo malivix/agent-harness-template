@@ -82,6 +82,7 @@ fn a_pack_can_extend_a_quoted_packs_key() {
     let fixture = Fixture::new("upgrade_pack_quoted");
     let (root, _) = v1_project_and_v2(&fixture);
     let source = source::open(&fixture.root().join("v1")).unwrap();
+    edit_gates(&fixture);
     fixture.write("v1/packs/extra/pack.toml", EXTRA);
     let edited = read(&fixture, "harness/project.toml").replacen("packs =", "\"packs\" =", 1);
     fixture.write("app/harness/project.toml", &edited);
@@ -193,6 +194,7 @@ fn an_obsolete_key_does_not_prevent_its_own_migration() {
     assert_eq!(
         read(&fixture, "harness/project.toml"),
         old.replace("old_description", "description")
+            .replace("\"0.1.0\"", "\"0.2.0\"")
     );
 }
 
@@ -238,7 +240,23 @@ fn an_upgrade_keeps_comments_in_the_root_and_seed_arrays() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), updated);
 }
 
+/// [`untouched_defaults`] in a project that edited its gates.
 fn revised_defaults(fixture: &Fixture) -> (PathBuf, Source) {
+    let found = untouched_defaults(fixture);
+    edit_gates(fixture);
+    found
+}
+
+fn edit_gates(fixture: &Fixture) {
+    let path = "harness/gates.toml";
+    fixture.write(
+        &format!("app/{path}"),
+        &format!("{}# ours\n", read(fixture, path)),
+    );
+}
+
+/// A project whose packs give one step more than at its installation.
+fn untouched_defaults(fixture: &Fixture) -> (PathBuf, Source) {
     let (root, _) = v1_project_and_v2(fixture);
     let source = source::open(&fixture.root().join("v1")).unwrap();
     let path = source.packs().join("core/pack.toml");
@@ -270,6 +288,44 @@ fn preview_detects_only_the_pack_defaults_changed() {
         run_in(&root, &source, Mode::Check).unwrap().code,
         ExitCode::Success
     );
+}
+
+/// Settings that nobody edited follow the packs, so an upgrade brings the project what is new
+/// without a copy to merge. One edited file of the three keeps them all, because they fit together.
+#[test]
+fn an_upgrade_replaces_gates_that_nobody_edited() {
+    for (name, edited) in [
+        ("upgrade_gates_untouched", None),
+        ("upgrade_gates_kept", Some("harness/gates.toml")),
+        ("upgrade_gates_kept_by_rows", Some("harness/quality.toml")),
+    ] {
+        let fixture = Fixture::new(name);
+        let (root, source) = untouched_defaults(&fixture);
+        if let Some(path) = edited {
+            fixture.write(
+                &format!("app/{path}"),
+                &format!("{}# ours\n", read(&fixture, path)),
+            );
+        }
+        let before = read(&fixture, "harness/gates.toml");
+        let check = run_in(&root, &source, Mode::Check).unwrap();
+        let planned = check.lines.join("\n");
+        let line = "harness/gates.toml, which nobody edited; new steps: second-links";
+        assert_eq!(planned.contains(line), edited.is_none(), "{planned}");
+        assert_eq!(read(&fixture, "harness/gates.toml"), before);
+        let done = run_in(&root, &source, Mode::Apply)
+            .unwrap()
+            .lines
+            .join("\n");
+        assert_eq!(done.contains(line), edited.is_none(), "{done}");
+        let after = read(&fixture, "harness/gates.toml");
+        assert_eq!(after.contains("second-links"), edited.is_none());
+        assert_eq!(after == before, edited.is_some());
+        let copy = root.join("harness/gates.toml.harness-new");
+        assert_eq!(copy.exists(), edited.is_some());
+        let again = run_in(&root, &source, Mode::Check).unwrap();
+        assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    }
 }
 
 #[test]

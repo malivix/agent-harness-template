@@ -72,7 +72,7 @@ mod tests {
         assert_eq!(manifest.class_of("docs/improve.md"), Class::Template);
         assert_eq!(manifest.class_of(".gitignore"), Class::Merged);
         assert_eq!(
-            manifest.class_of("docs/standards/agent-conduct.md"),
+            manifest.class_of(".agents/agents/reviewer.md"),
             Class::Template
         );
     }

@@ -101,6 +101,12 @@ timeout_s = 30
     }
 
     fn project() -> Scratch {
+        project_of(GATES, |quality| quality)
+    }
+
+    /// A project with the text `gates` on `main` and one more commit on a branch. Git names
+    /// `main` as the default branch of the remote, as in a CI job.
+    fn project_of(gates: &str, quality_of: impl Fn(String) -> String) -> Scratch {
         let root = Scratch::new("app");
         let mut quality = "version = 1\n".to_owned();
         let rows = [
@@ -126,10 +132,15 @@ timeout_s = 30
         write(
             &root,
             "harness/project.toml",
-            "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"git\"\n",
+            if gates.contains("{packages}") {
+                "version = 1\n[workspace]\nlayout = \"monorepo\"\nvcs = \"git\"\n\
+                 [[unit]]\nname = \"src\"\npath = \"src\"\n"
+            } else {
+                "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"git\"\n"
+            },
         );
-        write(&root, "harness/gates.toml", GATES);
-        write(&root, "harness/quality.toml", &quality);
+        write(&root, "harness/gates.toml", gates);
+        write(&root, "harness/quality.toml", &quality_of(quality));
         write(&root, ".gitignore", ".harness/\n.artifacts/\ntarget/\n");
         write(
             &root,
@@ -152,6 +163,14 @@ timeout_s = 30
 
     /// The exit code, the output and the steps that ran in this call.
     fn verify(root: &Path, args: &[&str]) -> (Option<i32>, String, Vec<String>) {
+        verify_with(root, args, &[])
+    }
+
+    fn verify_with(
+        root: &Path,
+        args: &[&str],
+        vars: &[(&str, &str)],
+    ) -> (Option<i32>, String, Vec<String>) {
         let mut run = Command::new(env!("CARGO_BIN_EXE_harness"));
         run.arg("verify")
             .args(args)
@@ -162,7 +181,7 @@ timeout_s = 30
                 run.env_remove(name);
             }
         }
-        let done = run.output().unwrap();
+        let done = run.envs(vars.iter().copied()).output().unwrap();
         let file = root.join(".harness/runs");
         let ran = std::fs::read_to_string(&file).unwrap_or_default();
         drop(std::fs::remove_file(file));
@@ -460,9 +479,7 @@ timeout_s = 30
         let root = project();
         let lint = |from: &str, to: &str| GATES.replacen(from, to, 1);
         let run = "echo lint >> .harness/runs";
-        let slow = lint(run, "sleep 20").replacen("timeout_s = 30", "timeout_s = 1", 1);
         for (gates, result) in [
-            (slow, "verify failed: lint (time limit); "),
             (
                 lint("program = \"sh\"", "program = \"no-such-tool\""),
                 "verify failed: lint (did not start); ",
@@ -549,19 +566,63 @@ timeout_s = 30
         }
     }
 
-    /// CI ignores the `!` globs, so it runs a step that a change of documents skips here.
+    /// As the checkout of a CI job has it.
+    fn name_the_default_branch(root: &Path) {
+        git(root, &["update-ref", "refs/remotes/origin/main", "main"]);
+        let head = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main"];
+        git(root, &["symbolic-ref", head[0], head[1]]);
+    }
+
+    /// The one CI job runs the steps of both tiers, those of `[[fast]]` first, each once.
     #[test]
-    fn a_step_that_only_ci_runs_for_documents_is_named() {
-        let root = project();
-        let quick = "id = \"lint\"\nwhen_changed = [\"**\", \"!src/**\", \"!harness/**\"]";
-        let gates = GATES.replacen("id = \"lint\"", quick, 1);
-        write(&root, "harness/gates.toml", &gates);
-        let (_, text, ran) = verify(&root, &[]);
-        assert!(ran.is_empty(), "{text}");
-        let line = text
-            .lines()
-            .find(|line| line.starts_with("note: only CI runs: "));
-        assert!(line.is_some_and(|line| line.contains(" lint")), "{text}");
+    fn the_ci_form_runs_each_step_of_both_tiers_once() {
+        let twice = "[[full]]\nid = \"lint\"\nprogram = \"sh\"\n\
+                     args = [\"-c\", \"echo lint >> .harness/runs\"]\n\
+                     parser = \"exit-code\"\nmeasure = \"QM-01\"\n[[scheduled]]";
+        let root = project_of(&GATES.replace("[[scheduled]]", twice), |quality| quality);
+        name_the_default_branch(&root);
+        let vars = [("GITHUB_EVENT_NAME", "workflow_dispatch")];
+        let (code, text, ran) = verify_with(&root, &["--ci"], &vars);
+        assert_eq!(ran, ["lint", "audit", "heavy", "named-fast"], "{text}");
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("other-files, other-heavy (no matching file changed)"),
+            "{text}"
+        );
+        let (one, said, only) = verify_with(&root, &["--ci", "--step", "heavy"], &vars);
+        assert_eq!((one, only), (Some(0), vec!["heavy".to_owned()]), "{said}");
+    }
+
+    /// A project from before the one CI job tests the changed crates and then all crates.
+    #[test]
+    fn the_ci_form_runs_no_test_twice() {
+        let tests = |tier: &str, id: &str, keys: &str, which: &str| {
+            format!(
+                "[[{tier}]]\nid = \"{id}\"\nprogram = \"sh\"\n\
+                 args = [\"-c\", \"echo {id} >> .harness/runs\", \"{which}\"]\n{keys}\
+                 parser = \"exit-code\"\nmeasure = \"QM-01\"\n"
+            )
+        };
+        let gates = format!(
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n{}{}",
+            tests("fast", "part", "scope = \"changed-crates\"\n", "{packages}")
+                .replace("echo part", "echo run"),
+            tests("full", "every", "", "--workspace").replace("echo every", "echo run"),
+        );
+        let root = project_of(&gates, |quality| {
+            quality
+                .replace("\"lint\"", "\"part\"")
+                .replace("\"heavy\"", "\"every\"")
+        });
+        name_the_default_branch(&root);
+        let vars = [("GITHUB_EVENT_NAME", "workflow_dispatch")];
+        let (code, text, ran) = verify_with(&root, &["--ci"], &vars);
+        assert_eq!(code, Some(0), "{text}");
+        assert_eq!(ran.len(), 1, "{ran:?}: {text}");
+        assert!(text.contains("did not run: every"), "{text}");
+        // The tier forms stay as they were.
+        let (_, full, all) = verify_with(&root, &["full", "--ci"], &vars);
+        assert_eq!(all.len(), 1, "{full}");
     }
 
     /// A pass must not stand on a named step that examined nothing.
@@ -597,7 +658,7 @@ timeout_s = 30
             "{text}"
         );
         assert!(text.contains("heavy") && text.contains("weekly"), "{text}");
-        for args in [&["--ci"][..], &["lint", "--ci"], &["--staged", "fast"]] {
+        for args in [&["--from-base"][..], &["--staged", "fast"]] {
             let (other, said, ran) = verify(&root, args);
             assert_eq!((other, ran.len()), (Some(2), 0), "{args:?}: {said}");
         }

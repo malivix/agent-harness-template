@@ -29,7 +29,7 @@ flowchart LR
   V --> C["built-in checks"]
   V -->|records| L["local ledger"]
   L -->|one proposal| R["pull request"]
-  R -->|CI runs verify full| V
+  R -->|CI runs verify --ci| V
 ```
 
 ## 2. Decisions
@@ -44,7 +44,7 @@ flowchart LR
 
 - Build with `(cd runner && cargo install --locked --path . --bin harness)`. In `runner/`, rustup finds the toolchain file.
 - CI gets the runner in this order: `[ci] install_harness` when set, else a clone of `[harness] template_repo` at the commit `[harness] runner_rev`, else the tag `v<runner_version>` (R-30, R-81, R-94). `[ci] require_runner_binary` rejects a custom install and a source build (R-254).
-- In a project that installs the runner, `verify --ci` stops when the version differs from the trusted `[project] runner_version`. It cannot prove the source commit. `doctor` only reports the difference (R-321).
+- A runner of another version than `[project] runner_version` gives one warning and no failure. CI installs the pinned one.
 - Only `release:` and `github:` pins download a runner. Only the owner publishes binaries.
 - To reuse a build in CI, see [CI tools](guide/ci-tools.md).
 
@@ -66,7 +66,7 @@ flowchart LR
 **What binds a change.**
 
 - Template text has no placeholders. It says "the project" and "the owner".
-- `harness sync` generates the managed block of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and files in `.codex/`. Depending on the settings, it also writes `CODEOWNERS` and the CI workflows. `generated-drift` fails on a difference, so change the source and run `sync`.
+- `harness sync` generates the managed block of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and files in `.codex/`. Depending on the settings, it also writes `CODEOWNERS` and the CI workflows. `generated-drift` fails when a branch edits one that guards something, such as a workflow or a deny list. It only names a file that is older than its source, and an edit of `AGENTS.md` or `CLAUDE.md` (`stale-is-no-fault`, **Proposed**). So change the source and run `sync`.
 - The project's own Codex keys win. Its own Claude deny and ask rules stay in `[agents] own_deny` and `own_ask` (R-95, own-ask-rules-stay). `sync` does not replace an edited workflow (R-82).
 
 ### D-3 Upgrades use a lock file, not Copier
@@ -89,7 +89,7 @@ flowchart LR
 **What binds a change.**
 
 - Every action except `keep` and `skip-local` makes an upgrade due. `--check` prints the plan and then exits 1. Both `leave` actions give the file to the project.
-- To rename a template file or move a key, add `migrations/<version>.toml`. Its `[[rename]]`, `[[move_key]]` and `[[adopt_pack]]` rows run before the plan.
+- To rename a template file or move a key, add `migrations/<version>.toml`. Its `[[rename]]`, `[[move_key]]` and `[[adopt_pack]]` rows run before the plan. For a dropped file of class local, add its shipped texts to `migrations/local-files.txt`: the upgrade removes it only while it holds one of them.
 - The preview also lists pending `.harness-new` files (R-117) and pack defaults that changed at the same version (R-197). A pending file alone does not make an upgrade due.
 - `upgrade-check` runs in the scheduled workflow, outside `required`. A due upgrade fails that run (R-371).
 - The runner cannot remove a pack.
@@ -114,12 +114,12 @@ flowchart LR
 - One lock per checkout, `.artifacts/verify.lock`, covers all local runs (R-122).
 - A local run reuses a clean pass of a program step for 24 hours while no input that it knows changed: each changed file and most ignored files. CI, `--staged` and the scheduled tier never do (R-372, `reuse-reads-every-file`).
 - Each merge-base build and test inventory gets its own new worktree and removes only that one (R-226, R-227).
-- In CI on Linux and macOS, each program has its own process group (R-191). At a timeout the runner sends up to two TERM requests, then always KILL (R-209). `HARNESS_SUPERVISE_LOCAL=1` gives a local `verify` the same supervision (R-276).
+- In CI on Linux and macOS, each program has its own process group (R-191). At the time limit of the run (`one-run-one-limit`) the runner sends up to two TERM requests, then always KILL (R-209). `HARNESS_SUPERVISE_LOCAL=1` gives a local `verify` the same supervision (R-276).
 - A test in another process group can survive. Repeat an interrupted run in an isolated folder (OQ-008).
 
 ### D-5 Language packs
 
-**Decision.** `core` is always active, and `rust`, `python`, `typescript` and `go` are detected. `standards` (R-342) and `docs` (R-343) are never detected; a project names them. The schema is in [packs.md](packs.md).
+**Decision.** `core` is always active, and `rust`, `python`, `typescript` and `go` are detected. `standards` (R-342) and `docs` (R-343) are never detected; a project names them. The rule files of a language pack need the pack `standards`. The schema is in [packs.md](packs.md).
 
 **Reason.** A project gets only the text and steps that it uses, and a new language needs data, not engine code.
 
@@ -127,7 +127,7 @@ flowchart LR
 
 - Prefer a generic parser: `exit-code`, `junit`, `sarif`, `lines` or `test-output`.
 - A step that should examine inputs and examines none gives `no result`, never a pass (HAR-09).
-- Code without a gating program step gives the result `error[code]` (R-98).
+- Code without a gating program step gives the result `error[code]` (R-98). A part of the project that loses its only test step gives `error[tests]` (`no-part-loses-its-tests`, **Proposed**).
 - `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. `test-integrity` compares the tests and assertions in the changed files. Neither proves that a test ran. With open edits on the default branch, both compare with `HEAD`.
 - `secrets` reads each new or changed file for private keys and provider tokens, also a file that Git does not track yet. A value that the file had at the merge base is no finding. A `Not-a-secret: <path> <why>` commit trailer turns a false alarm into a report line (R-391). With no merge base, the check compares with `HEAD` and reads the trailers of the last 10 commits.
 - Every text of `verify` goes through one module, `runner/src/message.rs`: problem, place, note, help, and a last line that names each failed check and is never cut (`output-form`). `gate.json`, `failures.json` and the ledger keep their own words.
@@ -136,18 +136,19 @@ flowchart LR
 
 ### D-6 Autonomy by reversibility
 
-**Decision.** How easily an act can be undone decides who acts. The tiers T0 to T4 are in [agent-conduct.md](../template/docs/standards/agent-conduct.md#autonomy-tiers). `harness/policy.toml` holds the command rules, and `sync` writes the Claude permissions and the Codex rules from them.
+**Decision.** How easily an act can be undone decides who acts. `AGENTS.md` says what the owner decides. The optional pack `standards` holds the tiers T0 to T4 in [agent-conduct.md](../packs/standards/docs/agent-conduct.md#autonomy-tiers). `harness/policy.toml` holds the command rules, and `sync` writes the Claude permissions and the Codex rules from them.
 
 **Reason.** Agents must work without a question for each act.
 
 **What binds a change.**
 
-- An agent puts a T3 item in `docs/owner-queue.md` and continues. When the queue blocks all work, it asks one question for all items.
+- An agent names a decision for the owner in its report and continues. With the pack `standards`, it adds the item to `docs/owner-queue.md`.
+- A deny rule of the template names only what cannot be undone, shows a secret or goes round the merge gate. Everything else is a rule in `AGENTS.md` or a branch rule of the forge (light-by-default).
 - A new project has `unmatched = "allow"`: a command that no deny rule names runs without a question (R-93, owner). This repository has `"ask"`. A headless run treats `ask` as a denial, so the agent records it with `harness blocked`.
 - Codex defaults to the `workspace-write` sandbox with network access. In a new project, Claude Code runs shell commands in its sandbox (R-384, owner).
 - `CORE_FLOOR` in [protected_diff.rs](../runner/src/checks/protected_diff.rs) names the policy, project, gate, quality and tool settings, the CI workflows, `CODEOWNERS` and `.githooks/`. No setting removes a path from it.
-- A hit on a protected or core path is a report. Local state in the diff and an ADR accepted without a real owner review still fail (R-189, owner).
-- Keys that decide what CI installs and who owns a path come from the merge base (R-80). To change them, stage `[next_ci]` (R-262), or `[core.runner_upgrade]` for an older runner (R-284). `[ci] one_pr_changes` lets setup keys land in one pull request (R-333).
+- A hit on a protected or core path is a report. Local state in the diff and an ADR accepted without a real owner review still fail (R-189, owner), the second only where `harness/policy.toml` has the rule `adr-accept`. The template of 0.7.0 has none.
+- Keys that decide what CI installs and who owns a path come from the merge base (R-80). A version number, commit ID or digest of the runner counts from the branch, in a checked form, so an upgrade is one pull request (`one-pull-request-upgrade`). `[ci] one_pr_changes` lets setup keys land in one pull request (R-333).
 
 **Limits.**
 

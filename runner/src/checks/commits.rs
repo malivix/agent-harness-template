@@ -1,7 +1,11 @@
 //! `commits` (QM-91): the message rules for each commit from the merge base to the head.
 //! On a CI pull request run the head is the checked pull request head, not GitHub's test merge.
 //!
-//! `examined` is the count of those commits. Each commit gets:
+//! It only reports, whatever `harness/quality.toml` says: the form of a commit is no fault of the
+//! code, and a pushed commit changes only with a force-push. In CI the title of the pull request
+//! comes first, because the squash commit takes it.
+//!
+//! `examined` is the count of those commits and of that title. Each commit gets:
 //!
 //! - a merge commit (two parents or more) is one finding, under QM-91 for the proposed commits,
 //!   unless it merges only the default branch: it has two parents and the merge base holds the
@@ -12,11 +16,9 @@
 //!   (GIT-04). The type table of GIT-01 holds no other type-to-path rule, so this is the only
 //!   one checked.
 //!
-//! - one finding when the commit changes a harness path (`[commits] harness_change_globs`:
-//!   `harness/`, `packs/`, `runner/`, `.agents/`, `template/`) and has no `Harness-change:`
-//!   trailer (ruling R-11), on the gate row QM-91, not the report row of the other trailer
-//!   rules. The value names a rule ID or a file; it has no word floor. The
-//!   policy comes from the merge-base copy of `harness/project.toml`, so a branch cannot turn
+//! - one finding when the commit changes a path of `[commits] harness_change_globs`, which is
+//!   empty by default, and has no `Harness-change:` trailer (ruling R-11). The value names
+//!   a rule ID or a file; it has no word floor. The policy comes from the merge-base copy of `harness/project.toml`, so a branch cannot turn
 //!   the rule off for itself.
 //!
 //! The message of a finding starts with the short SHA of its commit.
@@ -31,8 +33,11 @@ use crate::git::{self, Commit};
 use crate::record::Finding;
 use crate::trailers;
 
+/// The ID of the check.
+pub(crate) const ID: &str = "commits";
+
 /// The fix line of a merge commit.
-pub const FIX_MERGE: &str = "rebase the branch, or merge only the default branch into it";
+pub const FIX_MERGE: &str = "merge only the default branch into a branch";
 
 /// Runs the check.
 ///
@@ -48,9 +53,16 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     git::find_updates(ctx.root, base, &mut commits)?;
     let mut output = CheckOutput {
         examined: u64::try_from(commits.len()).unwrap_or(u64::MAX),
-        findings: Vec::new(),
         ..CheckOutput::default()
     };
+    // The squash commit takes this title, so it counts most.
+    if let Some(title) = ctx.approval.and_then(|facts| facts.title.as_deref()) {
+        output.examined += 1;
+        for mut finding in commit_message::check_with(title, &ctx.policy.commits) {
+            finding.message = format!("pull request title: {}", finding.message);
+            output.findings.push(finding);
+        }
+    }
     for commit in &commits {
         output
             .findings
@@ -129,10 +141,8 @@ fn type_against_paths(commit: &Commit, policy: &Commits) -> Option<Finding> {
 }
 
 /// The finding for a commit with the message `message` that changes `files`, one of them a
-/// harness path, and has no `Harness-change:` trailer with a value. The `commit-msg` hook calls
-/// [`harness_change_for_new_commit`] with the staged paths, so the hook and this check cannot
-/// disagree on the message; only the fix differs.
-pub(crate) fn harness_change(
+/// harness path, and has no `Harness-change:` trailer with a value.
+fn harness_change(
     message: &str,
     files: &[std::path::PathBuf],
     policy: &Commits,
@@ -154,34 +164,8 @@ pub(crate) fn harness_change(
             "the commit changes the harness path {} and has no {key}: trailer",
             file.display()
         ),
-        fix: format!(
-            "add a `{key}: <rule ID or file>` trailer (ruling R-11), for example \
-             `git commit --amend --trailer '{key}: {}'`",
-            file.display()
-        ),
+        fix: format!("name the rule or the file in a `{key}:` trailer of the squash message"),
     })
-}
-
-/// [`harness_change`] for the `commit-msg` hook: the same finding, with a fix for a commit that
-/// does not exist yet. `--amend` there would fold the staged change into `HEAD`.
-pub(crate) fn harness_change_for_new_commit(
-    message: &str,
-    files: &[std::path::PathBuf],
-    policy: &Commits,
-) -> Option<Finding> {
-    let mut finding = harness_change(message, files, policy)?;
-    finding.fix = new_commit_fix(&policy.harness_change_trailer, finding.path.as_deref());
-    Some(finding)
-}
-
-/// The fix text for a commit that does not exist yet. The path only fills the example; a finding
-/// without one keeps its fix and names `<file>`.
-fn new_commit_fix(key: &str, file: Option<&Path>) -> String {
-    let file = file.map_or_else(|| "<file>".to_owned(), |path| path.display().to_string());
-    format!(
-        "add a `{key}: <rule ID or file>` trailer (ruling R-11) and commit again: repeat your \
-         `git commit` command with `--trailer '{key}: {file}'`"
-    )
 }
 
 /// True when `path` matches one of `globs`.
@@ -202,6 +186,8 @@ mod tests {
     use crate::github::CodeOwners;
 
     const FILE: &str = "crates/a/src/lib.rs";
+    const FIX_TRAILER: &str =
+        "name the rule or the file in a `Harness-change:` trailer of the squash message";
 
     /// A repository with one commit on `main` and the branch `feat/x` checked out. Returns the
     /// fixture and the merge-base SHA.
@@ -215,10 +201,27 @@ mod tests {
     }
 
     fn check(fixture: &Fixture, base: &str) -> CheckOutput {
+        check_in(fixture, base, &crate::config::project::DEFAULTS)
+    }
+
+    /// The same in a project that asks for the trailer of harness paths.
+    fn check_harness(fixture: &Fixture, base: &str) -> CheckOutput {
+        let project = crate::config::project::Project {
+            commits: harness_rule(),
+            ..crate::config::project::Project::default()
+        };
+        check_in(fixture, base, &project)
+    }
+
+    fn check_in(
+        fixture: &Fixture,
+        base: &str,
+        policy: &crate::config::project::Project,
+    ) -> CheckOutput {
         run(&CheckContext {
             reading: None,
-            project: &crate::config::project::DEFAULTS,
-            policy: &crate::config::project::DEFAULTS,
+            project: policy,
+            policy,
             root: fixture.root(),
             merge_base: Some(base),
             staged: false,
@@ -239,6 +242,21 @@ mod tests {
         let output = check(&fixture, &base);
         assert_eq!(output.examined, 1);
         output.findings.into_iter().map(|found| found.fix).collect()
+    }
+
+    /// The rule of a project that asks for the trailer.
+    fn harness_rule() -> Commits {
+        let globs = [
+            "harness/**",
+            "packs/**",
+            "runner/**",
+            ".agents/**",
+            "template/**",
+        ];
+        Commits {
+            harness_change_globs: globs.map(str::to_owned).to_vec(),
+            ..Commits::default()
+        }
     }
 
     fn with_trailer(trailer: &str) -> String {
@@ -381,10 +399,7 @@ mod tests {
         let output = check(&fixture, &base);
         assert_eq!(output.examined, 3);
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
-        assert_eq!(
-            output.findings[0].fix,
-            "rebase the branch, or merge only the default branch into it"
-        );
+        assert_eq!(output.findings[0].fix, FIX_MERGE);
     }
 
     /// Commits `file` on `main` under a header that breaks the rules, then goes back to the
@@ -441,9 +456,9 @@ mod tests {
         fixture.git(&["merge", "--quiet", "--no-ff", "--no-commit", "main"]);
         fixture.write("harness/gates.toml", "edited\n");
         fixture.commit("Merge branch 'main' into feat/x");
-        let output = check(&fixture, &base);
+        let output = check_harness(&fixture, &base);
         let fixes: Vec<_> = output.findings.iter().map(|found| &found.fix).collect();
-        assert_eq!(fixes, [&harness_fix("harness/gates.toml")]);
+        assert_eq!(fixes, [FIX_TRAILER]);
     }
 
     /// The same for a conflict: only the file that a person resolved counts.
@@ -467,7 +482,7 @@ mod tests {
         for (message, expected) in [
             (
                 "Merge branch 'main' into feat/x",
-                vec![harness_fix("harness/gates.toml")],
+                vec![FIX_TRAILER.to_owned()],
             ),
             (
                 "Merge branch 'main' into feat/x\n\nHarness-change: QM-91\n",
@@ -479,7 +494,7 @@ mod tests {
             } else {
                 fixture.commit(message);
             }
-            let fixes: Vec<_> = check(&fixture, &base)
+            let fixes: Vec<_> = check_harness(&fixture, &base)
                 .findings
                 .into_iter()
                 .map(|found| found.fix)
@@ -582,6 +597,8 @@ mod tests {
             reviews: Vec::new(),
             owners: CodeOwners::default(),
             head,
+            unread: None,
+            title: None,
         };
         run(&CheckContext {
             reading: None,
@@ -676,17 +693,9 @@ mod tests {
         .collect()
     }
 
-    /// The fix line for a commit that changes `file` with no `Harness-change:` trailer.
-    fn harness_fix(file: &str) -> String {
-        format!(
-            "add a `Harness-change: <rule ID or file>` trailer (ruling R-11), for example \
-             `git commit --amend --trailer 'Harness-change: {file}'`"
-        )
-    }
-
     #[test]
     fn planted_harness_change_without_trailer() {
-        let on = Commits::default();
+        let on = harness_rule();
         assert_eq!(
             harness_fixes(
                 "planted_harness_change",
@@ -694,7 +703,7 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &on)
             ),
-            [harness_fix("harness/gates.toml")]
+            [FIX_TRAILER.to_owned()]
         );
         assert_eq!(
             harness_fixes(
@@ -703,13 +712,13 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &on)
             ),
-            [harness_fix("packs/rust/pack.toml")]
+            [FIX_TRAILER.to_owned()]
         );
     }
 
     #[test]
     fn harness_change_nearest_valid_inputs_stay_silent() {
-        let on = Commits::default();
+        let on = harness_rule();
         let with_trailer = "feat(x): add y\n\nWhy y.\n\nHarness-change: QM-91\n";
         assert_eq!(
             harness_fixes(
@@ -747,7 +756,7 @@ mod tests {
     /// The branch copy cannot turn the rule off: the merge-base copy judges.
     #[test]
     fn a_branch_cannot_turn_off_the_harness_change_rule() {
-        let on = Commits::default();
+        let on = harness_rule();
         let off = Commits {
             harness_change_globs: Vec::new(),
             ..Commits::default()
@@ -759,26 +768,7 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &off)
             ),
-            [harness_fix("runner/src/main.rs")]
+            [FIX_TRAILER.to_owned()]
         );
-    }
-
-    #[test]
-    fn new_commit_fix_repeats_the_commit_command_with_the_trailer() {
-        let fix = new_commit_fix("Harness-change", Some(Path::new("harness/gates.toml")));
-        assert_eq!(
-            fix,
-            "add a `Harness-change: <rule ID or file>` trailer (ruling R-11) and commit again: \
-             repeat your `git commit` command with `--trailer 'Harness-change: harness/gates.toml'`"
-        );
-        assert!(!fix.contains("--amend"), "{fix}");
-    }
-
-    #[test]
-    fn new_commit_fix_without_a_path_still_gives_a_fix() {
-        let fix = new_commit_fix("Harness-change", None);
-        assert!(fix.contains("trailer (ruling R-11)"), "{fix}");
-        assert!(fix.contains("--trailer 'Harness-change: <file>'"), "{fix}");
-        assert!(!fix.contains("--amend"), "{fix}");
     }
 }

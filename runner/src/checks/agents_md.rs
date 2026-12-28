@@ -1,38 +1,28 @@
-//! `agents-md` (QM-96): the root `AGENTS.md`, `CLAUDE.md` and each crate `AGENTS.md`, against
-//! harness.md.
+//! `agents-md` (QM-96): each agent can read the root `AGENTS.md`.
 //!
-//! - `AGENTS.md` exists, starts with a `# <name>` title, has at most `MAX_LINES` lines, and
-//!   holds the `##` sections of `SECTIONS` in that order and no other. Its `## Safety`
-//!   section, from the heading to the next `#` or `##` heading, has at most `MAX_SAFETY`
-//!   lines, trailing blank lines left out.
-//! - `CLAUDE.md` exists, its first line is `@AGENTS.md`, and it has at most `MAX_LINES` lines.
-//! - A line with a letter or a digit appears once across the two files. A table rule, a blank
-//!   line, a code line and a heading can repeat. A heading of a known section appears once.
-//! - Every other `AGENTS.md`, such as a crate map, has at most `MAX_CRATE_LINES` lines.
+//! - `AGENTS.md` and `CLAUDE.md` exist, and the first line of `CLAUDE.md` is `@AGENTS.md`. Without
+//!   it Claude Code does not read the map.
 //! - No `AGENTS.override.md` exists in any folder the walker reads. Codex reads that file in
 //!   place of the `AGENTS.md` beside it, so it would hide the map from Codex alone.
+//! - Only when `[agents]` of `harness/project.toml` sets them: the line limits of the map, of its
+//!   `## Safety` section and of each nested map, and the sections that the map must have.
 //!
-//! The limits are the QM-96 row of quality-measures.md. `examined` is the count of files read.
+//! `examined` is the count of files read.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::checks::doc_text::{self, Says};
 use crate::checks::{CheckContext, CheckOutput};
-use crate::config::project::{Agents, Section};
+use crate::config::project::Agents;
 use crate::exit::HarnessError;
 use crate::markdown::{self, MdKind};
 use crate::record::Finding;
 use crate::walk;
 
 const QM: &str = "QM-96";
-// The limits and the `##` sections come from `[agents]` of `harness/project.toml`; the
-// defaults are the first project's: 100, 20 and 40 lines and six sections.
-
 /// The Codex file that replaces the `AGENTS.md` of its folder.
 const OVERRIDES: &str = "**/AGENTS.override.md";
 
-const SAFETY_FIX: &str = "add the ## Safety section";
 /// The fix line of a Claude file whose first line is wrong.
 fn claude_fix(config: &Agents) -> String {
     format!(
@@ -40,36 +30,6 @@ fn claude_fix(config: &Agents) -> String {
         config.claude_file, config.claude_import
     )
 }
-/// The `##` section names of `[agents] sections`, in order.
-fn section_names(config: &Agents) -> String {
-    let names: Vec<&str> = config
-        .sections
-        .iter()
-        .map(|section| section.name.as_str())
-        .collect();
-    names.join(", ")
-}
-/// The `##` section names of `[agents] sections`, in order, each optional one marked
-/// `(optional)`, for the fix line of a missing root map.
-fn sections_to_add(config: &Agents) -> String {
-    let names: Vec<String> = config
-        .sections
-        .iter()
-        .map(|section| {
-            if section.required {
-                section.name.clone()
-            } else {
-                format!("{} (optional)", section.name)
-            }
-        })
-        .collect();
-    names.join(", ")
-}
-/// The fix line of a section out of order.
-fn order_fix(config: &Agents) -> String {
-    format!("put the sections in this order: {}", section_names(config))
-}
-
 /// Runs the check.
 ///
 /// # Errors
@@ -91,17 +51,10 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             agents_path,
             None,
             format!("{} is missing", config.root_map),
-            &format!(
-                "add {} with the sections {}, in this order",
-                config.root_map,
-                sections_to_add(config)
-            ),
+            "run `cargo xtask sync`, which writes it",
         )),
     }
     claude_findings(&mut output, claude.as_deref(), config);
-    output
-        .findings
-        .extend(repeated_lines(config, agents.as_deref(), claude.as_deref()));
     for path in walk::files(ctx.root, &[doc_text::AGENTS_MAPS])? {
         if path == agents_path {
             continue;
@@ -109,7 +62,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         let text = doc_text::read(ctx.root, &path)?;
         output.examined = output.examined.saturating_add(1);
         let count = text.lines().count();
-        if count > config.max_nested_lines {
+        if is_over(count, config.max_nested_lines) {
             output.findings.push(say(
                 &path,
                 None,
@@ -150,7 +103,7 @@ fn claude_findings(output: &mut CheckOutput, claude: Option<&str>, config: &Agen
                 ));
             }
             let count = text.lines().count();
-            if count > config.max_lines {
+            if is_over(count, config.max_lines) {
                 output.findings.push(say(
                     claude_path,
                     None,
@@ -191,7 +144,7 @@ fn root_findings(text: &str, config: &Agents) -> Vec<Finding> {
     let path = Path::new(&config.root_map);
     let lines = markdown::lines(text);
     let mut findings = Vec::new();
-    if lines.len() > config.max_lines {
+    if is_over(lines.len(), config.max_lines) {
         findings.push(say(
             path,
             None,
@@ -202,102 +155,39 @@ fn root_findings(text: &str, config: &Agents) -> Vec<Finding> {
             ),
         ));
     }
-    if lines.first().map(|line| line.kind) != Some(MdKind::Heading(1)) {
+    if let Some((number, length)) = safety_section(&lines)
+        && is_over(length, config.max_safety_lines)
+    {
         findings.push(say(
             path,
-            Some(1),
-            "the first line is not a `# <name>` title".to_owned(),
-            &format!("start {} with # <name> and one sentence", config.root_map),
+            Some(number),
+            safety_too_long(length, config.max_safety_lines),
+            &format!(
+                "cut the Safety section to {} lines; link the rule instead",
+                config.max_safety_lines
+            ),
         ));
     }
-    let sections: Vec<(u32, String, usize)> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.kind == MdKind::Heading(2))
-        .filter_map(|(index, line)| {
-            markdown::heading(&line.text).map(|(_, title)| (line.number, title.to_owned(), index))
-        })
-        .collect();
-    findings.extend(order_findings(&sections, config));
-    match safety_section(&lines) {
-        None => findings.push(say(
-            path,
-            None,
-            "no `## Safety` section".to_owned(),
-            SAFETY_FIX,
-        )),
-        Some((number, length)) => {
-            if length > config.max_safety_lines {
-                findings.push(say(
-                    path,
-                    Some(number),
-                    safety_too_long(length, config.max_safety_lines),
-                    &format!(
-                        "cut the Safety section to {} lines; link the rule instead",
-                        config.max_safety_lines
-                    ),
-                ));
-            }
+    for section in config.sections.iter().filter(|section| section.required) {
+        let is_it = |line: &markdown::MdLine| {
+            line.kind == MdKind::Heading(2)
+                && markdown::heading(&line.text).is_some_and(|(_, title)| title == section.name)
+        };
+        if !lines.iter().any(is_it) {
+            findings.push(say(
+                path,
+                None,
+                format!("no `## {}` section", section.name),
+                "add it, or take it out of `[agents] sections` in harness/project.toml",
+            ));
         }
     }
     findings
 }
 
-/// Unknown, missing and out-of-order `##` sections. The first section out of order is the one
-/// finding for the order. A missing Safety section has its own finding.
-fn order_findings(sections: &[(u32, String, usize)], config: &Agents) -> Vec<Finding> {
-    let path = Path::new(&config.root_map);
-    let mut findings = Vec::new();
-    let mut last = 0_usize;
-    let mut reported = false;
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    for (number, title, _) in sections {
-        if !seen.insert(title) {
-            findings.push(say(
-                path,
-                Some(*number),
-                format!("a second `## {title}` section"),
-                &format!("keep one ## {title} section; merge the rules into it"),
-            ));
-            continue;
-        }
-        match config
-            .sections
-            .iter()
-            .position(|section| &section.name == title)
-        {
-            None => findings.push(say(
-                path,
-                Some(*number),
-                format!("`## {title}` is not in `[agents] sections` of harness/project.toml"),
-                "list the section there with required = false, or rename or remove it",
-            )),
-            Some(position) if position < last => {
-                if !reported {
-                    reported = true;
-                    findings.push(say(
-                        path,
-                        Some(*number),
-                        format!("`## {title}` comes after a section it must precede"),
-                        &order_fix(config),
-                    ));
-                }
-            }
-            Some(position) => last = position,
-        }
-    }
-    for Section { name, required } in &config.sections {
-        let present = sections.iter().any(|(_, title, _)| title == name);
-        if *required && !present && name != "Safety" {
-            findings.push(say(
-                path,
-                None,
-                format!("no `## {name}` section"),
-                &format!("add the ## {name} section, as in harness/templates/AGENTS.md.in"),
-            ));
-        }
-    }
-    findings
+/// True above a limit that the project sets. The default 0 is no limit.
+const fn is_over(count: usize, limit: usize) -> bool {
+    limit > 0 && count > limit
 }
 
 /// The words for a file over its limit.
@@ -340,315 +230,114 @@ fn section_length(lines: &[markdown::MdLine], start: usize) -> usize {
     body.len().saturating_sub(blanks)
 }
 
-/// Each line with a letter or a digit that already appeared in `AGENTS.md` or earlier in
-/// `CLAUDE.md`.
-fn repeated_lines(config: &Agents, agents: Option<&str>, claude: Option<&str>) -> Vec<Finding> {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut findings = Vec::new();
-    for (name, text) in [
-        (config.root_map.as_str(), agents),
-        (config.claude_file.as_str(), claude),
-    ] {
-        for line in markdown::lines(text.unwrap_or_default()) {
-            let key = line.text.trim();
-            let structure = matches!(line.kind, MdKind::Code | MdKind::Heading(_));
-            if structure || !key.chars().any(char::is_alphanumeric) || seen.insert(key.to_owned()) {
-                continue;
-            }
-            findings.push(say(
-                Path::new(name),
-                Some(line.number),
-                format!("the line `{key}` repeats an earlier line"),
-                &format!("remove the line; keep one copy in {}", config.root_map),
-            ));
-        }
-    }
-    findings
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fmt::Write as _;
 
     use crate::checks::test_support;
     use crate::fixture::Fixture;
-    use crate::record::Finding;
 
     const CLAUDE: &str = "@AGENTS.md\n\nClaude Code reads this file.\n";
+    const LIMITS: &str = "version = 1\n[agents]\nmax_lines = 6\nmax_safety_lines = 3\n\
+        max_nested_lines = 2\nsections = [{ name = \"Safety\", required = true }, \
+        { name = \"Notes\", required = false }]\n";
 
-    fn agents(safety_lines: usize, extra: &str) -> String {
-        let mut text = String::from("# demo\n\nA demo repository.\n\n## Safety\n\n");
-        for index in 0..safety_lines {
-            writeln!(text, "- Safety rule {index}.").unwrap();
-        }
-        text.push_str(
-            "\n## Commands\n\n- `cargo xtask verify fast`: the fast gate.\n\n\
-             ## Where things live\n\n| Need | Path |\n| --- | --- |\n| Docs | `docs/` |\n\n\
-             ## How to work\n\n1. Read the plan.\n",
-        );
-        text.push_str(extra);
-        text.push_str("\n## Done means\n\nThe report quotes the gate.\n");
-        text
-    }
-
-    fn check(test: &str, files: &[(&str, &str)]) -> (Fixture, Vec<Finding>, u64) {
-        let fixture = Fixture::new(test);
+    /// The path and the fix of each finding, and the count of files read.
+    fn check(name: &str, files: &[(&str, &str)]) -> (Vec<(String, String)>, u64) {
+        let fixture = Fixture::new(name);
         for (path, text) in files {
             fixture.write(path, text);
         }
-        let output = test_support::run(run, &fixture);
-        (fixture, output.findings, output.examined)
+        let output = test_support::run_project(run, &fixture);
+        let found = output.findings.into_iter().map(|finding| {
+            let path = finding.path.unwrap_or_default();
+            (path.display().to_string(), finding.fix)
+        });
+        (found.collect(), output.examined)
     }
 
-    fn fixes(findings: &[Finding]) -> Vec<&str> {
-        findings
-            .iter()
-            .map(|finding| finding.fix.as_str())
-            .collect()
+    /// The form of the map is the project's own: no title, long, a heading twice, no Safety.
+    #[test]
+    fn a_map_of_any_form_passes_by_default() {
+        let map = format!(
+            "Notes first.\n\n## Own\n\n## Own\n{}",
+            "- same\n".repeat(300)
+        );
+        let claude = format!("{CLAUDE}- same\n");
+        let nested = "A line.\n".repeat(90);
+        let files = [
+            ("AGENTS.md", map.as_str()),
+            ("CLAUDE.md", &claude),
+            ("crates/a/AGENTS.md", &nested),
+        ];
+        assert_eq!(check("agents_md_any_form", &files), (Vec::new(), 3));
     }
 
     #[test]
-    fn planted_agents_md_form_one() {
-        let text = agents(3, "").replace("## Safety\n\n", "");
-        let (_, findings, _) = check(
-            "planted_agents_md_form_one",
-            &[("AGENTS.md", &text), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["add the ## Safety section"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_form_two() {
-        let (_, findings, _) = check(
-            "planted_agents_md_form_two",
-            &[
-                ("AGENTS.md", &agents(3, "")),
-                ("CLAUDE.md", "# Claude\n\n@AGENTS.md\n"),
-            ],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["start CLAUDE.md with the line @AGENTS.md"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn clean_agents_md_passes() {
-        let (_, findings, examined) = check(
-            "clean_agents_md_passes",
-            &[
-                ("AGENTS.md", &agents(20 - 3, "")),
-                ("CLAUDE.md", CLAUDE),
-                ("crates/a/AGENTS.md", "# a\n\nThe a crate.\n"),
-            ],
-        );
-        assert_eq!(findings, []);
-        assert_eq!(examined, 3);
-    }
-
-    /// An `AGENTS.md` of exactly `total` lines, padded with numbered steps.
-    fn agents_of_length(total: usize) -> String {
-        let base = agents(3, "").lines().count();
-        let mut extra = String::new();
-        for index in 2..total.saturating_sub(base).saturating_add(2) {
-            writeln!(extra, "{index}. Step {index}.").unwrap();
+    fn a_claude_file_without_the_import_on_line_one_is_a_finding() {
+        for (name, claude) in [("late", "# Claude\n\n@AGENTS.md\n"), ("none", "Ours.\n")] {
+            let files = [("AGENTS.md", "# demo\n"), ("CLAUDE.md", claude)];
+            let (found, _) = check(&format!("agents_md_import_{name}"), &files);
+            let fix = "start CLAUDE.md with the line @AGENTS.md";
+            assert_eq!(found, [("CLAUDE.md".to_owned(), fix.to_owned())]);
         }
-        let text = agents(3, &extra);
-        assert_eq!(text.lines().count(), total);
-        text
     }
 
     #[test]
-    fn clean_agents_md_100_lines_pass() {
-        let (_, findings, _) = check(
-            "clean_agents_md_100_lines_pass",
-            &[("AGENTS.md", &agents_of_length(100)), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(findings, []);
-    }
-
-    #[test]
-    fn clean_agents_md_safety_20_lines_pass() {
-        let text = agents(18, "");
-        let (_, findings, _) = check(
-            "clean_agents_md_safety_20_lines_pass",
-            &[("AGENTS.md", &text), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(findings, []);
-    }
-
-    #[test]
-    fn planted_agents_md_second_safety_section() {
-        let text = agents(3, "\n## Safety\n\n- Again.\n");
-        let (_, findings, _) = check(
-            "planted_agents_md_second_safety_section",
-            &[("AGENTS.md", &text), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["keep one ## Safety section; merge the rules into it"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn repeated_code_lines_are_not_findings() {
-        let claude = format!("{CLAUDE}\n```text\ncargo xtask verify fast\n```\n");
-        let text = agents(3, "\n```text\ncargo xtask verify fast\n```\n");
-        let (_, findings, _) = check(
-            "agents_md_repeated_code_lines",
-            &[("AGENTS.md", &text), ("CLAUDE.md", &claude)],
-        );
-        assert_eq!(findings, []);
-    }
-
-    #[test]
-    fn planted_agents_md_101_lines() {
-        let text = agents_of_length(101);
-        let (_, findings, _) = check(
-            "planted_agents_md_101_lines",
-            &[("AGENTS.md", &text), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["cut AGENTS.md to 100 lines; move detail into the linked docs"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_sections_out_of_order() {
-        let text = agents(3, "")
-            .replace("## Commands\n", "## Placeholder\n")
-            .replace("## How to work\n", "## Commands\n")
-            .replace("## Placeholder\n", "## How to work\n");
-        let (_, findings, _) = check(
-            "planted_agents_md_sections_out_of_order",
-            &[("AGENTS.md", &text), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            [
-                "put the sections in this order: Safety, Commands, Where things live, How to work, \
-                 Rules easy to get wrong here, Done means"
-            ],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_repeated_line() {
-        let claude = format!("{CLAUDE}- Safety rule 1.\n");
-        let (_, findings, _) = check(
-            "planted_agents_md_repeated_line",
-            &[("AGENTS.md", &agents(3, "")), ("CLAUDE.md", &claude)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["remove the line; keep one copy in AGENTS.md"],
-            "{findings:?}"
-        );
-        assert_eq!(findings[0].line, Some(4));
-    }
-
-    #[test]
-    fn planted_agents_md_safety_21_lines() {
-        let (_, findings, _) = check(
-            "planted_agents_md_safety_21_lines",
-            &[("AGENTS.md", &agents(21 - 2, "")), ("CLAUDE.md", CLAUDE)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["cut the Safety section to 20 lines; link the rule instead"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_crate_file_41_lines() {
-        let crate_file = format!("# a\n\n{}", "A line.\n".repeat(39));
-        let (_, findings, _) = check(
-            "planted_agents_md_crate_file_41_lines",
-            &[
-                ("AGENTS.md", &agents(3, "")),
-                ("CLAUDE.md", CLAUDE),
-                ("crates/a/AGENTS.md", &crate_file),
-            ],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["cut this AGENTS.md to 40 lines; link the detail instead"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_claude_101_lines() {
-        let mut claude = String::from(CLAUDE);
-        for index in 0..98 {
-            writeln!(claude, "Claude note {index}.").unwrap();
-        }
-        let (_, findings, _) = check(
-            "planted_agents_md_claude_101_lines",
-            &[("AGENTS.md", &agents(3, "")), ("CLAUDE.md", &claude)],
-        );
-        assert_eq!(
-            fixes(&findings),
-            ["cut CLAUDE.md to 100 lines; keep shared lines in AGENTS.md"],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_agents_md_override_file() {
-        let (_, findings, _) = check(
-            "planted_agents_md_override_file",
-            &[
-                ("AGENTS.md", &agents(3, "")),
-                ("CLAUDE.md", CLAUDE),
-                ("AGENTS.override.md", "# override\n"),
-                ("crates/a/AGENTS.override.md", "# override\n"),
-            ],
-        );
-        let paths: Vec<_> = findings
-            .iter()
-            .map(|finding| (finding.qm.as_str(), finding.path.as_deref()))
-            .collect();
-        assert_eq!(
-            fixes(&findings),
-            [
-                "delete AGENTS.override.md; Codex reads it in place of AGENTS.md",
-                "delete AGENTS.override.md; Codex reads it in place of AGENTS.md"
-            ],
-            "{findings:?}"
-        );
-        assert_eq!(
-            paths,
-            [
-                ("QM-96", Some(Path::new("AGENTS.override.md"))),
-                ("QM-96", Some(Path::new("crates/a/AGENTS.override.md")))
-            ],
-            "{findings:?}"
+    fn an_override_file_is_a_finding_at_any_depth() {
+        let files = [
+            ("AGENTS.md", "# demo\n"),
+            ("CLAUDE.md", CLAUDE),
+            ("AGENTS.override.md", "# override\n"),
+            ("crates/a/AGENTS.override.md", "# override\n"),
+        ];
+        let (found, _) = check("agents_md_override", &files);
+        let paths: Vec<&str> = found.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(paths, ["AGENTS.override.md", "crates/a/AGENTS.override.md"]);
+        assert!(
+            found
+                .iter()
+                .all(|(_, fix)| fix.starts_with("delete AGENTS.override.md"))
         );
     }
 
     #[test]
     fn missing_files_are_findings() {
-        let (_, findings, examined) = check("agents_md_missing_files", &[("README.md", "x\n")]);
+        let (found, examined) = check("agents_md_missing_files", &[("README.md", "x\n")]);
+        let paths: Vec<&str> = found.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!((paths, examined), (vec!["AGENTS.md", "CLAUDE.md"], 0));
+    }
+
+    /// A project that sets limits or required sections keeps them, at the limit and one above.
+    #[test]
+    fn limits_and_sections_count_when_the_project_sets_them() {
+        let run = |name: &str, map: &str, nested: &str| {
+            let files = [
+                ("harness/project.toml", LIMITS),
+                ("AGENTS.md", map),
+                ("CLAUDE.md", CLAUDE),
+                ("a/AGENTS.md", nested),
+            ];
+            let (found, _) = check(name, &files);
+            found.into_iter().map(|(_, fix)| fix).collect::<Vec<_>>()
+        };
+        let within = run("agents_md_within", "# d\n\n\n## Safety\n\n- a\n", "1\n2\n");
+        assert_eq!(within, Vec::<String>::new());
+        let above = run(
+            "agents_md_above",
+            "# d\n\n\n## Safety\n\n- a\n- b\n",
+            "1\n2\n3\n",
+        );
         assert_eq!(
-            fixes(&findings),
+            above,
             [
-                "add AGENTS.md with the sections Safety, Commands, Where things live, How to work, \
-                 Rules easy to get wrong here (optional), Done means, in this order",
-                "add CLAUDE.md whose first line is @AGENTS.md"
+                "cut AGENTS.md to 6 lines; move detail into the linked docs",
+                "cut the Safety section to 3 lines; link the rule instead",
+                "cut this AGENTS.md to 2 lines; link the detail instead",
             ]
         );
-        assert_eq!(examined, 0);
+        let missing = run("agents_md_no_section", "# d\n", "1\n");
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        assert!(missing[0].contains("`[agents] sections`"), "{missing:?}");
     }
 }

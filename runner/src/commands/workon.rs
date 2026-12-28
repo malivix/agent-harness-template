@@ -13,6 +13,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::git::{self, worktree};
 use crate::{jj, repo};
 
+mod build_output;
 mod workspace;
 
 pub(super) const USAGE: &str =
@@ -166,6 +167,7 @@ fn create_at(
         )));
     }
     let start = start_of(root, from)?;
+    let output = build_output::BuildOutput::lock(root);
     // `git worktree add` can read half-written files of another one, or of a removal, and fail.
     let lock = git::lock_worktrees(root)?;
     if jj::is_workspace(root) {
@@ -190,6 +192,9 @@ fn create_at(
     } else {
         format!("workon: created branch {full} from {start}")
     }];
+    if output.is_some_and(|output| output.give(path)) {
+        lines.push("workon: has the build output of the main checkout".to_owned());
+    }
     lines.extend(run_setup(root, path));
     lines.push(path.display().to_string());
     Ok(Report {

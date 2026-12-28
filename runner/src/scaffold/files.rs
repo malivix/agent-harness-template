@@ -4,8 +4,8 @@
 //! fills ([`crate::sync::AGENTS_TEMPLATE`]); `template/CLAUDE.md` is left to sync. A link is
 //! installed as a link. A pack installs its `[files]` (a file under `files/` has its
 //! `{{key}}` placeholders filled from `harness/project.toml`), its standards under
-//! `docs/standards/<pack>/` (ruling R-2), its rules under `.claude/rules/`, and its `[merge]`
-//! fragments.
+//! `docs/standards/<pack>/` (ruling R-2) when the project has the pack `standards`, its rules under
+//! `.claude/rules/`, and its `[merge]` fragments.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -15,7 +15,10 @@ use super::manifest::Manifest;
 use super::source::Source;
 use super::{fragments, io_error, relative};
 use crate::exit::HarnessError;
-use crate::pack::{Pack, Target};
+use crate::pack::Pack;
+
+/// The pack with the rule files. Only a project that has it gets those of its language packs.
+const STANDARDS: &str = "standards";
 
 /// What an item installs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,13 +83,15 @@ pub(crate) fn desired_with_project(
     let refs: Vec<&Pack> = packs.iter().collect();
     let mut items = template_items(source, &manifest)?;
     let lock = super::lock::Lock::load(root)?;
+    let standards = names.iter().any(|name| name == STANDARDS);
     for pack in refs {
         // A file the lock holds is this install's own: an upgrade keeps it.
         let held = |to: &str| lock.as_ref().is_some_and(|lock| lock.entry(to).is_some());
         let new = !super::detect::detected_under(pack, root);
         items.extend(
-            pack_items(&[pack], root, &raw, &project.project.runner)?
+            pack_items(&[pack], &raw, &project.project.runner)?
                 .into_iter()
+                .filter(|item| standards || !item.path.starts_with("docs/standards/"))
                 .filter(|item| new || held(&item.path) || !pack.meta.new_only.contains(&item.path))
                 .map(|item| as_local(&manifest, item)),
         );
@@ -163,19 +168,13 @@ fn walk(dir: &Path) -> Result<Vec<(String, Body)>, HarnessError> {
 /// [`HarnessError::Config`] for a placeholder the project file lacks.
 pub fn pack_items(
     packs: &[&Pack],
-    root: &Path,
     raw: &toml::Table,
     runner: &str,
 ) -> Result<Vec<Item>, HarnessError> {
     let mut out = Vec::new();
     for pack in packs {
         let name = &pack.meta.name;
-        for (from, target) in &pack.files {
-            let to = match target {
-                Target::Path(to) => to,
-                Target::When { to, when_dir } if root.join(when_dir).is_dir() => to,
-                Target::When { .. } => continue,
-            };
+        for (from, to) in &pack.files {
             let mut bytes = read(&pack.dir.join(from))?;
             if from.starts_with("files/")
                 && let Ok(text) = String::from_utf8(bytes.clone())

@@ -29,6 +29,8 @@ pub struct Verdict {
     pub warned: Vec<(String, String)>,
     /// The checks that somebody asked for and that did not run.
     pub not_run: Vec<String>,
+    /// The tool of at least one of them is missing, so the run does not end with 0.
+    pub has_missing_tools: bool,
     /// How many checks passed, with or without warnings.
     pub passed: usize,
     /// How long the run took.
@@ -79,7 +81,9 @@ impl Verdict {
         }
         if !self.not_run.is_empty() {
             let number = count(self.not_run.len(), "check");
-            return format!("verify incomplete: {number} did not run ({left}); {passed}");
+            let is_red = self.has_missing_tools && self.ending != Ending::OnlyReported;
+            let start = if is_red { "error: " } else { "" };
+            return format!("{start}verify incomplete: {number} did not run ({left}); {passed}");
         }
         let ran = format!("{} in {wall:.1} s", count(self.passed, "check"));
         if self.warned.is_empty() {

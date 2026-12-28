@@ -45,6 +45,7 @@ pub mod snapshot;
 pub mod store;
 pub mod swap;
 pub mod sync;
+pub(crate) mod together;
 pub mod trailers;
 pub mod user_settings;
 pub mod vcs;

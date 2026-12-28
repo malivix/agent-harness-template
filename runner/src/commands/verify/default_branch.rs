@@ -278,7 +278,6 @@ fn gates_at(root: &Path, name: &str, commit: &git::ObjectId) -> Result<DefaultCo
         },
         other @ (HarnessError::Usage(_)
         | HarnessError::PendingCopy(_)
-        | HarnessError::Unmet(_)
         | HarnessError::Environment { .. }) => other,
     })?;
     if file.default_branch == name {

@@ -14,7 +14,7 @@ pub mod commits;
 pub(crate) mod doc_text;
 pub mod duplicates;
 pub mod generated_drift;
-mod inventory_checkout;
+pub(crate) mod inventory_checkout;
 pub mod links;
 pub mod measures;
 pub mod members;

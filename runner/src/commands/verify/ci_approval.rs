@@ -7,7 +7,7 @@ use super::event_file::EventHeads;
 use crate::checks::Approval;
 use crate::exit::HarnessError;
 use crate::git;
-use crate::github::{self, CodeOwners, PullRequest};
+use crate::github::{self, CodeOwners, PullRequest, Review};
 
 /// What the checkout must agree with: the `GITHUB_SHA` value and the text of the event file at
 /// `GITHUB_EVENT_PATH`, `None` when it cannot be read.
@@ -18,6 +18,9 @@ pub(super) struct Checkout<'a> {
 
 /// The [`Approval`] of a `--ci` run on a pull request ref, else `None`.
 ///
+/// When GitHub does not answer, the run goes on: nothing is approved, and only a finding that needs
+/// an approval fails.
+///
 /// The pull request comes from `GITHUB_REF` and `GITHUB_REPOSITORY` in `vars`. The code
 /// owners come from `.github/CODEOWNERS` at the merge base, so a branch cannot add its own
 /// approver. The head comes from [`head_of`]. With no merge base no path has an owner, and
@@ -25,7 +28,7 @@ pub(super) struct Checkout<'a> {
 ///
 /// # Errors
 ///
-/// Returns the error of [`github::reviews`] or of git.
+/// Returns the error of git.
 pub(super) fn read(
     root: &Path,
     vars: &[(OsString, OsString)],
@@ -39,21 +42,38 @@ pub(super) fn read(
     let Some(pull) = PullRequest::from_ref(github_ref, repository) else {
         return Ok(None);
     };
-    let reviews = github::reviews(root, &pull)?;
-    let owners = match merge_base {
-        Some(base) => github::code_owners(root, base)?,
-        None => CodeOwners::default(),
-    };
     let checkout = Checkout {
         github_sha: var("GITHUB_SHA"),
         event,
     };
-    let head = head_of(root, &checkout)?;
-    Ok(Some(Approval {
+    with_reviews(root, merge_base, &checkout, github::reviews(root, &pull)).map(Some)
+}
+
+/// The approval facts beside the reviews that GitHub gave, or its error.
+fn with_reviews(
+    root: &Path,
+    merge_base: Option<&str>,
+    checkout: &Checkout<'_>,
+    reviews: Result<Vec<Review>, HarnessError>,
+) -> Result<Approval, HarnessError> {
+    let (reviews, unread) = match reviews {
+        Ok(reviews) => (reviews, None),
+        Err(HarnessError::Environment { what, .. }) => {
+            (Vec::new(), Some(format!("GitHub gave no reviews: {what}")))
+        }
+        Err(error) => return Err(error),
+    };
+    let owners = match merge_base {
+        Some(base) => github::code_owners(root, base)?,
+        None => CodeOwners::default(),
+    };
+    Ok(Approval {
         reviews,
         owners,
-        head,
-    }))
+        head: head_of(root, checkout)?,
+        unread,
+        title: title_of(checkout.event),
+    })
 }
 
 /// The [`Approval`] of a `--ci` run on a pull request ref when only `commits` reads it, else
@@ -84,7 +104,13 @@ pub(super) fn read_head(
         reviews: Vec::new(),
         owners: CodeOwners::default(),
         head: head_of(root, &checkout)?,
+        unread: None,
+        title: title_of(event),
     }))
+}
+
+fn title_of(event: Option<&str>) -> Option<String> {
+    EventHeads::parse(event?)?.title
 }
 
 /// The pull request head an approval must name, or why it is unknown.
@@ -284,11 +310,34 @@ mod tests {
             reviews: Vec::new(),
             owners: CodeOwners::default(),
             head: Ok(tip),
+            unread: None,
+            title: None,
         };
         assert_eq!(
             read_head(fixture.root(), &pull_vars(&merge), Some(&text)).unwrap(),
             Some(expected)
         );
+    }
+
+    /// All checks ran for nothing when GitHub did not answer one request.
+    #[test]
+    fn an_outage_of_github_stops_no_run() {
+        let fixture = merged("an_outage_of_github_stops_no_run", "main", "feat/x");
+        let (tip, merge) = (rev(&fixture, "feat/x"), rev(&fixture, "HEAD"));
+        let text = event(&tip);
+        let checkout = Checkout {
+            github_sha: Some(&merge),
+            event: Some(&text),
+        };
+        let outage = Err(HarnessError::Environment {
+            what: "`gh api` failed: HTTP 502".to_owned(),
+            install: String::new(),
+        });
+        let given = with_reviews(fixture.root(), None, &checkout, outage).unwrap();
+        assert_eq!(given.head, Ok(tip));
+        assert_eq!(given.reviews, []);
+        let why = "GitHub gave no reviews: `gh api` failed: HTTP 502";
+        assert_eq!(given.unread.as_deref(), Some(why));
     }
 
     #[test]

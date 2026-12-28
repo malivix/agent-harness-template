@@ -35,6 +35,11 @@ impl Renewal {
         self.text.is_some()
     }
 
+    /// The path of the map and its new text, when a section changes.
+    pub(super) fn map(&self) -> (&str, Option<&str>) {
+        (&self.path, self.text.as_deref())
+    }
+
     pub(super) fn apply(&self, root: &Path) -> Result<(), HarnessError> {
         match &self.text {
             Some(text) => crate::sync::write_inside(root, &self.path, text),
@@ -67,7 +72,10 @@ pub(super) fn plan(
     ];
     // A project can have no map, or one that is no text. A source can be older than the list.
     let [Ok(current), Ok(template), Ok(shipped)] = files.map(std::fs::read_to_string) else {
-        return Ok(Renewal::default());
+        return Ok(Renewal {
+            path,
+            ..Renewal::default()
+        });
     };
     let runner = &project.project.runner;
     let template = template.replace("{{runner}}", runner);
@@ -191,7 +199,7 @@ mod tests {
     fn every_section_of_the_template_is_in_the_list() {
         let template = TEMPLATE.replace("{{runner}}", "harness");
         let found = sections(&template);
-        assert!(found.len() >= 3, "{found:?}");
+        assert!(!found.is_empty(), "{found:?}");
         for (heading, range) in found {
             let wanted = row(&heading, body(&template, &range), "harness");
             assert!(

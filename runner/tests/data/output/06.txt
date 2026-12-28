@@ -3,5 +3,5 @@ error[py-security]: did not run: ruff 0.17.6 is not installed
 error[py-types]: did not run: mypy 2.4.1 is not installed
   = note: looked in .harness/tools/bin
   = help: install the tools: `harness tools install`
-error: verify did not run: 3 checks cannot start without their tools (py-lint, py-security, py-types)
+error: verify incomplete: 3 checks did not run (py-lint, py-security, py-types); 2 checks passed in 0.3 s
 exit code: 4

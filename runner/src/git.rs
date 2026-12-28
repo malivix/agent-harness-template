@@ -17,6 +17,7 @@ pub use commit::Commit;
 
 mod ignore_rule;
 pub mod partial;
+pub(crate) mod reader;
 pub(crate) mod staged;
 pub mod worktree;
 pub use ignore_rule::IgnoreRule;
@@ -181,6 +182,38 @@ pub(crate) fn start_error(error: &std::io::Error) -> HarnessError {
     environment(format!("git did not run: {error}"))
 }
 
+/// A Git that runs beside the caller, which asks for the answer later.
+#[derive(Debug)]
+pub(crate) struct Started {
+    root: PathBuf,
+    args: Vec<String>,
+    answer: std::thread::JoinHandle<std::io::Result<Output>>,
+}
+
+impl Started {
+    fn new(root: &Path, args: &[&str]) -> Result<Self, HarnessError> {
+        let mut git = command(root, Index::Drop);
+        git.args(args);
+        // The thread empties the pipe, so that Git ends also when nobody asks.
+        let answer = std::thread::Builder::new().spawn(move || git.output());
+        Ok(Self {
+            root: root.to_owned(),
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            answer: answer.map_err(|error| start_error(&error))?,
+        })
+    }
+
+    /// The answer as [`run_ok`] gives it.
+    fn text(self) -> Result<String, HarnessError> {
+        let output = match self.answer.join() {
+            Ok(output) => output.map_err(|error| start_error(&error))?,
+            Err(panic) => std::panic::resume_unwind(panic),
+        };
+        let args: Vec<&str> = self.args.iter().map(String::as_str).collect();
+        output_text(&self.root, &args, &output)
+    }
+}
+
 /// Runs git and returns stdout. A non-zero exit is an error.
 fn run_ok(root: &Path, args: &[&str]) -> Result<String, HarnessError> {
     output_text(root, args, &run(root, args)?)
@@ -211,6 +244,9 @@ fn reject_option(rev: &str) -> Result<(), HarnessError> {
 /// The commit SHA that `rev` names, or `None` when it names no commit.
 fn resolve(root: &Path, rev: &str) -> Result<Option<String>, HarnessError> {
     let spec = format!("{rev}^{{commit}}");
+    if let Some([answer]) = reader::ids(root, std::slice::from_ref(&spec)).as_deref() {
+        return Ok(answer.id().map(str::to_owned));
+    }
     let output = run(root, &["rev-parse", "--verify", "--quiet", &spec])?;
     let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     Ok((output.status.success() && !sha.is_empty()).then_some(sha))
@@ -225,7 +261,12 @@ pub(crate) fn resolve_all<const N: usize>(
     for rev in revs {
         reject_option(rev)?;
     }
-    let specs = revs.map(|rev| format!("{rev}^{{commit}}\n"));
+    let specs = revs.map(|rev| format!("{rev}^{{commit}}"));
+    if let Some(answers) = reader::ids(root, &specs) {
+        let mut ids = answers.iter().map(|answer| answer.id().map(str::to_owned));
+        return Ok(revs.map(|_| ids.next().flatten()));
+    }
+    let specs = specs.map(|spec| spec + "\n");
     let mut child = command(root, Index::Drop)
         .args(["cat-file", "--batch-check=%(objectname)"])
         .stdin(std::process::Stdio::piped())
@@ -255,26 +296,39 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
     Ok(text.split_whitespace().count().saturating_sub(1))
 }
 
-/// Check the exact preview and both parents, then prove that the base is
-/// still on the target branch. Compare event commit IDs to Git output.
+/// The commits of a pull request preview: what it is compared with, and where its target is now.
+pub(crate) struct PreviewTarget {
+    /// The first parent of the preview.
+    pub(crate) base: ObjectId,
+    /// The tip of the target branch.
+    pub(crate) tip: ObjectId,
+}
+
+/// The target of the preview that is checked out, or `None` when it is not the preview of `head`
+/// onto `branch`: `HEAD` is `preview`, its second and last parent is `head`, and its first parent
+/// is on the target branch. The event can name an older commit of that branch, because the forge
+/// builds the preview later than it notes the base. So Git says what the first parent is.
 pub(crate) fn preview_target(
     root: &Path,
     branch: &str,
     preview: &str,
-    base: &str,
     head: &str,
-) -> Result<Option<ObjectId>, HarnessError> {
-    let parents = run_ok(root, &["rev-list", "--parents", "-n", "1", "HEAD"])?;
-    if !parents.split_whitespace().eq([preview, base, head]) {
-        return Ok(None);
-    }
-    let Some(tip) = branch_tip(root, branch)? else {
+) -> Result<Option<PreviewTarget>, HarnessError> {
+    let line = run_ok(root, &["rev-list", "--parents", "-n", "1", "HEAD"])?;
+    let mut names = line.split_whitespace();
+    let (Some(checkout), Some(first), Some(second), None) =
+        (names.next(), names.next(), names.next(), names.next())
+    else {
         return Ok(None);
     };
-    if tip.as_str() == base {
-        return Ok(Some(tip));
+    if checkout != preview || second != head {
+        return Ok(None);
     }
-    Ok(is_ancestor(root, base, tip.as_str())?.then_some(tip))
+    let (Some(base), Some(tip)) = (ObjectId::parse(first), branch_tip(root, branch)?) else {
+        return Ok(None);
+    };
+    let is_on_target = base == tip || is_ancestor(root, base.as_str(), tip.as_str())?;
+    Ok(is_on_target.then_some(PreviewTarget { base, tip }))
 }
 
 /// True when `tip` holds the commit `sha`, or is that commit.
@@ -294,34 +348,6 @@ pub(crate) fn is_ancestor(root: &Path, sha: &str, tip: &str) -> Result<bool, Har
             "git could not check the history of {tip}: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ))),
-    }
-}
-
-/// True while a merge of only the default branch `branch` into `HEAD` waits for its commit.
-///
-/// # Errors
-///
-/// As [`is_ancestor`].
-pub(crate) fn merges_default_branch(root: &Path, branch: &str) -> Result<bool, HarnessError> {
-    // The file has one line for each merged commit. As a revision the name gives only the first.
-    let path = own_dir(root)?.join("MERGE_HEAD");
-    let heads = match std::fs::read_to_string(&path) {
-        Ok(heads) => heads,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => {
-            return Err(environment(format!(
-                "cannot read {}: {error}",
-                path.display()
-            )));
-        }
-    };
-    let mut heads = heads.lines();
-    let (Some(merged), None) = (heads.next(), heads.next()) else {
-        return Ok(false);
-    };
-    match branch_tip(root, branch)? {
-        Some(tip) => is_ancestor(root, merged, tip.as_str()),
-        None => Ok(false),
     }
 }
 
@@ -705,26 +731,6 @@ fn allow_patterns(command: &mut Command) -> &mut Command {
     command
 }
 
-/// The paths of the change a `git commit` is about to make: `git diff --cached --name-only`.
-/// Empty when git fails or nothing is staged. For `--amend` this is the staged change only: the
-/// `commit-msg` hook cannot tell an amend from a new commit, so the paths of `HEAD` are not
-/// added.
-#[must_use]
-pub fn staged_paths(root: &Path) -> Vec<PathBuf> {
-    run_ok(
-        root,
-        &[
-            "diff",
-            "--cached",
-            "--name-only",
-            "-z",
-            "--no-renames",
-            "--",
-        ],
-    )
-    .map_or_else(|_| Vec::new(), |text| paths(&text).collect())
-}
-
 /// The `HEAD` commit, and whether the checkout at `root` has no staged, unstaged or untracked
 /// change, from one `git status --porcelain`. An ignored file is not a change. So a file hidden by
 /// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.
@@ -734,6 +740,11 @@ pub fn staged_paths(root: &Path) -> Vec<PathBuf> {
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails.
 pub fn head_and_clean(root: &Path) -> Result<(Option<String>, bool), HarnessError> {
+    head_and_clean_of(start_status(root)?)
+}
+
+/// Asks what [`head_and_clean_of`] answers.
+pub(crate) fn start_status(root: &Path) -> Result<Started, HarnessError> {
     let args = [
         "status",
         "--porcelain=v2",
@@ -742,7 +753,12 @@ pub fn head_and_clean(root: &Path) -> Result<(Option<String>, bool), HarnessErro
         "-z",
         "--untracked-files=all",
     ];
-    let text = run_ok(root, &args)?;
+    Started::new(root, &args)
+}
+
+/// As [`head_and_clean`], for a `status` that was started before.
+pub(crate) fn head_and_clean_of(status: Started) -> Result<(Option<String>, bool), HarnessError> {
+    let text = status.text()?;
     let mut fields = text.split_terminator('\0');
     let head = fields.clone().find_map(|field| {
         let id = field.strip_prefix("# branch.oid ")?;
@@ -941,6 +957,8 @@ fn changes_with_index(
         rev
     };
     let args = [&diff[..], &[rev, "--"]].concat();
+    // The two questions do not depend on each other, so Git answers them at the same time.
+    let untracked = Started::new(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
     let output = run(root, &args)?;
     let is_unborn = base.is_none() && !output.status.success() && resolve(root, "HEAD")?.is_none();
     let text = if is_unborn {
@@ -949,8 +967,7 @@ fn changes_with_index(
         output_text(root, &args, &output)?
     };
     found.extend(paths(&text));
-    let untracked = run_ok(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
-    found.extend(paths(&untracked));
+    found.extend(paths(&untracked.text()?));
     Ok(found.into_iter().collect())
 }
 
@@ -961,6 +978,11 @@ fn changes_with_index(
 ///
 /// Returns [`HarnessError::Environment`] when git fails.
 pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
+    ignored_of(start_ignored(root)?)
+}
+
+/// Asks what [`ignored_of`] answers.
+pub(crate) fn start_ignored(root: &Path) -> Result<Started, HarnessError> {
     let list = [
         "ls-files",
         "-z",
@@ -969,7 +991,12 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
         "--exclude-standard",
         "--directory",
     ];
-    let found = run_ok(root, &list)?;
+    Started::new(root, &list)
+}
+
+/// As [`ignored`], for a list that was started before.
+pub(crate) fn ignored_of(listed: Started) -> Result<Vec<PathBuf>, HarnessError> {
+    let found = listed.text()?;
     Ok(paths(&found)
         .filter(|path| !path.starts_with(".jj"))
         .collect())
@@ -1022,10 +1049,17 @@ fn kept_files() -> std::sync::MutexGuard<'static, KeptFiles> {
 fn read_at(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
     reject_option(rev)?;
     let object = format!("{rev}^{{commit}}:{path}");
+    let kept = reader::file(root, object.clone());
+    if let Some(reader::Answer::Object { text, .. }) = kept {
+        return Ok(Some(String::from_utf8_lossy(&text).into_owned()));
+    }
     // Read first: a present file needs no other call.
     let read = ["cat-file", "blob", &object];
-    let output = run(root, &read)?;
-    if !output.status.success() {
+    let mut output = match kept {
+        Some(_) => None,
+        None => Some(run(root, &read)?),
+    };
+    if output.as_ref().is_none_or(|own| !own.status.success()) {
         // One call says both that the commit is there and that the path is not.
         let commit = format!("{rev}^{{commit}}");
         let list = ["ls-tree", "--full-tree", "--name-only", &commit, "--", path];
@@ -1040,6 +1074,10 @@ fn read_at(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harness
             )));
         }
     }
+    let output = match output.take() {
+        Some(output) => output,
+        None => run(root, &read)?,
+    };
     output_text(root, &read, &output).map(Some)
 }
 
@@ -1121,6 +1159,15 @@ pub(crate) fn tree_path_command(
 /// such as a broken `.git` file.
 pub fn tracked_files(root: &Path) -> Result<BTreeSet<PathBuf>, HarnessError> {
     tracked_in_folders(root, std::iter::empty())
+}
+
+/// Each tracked file with its mode and ID, and the name of each new file that git does not ignore,
+/// as `git ls-files -s -o -z` prints them.
+pub(crate) fn index_and_new(root: &Path) -> Result<Vec<u8>, HarnessError> {
+    let args = ["ls-files", "-s", "-o", "--exclude-standard", "-z"];
+    let output = run(root, &args)?;
+    output_text(root, &args, &output)?;
+    Ok(output.stdout)
 }
 
 /// True when git tracks `path` or a file in it. False for a path outside the checkout.

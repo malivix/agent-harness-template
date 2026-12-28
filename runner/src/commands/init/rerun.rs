@@ -130,10 +130,9 @@ fn a_failed_init_runs_again_and_loses_nothing() {
     std::fs::remove_dir(fixture.root().join("harness/harness.lock")).unwrap();
     init(&fixture).unwrap();
     assert_ours(&fixture);
-    assert!(read(&fixture, &format!("{CI}.harness-new")).contains("verify fast"));
+    assert!(read(&fixture, &format!("{CI}.harness-new")).contains("verify --ci"));
     let file = read(&fixture, "harness/project.toml");
     assert!(file.contains("\"Read(./prod/**)\""), "{file}");
-    assert!(file.contains("\"Testing\""), "{file}");
     assert!(!fixture.root().join(".harness").exists());
     sync_in(fixture.root(), Mode::Write).unwrap();
     assert_ours(&fixture);
@@ -197,7 +196,7 @@ fn nested_init_keeps_the_parent_out_of_generated_ci() {
     let (parent, _) = make_nested_project("init_nested_ci");
     let child = parent.root().join("child");
     let ci = std::fs::read_to_string(child.join(CI)).unwrap();
-    assert!(ci.contains("harness verify fast --ci") && !ci.contains("outer-only"));
+    assert!(ci.contains("harness verify --ci") && !ci.contains("outer-only"));
     let owners = std::fs::read_to_string(child.join(".github/CODEOWNERS")).unwrap();
     assert!(owners.contains("@me") && !owners.contains("outer-owner"));
 }

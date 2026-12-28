@@ -233,7 +233,7 @@ class TargetRunner(unittest.TestCase):
         result = self.run_script("--jobs", "1")
         self.assertEqual(result.returncode, 101)
         self.assertIn("plain cargo test", result.stdout)
-        self.assertEqual(self.calls(), ["test --locked --offline"])
+        self.assertEqual(self.calls(), ["test --no-fail-fast --locked --offline"])
 
     def test_a_target_that_cannot_run_fails_the_run(self):
         self.target("demo", "lib")

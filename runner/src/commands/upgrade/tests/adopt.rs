@@ -3,7 +3,8 @@
 
 use super::*;
 
-const MOVED: &str = "version = 1\n[[adopt_pack]]\npack = \"extra\"\n";
+const MOVED: &str = "version = 1\n[[adopt_pack]]\npack = \"extra\"\n\
+                     held = \"docs/rules/a.md\"\n";
 
 const EXTRA: &str = "version = 1\n[pack]\nname = \"extra\"\nversion = \"0.1.0\"\n\
                      description = \"Moved docs.\"\n[files]\n\
@@ -187,7 +188,7 @@ fn adopt_pack_skips_a_project_without_the_files() {
 
 /// Copies the folder `from` to `to`, links as links.
 #[cfg(unix)]
-fn copy_tree(from: &Path, to: &Path) {
+pub(super) fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap().flatten() {
         let (path, target) = (entry.path(), to.join(entry.file_name()));
@@ -216,10 +217,7 @@ fn template_before(fixture: &Fixture, moved: &[&str]) -> Source {
     }
     for name in moved {
         let pack = crate::pack::load(&shipped.join("packs"), name).unwrap();
-        for (from, target) in &pack.files {
-            let crate::pack::Target::Path(to) = target else {
-                panic!("{from}: the {name} pack installs each file at one path");
-            };
+        for (from, to) in &pack.files {
             let to = old.join("template").join(to);
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             std::fs::copy(pack.dir.join(from), to).unwrap();
@@ -236,8 +234,7 @@ fn template_before_the_pack(fixture: &Fixture) -> Source {
 }
 
 /// A project made by the template before the move, with one standards file edited, upgrades
-/// to the shipped template with no removal, and each of the 18 moved files byte-identical. The
-/// pack is added; `agent-conduct.md` stays a template file and takes its new text.
+/// to the shipped template with no removal, and each moved file byte-identical. The pack is added.
 #[cfg(unix)]
 #[test]
 fn the_standards_move_removes_no_file_from_an_adopted_project() {
@@ -285,9 +282,7 @@ fn the_standards_move_removes_no_file_from_an_adopted_project() {
     let after = standards(&root);
     assert_eq!(after.len(), 19, "{applied}");
     for (name, bytes) in &before {
-        if name != "agent-conduct.md" {
-            assert_eq!(after.get(name), Some(bytes), "{name} changed");
-        }
+        assert_eq!(after.get(name), Some(bytes), "{name} changed");
     }
     assert!(!root.join("docs/standards/code.md.harness-new").exists());
     let lock = Lock::load(&root).unwrap().unwrap();
@@ -296,45 +291,16 @@ fn the_standards_move_removes_no_file_from_an_adopted_project() {
         let class = lock
             .entry(&format!("docs/standards/{name}"))
             .map(|entry| entry.class);
-        let want = if name == "agent-conduct.md" {
-            Class::Template
-        } else {
-            Class::Pack
-        };
-        assert_eq!(class, Some(want), "{name}");
+        assert_eq!(class, Some(Class::Pack), "{name}");
     }
     let again = run_in(&root, &new, Mode::Check).unwrap();
     assert_eq!(again.code, ExitCode::Success, "{}", planned(&again));
 }
 
-/// A new project gets only `agent-conduct.md` of the standards, and an upgrade does not add
-/// the pack to it.
-#[test]
-fn a_new_project_gets_agent_conduct_only_and_keeps_its_packs() {
-    let fixture = Fixture::new("upgrade_standards_new");
-    let source = core_project(&fixture);
-    let names: Vec<String> = std::fs::read_dir(fixture.root().join("docs/standards"))
-        .unwrap()
-        .flatten()
-        .filter(|entry| entry.path().is_file())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, ["agent-conduct.md"]);
-    let report = run_in(fixture.root(), &source, Mode::Apply).unwrap();
-    assert!(!planned(&report).contains("adopt"), "{}", planned(&report));
-    let lock = Lock::load(fixture.root()).unwrap().unwrap();
-    assert_eq!(lock.packs, ["core"]);
-}
-
 /// The install paths of the shipped docs pack.
 fn docs_paths() -> Vec<String> {
     let pack = crate::pack::load(&source::built_in().join("packs"), "docs").unwrap();
-    pack.files
-        .values()
-        .map(|target| match target {
-            crate::pack::Target::Path(to) | crate::pack::Target::When { to, .. } => to.clone(),
-        })
-        .collect()
+    pack.files.into_values().collect()
 }
 
 /// The bytes of each of `paths` under `root`; `None` for a missing file.
@@ -366,7 +332,7 @@ fn the_docs_move_removes_no_file_from_an_adopted_project() {
     fixture.write("app/docs/improve.md", "# our own improvement notes\n");
     fixture.write("app/ARCHITECTURE.md", "# our architecture\n");
     let paths = docs_paths();
-    assert_eq!(paths.len(), 24);
+    assert_eq!(paths.len(), 25);
     let before = contents(&root, &paths);
     assert!(
         before.iter().all(|(_, bytes)| bytes.is_some()),
@@ -432,10 +398,8 @@ fn a_project_two_moves_behind_adopts_both_packs() {
     init::run_in(&root, &options).unwrap();
     let standards = crate::pack::load(&source::built_in().join("packs"), "standards").unwrap();
     let mut paths = docs_paths();
-    paths.extend(standards.files.values().map(|target| match target {
-        crate::pack::Target::Path(to) | crate::pack::Target::When { to, .. } => to.clone(),
-    }));
-    assert_eq!(paths.len(), 42);
+    paths.extend(standards.files.into_values());
+    assert_eq!(paths.len(), 46);
     let before = contents(&root, &paths);
 
     let new = source::open(&source::built_in()).unwrap();
@@ -469,7 +433,6 @@ fn a_new_project_gets_the_docs_scaffolding_only_when_asked() {
         .filter(|path| fixture.root().join(path).exists())
         .collect();
     assert!(found.is_empty(), "{found:?}");
-    assert!(fixture.root().join("docs/owner-queue.md").is_file());
     let report = run_in(fixture.root(), &source, Mode::Apply).unwrap();
     assert!(!planned(&report).contains("adopt"), "{}", planned(&report));
 

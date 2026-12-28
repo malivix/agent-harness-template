@@ -148,13 +148,6 @@ owner = "malivix"
 last_checked = "2026-12-02"
 
 [[component]]
-id = "gate-test-all"
-kind = "gate-step"
-why = "A change breaks a test in a crate the changed-crates scope of the fast tier did not run."
-owner = "malivix"
-last_checked = "2026-12-02"
-
-[[component]]
 id = "gate-deps-policy"
 kind = "gate-step"
 why = "A dependency with a banned licence, a banned crate or an unknown source enters the lock file."

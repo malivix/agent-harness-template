@@ -54,7 +54,7 @@ These limits lack evidence. An ADR can lower QM-10 to 60 and QM-12 to 4.
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-38 | Failed tests in one run with zero retries. A test past its kill limit fails | tests | fast (changed units), full (all units) | gate | 0 | `test`, `test-all` |
+| QM-38 | Failed tests in one run with zero retries. A test that never ends fails | tests | fast (changed units) | gate | 0 | `test` |
 | QM-40 | A test that is gone, an assertion that is gone or compares something else, or a new skip, with no `Test-change:` trailer | harness, git | fast | report | 0 | `test-integrity` |
 | QM-40.disclosed | The same, with the trailer | harness, git | fast | report | none | `test-integrity` |
 | QM-40 | A test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base | the lister | full | report | 0 | `test-lists` |
@@ -65,7 +65,7 @@ QM-40 findings never fail the run. The trailer discloses a weakened test and nev
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-52 | Covered share of the executable lines among added or changed lines. Unmapped lines are counted apart | coverage | full (CI) | report | 90 percent | `diff-coverage` |
+| QM-52 | Covered share of the executable lines among added or changed lines. Unmapped lines are counted apart | coverage | on request | report | 90 percent | `diff-coverage` |
 
 QM-52 can gate for core units after the first milestone, and never for other units. Total coverage has no minimum.
 
@@ -87,15 +87,15 @@ QM-52 can gate for core units after the first milestone, and never for other uni
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-91 | Commit header `type(scope)!: summary`, no `docs` or `chore` commit on `[commits] code_globs`, no merge commit but one of only the default branch, required `Harness-change:` trailer present | git harness | fast | gate | header 72 characters, trailer at least 8 words, 0 merge commits but those of the default branch | `commits` |
+| QM-91 | Commit header `type(scope)!: summary`, no `docs` or `chore` commit on `[commits] code_globs`, no merge commit but one of only the default branch, required `Harness-change:` trailer present where the project asks for it. In CI also the title of the pull request | git harness | fast | report | header 72 characters, trailer at least 8 words, 0 merge commits but those of the default branch | `commits` |
 | QM-91.trailers | Other [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers) trailer values that are too short, made of blocklist words or outside the trailer block | git harness | fast | report | trailer at least 8 words, inside the trailer block | `commits` |
 
 ### 3.11 Harness and agent process
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-96 | Lines of the root `AGENTS.md` and `CLAUDE.md`, of Safety and of each nested `AGENTS.md`. Section order, repeated lines, an `AGENTS.override.md` | harness | fast | gate | 100 lines. Safety at most 20 lines. Nested `AGENTS.md` at most 40 lines | `agents-md` |
-| QM-96.generated (**Proposed**) | Generated files that differ from what `harness sync` would write now | harness | fast | gate | 0 | `generated-drift` |
+| QM-96 | Whether each agent reads the root `AGENTS.md`: the first line of `CLAUDE.md`, an `AGENTS.override.md` | harness | fast | gate | 0. Also the limits of `[agents]` where the project sets them | `agents-md` |
+| QM-96.generated (**Proposed**) | Generated files that differ from what `harness sync` would write now. One that is only older than its source is a note (`stale-is-no-fault`) | harness | fast | gate | 0 | `generated-drift` |
 | QM-100 | The `examined` count of each step (HAR-09) | `verify` | every tier | gate | above 0 | every step |
 | QM-103 | Wall time per tier and per step, warm cache | `verify` | every tier | report | [section 4.1](#41-tier-budgets-qm-103) | every tier |
 | QM-108 | Committed `.worktrees/`, `.harness/` or `.artifacts/` paths. An ADR moved to Accepted without the owner's approval of the head commit | harness | full, CI | gate | 0 paths, 0 ADRs | `protected-diff` |
@@ -132,11 +132,11 @@ Only this table defines where tiers run.
 
 | Tier | Runs | Network | Budget |
 | --- | --- | --- | --- |
-| fast | agent loop, CI on push | none | under 3 minutes warm, target 30 seconds for a one-unit change |
-| full | CI on each pull request, required to merge | registry, pinned CI-only packages for `defer_to_ci` steps | under 15 minutes |
-| scheduled | nightly CI, weekly jobs, release tags | yes | none |
+| fast | agent loop and CI | none | target 60 seconds for a one-unit change |
+| full | CI on each pull request; its built-in checks also run locally | registry, pinned CI-only packages for `defer_to_ci` steps | under 15 minutes |
+| scheduled | by name, and in CI with `[ci] schedule` | yes | none |
 
-Only a [timeout](harness.md#33-verify) fails the run, never a missed budget.
+CI runs fast and full in one job. Only the [time limit of the run](harness.md#33-verify) fails it, never a missed budget.
 
 ### 4.2 Scheduled steps
 

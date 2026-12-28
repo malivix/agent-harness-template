@@ -243,6 +243,31 @@ mod tests {
         );
     }
 
+    /// A report whose tool cannot be installed must not stop the checks of the same job.
+    #[test]
+    fn a_tool_of_reports_alone_never_fails_the_install() {
+        let step = |keys: &str| {
+            format!("[[fast]]\nid = \"audit\"\nprogram = \"fake\"\ntool = \"fake\"\n{keys}")
+        };
+        for (name, keys, code) in [("report", "report_only = true\n", 0), ("gate", "", 4)] {
+            let root = project(&format!("broken-{name}"), &step(keys), &[]);
+            std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();
+            client(&root, "curl", SOURCE);
+            client(&root, "cargo", "exit 33");
+            let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(&root)
+                .env("PATH", &*root)
+                .args(["tools", "install", "--skip-scheduled"])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(code), "{output:?}");
+            assert!(!record_path(&root, "fake").exists());
+            let said = String::from_utf8_lossy(&output.stdout);
+            let line = "fake 1.2.3: not installed, so its report has no result: ";
+            assert_eq!(said.contains(line), code == 0, "{output:?}");
+        }
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn registry_overflow_stops_a_worker_holding_stdout_open() {

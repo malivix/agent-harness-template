@@ -12,7 +12,7 @@ Date: 2026-12-05
 | --- | --- |
 | built | The new tests failed first and now pass. `harness verify` passes. |
 | verified | CI `required` is green at the head commit. |
-| done | It is verified and meets DONE-05. Unless the change is small, an independent review left no open blocker. |
+| done | It is verified and meets DONE-05. For a risky change, an independent review left no open blocker. |
 | accepted | The owner, and only the owner, accepted the change. |
 
 ### DONE-02 Give the command and the value you saw
@@ -49,4 +49,4 @@ Date: 2026-12-05
 ### DONE-07 A milestone is done when its acceptance tests pass and the owner accepts
 
 - Rule: The acceptance tests in its plan and the shared exit checks of `docs/product/roadmap.md` (docs pack) pass, and the owner accepts it. Then move its plan to `docs/plans/done/`.
-- Checked by: `test-all`.
+- Checked by: `test`.

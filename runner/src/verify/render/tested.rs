@@ -15,7 +15,7 @@ const WITH_REASON: usize = 10;
 const SINGLY: usize = 6;
 
 /// The titles of the lists.
-pub(crate) const ENDLESS: &str = "never ended";
+const ENDLESS: &str = "never ended";
 const FAILED: &str = "failed";
 
 /// The line of each failed test.

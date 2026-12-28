@@ -10,7 +10,7 @@ use crate::record::StepState;
 
 pub(crate) const FILE: &str = "failures.json";
 
-/// One final FAIL or UNKNOWN row. A synthetic row can have no step record.
+/// One final FAIL, UNKNOWN or MISSING row. A synthetic row can have no step record.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Failure {
@@ -23,7 +23,7 @@ impl Failure {
     fn from_row(row: &Row) -> Option<Self> {
         let state = match row.kind {
             RowKind::Fail => StepState::Fail,
-            RowKind::Unknown => StepState::Unknown,
+            RowKind::Unknown | RowKind::Missing => StepState::Unknown,
             RowKind::Pass
             | RowKind::Defer
             | RowKind::Skip

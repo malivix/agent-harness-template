@@ -73,7 +73,10 @@ fn diff_coverage_follows_the_crate_dir() {
     let globs = |crate_dir: &str| {
         let merged = merge_for(&apps, "main", crate_dir).unwrap();
         let gates = GatesFile::from_toml(&merged.gates).unwrap();
-        let step = gates.full.iter().find(|step| step.id == "diff-coverage");
+        let step = gates
+            .scheduled
+            .iter()
+            .find(|step| step.id == "diff-coverage");
         step.unwrap().when_changed.clone()
     };
     assert_eq!(globs(""), ["crates/*/src/**", "src/**"]);
@@ -84,18 +87,10 @@ fn diff_coverage_follows_the_crate_dir() {
     assert_eq!(globs("xtask"), ["crates/*/src/**", "xtask/src/**"]);
 }
 
-/// The rust pack's commit globs and rule paths reach each workspace member, not only `crates/`.
+/// The rust pack's commit globs reach each workspace member, not only `crates/`.
 #[test]
 fn rust_globs_reach_each_workspace_member() {
     let seeds = rust_core().seeds;
-    let rule = std::fs::read_to_string(packs_dir().join("rust/rules/rust.md")).unwrap();
-    let paths: Vec<&str> = rule
-        .split("---")
-        .nth(1)
-        .unwrap()
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("- \"")?.strip_suffix('"'))
-        .collect();
     let matches = |list: &[&str], path: &str| {
         list.iter()
             .any(|glob| crate::walk::glob_matches(glob, path))
@@ -107,10 +102,8 @@ fn rust_globs_reach_each_workspace_member() {
         "crates/a/src/lib.rs",
     ] {
         assert!(matches(&globs, path), "code_globs {globs:?} miss {path}");
-        assert!(matches(&paths, path), "rule paths {paths:?} miss {path}");
     }
     assert!(!matches(&globs, "docs/guide.md"));
-    assert!(!matches(&paths, "docs/guide.md"));
 }
 
 #[test]
@@ -387,8 +380,9 @@ fn the_typescript_format_step_checks_code_files_only() {
     );
 }
 
+/// CI runs the tests of each module once, with the race detector.
 #[test]
-fn go_race_checks_each_module_in_full_only() {
+fn go_tests_run_once_and_with_the_race_detector_in_ci() {
     let go = pack("go");
     let applications = ["api", "jobs"].map(|name| Application {
         pack: &go,
@@ -397,49 +391,18 @@ fn go_race_checks_each_module_in_full_only() {
     });
     let merged = merge(&applications, "main").unwrap();
     let gates = GatesFile::from_toml(&merged.gates).unwrap();
-    let quality = QualityFile::from_toml(&merged.quality).unwrap();
     for name in ["api", "jobs"] {
-        let id = format!("go-race-{name}");
-        assert!(gates.fast.iter().all(|step| step.id != id));
-        let step = gates
-            .full
+        let dir = Some(format!("services/{name}"));
+        let tests: Vec<_> = gates
+            .fast
             .iter()
-            .find(|step| step.id == id)
-            .expect("missing full Go race gate");
-        assert_eq!(step.dir, Some(format!("services/{name}")));
-        assert_eq!(step.tool.as_deref(), Some("gotestsum"));
-        assert!(
-            !step.report_only
-                && !step.defer_to_ci
-                && step.when_changed.is_empty()
-                && step.uses.is_empty()
-        );
-        assert_eq!(step.parse.parser.as_deref(), Some("junit"));
-        assert_eq!(step.parse.measure.as_deref(), Some("QM-38"));
-        assert!(step.parse.report.is_none());
-        let Action::Program { program, args } = &step.action else {
-            panic!("go-race needs a program");
-        };
-        assert_eq!(program, "gotestsum");
-        assert_eq!(
-            args,
-            &[
-                "--format",
-                "standard-verbose",
-                "--junitfile",
-                "{junit}",
-                "--",
-                "-race",
-                "-count=1",
-                "./..."
-            ]
-        );
-        assert!(
-            quality
-                .rows
-                .iter()
-                .any(|row| row.step == id && row.qm == "QM-38" && row.stage == Stage::Gate)
-        );
+            .chain(&gates.full)
+            .filter(|step| step.dir == dir && step.tool.as_deref() == Some("gotestsum"))
+            .collect();
+        assert_eq!(tests.len(), 1);
+        let flags = tests[0].ci_env.get("GOFLAGS").map(String::as_str);
+        assert_eq!(flags, Some("-race -count=1"));
+        assert!(!tests[0].env.contains_key("GOFLAGS"));
     }
 }
 

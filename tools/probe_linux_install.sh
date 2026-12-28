@@ -33,13 +33,16 @@ records = Path("records")
 records.mkdir()
 for name in ("cargo-deny", "cargo-llvm-cov", "cargo-nextest", "lychee"):
     digest = catalog[name][platform.machine()]["binary"]
-    if name != "lychee" or sys.argv[2] == "scheduled":
-        status = "already installed"
+    scheduled = sys.argv[2] == "scheduled"
+    status = "already installed"
+    # Only the check `diff-coverage` uses cargo-llvm-cov, and it runs on request or on a schedule.
+    if name in ("cargo-llvm-cov", "lychee") and not scheduled:
+        status = "skipped, only the scheduled tier uses it"
+    # CI stages each release but Lychee, so that a project can run coverage in a pull request.
+    if name != "lychee" or scheduled:
         (records / name).write_text(digest + "\n")
         with open("expected", "a") as out:
             print(digest, ".harness/tools/bin/" + name, file=out)
-    else:
-        status = "skipped, only the scheduled tier uses it"
     with open("report", "a") as out:
         print(f"{name} {catalog[name]['version']}: {status}", file=out)
 PY

@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "typescript"
-version = "0.6.0"
+version = "0.7.0"
 description = "TypeScript and JavaScript: the project's own test and lint scripts, prettier, eslint, tsc, svelte-check, npm audit."
 detect = ["tsconfig.json", "package.json"]
 per_unit = true
@@ -26,9 +26,6 @@ argv = ["vitest", "list"]
 [standards]
 dir = "standards"
 
-[rules]
-dir = "rules"
-
 # ---- Gate steps. The scripts of a project (ts-lint, ts-test) can build or write anything, so
 # they run alone until the project adds `parallel = true`. Only one lint command runs. The Svelte check adds up to
 # 25 seconds to the existing 180 seconds of fast steps.
@@ -45,7 +42,6 @@ parser = "lines"
 pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
 measure = "QM-01"
 uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#scripts.*=prettier"]
-timeout_s = 15
 parallel = true
 pre_commit = true
 
@@ -60,7 +56,6 @@ parser = "exit-code"
 pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["package.json#scripts.lint"]
-timeout_s = 20
 # The script of a project can lint Markdown too.
 when_changed = ["**"]
 
@@ -74,7 +69,6 @@ parser = "lines"
 pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["eslint.config.*", "!package.json#scripts.lint"]
-timeout_s = 20
 parallel = true
 when_changed = ["**", "!**/*.md"]
 
@@ -92,7 +86,6 @@ pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["tsconfig.json", "!tsconfig.json#references"]
-timeout_s = 25
 parallel = true
 
 # QM-05: the same for every project that tsconfig.json references, by the command that builds
@@ -106,7 +99,6 @@ pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["tsconfig.json#references"]
-timeout_s = 25
 
 # The unit declares its checker and supplies the config. See R-207.
 [[gates.fast]]
@@ -116,7 +108,6 @@ args = ["--tsconfig", "./tsconfig.json", "--output", "machine-verbose"]
 parser = "svelte-check"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["package.json#devDependencies.svelte-check", "package.json#dependencies.svelte-check"]
-timeout_s = 25
 parallel = true
 
 # QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
@@ -131,7 +122,6 @@ parser = "test-output"
 pattern = '^\s*(?:✖|✕|×|●|FAIL|not ok \d+ -)\s+(?P<msg>\S.*[^:\s])\s*$'
 measure = "QM-38"
 uses = ["package.json#scripts.test"]
-timeout_s = 120
 when_changed = ["**", "!**/*.md"]
 
 # QM-64: advisories; needs the network, so CI only, report.

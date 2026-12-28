@@ -7,11 +7,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use super::suite::{Attempt, End, Stop, Suite, Test};
+use super::suite::{Attempt, End, Reach, Stop, Suite, Test};
 use super::{Clock, MutantState, Refusal};
 
 /// A test that is quicker belongs to the first ones.
 const QUICK: f64 = 0.1;
+
+/// A test that is slower waits for all others, also when it stands beside the change.
+const SLOW: f64 = 1.0;
+
+/// The least time for a group of tests.
+const LEAST: Duration = Duration::from_secs(3);
 
 /// The part of the time after which no more tests are asked whether they reach a mutant.
 const REACH_PERCENT: u32 = 62;
@@ -30,6 +36,8 @@ pub(super) struct Tried {
     pub(super) tests: Vec<Test>,
     /// How many of them ran on the code as it is.
     pub(super) asked: usize,
+    /// How many the project itself leaves out.
+    pub(super) ignored: usize,
     /// Those that fail there.
     pub(super) failing: Vec<String>,
     /// How long each test took.
@@ -100,6 +108,7 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
     }
     let mut tried = Tried {
         asked: known.passes.len(),
+        ignored: known.ignored.len(),
         failing: known
             .passes
             .iter()
@@ -114,7 +123,7 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
         is_part,
         ..Tried::default()
     };
-    known.is_whole = known.passes.len() == tests.len() && !is_part;
+    known.is_whole = known.passes.len() + known.ignored.len() == tests.len() && !is_part;
     let mut open = Vec::new();
     for (place, mutant) in plan.mutants.iter().enumerate() {
         match known.first_answer(*mutant) {
@@ -146,35 +155,41 @@ fn ask(
     known: &mut Known,
     until: Instant,
 ) {
-    let mut groups: [Vec<usize>; 4] = Default::default();
+    let mut groups: [Vec<usize>; 3] = Default::default();
+    let mut slow = Vec::new();
     for (at, test) in tests.iter().enumerate().skip(first) {
-        let group = match plan.seconds.get(&test.name) {
-            _ if suite.is_near(test) => 0,
-            Some(seconds) if *seconds <= QUICK => 1,
-            None => 2,
-            Some(_) => 3,
-        };
-        groups[group].push(at);
-    }
-    let [near, quick, unknown, mut slow] = groups;
-    let time = |at: &usize| plan.seconds.get(&tests[*at].name).copied().unwrap_or(0.0);
-    slow.sort_by(|one, two| time(one).total_cmp(&time(two)));
-    let slow = slow.chunks(plan.threads.max(1) * 2).map(<[usize]>::to_vec);
-    for asked in [near, quick, unknown].into_iter().chain(slow) {
-        if asked.is_empty() {
-            continue;
+        match plan.seconds.get(&test.name) {
+            Some(seconds) if *seconds > SLOW => slow.push((!suite.is_near(test), *seconds, at)),
+            _ if suite.is_near(test) => groups[0].push(at),
+            Some(seconds) if *seconds <= QUICK => groups[1].push(at),
+            None => groups[2].push(at),
+            Some(seconds) => slow.push((true, *seconds, at)),
         }
+    }
+    for mut asked in groups {
+        while !asked.is_empty() && Instant::now() < until {
+            // A few slow ones must not keep the others from being asked.
+            let part = until.saturating_duration_since(Instant::now()) / 3;
+            let begun = Instant::now();
+            let end = until.min(begun + part.max(LEAST));
+            let mut lost = known.hear(suite.reach(tests, &asked, end));
+            let stuck = lost.drain(..plan.threads.max(1).min(lost.len()));
+            let seconds = begun.elapsed().as_secs_f64().max(SLOW * 2.0);
+            slow.extend(stuck.map(|at| (!suite.is_near(&tests[at]), seconds, at)));
+            asked = lost;
+        }
+    }
+    slow.sort_by(|one, two| one.0.cmp(&two.0).then(one.1.total_cmp(&two.1)));
+    for part in slow.chunks(plan.threads.max(1) * 2) {
         if Instant::now() >= until {
             break;
         }
-        let reach = suite.reach(tests, &asked, until);
-        for told in reach.told {
-            known.passes.insert(told.test, told.passed);
-            known.seconds.insert(told.test, told.seconds);
-        }
-        for (mutant, test) in reach.pairs {
-            known.reached.entry(mutant).or_default().insert(test);
-        }
+        let asked: Vec<usize> = part.iter().map(|(_, _, at)| *at).collect();
+        known.hear(suite.reach(tests, &asked, until));
+    }
+    for (_, seconds, at) in slow {
+        // The next run knows that it waits for long.
+        known.seconds.entry(at).or_insert(seconds);
     }
 }
 
@@ -184,11 +199,25 @@ struct Known {
     passes: BTreeMap<usize, bool>,
     seconds: BTreeMap<usize, f64>,
     reached: BTreeMap<u32, BTreeSet<Option<usize>>>,
+    ignored: BTreeSet<usize>,
     /// Each test of the project was asked.
     is_whole: bool,
 }
 
 impl Known {
+    /// Keeps what the tests said, and gives those that said nothing.
+    fn hear(&mut self, reach: Reach) -> Vec<usize> {
+        for told in reach.told {
+            self.passes.insert(told.test, told.passed);
+            self.seconds.insert(told.test, told.seconds);
+        }
+        for (mutant, test) in reach.pairs {
+            self.reached.entry(mutant).or_default().insert(test);
+        }
+        self.ignored.extend(reach.ignored);
+        reach.lost
+    }
+
     /// The tests that ran `mutant` and pass without it.
     fn reaching(&self, mutant: u32) -> Vec<usize> {
         let all = self.reached.get(&mutant).into_iter().flatten().flatten();

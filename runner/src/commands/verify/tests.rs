@@ -382,6 +382,7 @@ fn input<'a>(
         reuse: None,
         reports: None,
         at_head: None,
+        tries: crate::mutants::Tries::default(),
     }
 }
 

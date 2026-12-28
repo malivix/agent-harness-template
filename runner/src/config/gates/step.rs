@@ -68,3 +68,30 @@ pub struct Step {
     /// always.
     pub uses: Vec<String>,
 }
+
+impl Step {
+    /// A step that only reports what the built-in check `id` finds.
+    pub(crate) fn report_of(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            action: Action::Check(id.to_owned()),
+            tool: None,
+            env: BTreeMap::new(),
+            ci_env: BTreeMap::new(),
+            shard_args: Vec::new(),
+            env_passthrough: Vec::new(),
+            scope: Scope::default(),
+            packages: PackageFilter::default(),
+            when_changed: Vec::new(),
+            timeout_s: None,
+            defer_to_ci: false,
+            report_only: true,
+            pre_commit: PreCommit::default(),
+            reuse: PassReuse::Never,
+            overlap: Overlap::Never,
+            parse: ParseSpec::default(),
+            dir: None,
+            uses: Vec::new(),
+        }
+    }
+}

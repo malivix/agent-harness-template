@@ -21,7 +21,9 @@ mod sandbox;
 mod schema;
 mod shop;
 mod suite;
+mod tries;
 mod trying;
+mod words;
 
 pub use clock::Clock;
 pub use mutant::Mutant;
@@ -33,3 +35,5 @@ pub use report::MutantReport;
 pub use report_scope::ReportScope;
 use room::Room;
 pub use run::{Ask, run};
+pub use tries::Tries;
+pub use words::{Words, words};

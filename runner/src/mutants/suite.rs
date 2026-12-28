@@ -38,6 +38,11 @@ pub(super) struct Reach {
     pub(super) told: Vec<Told>,
     /// Which mutant which test reached. `None` for code that ran under the name of no test.
     pub(super) pairs: Vec<(u32, Option<usize>)>,
+    /// The tests that the project itself leaves out.
+    pub(super) ignored: Vec<usize>,
+    /// The tests that said nothing before the program was stopped or broke, in the order in which
+    /// they start.
+    pub(super) lost: Vec<usize>,
 }
 
 /// How a run of tests with one mutant ended.

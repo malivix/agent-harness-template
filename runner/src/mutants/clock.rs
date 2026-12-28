@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 pub struct Clock {
     start: Instant,
     limit: Option<Duration>,
+    /// The end of the run around it.
+    latest: Option<Instant>,
 }
 
 /// Longer than any run.
@@ -16,7 +18,20 @@ impl Clock {
     /// From `start` on, for `limit` or without one.
     #[must_use]
     pub fn new(start: Instant, limit: Option<Duration>) -> Self {
-        Self { start, limit }
+        Self {
+            start,
+            limit,
+            latest: None,
+        }
+    }
+
+    /// The same, but it ends at `end` at the latest.
+    #[must_use]
+    pub fn until(self, end: Option<Instant>) -> Self {
+        Self {
+            latest: end,
+            ..self
+        }
     }
 
     /// True when the run may take as long as it needs.
@@ -26,7 +41,8 @@ impl Clock {
 
     /// When all has to stop.
     pub(super) fn end(&self) -> Instant {
-        self.start + self.limit.unwrap_or(LONG)
+        let end = self.start + self.limit.unwrap_or(LONG);
+        self.latest.map_or(end, |latest| end.min(latest))
     }
 
     /// What is left.
@@ -41,10 +57,11 @@ impl Clock {
     /// The point where `percent` of the whole time are used, but at least a third of what is left
     /// from now on: a slow build must not leave nothing for the tests.
     pub(super) fn at(&self, percent: u32) -> Instant {
-        let Some(limit) = self.limit else {
+        if self.limit.is_none() && self.latest.is_none() {
             return self.end();
-        };
-        let point = self.start + limit * percent / 100;
+        }
+        let whole = self.end().saturating_duration_since(self.start);
+        let point = self.start + whole * percent / 100;
         point.max(Instant::now() + self.left() / 3)
     }
 
@@ -54,6 +71,7 @@ impl Clock {
         Self {
             start: now,
             limit: self.limit.map(|_| self.left() / parts.max(1)),
+            latest: self.latest,
         }
     }
 }

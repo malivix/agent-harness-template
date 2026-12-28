@@ -25,6 +25,9 @@ const WRAPPER: &str = "#!/bin/sh\nexec \"$@\" --cap-lints allow\n";
 /// The most arguments with names of tests for one program. A system has a limit for all of them.
 const NAMES: usize = 4_000;
 
+/// The note about how long the programs below `tests/` take to build.
+const MORE: &str = "more-seconds";
+
 /// A changed package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Crate {
@@ -439,7 +442,17 @@ impl Suite for Rust<'_> {
         if !has_any {
             return None;
         }
-        let Ok(Ok(programs)) = self.programs(&["--tests"], until) else {
+        let last = self.shop.room.note(MORE).and_then(|text| text.parse().ok());
+        let left = until.saturating_duration_since(Instant::now());
+        if last.is_some_and(|last: u64| last > left.as_secs()) {
+            return Some(Vec::new());
+        }
+        let begun = Instant::now();
+        let built = self.programs(&["--tests"], until);
+        let is_late = Instant::now() >= until;
+        let seconds = begun.elapsed().as_secs() * if is_late { 4 } else { 1 };
+        self.shop.room.keep_note(MORE, &seconds.to_string());
+        let Ok(Ok(programs)) = built else {
             return Some(Vec::new());
         };
         let first = self.programs.len();
@@ -473,15 +486,23 @@ impl Suite for Rust<'_> {
                     .iter()
                     .map(|test| (tests[*test].name.as_str(), *test))
                     .collect();
+                let mut open: BTreeSet<usize> = own.iter().copied().collect();
                 for (name, said, seconds) in output::results(text) {
-                    if let (Some(&test), Some(passed)) = (place.get(name), said) {
-                        all.told.push(Told {
+                    let Some(&test) = place.get(name) else {
+                        continue;
+                    };
+                    open.remove(&test);
+                    match said {
+                        Some(passed) => all.told.push(Told {
                             test,
                             passed,
                             seconds,
-                        });
+                        }),
+                        None => all.ignored.push(test),
                     }
                 }
+                // The list has them by name, and so they start.
+                all.lost.extend(open);
                 let notes = std::fs::read(&file).unwrap_or_default();
                 let _read = std::fs::remove_file(&file);
                 let notes = String::from_utf8_lossy(&notes).into_owned();

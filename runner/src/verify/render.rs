@@ -26,8 +26,8 @@ mod ending;
 pub use ending::Ending;
 
 mod shown;
-pub(crate) use shown::result_of;
 pub use shown::{Shown, problem_of, short_path};
+pub(crate) use shown::{of_mutants, result_of};
 
 mod tested;
 

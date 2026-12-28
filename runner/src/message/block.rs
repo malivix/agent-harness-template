@@ -3,6 +3,7 @@
 use super::clean::{brief, name, short};
 use super::shape::{NAMES, Shape};
 use super::{Level, Problem, count};
+use crate::checks::mutants;
 
 /// The problems of one check, in the order found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,7 +37,11 @@ impl Block {
     /// The most problems that `shape` shows. One more is shown too: a line about it takes as much
     /// room.
     fn most(&self, shape: Shape) -> usize {
+        let check = self.problems.first().and_then(|one| one.check.as_deref());
         match self.level {
+            // Somebody asked for them, and each is a test to write.
+            Level::Warning if check == Some(mutants::ID) && shape <= Shape::Tight => 10,
+            Level::Warning if check == Some(mutants::ID) && shape == Shape::FewPlaces => 5,
             Level::Error if shape >= Shape::FirstOnly => 1,
             Level::Error => 6,
             Level::Warning if shape >= Shape::FewPlaces => 1,

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Mutant, ReportScope};
 use crate::engine::answer::Reason;
+use crate::exit::HarnessError;
 
 /// The largest report that is read.
 const BYTES: u64 = 64 << 20;
@@ -61,6 +62,20 @@ impl MutantReport {
             left_out: Vec::new(),
             mutants: Vec::new(),
         }
+    }
+
+    /// Writes the report to `path`.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn write(&self, path: &Path) -> Result<(), HarnessError> {
+        let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::other);
+        let done = text.and_then(|text| std::fs::write(path, text));
+        done.map_err(|error| HarnessError::Environment {
+            what: format!("cannot write {}: {error}", path.display()),
+            install: "free some space".to_owned(),
+        })
     }
 
     /// Reads the report at `path`.

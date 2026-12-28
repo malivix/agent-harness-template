@@ -26,6 +26,10 @@ struct Fake {
     nameless: Vec<u32>,
     ways: Vec<(&'static str, u32, Way)>,
     red: Vec<&'static str>,
+    /// They end only when they are asked alone.
+    stuck: Vec<&'static str>,
+    /// How many tests each run without a mutant asked.
+    reached: RefCell<Vec<usize>>,
     /// Each run of tests with a mutant: its number and how many were asked.
     attempts: RefCell<Vec<(u32, Vec<String>)>>,
     running: Cell<u32>,
@@ -61,6 +65,10 @@ impl Suite for Fake {
     }
 
     fn reach(&self, tests: &[Test], asked: &[usize], _: Instant) -> Reach {
+        self.reached.borrow_mut().push(asked.len());
+        let is_stuck = |at: &&usize| asked.len() > 1 && self.stuck.contains(&&*tests[**at].name);
+        let end = asked.iter().position(|at| is_stuck(&at));
+        let (asked, lost) = asked.split_at(end.unwrap_or(asked.len()));
         let told = asked.iter().map(|&test| Told {
             test,
             passed: !self.red.contains(&tests[test].name.as_str()),
@@ -73,6 +81,8 @@ impl Suite for Fake {
         Reach {
             told: told.collect(),
             pairs: named.chain(nameless).collect(),
+            lost: lost.to_vec(),
+            ..Reach::default()
         }
     }
 
@@ -234,4 +244,27 @@ fn when_the_time_is_over_nothing_is_claimed() {
     let tried = run(&mut fake, &over).unwrap();
     assert_eq!(states(&tried), [MutantState::NotTried]);
     assert_eq!(fake.attempts.borrow().len(), 0);
+}
+
+#[test]
+fn a_test_that_does_not_end_keeps_no_other_from_being_asked() {
+    let mut fake = Fake {
+        tests: vec!["a", "endless", "b", "c"],
+        reaches: vec![("a", 1), ("endless", 2), ("b", 3), ("c", 3)],
+        stuck: vec!["endless"],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let ids = [1, 2, 3];
+    let one = Plan {
+        threads: 1,
+        ..plan(&ids, &none, Stop::AtFirst)
+    };
+    let tried = run(&mut fake, &one).unwrap();
+    assert_eq!(states(&tried), [Survived, Survived, Survived]);
+    assert_eq!(
+        *fake.reached.borrow(),
+        [4, 2, 1],
+        "the rest, then the slow one alone"
+    );
 }

@@ -30,6 +30,7 @@ use crate::config::project::{Project, Vcs};
 use crate::config::quality::QualityFile;
 use crate::exit::{ExitCode, HarnessError};
 use crate::message;
+use crate::mutants::Tries;
 use crate::parsers::{self, PARSERS};
 use crate::record::StepRecord;
 use crate::verify::plan::{
@@ -120,7 +121,7 @@ mod workspace;
 /// The usage line of `verify`.
 pub(super) const USAGE: &str = "usage: cargo xtask verify [<step>...] [--staged] [--pre-commit] \
                      [--step <id>... | --skip <id>...] [--all-units | --all-crates] \
-                     [--report-only] [--rerun]";
+                     [--report-only] [--rerun] [--no-limit]";
 
 /// The note in the record of a run with no version control.
 const NO_VCS_NOTE: &str = "advisory: no VCS";
@@ -177,6 +178,8 @@ struct Options {
     crates: CrateScope,
     rows: Rows,
     passes: Passes,
+    /// What the check `mutants` tries.
+    tries: Tries,
     level: Level,
     /// The core step IDs the merge-base run already ran, in the branch pass after it. Their
     /// rows print as `REPORT`, and their records go to `target/quality-report/`, so the
@@ -235,6 +238,11 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         crates: CrateScope::Changed,
         rows: Rows::Gate,
         passes: Passes::Reuse,
+        tries: if tier == Tier::Scheduled {
+            Tries::Sample
+        } else {
+            Tries::Change
+        },
         level: Level::Top,
         core_reports: Vec::new(),
         base_result: None,
@@ -254,6 +262,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
             }
             "--report-only" => options.rows = Rows::ReportOnly,
             "--rerun" => options.passes = Passes::Ignore,
+            "--no-limit" => options.tries = Tries::WholeChange,
             "--from-base" => options.level = Level::FromBase,
             "--step" => match rest.next() {
                 Some(id) if !id.starts_with('-') => options.filter.push(id.clone()),
@@ -286,7 +295,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
 }
 
 /// The options that a person types. The others are for CI jobs.
-const OPTIONS: [&str; 9] = [
+const OPTIONS: [&str; 10] = [
     "--staged",
     "--pre-commit",
     "--step",
@@ -295,6 +304,7 @@ const OPTIONS: [&str; 9] = [
     "--all-crates",
     "--report-only",
     "--rerun",
+    "--no-limit",
     "--ci",
 ];
 
@@ -965,6 +975,7 @@ fn run_view(
         at_head: at_head.as_ref(),
         reuse: reuse.as_ref(),
         reports: None,
+        tries: options.tries,
     };
     let mut done = execute_plan(&run, &records, options, &inputs, (measured, staged))?;
     // The run says what it found also when its passes cannot be written.
@@ -1744,6 +1755,9 @@ fn run_one(
         },
         check.incomplete,
     );
+    if let Some(words) = check.told.take().filter(|_| row.kind == RowKind::Report) {
+        row.shown = render::of_mutants(words, &output.path);
+    }
     output.present(&mut row, &mut record, &ending, input.quality);
     show_report_key(&mut row, input.root, step);
     add_tool_notes(&mut row, input, step, ran.as_deref());

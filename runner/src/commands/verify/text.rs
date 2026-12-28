@@ -193,9 +193,7 @@ pub(super) fn of_rows(
         if !row.shown.result.is_empty() {
             verdict.warned.push(label(row));
         }
-        let line = row.shown.line.iter();
-        text.warnings
-            .extend(line.map(|line| format!("{}: {line}", row.id)));
+        add_lines((&mut text.warnings, &mut text.notes), row);
         if let Some(own) = block(row, Level::Warning) {
             warnings.push(own);
         } else {
@@ -214,6 +212,13 @@ pub(super) fn of_rows(
     });
     add_open(&mut text, rows, (not_run, first_run));
     text
+}
+
+/// Adds what `row` says beside its problems.
+fn add_lines((warnings, notes): (&mut Vec<String>, &mut Vec<String>), row: &Row) {
+    let named = |line: &String| format!("{}: {line}", row.id);
+    warnings.extend(row.shown.line.iter().map(named));
+    notes.extend(row.shown.after.iter().map(named));
 }
 
 /// Adds the steps that somebody asked for and that nothing else names.

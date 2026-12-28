@@ -12,6 +12,7 @@ use super::shop::Shop;
 use super::suite::{Built, Stop, Suite};
 use super::trying::{self, Plan, Tried};
 use super::{Clock, Mutant, MutantReport, MutantState, Refusal, ReportScope, Room, room, rust};
+use crate::engine::answer::Reason;
 use crate::engine::facts::{SideSet, SourceLanguage, SourceSet};
 
 /// More builds than this do not help: the text is then not what the compiler thinks it is.
@@ -37,11 +38,14 @@ pub struct Ask<'a> {
 /// When nothing can be tried: without a merge base, a sandbox or a build.
 pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
     let set = ask.sources;
-    if ask.scope == ReportScope::Change && set.change.bases.is_err() {
-        return Err(Refusal::new(
-            "there is no merge base, so nobody knows which lines changed",
-            "fetch the default branch with its history: `git fetch origin`",
-        ));
+    if let (ReportScope::Change, Err(reason)) = (ask.scope, &set.change.bases) {
+        // The run knows why there is none, and says it.
+        let help = if *reason == Reason::NoMergeBase {
+            ""
+        } else {
+            "fetch the default branch with its history: `git fetch --unshallow origin`"
+        };
+        return Err(Refusal::new(reason.text(), help));
     }
     let found = list(set, ask.scope, ask.clock);
     let tree = set.change.head.as_deref();
@@ -297,7 +301,7 @@ fn add(
 ) {
     let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
     report.tests_asked += count(tried.asked);
-    report.tests_all += count(tried.tests.len());
+    report.tests_all += count(tried.tests.len() - tried.ignored);
     report.tests_left_out |= tried.is_part;
     report.tests_failing.extend(tried.failing.iter().cloned());
     let names = |tests: &[usize]| -> Vec<String> {

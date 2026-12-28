@@ -16,10 +16,11 @@ use super::{
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::change_view::{View, one_line};
 use crate::checks::measures::{self as measures_step, AfterRun, judge_after};
-use crate::checks::{self, CHECKS};
+use crate::checks::{self, CHECKS, mutants};
 use crate::commands::problem_line;
 use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
 use crate::measures::{self, Judged};
+use crate::mutants::Tries;
 use crate::profile::{self, Line};
 use crate::record::Finding;
 use crate::verify::plan::{Baseline, History};
@@ -51,7 +52,16 @@ pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
     if options.form == Form::One && for_ci {
         return Err(usage("`--from-base` and `--shard` need `--ci`"));
     }
+    if options.tries == Tries::WholeChange && !(names_mutants(options) && options.names_steps()) {
+        return Err(usage(
+            "`--no-limit` belongs to one check: `cargo xtask verify mutants --no-limit`",
+        ));
+    }
     Ok(())
+}
+
+fn names_mutants(options: &Options) -> bool {
+    options.filter.iter().any(|id| id == mutants::ID)
 }
 
 /// Which steps a made-up gates file takes.
@@ -153,6 +163,10 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
             }
             fast.push(step);
         }
+    }
+    if matches!(take, Take::Any) && seen.iter().all(|id| *id != mutants::ID) {
+        // A project whose gates file has none can name it too.
+        fast.push(Step::report_of(mutants::ID));
     }
     if matches!(take, Take::Whole) {
         // The checks of the runner take seconds, so their faults come before a build starts.

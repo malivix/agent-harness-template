@@ -96,8 +96,13 @@ fn choose(out: &mut List, scope: ReportScope, clock: Clock) {
             out.all.truncate(SAMPLE);
         }
         ReportScope::Change if !clock.is_open() => {
-            out.all.sort_by_key(|own| own.place.kind);
+            // One that cannot be tried takes the place of no other.
+            out.all
+                .sort_by_key(|own| (own.place.edit.is_err(), own.place.kind));
+            let can = out.all.partition_point(|own| own.place.edit.is_ok());
+            let rest = out.all.split_off(can);
             out.all.truncate(MOST);
+            out.all.extend(rest);
             out.above = before - out.all.len();
         }
         ReportScope::Change => {}

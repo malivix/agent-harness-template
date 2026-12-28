@@ -12,7 +12,7 @@ use crate::git::path_of;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Header {
     pub(super) id: ObjectId,
-    pub(super) parents: u8,
+    pub(super) parents: Vec<ObjectId>,
     /// The time of the committer.
     pub(super) committed: i64,
     /// The time of the author.
@@ -55,11 +55,13 @@ impl<R: BufRead> LogReader<R> {
             return Err(Reason::Unreadable);
         }
         let id = self.id()?;
-        let parents = self.field()?.split(|&byte| byte == b' ');
-        let parents = parents.filter(|parent| !parent.is_empty()).count();
+        let parents = std::str::from_utf8(self.field()?).map_err(unreadable)?;
+        let parents = parents.split(' ').filter(|parent| !parent.is_empty());
+        let parents = parents.map(|id| ObjectId::parse(id).ok_or(Reason::Unreadable));
+        let parents = parents.collect::<Result<_, _>>()?;
         Ok(Some(Header {
             id,
-            parents: u8::try_from(parents).unwrap_or(u8::MAX),
+            parents,
             committed: number(self.field()?)?,
             written: number(self.field()?)?,
             address: self.field()?.to_vec(),
@@ -192,7 +194,8 @@ mod tests {
     fn read(bytes: &[u8]) -> Result<([i64; 3], Vec<Lines>), Reason> {
         let mut log = LogReader::new(bytes);
         let header = log.header()?.ok_or(Reason::Unreadable)?;
-        let numbers = [header.parents.into(), header.committed, header.written];
+        let parents = header.parents.len().try_into().unwrap();
+        let numbers = [parents, header.committed, header.written];
         let files = log.raw_files()?;
         let counts: Result<Vec<_>, Reason> = files.iter().map(|it| log.counts(it)).collect();
         if files.len() == 2 && log.header()?.is_none() {

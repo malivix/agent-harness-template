@@ -46,10 +46,10 @@ fn facts(header: &Header, mut files: Vec<FileChange>) -> CommitFacts {
     author.copy_from_slice(&hash[..8]);
     CommitFacts {
         id: header.id,
-        parents: header.parents,
+        parents: header.parents.clone(),
         time: header.written,
         author,
-        kind: title::kind(header.parents, &header.message),
+        kind: title::kind(header.parents.len(), &header.message),
         reverts: title::reverted(&header.message, &header.id),
         files,
     }

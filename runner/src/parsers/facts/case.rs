@@ -271,7 +271,7 @@ impl Case {
         let facts = |commit: Commit| {
             Some(CommitFacts {
                 id: ObjectId::parse(&commit.sha)?,
-                parents: 1,
+                parents: Vec::new(),
                 time: 0,
                 author: [0; 8],
                 kind: CommitKind::Other,

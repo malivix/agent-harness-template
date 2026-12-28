@@ -2,7 +2,8 @@
 //!
 //! | Size | Field |
 //! | --- | --- |
-//! | 1 | number of parents |
+//! | 1 | number of parents, and then for each |
+//! | 32 | its ID |
 //! | 8 | time of the author |
 //! | 8 | author |
 //! | 1 | 1 for a fix, 2 for a revert, 4 for a merge, 0 for any other |
@@ -48,7 +49,10 @@ const STATUS: [(ChangeStatus, u8); 6] = [
 /// [`CodecFault::TooLong`].
 pub fn encode(commit: &CommitFacts) -> Result<Vec<u8>, CodecFault> {
     let mut row = ByteWriter::default();
-    row.u8(commit.parents);
+    row.u8(u8::try_from(commit.parents.len()).map_err(|_error| CodecFault::TooLong)?);
+    for parent in &commit.parents {
+        row.fixed(&parent.padded());
+    }
     row.i64(commit.time);
     row.fixed(&commit.author);
     row.u8(byte_of(&KINDS, &commit.kind)?);
@@ -78,7 +82,10 @@ pub fn encode(commit: &CommitFacts) -> Result<Vec<u8>, CodecFault> {
 /// [`CodecFault::Damaged`].
 pub fn decode(id: ObjectId, row: &[u8]) -> Result<CommitFacts, CodecFault> {
     let mut row = ByteReader::new(row);
-    let parents = row.u8()?;
+    let mut parents = Vec::new();
+    for _ in 0..row.u8()? {
+        parents.push(of_length(&id, &row.fixed()?)?);
+    }
     let time = row.i64()?;
     let author = row.fixed()?;
     let kind = value_of(&KINDS, row.u8()?)?;
@@ -109,13 +116,16 @@ fn reverted(id: &ObjectId, padded: &[u8; 32]) -> Result<Option<ObjectId>, CodecF
     if *padded == [0; 32] {
         return Ok(None);
     }
+    of_length(id, padded).map(Some)
+}
+
+/// The ID without the zeros that fill it up.
+fn of_length(id: &ObjectId, padded: &[u8; 32]) -> Result<ObjectId, CodecFault> {
     let (own, zeros) = padded.split_at(id.as_bytes().len());
     if zeros.iter().any(|&byte| byte != 0) {
         return Err(CodecFault::Damaged);
     }
-    ObjectId::from_bytes(own)
-        .map(Some)
-        .ok_or(CodecFault::Damaged)
+    ObjectId::from_bytes(own).ok_or(CodecFault::Damaged)
 }
 
 fn file(row: &mut ByteReader<'_>) -> Result<FileChange, CodecFault> {
@@ -173,7 +183,7 @@ mod tests {
         };
         CommitFacts {
             id: id(1),
-            parents: 1,
+            parents: vec![id(2)],
             time: -5,
             author: *b"abcdefgh",
             kind: CommitKind::Fix,
@@ -198,7 +208,7 @@ mod tests {
     fn the_bytes_stay_the_same() {
         let row = encode(&sample()).unwrap();
         let hash = crate::sha256::hex(&row);
-        assert_eq!((row.len(), &hash[..16]), (112, "e1f74beae5f600b5"));
+        assert_eq!((row.len(), &hash[..16]), (144, "6b6873687f705314"));
     }
 
     #[test]

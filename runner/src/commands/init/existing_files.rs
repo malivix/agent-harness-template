@@ -204,7 +204,7 @@ fn a_new_map_is_one_page_with_the_rules_that_work() {
         "turns on auto-merge",
         "Run `harness verify` once before handover.",
         "`review-change` skill, even if you cannot commit, only for changes to security",
-        "code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count.",
+        "code that deletes, migrates or replaces stored data in bulk (no ordinary save).",
         "Review nothing else unless asked.",
         "Start the next task while CI runs.",
     ] {

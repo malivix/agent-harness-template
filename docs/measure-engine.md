@@ -294,6 +294,8 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 
 **Nothing new.** The summary of the step reads "rows: 20 found, 5 clear, 3 with nothing new, 2 unknown, 127 not built". `profile.json` has the outcome `none new` with each gap, and `profile.md` counts these rows in a column of their own.
 
+**Mutation.** `harness verify mutants` writes `mutants.json` into the folder of the run, and the rows of the area are judged from it in the same run. The changed lines answer the two rows with a limit. The scheduled sample of 100 places answers the others, of which most give a value and no finding. Without the file they are unknown. Rulings: [mutants-on-request](rulings/mutants-on-request.md), [mutants-need-a-sandbox](rulings/mutants-need-a-sandbox.md), [few-kinds-of-mutants](rulings/few-kinds-of-mutants.md), [stryker-for-typescript](rulings/stryker-for-typescript.md).
+
 **CI** prints the place of the profile too. Its status line gives for `measures` the number of findings that got worse.
 
 **Marks.** `harness adapter mark` records for a finding whether it was useful, useless or wrong, and who said so. No skill calls it yet. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. It takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.

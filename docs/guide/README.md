@@ -103,6 +103,7 @@ flowchart LR
 | Check the change | `harness verify`. Its last line gives the result and names each failed check. `help:` says what to run next. After a pass, a warning says [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
+| Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
 | Which changes need a review | Risky ones only: security, stored data, money, a removal, a public interface, a rule used in two places, concurrency, and agent, harness or CI files. |
 | A decision for the owner | The agent names it in its report and continues. |
@@ -118,6 +119,31 @@ The harness installs no agent hooks and no Git hooks. In a new project, Claude C
 - `[agents] own_deny` and `own_ask`. A branch can add rules.
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
+
+### What no test notices
+
+`harness verify mutants` makes one small change after the other in the lines that you changed, runs the tests that reach it and warns when all pass. It never fails a run and never starts by itself, except in a scheduled run.
+
+| Language | Needs |
+| --- | --- |
+| Rust | Cargo |
+| Python | pytest |
+| Go | Go |
+| TypeScript, JavaScript | Stryker with its adapter for your test runner, in `node_modules` |
+
+- It stops after 60 seconds and says what it did not try. `--no-limit` tries all, also the test programs below `tests/`.
+- A warning is a question, not a verdict: some changes make no difference that a test should notice.
+- The changed code runs in a copy below your cache folder (`harness/mutants`) and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
+- It needs `sandbox-exec` (macOS) or `unshare` (Linux). Inside of another sandbox, and in many containers, it did not run and says why.
+- An existing project gets the scheduled sample with this block in `harness/gates.toml`:
+
+```toml
+[[scheduled]]
+id = "mutants"
+check = "mutants"
+report_only = true
+timeout_s = 1500
+```
 
 ### jj
 

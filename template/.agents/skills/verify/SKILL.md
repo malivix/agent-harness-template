@@ -19,7 +19,7 @@ The last line gives the result and names each failed check.
 - **Passes alone, fails together**: give each test its own folder, port and data.
 - **Permission denied by the sandbox**: run it outside. If that is refused, report it as not run.
 
-`--rerun` ignores reused passes.
+`--rerun` ignores reused passes. `harness verify mutants` changes your changed lines one by one and names those that no test notices.
 
 ## Find the cause
 

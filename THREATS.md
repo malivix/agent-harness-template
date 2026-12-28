@@ -4,7 +4,7 @@ Status: Proposed
 Owner: agent
 Date: 2026-12-23
 
-T-01 to T-09 cover the runner. T-10 to T-12 cover the Python helpers in `tools/`.
+T-01 to T-09 and T-13 cover the runner. T-10 to T-12 cover the Python helpers in `tools/`.
 
 In CI, use disposable workers without other credentials and with one writer; most controls assume this. Update the entry when you change a control.
 
@@ -115,3 +115,12 @@ In CI, use disposable workers without other credentials and with one writer; mos
 - Code: [ci_runner.py](tools/ci_runner.py), [ci.rs](runner/src/sync/ci.rs), [ci-install.sh](runner/ci-install.sh)
 - Test: [test_ci_runner.py](tools/test_ci_runner.py)
 - Open: the digest does not prove the source. A source build trusts the worker's compiler cache.
+
+## T-13
+
+**Changed code of `harness verify mutants` deletes files, sends data away or never ends** (tampering, information disclosure, denial of service).
+
+- Control: build and tests run in a sandbox of the system. They write only in a copy below the cache folder, reach no other computer and stop no program outside. Home, Git settings and temporary files point into the copy, and variables pass by a list of names. A trial before the first change must fail to write and connect outside, or nothing runs. Each change has a time limit, each file a size limit.
+- Code: [sandbox.rs](runner/src/mutants/sandbox.rs), [room.rs](runner/src/mutants/room.rs), [guarded.rs](runner/src/overlay/guarded.rs)
+- Test: [tests.rs](runner/src/mutants/sandbox/tests.rs), [mutants.rs](runner/tests/mutants.rs)
+- Open: memory has no limit. On macOS the code can still ask a service of the system for something (`launchctl`, `osascript`). It can read what the user can read. The Linux form was tried only as a sketch in a container.

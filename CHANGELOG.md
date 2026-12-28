@@ -2,6 +2,15 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## Next
+
+**What is new**
+
+- `harness verify mutants` shows what your tests do not notice. It changes the lines that you changed one by one, for example `<` to `<=`, and names each change after which all tests still pass. It works for Rust, Python with pytest and Go, and for TypeScript when your project has Stryker.
+- It runs only when you ask for it. It only warns, stops after 60 seconds, says what it did not try, and leaves your checkout as it is.
+- `harness verify scheduled` tries a sample of the whole project. A new project has this step. An existing one adds [a short block](docs/guide/README.md#what-no-test-notices).
+- It needs a sandbox of the system. Where there is none, it says so and tries nothing.
+
 ## 0.7.0 (2026-12-28)
 
 Read the list [No longer checked by default](#no-longer-checked-by-default) too: this version is faster because it checks less.

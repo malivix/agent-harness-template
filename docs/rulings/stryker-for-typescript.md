@@ -1,0 +1,1 @@
+- stryker-for-typescript: **Proposed.** TypeScript and JavaScript use the Stryker of the project and no switch of our own, because Stryker works the same way and as fast. The template does not install it: a new dependency is the owner's decision. Without it the check names the reason and claims nothing.

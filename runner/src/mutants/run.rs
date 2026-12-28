@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::list::{List, Numbered, list};
 use super::place::Edit;
+use super::python::Python;
 use super::sandbox::Sandbox;
 use super::schema::{self, Written};
 use super::shop::Shop;
@@ -173,9 +174,8 @@ impl Work<'_> {
         let files: Vec<PathBuf> = files.into_iter().collect();
         match language {
             Language::Rust => Ok(Box::new(rust::Rust::new(self.shop, &files)?)),
-            Language::Python | Language::Go | Language::TypeScript => {
-                Err(Refusal::new("not built yet", ""))
-            }
+            Language::Python => Ok(Box::new(Python::new(self.shop, &files))),
+            Language::Go | Language::TypeScript => Err(Refusal::new("not built yet", "")),
         }
     }
 
@@ -318,6 +318,7 @@ fn add(
                 mutant.reached_by = names(&answer.reached_by);
                 mutant.noticed_by = names(&answer.noticed_by);
                 mutant.why = answer.why.map(str::to_owned);
+                mutant.infected = answer.infected.map(count);
                 let is_new = |name: &String| trying::is_new(name, new_tests);
                 mutant.new_tests_only =
                     !mutant.noticed_by.is_empty() && mutant.noticed_by.iter().all(is_new);

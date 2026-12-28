@@ -96,6 +96,9 @@ fn around(language: SourceLanguage, id: u32, own: &Edit, text: &str) -> (String,
                     "",
                 )
             }
+            Shape::Instead(other) if can_know_both(other) => {
+                pair(format!("_zz_mutants.pick({id}, ({other}), ("), "))")
+            }
             Shape::Instead(other) => {
                 pair(format!("(({other}) if _zz_mutants.on({id}) else ("), "))")
             }
@@ -121,6 +124,14 @@ fn around(language: SourceLanguage, id: u32, own: &Edit, text: &str) -> (String,
         Shape::Turned => pair(format!("{on} != ("), ")"),
         Shape::LeftOut => pair(format!("if !{on} {{ "), " }"),
     }
+}
+
+/// True for a comparison without a call: its two operands stand on both sides, so nothing more happens
+/// when both values are asked for.
+fn can_know_both(other: &str) -> bool {
+    !["(", " and ", " or ", ":="]
+        .iter()
+        .any(|word| other.contains(word))
 }
 
 #[cfg(test)]
@@ -172,7 +183,7 @@ mod tests {
             own.text,
             "def a(x):\n    \"\"\"Text.\"\"\"\n    if _zz_mutants.on(1): return None\n    \
              if (_zz_mutants.on(2) != bool(x)):\n        _zz_mutants.on(3) or (b(x))\n    \
-             return ((x <= 3) if _zz_mutants.on(4) else (x < 3))\n"
+             return _zz_mutants.pick(4, (x <= 3), (x < 3))\n"
         );
         let go = "package a\n\nfunc a(x int) bool {\n\tb(x)\n\treturn x < 3\n}\n";
         let own_go = written(SourceLanguage::Go, go);

@@ -54,6 +54,8 @@ pub(super) struct Answer {
     pub(super) reached_by: Vec<usize>,
     pub(super) noticed_by: Vec<usize>,
     pub(super) why: Option<&'static str>,
+    /// How many tests saw another value, when both are known.
+    pub(super) infected: Option<usize>,
 }
 
 /// What to try, and how.
@@ -99,6 +101,9 @@ pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refus
         tests.extend(more);
         let late = plan.clock.at(REACH_PERCENT + 10);
         ask(suite, (&tests, first), plan, &mut known, late);
+    }
+    if let Some(fault) = suite.fault() {
+        return Err(fault);
     }
     if tests.is_empty() {
         return Err(Refusal::new(
@@ -199,6 +204,10 @@ struct Known {
     passes: BTreeMap<usize, bool>,
     seconds: BTreeMap<usize, f64>,
     reached: BTreeMap<u32, BTreeSet<Option<usize>>>,
+    /// Mutants whose two values are known.
+    both: BTreeSet<u32>,
+    /// The tests that saw another value.
+    infected: BTreeMap<u32, BTreeSet<usize>>,
     ignored: BTreeSet<usize>,
     /// Each test of the project was asked.
     is_whole: bool,
@@ -213,6 +222,10 @@ impl Known {
         }
         for (mutant, test) in reach.pairs {
             self.reached.entry(mutant).or_default().insert(test);
+        }
+        self.both.extend(reach.both);
+        for (mutant, test) in reach.infected {
+            self.infected.entry(mutant).or_default().insert(test);
         }
         self.ignored.extend(reach.ignored);
         reach.lost
@@ -241,6 +254,7 @@ impl Known {
             reached_by: Vec::new(),
             noticed_by: Vec::new(),
             why,
+            infected: None,
         })
     }
 
@@ -304,6 +318,10 @@ impl Known {
         }
         Answer {
             why: (state == MutantState::NotTried).then_some(NO_TIME),
+            infected: self.both.contains(&mutant).then(|| {
+                let own = self.infected.get(&mutant);
+                own.map_or(0, BTreeSet::len)
+            }),
             state,
             reached_by,
             noticed_by,
@@ -314,7 +332,7 @@ impl Known {
 /// True for the test `name` when its function is one of `new`. A test with parameters has them behind
 /// its name.
 pub(super) fn is_new(name: &str, new: &BTreeSet<String>) -> bool {
-    let name = name.split(['[', '/']).next().unwrap_or(name);
+    let name = name.split('[').next().unwrap_or(name);
     let last = name.rsplit([':', '.']).next().unwrap_or(name);
     new.contains(last)
 }

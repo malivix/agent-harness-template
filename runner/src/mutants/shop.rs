@@ -67,6 +67,23 @@ impl Shop<'_> {
         guarded::run(&held, &self.room.log(), until)
     }
 
+    /// The command in the sandbox of tests, and a folder `name` for its log. For a program that runs
+    /// beside others.
+    pub(super) fn held(&self, command: &Command, name: &str) -> Option<(Command, PathBuf)> {
+        let log = self.room.log().join(name);
+        std::fs::create_dir_all(&log).ok()?;
+        Some((self.sandbox.hold(command, &self.open()), log))
+    }
+
+    fn open(&self) -> Vec<PathBuf> {
+        vec![
+            self.room.run(),
+            self.room.home(),
+            self.room.tmp(),
+            self.room.build().join("tmp"),
+        ]
+    }
+
     /// Runs tests. They write only where nothing is kept, and in the folders `more`. When the time
     /// is over, what they said so far is there.
     pub(super) fn test(
@@ -76,8 +93,7 @@ impl Shop<'_> {
         until: Instant,
         is_enough: impl FnMut(&Path) -> bool,
     ) -> (String, Result<i32, Reason>) {
-        let mut open = vec![self.room.run(), self.room.home(), self.room.tmp()];
-        open.push(self.room.build().join("tmp"));
+        let mut open = self.open();
         open.extend(more.iter().cloned());
         let held = self.sandbox.hold(command, &open);
         match guarded::watch(&held, &self.room.log(), until, is_enough) {

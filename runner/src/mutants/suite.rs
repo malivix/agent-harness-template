@@ -38,6 +38,10 @@ pub(super) struct Reach {
     pub(super) told: Vec<Told>,
     /// Which mutant which test reached. `None` for code that ran under the name of no test.
     pub(super) pairs: Vec<(u32, Option<usize>)>,
+    /// The mutants whose two values are known each time they run.
+    pub(super) both: Vec<u32>,
+    /// Which of them gave another value in which test.
+    pub(super) infected: Vec<(u32, usize)>,
     /// The tests that the project itself leaves out.
     pub(super) ignored: Vec<usize>,
     /// The tests that said nothing before the program was stopped or broke, in the order in which
@@ -96,6 +100,11 @@ pub(super) trait Suite {
 
     /// Runs the tests at the positions `asked` with all mutants off.
     fn reach(&self, tests: &[Test], asked: &[usize], until: Instant) -> Reach;
+
+    /// What the runs so far showed to be wrong with the copy.
+    fn fault(&self) -> Option<Refusal> {
+        None
+    }
 
     /// Runs some tests with `mutant` on: all tests, and the positions of those that are asked.
     fn attempt(&self, mutant: u32, of: (&[Test], &[usize]), stop: Stop, until: Instant) -> Attempt;

@@ -670,7 +670,14 @@ mod tests {
         drop(old);
         mine.keep_below(200_000);
         assert!(gone.exists());
-        mine.keep_below(100_000);
+        // A program that another test starts right now holds the lock of `old` until it has loaded.
+        for _ in 0..200 {
+            mine.keep_below(100_000);
+            if !gone.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert!(!gone.exists());
         assert!(used.build().join("made").exists(), "another run is in it");
         assert!(

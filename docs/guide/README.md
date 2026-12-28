@@ -131,8 +131,10 @@ To change one, use the [two pull requests of section 5](#5-the-owners-job). A `h
 | Go | Go |
 | TypeScript, JavaScript | Stryker with its adapter for your test runner, in `node_modules` |
 
-- It stops after 60 seconds and says what it did not try. `--no-limit` tries all, also the test programs below `tests/`.
-- A warning is a question, not a verdict: some changes make no difference that a test should notice.
+- It stops after 60 seconds. `--no-limit` tries all, which can take many minutes.
+- It warns only when it asked every test. "Unknown" stands for the rest with the reason: the time was over, some tests do not load, or its tests did not end in time.
+- A warning is a question, not a verdict. In a trial about one in three was worth a test. Before you write one, check that the change makes a difference.
+- With Stryker, every test must pass first. When one fails, nothing is tried and that test is named.
 - The changed code runs in a copy below your cache folder (`harness/mutants`) and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
 - It needs `sandbox-exec` (macOS) or `unshare` (Linux). Inside of another sandbox, and in many containers, it did not run and says why.
 - The scheduled run has a step `mutants` that tries a sample of 100 places of the whole project. In an existing project, `harness upgrade` adds it, or names it when you edited `harness/gates.toml`.

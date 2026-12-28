@@ -2,15 +2,27 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.8.0 (2026-12-28)
+
+A plain `harness verify` has no new check. What is new runs only when you ask for it, or in a scheduled run if you have one.
+
+**Before you upgrade**
+
+- Install the 0.8.0 program first. An older one does not know the two new steps.
+- If you never edited `harness/gates.toml`, the upgrade adds the steps `mutants` and `measures` for `harness verify scheduled`. If you edited it, the upgrade names both, and you copy them if you want them. No pull request runs them.
+- `mutants` in a scheduled run builds and tests your project for up to a minute more. To leave it out, delete its step.
+- `harness verify mutants` needs a sandbox of the system: `sandbox-exec` on macOS or `unshare` on Linux. Where there is none, it says so and tries nothing.
 
 **What is new**
 
 - `harness verify mutants` shows what your tests do not notice. It changes the lines that you changed one by one, for example `<` to `<=`, and names each change after which all tests still pass. It works for Rust, Python with pytest and Go, and for TypeScript when your project has Stryker.
-- It runs only when you ask for it. It only warns, stops after 60 seconds, says what it did not try, and leaves your checkout as it is. It needs a sandbox of the system. Where there is none, it says so and tries nothing.
+- It only warns, stops after 60 seconds and leaves your checkout as it is. It warns only when it asked every test. For the rest it says "unknown" and why, for example that some test files do not load.
+- **Read a warning as a question.** We tried it on 100 changes of public projects and of this one. Of 60 warnings, 23 were worth a test, 8 were trivial, 16 made no difference that a test could see, and 13 were wrong. We repaired the causes. On the same changes it now gives 26 warnings, and each of them held when we ran all tests. The price: only 8 of the 23 useful ones are still among them. For the others it says "unknown", because some test files did not load with a newer pytest or the time was over. Expect about one useful warning in three. One model judged them, and no person has checked its marks.
+- It does not find most bugs. For 36 changes that had brought in a known bug, it pointed at the right place once.
+- A run took 13 seconds in the middle and 60 at most, on a busy computer. `--no-limit` took from 82 seconds to more than 15 minutes.
 - `harness verify scheduled` has two new steps that only report. `mutants` [tries a sample](docs/guide/README.md#what-no-test-notices) of the whole project. `measures` looks back: how long you wait, how long a build takes, whether these files had a green run and a review by somebody else, which changed lines no test ran, and how large the change is beside those of the last 12 months.
+- None of these measures speaks on the screen, because none has earned it. They stand in `profile.md` in the folder of the run. We counted five of them by hand: four were right each time, and the one for how few people know the code was wrong in 1 of 5 cases, for a reason that we do not know. Many say "unknown" in a project with few recorded runs.
 - Three measures about who knows the code are off. `harness/measures.toml` turns them on, and they name nobody.
-- If you edited `harness/gates.toml`, `harness upgrade` names both steps, and you copy them.
 
 **What is better**
 

@@ -47,7 +47,10 @@ pub(super) fn places(view: &View<'_>, body: &Body) -> Vec<Place> {
         SourceLanguage::Rust => rust(view, body),
         SourceLanguage::Python => python(view, body, first),
         SourceLanguage::Go => go(view, body),
-        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => None,
+        // Stryker empties the body, whatever the function returns.
+        SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+            Some(vec![String::new()])
+        }
     };
     let place = |now: String, edit| Place {
         kind: MutantKind::Emptied,

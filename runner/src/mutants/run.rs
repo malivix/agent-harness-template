@@ -15,7 +15,7 @@ use super::suite::{Built, Stop, Suite};
 use super::trying::{self, Plan, Tried};
 use super::{
     Clock, Mutant, MutantReport, MutantState, Refusal, ReportScope, Room, both_sides, equal, room,
-    rust,
+    rust, stryker,
 };
 use crate::engine::answer::Reason;
 use crate::engine::facts::{SideSet, SourceLanguage, SourceSet};
@@ -205,7 +205,7 @@ impl Work<'_> {
             Language::Rust => Ok(Box::new(rust::Rust::new(self.shop, &files)?)),
             Language::Python => Ok(Box::new(Python::new(self.shop, &files))),
             Language::Go => Ok(Box::new(Go::new(self.shop, &files)?)),
-            Language::TypeScript => Err(Refusal::new("not built yet", "")),
+            Language::TypeScript => Err(Refusal::new("Stryker has a switch of its own", "")),
         }
     }
 
@@ -214,6 +214,10 @@ impl Work<'_> {
         language: Language,
         places: &[&Numbered],
     ) -> Result<Tried, Refusal> {
+        if language == Language::TypeScript {
+            let how = (self.stop, self.clock.end());
+            return stryker::run(self.shop, self.files, places, how);
+        }
         let mut suite = self.suite(language)?;
         let built = self.build(&mut *suite, places)?;
         let mut order: Vec<&&Numbered> = places

@@ -24,6 +24,7 @@ mod rust;
 mod sandbox;
 mod schema;
 mod shop;
+mod stryker;
 mod suite;
 mod tries;
 mod trying;

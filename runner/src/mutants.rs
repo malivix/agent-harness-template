@@ -4,18 +4,32 @@
 //! copy, so trying one costs a run of its tests and no build. Mutated code runs only inside of a
 //! sandbox of the system.
 
+mod clock;
+mod list;
 mod mutant;
 mod mutant_kind;
 mod mutant_state;
 mod place;
 mod places;
+mod refusal;
 pub mod report;
 mod report_scope;
+mod room;
+mod run;
+mod rust;
+mod sandbox;
 mod schema;
+mod shop;
+mod suite;
+mod trying;
 
+pub use clock::Clock;
 pub use mutant::Mutant;
 pub use mutant_kind::MutantKind;
 pub use mutant_state::MutantState;
 use place::Place;
+pub use refusal::Refusal;
 pub use report::MutantReport;
 pub use report_scope::ReportScope;
+use room::Room;
+pub use run::{Ask, run};

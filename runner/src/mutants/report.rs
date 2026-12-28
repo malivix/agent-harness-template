@@ -23,6 +23,12 @@ pub struct MutantReport {
     pub tests_asked: u32,
     /// How many tests there are.
     pub tests_all: u32,
+    /// More tests are there that could not be built in time.
+    #[serde(default)]
+    pub tests_left_out: bool,
+    /// How many places were left out because there were too many.
+    #[serde(default)]
+    pub above_limit: u32,
     /// Tests that fail on the code as it is, so they said nothing.
     #[serde(default)]
     pub tests_failing: Vec<String>,
@@ -49,6 +55,8 @@ impl MutantReport {
             scope,
             tests_asked: 0,
             tests_all: 0,
+            tests_left_out: false,
+            above_limit: 0,
             tests_failing: Vec::new(),
             left_out: Vec::new(),
             mutants: Vec::new(),

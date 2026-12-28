@@ -1,0 +1,43 @@
+
+#[doc(hidden)]
+pub(crate) mod zz_mutants {
+    extern crate std;
+    use self::std::io::Write;
+    use self::std::prelude::v1::*;
+    static STATE: self::std::sync::OnceLock<(u32, Option<self::std::path::PathBuf>)> =
+        self::std::sync::OnceLock::new();
+    self::std::thread_local! {
+        static SEEN: self::std::cell::RefCell<Vec<u32>> =
+            const { self::std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(crate) fn on(id: u32) -> bool {
+        let (which, reach) = STATE.get_or_init(|| {
+            let which = self::std::env::var("HARNESS_MUTANT").ok();
+            let which = which.and_then(|text| text.parse().ok()).unwrap_or(0);
+            (which, self::std::env::var_os("HARNESS_REACH").map(Into::into))
+        });
+        if let Some(reach) = reach {
+            note(id, reach);
+        }
+        *which == id
+    }
+    fn note(id: u32, reach: &self::std::path::Path) {
+        let is_new = SEEN.try_with(|seen| {
+            let Ok(mut seen) = seen.try_borrow_mut() else { return false };
+            let is_new = !seen.contains(&id);
+            if is_new {
+                seen.push(id);
+            }
+            is_new
+        });
+        if is_new != Ok(true) {
+            return;
+        }
+        let own = self::std::thread::current();
+        let line = self::std::format!("{id}\t{}\n", own.name().unwrap_or(""));
+        let file = self::std::fs::OpenOptions::new().append(true).create(true).open(reach);
+        if let Ok(mut file) = file {
+            let _ = file.write_all(line.as_bytes());
+        }
+    }
+}

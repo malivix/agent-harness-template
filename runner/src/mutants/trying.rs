@@ -1,0 +1,342 @@
+//! Runs the tests of one language against its mutants: once with all of them off, then with one at a
+//! time.
+//!
+//! Never two at once: they would share the folders of the tests, and then a test fails by chance and
+//! hides a mutant that nobody notices.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
+
+use super::suite::{Attempt, End, Stop, Suite, Test};
+use super::{Clock, MutantState, Refusal};
+
+/// A test that is quicker belongs to the first ones.
+const QUICK: f64 = 0.1;
+
+/// The part of the time after which no more tests are asked whether they reach a mutant.
+const REACH_PERCENT: u32 = 62;
+
+/// A mutant whose tests take longer than this waits for the others.
+const CHEAP: f64 = 2.0;
+
+/// The most tests that run once more to see whether they failed by chance.
+const CONFIRMED: usize = 3;
+
+/// What the tests say to the mutants of one language.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Tried {
+    pub(super) answers: BTreeMap<u32, Answer>,
+    /// All tests, by position.
+    pub(super) tests: Vec<Test>,
+    /// How many of them ran on the code as it is.
+    pub(super) asked: usize,
+    /// Those that fail there.
+    pub(super) failing: Vec<String>,
+    /// How long each test took.
+    pub(super) seconds: BTreeMap<String, f64>,
+    /// Some tests could not be built in time.
+    pub(super) is_part: bool,
+}
+
+/// What came of one mutant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Answer {
+    pub(super) state: MutantState,
+    /// Positions of the tests that ran it.
+    pub(super) reached_by: Vec<usize>,
+    pub(super) noticed_by: Vec<usize>,
+    pub(super) why: Option<&'static str>,
+}
+
+/// What to try, and how.
+#[derive(Clone, Debug)]
+pub(super) struct Plan<'a> {
+    /// The mutants that were built, the most telling ones first.
+    pub(super) mutants: &'a [u32],
+    /// The last names of the tests that are new.
+    pub(super) new_tests: &'a BTreeSet<String>,
+    pub(super) stop: Stop,
+    pub(super) clock: Clock,
+    /// How long the tests took last time.
+    pub(super) seconds: &'a BTreeMap<String, f64>,
+    /// How many tests run side by side.
+    pub(super) threads: usize,
+}
+
+/// Why a mutant has no answer.
+const NO_TIME: &str = "the time was over";
+const OTHER_TESTS: &str = "only tests that were not tried can run it";
+const NO_NAME: &str = "it ran only outside of a test, such as in a thread or a program of its own";
+
+/// Asks the tests of `suite`, which is built.
+///
+/// # Errors
+///
+/// When there is no test.
+pub(super) fn run(suite: &mut dyn Suite, plan: &Plan<'_>) -> Result<Tried, Refusal> {
+    let until = plan.clock.at(REACH_PERCENT);
+    let mut tests = suite.tests(until)?;
+    let mut known = Known::default();
+    ask(suite, (&tests, 0), plan, &mut known, until);
+    let mut is_part = false;
+    // They wait until the others have said what they know.
+    let built_by = if plan.clock.is_open() {
+        plan.clock.end()
+    } else {
+        Instant::now() + (plan.clock.left() / 4).min(Duration::from_secs(15))
+    };
+    if let Some(more) = suite.more(built_by) {
+        is_part = more.is_empty();
+        let first = tests.len();
+        tests.extend(more);
+        let late = plan.clock.at(REACH_PERCENT + 10);
+        ask(suite, (&tests, first), plan, &mut known, late);
+    }
+    if tests.is_empty() {
+        return Err(Refusal::new(
+            "there is no test",
+            "write one for the changed code",
+        ));
+    }
+    let mut tried = Tried {
+        asked: known.passes.len(),
+        failing: known
+            .passes
+            .iter()
+            .filter(|(_, passes)| !**passes)
+            .map(|(test, _)| tests[*test].name.clone())
+            .collect(),
+        seconds: known
+            .seconds
+            .iter()
+            .map(|(test, seconds)| (tests[*test].name.clone(), *seconds))
+            .collect(),
+        is_part,
+        ..Tried::default()
+    };
+    known.is_whole = known.passes.len() == tests.len() && !is_part;
+    let mut open = Vec::new();
+    for (place, mutant) in plan.mutants.iter().enumerate() {
+        match known.first_answer(*mutant) {
+            Some(answer) => {
+                tried.answers.insert(*mutant, answer);
+            }
+            None => open.push((place, *mutant, known.cost(*mutant, plan.threads))),
+        }
+    }
+    // The dear ones last: when the time is over, few are lost.
+    open.sort_by(|one, two| {
+        let key = |own: &(usize, u32, f64)| if own.2 > CHEAP { own.2 } else { 0.0 };
+        key(one).total_cmp(&key(two)).then(one.0.cmp(&two.0))
+    });
+    for (_, mutant, cost) in open {
+        let answer = known.answer(suite, (&tests, plan), mutant, cost);
+        tried.answers.insert(mutant, answer);
+    }
+    tried.tests = tests;
+    Ok(tried)
+}
+
+/// Runs the tests from position `first` on with all mutants off: those beside the change, then the
+/// quick ones, then those that nobody knows, then the slow ones.
+fn ask(
+    suite: &dyn Suite,
+    (tests, first): (&[Test], usize),
+    plan: &Plan<'_>,
+    known: &mut Known,
+    until: Instant,
+) {
+    let mut groups: [Vec<usize>; 4] = Default::default();
+    for (at, test) in tests.iter().enumerate().skip(first) {
+        let group = match plan.seconds.get(&test.name) {
+            _ if suite.is_near(test) => 0,
+            Some(seconds) if *seconds <= QUICK => 1,
+            None => 2,
+            Some(_) => 3,
+        };
+        groups[group].push(at);
+    }
+    let [near, quick, unknown, mut slow] = groups;
+    let time = |at: &usize| plan.seconds.get(&tests[*at].name).copied().unwrap_or(0.0);
+    slow.sort_by(|one, two| time(one).total_cmp(&time(two)));
+    let slow = slow.chunks(plan.threads.max(1) * 2).map(<[usize]>::to_vec);
+    for asked in [near, quick, unknown].into_iter().chain(slow) {
+        if asked.is_empty() {
+            continue;
+        }
+        if Instant::now() >= until {
+            break;
+        }
+        let reach = suite.reach(tests, &asked, until);
+        for told in reach.told {
+            known.passes.insert(told.test, told.passed);
+            known.seconds.insert(told.test, told.seconds);
+        }
+        for (mutant, test) in reach.pairs {
+            known.reached.entry(mutant).or_default().insert(test);
+        }
+    }
+}
+
+/// What the tests said on the code as it is.
+#[derive(Debug, Default)]
+struct Known {
+    passes: BTreeMap<usize, bool>,
+    seconds: BTreeMap<usize, f64>,
+    reached: BTreeMap<u32, BTreeSet<Option<usize>>>,
+    /// Each test of the project was asked.
+    is_whole: bool,
+}
+
+impl Known {
+    /// The tests that ran `mutant` and pass without it.
+    fn reaching(&self, mutant: u32) -> Vec<usize> {
+        let all = self.reached.get(&mutant).into_iter().flatten().flatten();
+        all.filter(|test| self.passes.get(test) == Some(&true))
+            .copied()
+            .collect()
+    }
+
+    /// The answer that needs no run, or `None`.
+    fn first_answer(&self, mutant: u32) -> Option<Answer> {
+        if !self.reaching(mutant).is_empty() {
+            return None;
+        }
+        let (state, why) = match self.reached.get(&mutant) {
+            Some(_) => (MutantState::NotTried, Some(NO_NAME)),
+            None if self.is_whole => (MutantState::Unreached, None),
+            None => (MutantState::NotTried, Some(OTHER_TESTS)),
+        };
+        Some(Answer {
+            state,
+            reached_by: Vec::new(),
+            noticed_by: Vec::new(),
+            why,
+        })
+    }
+
+    /// The seconds that the tests of `mutant` take side by side.
+    fn cost(&self, mutant: u32, threads: usize) -> f64 {
+        let own = self.reaching(mutant);
+        let times = own.iter().filter_map(|test| self.seconds.get(test));
+        let (sum, most) = times.fold((0.0, 0.0_f64), |(all, top), time| {
+            (all + time, top.max(*time))
+        });
+        let threads = f64::from(u32::try_from(threads.max(1)).unwrap_or(1));
+        most.max(sum / threads)
+    }
+
+    fn answer(
+        &self,
+        suite: &dyn Suite,
+        (tests, plan): (&[Test], &Plan<'_>),
+        mutant: u32,
+        cost: f64,
+    ) -> Answer {
+        let reached_by = self.reaching(mutant);
+        let limit = Duration::try_from_secs_f64(cost * 3.0 + 2.0).unwrap_or_default();
+        let limit = limit.max(Duration::from_secs(5));
+        let is_new = |test: &usize| is_new(&tests[*test].name, plan.new_tests);
+        // The old ones first: only then is it known that no old test noticed it.
+        let (new, old): (Vec<usize>, Vec<usize>) = reached_by.iter().partition(|own| is_new(own));
+        let mut noticed_by = Vec::new();
+        let mut state = MutantState::Survived;
+        for group in [old, new] {
+            let trial = Trial {
+                suite,
+                tests,
+                mutant,
+                stop: plan.stop,
+                until: (Instant::now() + limit).min(plan.clock.end()),
+            };
+            let found = if group.is_empty() {
+                continue;
+            } else if plan.clock.is_over() {
+                Err(MutantState::NotTried)
+            } else {
+                trial.run(group)
+            };
+            match found {
+                Ok(failed) if failed.is_empty() => {}
+                Ok(failed) => {
+                    noticed_by.extend(failed);
+                    state = MutantState::Noticed;
+                }
+                // The end of the whole run says nothing about the mutant.
+                Err(_) if plan.clock.is_over() && state != MutantState::Noticed => {
+                    state = MutantState::NotTried;
+                }
+                Err(broken) if state != MutantState::Noticed => state = broken,
+                Err(_) => {}
+            }
+            if state != MutantState::Survived && plan.stop == Stop::AtFirst {
+                break;
+            }
+        }
+        Answer {
+            why: (state == MutantState::NotTried).then_some(NO_TIME),
+            state,
+            reached_by,
+            noticed_by,
+        }
+    }
+}
+
+/// True for the test `name` when its function is one of `new`. A test with parameters has them behind
+/// its name.
+pub(super) fn is_new(name: &str, new: &BTreeSet<String>) -> bool {
+    let name = name.split(['[', '/']).next().unwrap_or(name);
+    let last = name.rsplit([':', '.']).next().unwrap_or(name);
+    new.contains(last)
+}
+
+/// One mutant and one group of its tests.
+struct Trial<'a> {
+    suite: &'a dyn Suite,
+    tests: &'a [Test],
+    mutant: u32,
+    stop: Stop,
+    until: Instant,
+}
+
+impl Trial<'_> {
+    fn attempt(&self, asked: &[usize]) -> Attempt {
+        self.suite
+            .attempt(self.mutant, (self.tests, asked), self.stop, self.until)
+    }
+
+    /// The tests that noticed the mutant. A test that fails once and passes alone failed by chance,
+    /// and the others go on.
+    fn run(&self, asked: Vec<usize>) -> Result<Vec<usize>, MutantState> {
+        let mut rest = asked;
+        loop {
+            let own = self.attempt(&rest);
+            match own.end {
+                End::Late if own.failed.is_empty() => return Err(MutantState::Slow),
+                End::Broke if own.failed.is_empty() => return Err(MutantState::Noticed),
+                End::Whole | End::Late | End::Broke => {}
+            }
+            if own.failed.is_empty() {
+                return Ok(Vec::new());
+            }
+            let fails_again = |test: &usize| {
+                let again = self.attempt(&[*test]);
+                again.end != End::Whole || !again.failed.is_empty()
+            };
+            if self.stop == Stop::AtEnd {
+                let kept = own.failed.into_iter().filter(fails_again);
+                return Ok(kept.collect());
+            }
+            if own.failed.iter().take(CONFIRMED).any(fails_again) {
+                return Ok(own.failed);
+            }
+            rest.retain(|test| !own.failed.contains(test) && !own.passed.contains(test));
+            if rest.is_empty() {
+                return Ok(Vec::new());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

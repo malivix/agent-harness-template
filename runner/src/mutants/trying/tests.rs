@@ -1,0 +1,237 @@
+//! The order of the work, with a suite that only counts.
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+
+use super::super::suite::{Built, Reach, Told};
+use super::*;
+use MutantState::{NotTried, Noticed, Slow, Survived, Unreached};
+
+/// How a test takes a mutant.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Fails,
+    /// Only when others run beside it.
+    FailsByChance,
+    Breaks,
+    Hangs,
+}
+
+/// Tests by name, what they reach, and how they take it.
+#[derive(Default)]
+struct Fake {
+    tests: Vec<&'static str>,
+    more: Option<Vec<&'static str>>,
+    reaches: Vec<(&'static str, u32)>,
+    nameless: Vec<u32>,
+    ways: Vec<(&'static str, u32, Way)>,
+    red: Vec<&'static str>,
+    /// Each run of tests with a mutant: its number and how many were asked.
+    attempts: RefCell<Vec<(u32, Vec<String>)>>,
+    running: Cell<u32>,
+}
+
+fn tests_of(names: &[&str], program: usize) -> Vec<Test> {
+    let test = |name: &&str| Test {
+        program,
+        name: (*name).to_owned(),
+    };
+    names.iter().map(test).collect()
+}
+
+impl Suite for Fake {
+    fn add_switch(&mut self, _: &mut BTreeMap<PathBuf, String>) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    fn build(&mut self, _: Instant) -> Result<Built, Refusal> {
+        Ok(Built::Ready)
+    }
+
+    fn tests(&mut self, _: Instant) -> Result<Vec<Test>, Refusal> {
+        Ok(tests_of(&self.tests, 0))
+    }
+
+    fn more(&mut self, _: Instant) -> Option<Vec<Test>> {
+        self.more.as_ref().map(|more| tests_of(more, 1))
+    }
+
+    fn is_near(&self, _: &Test) -> bool {
+        false
+    }
+
+    fn reach(&self, tests: &[Test], asked: &[usize], _: Instant) -> Reach {
+        let told = asked.iter().map(|&test| Told {
+            test,
+            passed: !self.red.contains(&tests[test].name.as_str()),
+            seconds: 0.01,
+        });
+        let place = |name: &str| asked.iter().copied().find(|&at| tests[at].name == name);
+        let named = self.reaches.iter();
+        let named = named.filter_map(|(name, id)| place(name).map(|at| (*id, Some(at))));
+        let nameless = self.nameless.iter().map(|id| (*id, None));
+        Reach {
+            told: told.collect(),
+            pairs: named.chain(nameless).collect(),
+        }
+    }
+
+    fn attempt(
+        &self,
+        mutant: u32,
+        (tests, asked): (&[Test], &[usize]),
+        _: Stop,
+        _: Instant,
+    ) -> Attempt {
+        assert_eq!(self.running.replace(1), 0, "never two at once");
+        let names = asked.iter().map(|&at| tests[at].name.clone()).collect();
+        self.attempts.borrow_mut().push((mutant, names));
+        let way = |at: usize| {
+            let mut ways = self.ways.iter();
+            let own = ways.find(|(name, id, _)| *id == mutant && tests[at].name == *name);
+            own.map(|(_, _, way)| *way)
+        };
+        let mut own = Attempt {
+            passed: Vec::new(),
+            failed: Vec::new(),
+            end: End::Whole,
+        };
+        for &at in asked {
+            match way(at) {
+                Some(Way::Fails) => own.failed.push(at),
+                Some(Way::FailsByChance) if asked.len() > 1 => {
+                    own.failed.push(at);
+                    break;
+                }
+                Some(Way::Breaks) => own.end = End::Broke,
+                Some(Way::Hangs) => own.end = End::Late,
+                Some(Way::FailsByChance) | None => own.passed.push(at),
+            }
+        }
+        self.running.set(0);
+        own
+    }
+}
+
+fn plan<'a>(mutants: &'a [u32], new: &'a BTreeSet<String>, stop: Stop) -> Plan<'a> {
+    static NONE: BTreeMap<String, f64> = BTreeMap::new();
+    Plan {
+        mutants,
+        new_tests: new,
+        stop,
+        clock: Clock::new(Instant::now(), Some(Duration::from_secs(600))),
+        seconds: &NONE,
+        threads: 4,
+    }
+}
+
+fn states(tried: &Tried) -> Vec<MutantState> {
+    tried.answers.values().map(|own| own.state).collect()
+}
+
+#[test]
+fn each_mutant_gets_the_answer_of_the_tests_that_run_it() {
+    let mut fake = Fake {
+        tests: vec!["a", "b", "red"],
+        reaches: vec![("a", 1), ("a", 2), ("b", 2), ("b", 3), ("b", 4), ("red", 6)],
+        nameless: vec![5],
+        ways: vec![
+            ("b", 2, Way::Fails),
+            ("b", 3, Way::Breaks),
+            ("b", 4, Way::Hangs),
+        ],
+        red: vec!["red"],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let ids = [1, 2, 3, 4, 5, 6, 7];
+    let tried = run(&mut fake, &plan(&ids, &none, Stop::AtFirst)).unwrap();
+    assert_eq!(
+        states(&tried),
+        [
+            Survived, Noticed, Noticed, Slow, NotTried, NotTried, Unreached
+        ]
+    );
+    assert_eq!(tried.failing, ["red"]);
+    assert_eq!(tried.answers[&2].noticed_by, [1]);
+    // Only the tests that run it, and one more run for the one that failed.
+    let own = fake.attempts.borrow();
+    let own = own.iter().filter(|(id, _)| *id == 2);
+    let own: Vec<_> = own.map(|(_, names)| names.join(" ")).collect();
+    assert_eq!(own, ["a b", "b"]);
+}
+
+#[test]
+fn a_test_that_fails_by_chance_hides_no_survivor() {
+    let mut fake = Fake {
+        tests: vec!["a", "b", "c"],
+        reaches: vec![("a", 1), ("b", 1), ("c", 1)],
+        ways: vec![("a", 1, Way::FailsByChance)],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let tried = run(&mut fake, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&tried), [MutantState::Survived]);
+    let own = fake.attempts.borrow();
+    let own: Vec<_> = own.iter().map(|(_, names)| names.join(" ")).collect();
+    assert_eq!(own, ["a b c", "a", "b c"], "the others go on");
+}
+
+#[test]
+fn old_tests_are_asked_before_new_ones() {
+    let fake = || Fake {
+        tests: vec!["m::old", "m::young"],
+        reaches: vec![
+            ("m::old", 1),
+            ("m::young", 1),
+            ("m::old", 2),
+            ("m::young", 2),
+        ],
+        ways: vec![
+            ("m::old", 1, Way::Fails),
+            ("m::young", 1, Way::Fails),
+            ("m::young", 2, Way::Fails),
+        ],
+        ..Fake::default()
+    };
+    let new = BTreeSet::from(["young".to_owned()]);
+    let tried = run(&mut fake(), &plan(&[1, 2], &new, Stop::AtFirst)).unwrap();
+    assert_eq!(tried.answers[&1].noticed_by, [0]);
+    assert_eq!(tried.answers[&2].noticed_by, [1]);
+    // A sample needs the answer of each test.
+    let whole = run(&mut fake(), &plan(&[1, 2], &new, Stop::AtEnd)).unwrap();
+    assert_eq!(whole.answers[&1].noticed_by, [0, 1]);
+}
+
+#[test]
+fn tests_that_were_not_built_leave_a_doubt() {
+    let mut fake = Fake {
+        tests: vec!["a"],
+        more: Some(Vec::new()),
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let tried = run(&mut fake, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&tried), [MutantState::NotTried]);
+    assert!(tried.is_part);
+    fake.more = Some(vec!["far"]);
+    let whole = run(&mut fake, &plan(&[1], &none, Stop::AtFirst)).unwrap();
+    assert_eq!(states(&whole), [MutantState::Unreached]);
+}
+
+#[test]
+fn when_the_time_is_over_nothing_is_claimed() {
+    let mut fake = Fake {
+        tests: vec!["a"],
+        reaches: vec![("a", 1)],
+        ..Fake::default()
+    };
+    let none = BTreeSet::new();
+    let over = Plan {
+        clock: Clock::new(Instant::now(), Some(Duration::ZERO)),
+        ..plan(&[1], &none, Stop::AtFirst)
+    };
+    let tried = run(&mut fake, &over).unwrap();
+    assert_eq!(states(&tried), [MutantState::NotTried]);
+    assert_eq!(fake.attempts.borrow().len(), 0);
+}

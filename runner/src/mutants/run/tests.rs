@@ -1,0 +1,156 @@
+//! Real tests of small projects, from the change to the report.
+
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::engine::{Limits, sources};
+use crate::fixture::Fixture;
+
+/// The report about the open edits of `fixture`, or `None` where this computer has no sandbox.
+fn tried(fixture: &Fixture, scope: ReportScope) -> Option<MutantReport> {
+    let set = sources(fixture.root(), Some("main"), &Limits::gate()).unwrap();
+    let name = fixture.root().file_name().unwrap().to_str().unwrap();
+    let rooms = Fixture::outside_home(&format!("{name}_rooms"));
+    let ask = Ask {
+        sources: &set,
+        scope,
+        clock: Clock::new(Instant::now(), Some(Duration::from_secs(240))),
+        rooms: Some(rooms.root()),
+    };
+    match run(&ask) {
+        Ok(report) => Some(report),
+        Err(refusal) => {
+            let is_missing = refusal.why.contains("sandbox");
+            assert!(is_missing, "{refusal:?}");
+            // This Mac has one, unless the tests themselves run in a sandbox.
+            assert!(refusal.why.contains("inside of another") || !cfg!(target_os = "macos"));
+            None
+        }
+    }
+}
+
+/// `line: state now` of each mutant.
+fn said(report: &MutantReport) -> Vec<String> {
+    let line = |own: &Mutant| format!("{}: {:?} {}", own.line, own.state, own.now);
+    report.mutants.iter().map(line).collect()
+}
+
+const MANIFEST: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+                        [lints.rust]\nunsafe_code = \"forbid\"\nunused = \"deny\"\n";
+
+/// A crate whose change is the function `code`, with the tests `tests`.
+fn rust(name: &str, code: &str, tests: &str) -> Fixture {
+    let fixture = Fixture::outside_home(name);
+    fixture.git_init();
+    fixture.write("Cargo.toml", MANIFEST);
+    fixture.write(".gitignore", "target\n");
+    fixture.write("src/lib.rs", "");
+    fixture.commit("feat: start");
+    let tests = format!("#[cfg(test)]\nmod tests {{\n    use super::*;\n{tests}}}\n");
+    fixture.write("src/lib.rs", &format!("{code}{tests}"));
+    fixture
+}
+
+#[test]
+fn an_edge_that_no_test_checks_is_found_and_a_checked_one_is_not() {
+    let code = "pub fn is_small(size: u32) -> bool {\n    size < 10\n}\n\
+                pub fn is_old(age: u32) -> bool {\n    age < 10\n}\n";
+    let tests = "    #[test]\n    fn small() {\n        assert!(is_small(3) && !is_small(30));\n    }\n\
+                 \x20   #[test]\n    fn old() {\n        assert!(is_old(9) && !is_old(10));\n    }\n";
+    let fixture = rust("mutants_rust_edge", code, tests);
+    let before = fixture.files();
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    assert_eq!(
+        said(&report),
+        [
+            "1: Noticed true",
+            "1: Noticed false",
+            "2: Survived size <= 10",
+            "4: Noticed true",
+            "4: Noticed false",
+            "5: Noticed age <= 10",
+        ]
+    );
+    let found = &report.mutants[2];
+    assert_eq!(found.reached_by, ["tests::small"]);
+    assert_eq!(found.advice, "write a test where `size` equals `10`");
+    assert!(report.mutants[5].new_tests_only);
+    assert_eq!((report.tests_asked, report.tests_all), (2, 2));
+    assert_eq!(fixture.files(), before, "the checkout stays as it is");
+}
+
+#[test]
+fn a_mutant_that_does_not_compile_is_left_out_and_the_others_are_tried() {
+    // `Wrap` has no value for `&&`, and nothing tells that before the compiler does.
+    let code = "pub struct Wrap(u8);\nimpl std::ops::Not for Wrap { type Output = bool; fn not(self) -> bool { self.0 == 0 } }\n\
+                pub fn a(on: bool) -> u8 {\n    let own = Wrap(1);\n    if !own == on {\n        1\n    } else {\n        2\n    }\n}\n\
+                pub fn b<'a>(list: &mut Vec<&'a str>) -> Option<&'a str> {\n    let last;\n    last = list.pop();\n    put(list);\n    last\n}\n\
+                fn put(list: &mut Vec<&str>) { list.push(\"x\") }\n";
+    let tests = "    #[test]\n    fn both() {\n        assert_eq!(a(true), 2);\n        \
+                 let mut own = vec![\"y\"];\n        assert_eq!(b(&mut own), Some(\"y\"));\n    }\n";
+    let fixture = rust("mutants_rust_refused", code, tests);
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    let left = said(&report);
+    assert!(left.contains(&"14: Survived ".to_owned()), "{left:?}");
+}
+
+#[test]
+fn a_mutant_that_hangs_deletes_or_writes_does_no_harm() {
+    let code = "pub fn count(limit: u32) -> u32 {\n    let mut own = 0;\n    loop {\n        \
+                step(&mut own);\n        if own >= limit {\n            return own;\n        }\n    }\n}\n\
+                fn step(own: &mut u32) {\n    *own += 1;\n}\n\
+                pub fn clear(root: &std::path::Path, name: Option<&str>, force: bool) {\n    \
+                let mut path = root.to_path_buf();\n    \
+                path.push(name.unwrap_or(\"none\"));\n    \
+                if force {\n        path.pop();\n        path.pop();\n        \
+                let _ = std::fs::remove_dir_all(&path);\n        \
+                let _ = std::fs::write(path.join(\"new\"), \"x\");\n    }\n}\n";
+    // The folder of the test is the checkout itself.
+    let fixture = rust("mutants_rust_harm", code, "");
+    let root = fixture.root().display().to_string();
+    let tests = format!(
+        "#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn counts() {{\n        \
+         assert_eq!(count(3), 3);\n    }}\n    #[test]\n    fn clears() {{\n        \
+         clear(std::path::Path::new(\"{root}/src\"), None, false);\n    }}\n}}\n"
+    );
+    fixture.write("src/lib.rs", &format!("{code}{tests}"));
+    let before = fixture.files();
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    let left = said(&report);
+    assert!(
+        left.contains(&"4: Slow ".to_owned()),
+        "an endless loop: {left:?}"
+    );
+    assert!(left.contains(&"16: Survived !force".to_owned()), "{left:?}");
+    assert_eq!(fixture.files(), before, "the checkout stays as it is");
+}
+
+#[test]
+fn programs_below_tests_are_asked_too_and_their_threads_have_no_name() {
+    let code = "pub fn half(size: u32) -> u32 {\n    if size > 4 {\n        return size / 2;\n    }\n    size\n}\n\
+                pub fn far(size: u32) -> bool {\n    size == 1\n}\n";
+    let fixture = rust("mutants_rust_programs", code, "");
+    fixture.write(
+        "tests/whole.rs",
+        "#[test]\nfn halves() {\n    assert_eq!(app::half(8), 4);\n}\n#[test]\nfn is_far() {\n    \
+         assert!(std::thread::spawn(|| app::far(1)).join().unwrap());\n}\n",
+    );
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    let left = said(&report);
+    assert!(
+        left.contains(&"2: Survived size >= 4".to_owned()),
+        "{left:?}"
+    );
+    assert!(
+        left.contains(&"8: NotTried size != 1".to_owned()),
+        "{left:?}"
+    );
+}

@@ -1,0 +1,97 @@
+//! The `Suite` trait: the tests of a project in one language, with the mutants behind their switch.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use super::Refusal;
+
+/// One test.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Test {
+    /// Its program, as the suite counts them.
+    pub(super) program: usize,
+    pub(super) name: String,
+}
+
+/// How a build ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Built {
+    Ready,
+    /// The compiler refused the text at these bytes.
+    Refused(Vec<(PathBuf, usize)>),
+}
+
+/// What one test said on the code as it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Told {
+    /// Its position in the list of tests.
+    pub(super) test: usize,
+    pub(super) passed: bool,
+    pub(super) seconds: f64,
+}
+
+/// What a run of tests with all mutants off found out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Reach {
+    /// The tests that ended.
+    pub(super) told: Vec<Told>,
+    /// Which mutant which test reached. `None` for code that ran under the name of no test.
+    pub(super) pairs: Vec<(u32, Option<usize>)>,
+}
+
+/// How a run of tests with one mutant ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum End {
+    /// It ran to its end, or a failed test ended it.
+    Whole,
+    /// The program broke, and nobody knows in which test.
+    Broke,
+    /// Its time was over.
+    Late,
+}
+
+/// What the tests said to one mutant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Attempt {
+    pub(super) passed: Vec<usize>,
+    pub(super) failed: Vec<usize>,
+    pub(super) end: End,
+}
+
+/// When a run of tests may end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stop {
+    /// At the first test that fails.
+    AtFirst,
+    /// When all have said something.
+    AtEnd,
+}
+
+/// The tests of one language.
+pub(super) trait Suite {
+    /// Adds the switch to the `files` that are written in place of those of the checkout. A path is
+    /// relative to the checkout.
+    fn add_switch(&mut self, files: &mut BTreeMap<PathBuf, String>) -> Result<(), Refusal>;
+
+    /// Builds the tests from the copy.
+    fn build(&mut self, until: Instant) -> Result<Built, Refusal>;
+
+    /// The tests in what was built.
+    fn tests(&mut self, until: Instant) -> Result<Vec<Test>, Refusal>;
+
+    /// More tests, which take longer to build. `None` when there are none, and `Some` of an empty
+    /// list when they could not be built in time.
+    fn more(&mut self, _until: Instant) -> Option<Vec<Test>> {
+        None
+    }
+
+    /// True for a test that stands beside the changed code.
+    fn is_near(&self, test: &Test) -> bool;
+
+    /// Runs the tests at the positions `asked` with all mutants off.
+    fn reach(&self, tests: &[Test], asked: &[usize], until: Instant) -> Reach;
+
+    /// Runs some tests with `mutant` on: all tests, and the positions of those that are asked.
+    fn attempt(&self, mutant: u32, of: (&[Test], &[usize]), stop: Stop, until: Instant) -> Attempt;
+}

@@ -18,7 +18,7 @@ use crate::engine::{CommitKind, HistoryScope, Limits, Work, history};
 use crate::exit::HarnessError;
 use crate::store::{Store, StoreMode};
 
-mod guarded;
+pub(crate) mod guarded;
 mod made;
 mod suite;
 mod tree;

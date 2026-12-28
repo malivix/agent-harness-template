@@ -22,6 +22,9 @@ pub struct Mutant {
     pub was: String,
     /// What stood there instead.
     pub now: String,
+    /// What a test must do to notice it.
+    #[serde(default)]
+    pub advice: String,
     /// What came of it.
     pub state: MutantState,
     /// The tests that ran it, without those that fail on the code as it is.

@@ -31,7 +31,7 @@ mod mutation;
 mod named_tests;
 mod operations;
 mod outside_lists;
-mod overlay;
+pub(crate) mod overlay;
 mod runtime_checkers;
 mod service_rig;
 mod test_reports;

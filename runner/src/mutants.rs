@@ -7,11 +7,15 @@
 mod mutant;
 mod mutant_kind;
 mod mutant_state;
+mod place;
+mod places;
 pub mod report;
 mod report_scope;
+mod schema;
 
 pub use mutant::Mutant;
 pub use mutant_kind::MutantKind;
 pub use mutant_state::MutantState;
+use place::Place;
 pub use report::MutantReport;
 pub use report_scope::ReportScope;

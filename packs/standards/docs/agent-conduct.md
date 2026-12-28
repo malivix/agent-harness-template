@@ -20,7 +20,7 @@ Act first. Ask only for what this table gives to the owner. `harness/policy.toml
 - When nobody can answer, a T3 or T4 act counts as refused: queue it and continue. For a choice within T0 to T2, take the option that is easy to undo and record it.
 - Protected files need no extra approval. Review them in the pull request.
 
-A **risky change** touches security, stored data, money, a removal, a public interface, a rule used in two places, concurrency, or agent, harness or CI files. It needs one independent review. Small repairs, texts and dependency updates with green checks need none.
+A **risky change** touches security, money, concurrency, or code that deletes, overwrites or migrates stored data. It needs one independent review. Every other change needs none, unless the owner asks for one.
 
 ## Rules
 

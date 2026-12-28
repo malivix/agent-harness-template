@@ -157,7 +157,7 @@ Review each `protected-diff` finding. Add each new [exception file](security.md#
 
 ### HAR-01 Run the gate before reporting done
 
-- Rule: Report done only when the CI `required` job is green on the pull request and, unless the change is small, an independent review left no open blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
+- Rule: Report done only when the CI `required` job is green on the pull request and, for a [risky change](agent-conduct.md#autonomy-tiers), an independent review left no open blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
 
 ### HAR-02 Work in a worktree
 

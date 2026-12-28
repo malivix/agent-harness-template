@@ -33,13 +33,16 @@ pub struct MoveKey {
     pub to: String,
 }
 
-/// A pack that took over template files: a project whose lock holds one of the pack's install
-/// paths as a template file gets the pack, so the upgrade keeps those files.
+/// A pack that took over template files: a project whose lock holds `held` as a template file gets
+/// the pack, so the upgrade keeps those files. One named file decides, because a pack can also take
+/// files that later templates still gave to every project.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdoptPack {
     /// The pack name, a folder of `packs/`.
     pub pack: String,
+    /// The install path that only a project from before the move has as a template file.
+    pub held: String,
 }
 
 /// One migration file.
@@ -144,8 +147,8 @@ fn pack_name(name: &str) -> bool {
 }
 
 /// The packs of `[[adopt_pack]]` in any migration of the source at `dir` that the project
-/// with `lock` must take: the lock holds one of the pack's install paths as a template file,
-/// and the pack is not chosen yet.
+/// with `lock` must take: the lock holds the named path as a template file, and the pack is not
+/// chosen yet.
 ///
 /// Unlike a rename, an adoption does not wait for the version: it only adds a pack, so it is
 /// safe to run on any upgrade, and an upgrade from a template of the same version (a commit
@@ -163,15 +166,9 @@ pub fn adoptions(dir: &Path, packs_dir: &Path, lock: &Lock) -> Result<Vec<String
             if lock.packs.contains(&step.pack) || names.contains(&step.pack) {
                 continue;
             }
-            let pack = crate::pack::load(packs_dir, &step.pack)?;
-            let held = pack.files.values().any(|target| {
-                let to = match target {
-                    crate::pack::Target::Path(to) | crate::pack::Target::When { to, .. } => to,
-                };
-                lock.entry(to)
-                    .is_some_and(|entry| entry.class == Class::Template)
-            });
-            if held {
+            let held = lock.entry(&step.held);
+            if held.is_some_and(|entry| entry.class == Class::Template) {
+                crate::pack::load(packs_dir, &step.pack)?;
                 names.push(step.pack);
             }
         }

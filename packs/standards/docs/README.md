@@ -57,7 +57,7 @@ If two sources disagree, quote both and do not decide alone. The first in this l
 A rule without a `Checked by` line relies on review alone. A token is one of these:
 
 - `<step-id>` or `check:<step-id>`: a step in `harness/gates.toml`, with its stage if that is below `gate` or `ratchet`, as in `commits` (report).
-- `pack:<role>`: the pack's step for `lint`, `test`, `test-all`, `doctest`, `deps-policy` or `diff-coverage`.
+- `pack:<role>`: the pack's step for `lint`, `test`, `doctest`, `deps-policy` or `diff-coverage`.
 - `ruleset:<name>`: a forge rule on the default branch.
 - `review`: the independent reviewer agent.
 

@@ -79,12 +79,6 @@ impl GatesFile {
         Self::parse(text, &PathBuf::from("harness/gates.toml"), None)
     }
 
-    /// The sum of the fast-tier `timeout_s` values, in seconds (ruling R-19).
-    #[must_use]
-    pub fn fast_budget(&self) -> u32 {
-        budget(self.fast.iter())
-    }
-
     fn parse(
         text: &str,
         path: &Path,
@@ -97,9 +91,4 @@ impl GatesFile {
             message,
         })
     }
-}
-
-/// The sum of the `timeout_s` values of `steps`, in seconds.
-pub fn budget<'a>(steps: impl Iterator<Item = &'a Step>) -> u32 {
-    steps.filter_map(|step| step.timeout_s).sum()
 }

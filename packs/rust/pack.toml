@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "rust"
-version = "0.6.0"
+version = "0.7.0"
 description = "Rust: rustfmt, clippy with the lint table, nextest, doctests, unsafe-scope, cargo-deny, diff coverage."
 detect = ["Cargo.toml"]
 # One cargo workspace at the root covers every Rust unit; cargo metadata finds the members.
@@ -18,10 +18,6 @@ build_inputs = [
   "rust-toolchain.toml",
   ".cargo/**",
   "clippy.toml",
-  "rustfmt.toml",
-  "deny.toml",
-  ".config/nextest.toml",
-  ".rustfmt.toml",
   ".clippy.toml",
 ]
 # Files that change what a project's own cargo commands do: the toolchain, warnings that fail a
@@ -41,14 +37,12 @@ new_only = [
 code_globs = ["crates/*/src/**", "src/**", "**/src/**/*.rs"]
 path_extensions = [".rs"]
 doctor_probes = [["rustc", "--version"]]
-ci_components = ["rustfmt", "clippy", "llvm-tools"]
+ci_components = ["rustfmt", "clippy"]
 ci_setup = []
 
-# The pack's files. A key is a path under packs/rust/; the value is the install path. A table
-# value with `when_dir` installs only when that folder exists in the project.
+# The pack's files. A key is a path under packs/rust/; the value is the install path.
 [files]
 "files/clippy.toml" = "clippy.toml"
-"files/clippy.pure-crate.toml" = "harness/clippy.pure-crate.toml"
 "files/rustfmt.toml" = "rustfmt.toml"
 "files/deny.toml" = "deny.toml"
 "files/rust-toolchain.toml" = "rust-toolchain.toml"
@@ -56,19 +50,15 @@ ci_setup = []
 "files/.cargo/config.toml" = ".cargo/config.toml"
 "files/supply-chain/exceptions.toml" = "supply-chain/exceptions.toml"
 "files/architecture.toml" = "harness/architecture.toml"
-"AGENTS.md" = { to = "crates/AGENTS.md", when_dir = "crates" }
 
 # Fragments merged into a project file: missing lines (.gitignore) or missing tables (TOML).
 [merge]
 "files/.gitignore.fragment" = ".gitignore"
 "files/Cargo.toml.fragment" = "Cargo.toml"
 
-# docs/standards/rust/ (ruling R-2) and .claude/rules/.
+# docs/standards/rust/ (ruling R-2), for a project with the pack `standards`.
 [standards]
 dir = "standards"
-
-[rules]
-dir = "rules"
 
 # ---- Gate steps (harness/gates.toml schema, plus `note`, written as a comment above the step).
 
@@ -76,7 +66,6 @@ dir = "rules"
 id = "fmt"
 program = "cargo"
 args = ["fmt", "--all", "--check", "--", "-v"]
-timeout_s = 30
 parallel = true
 pre_commit = true
 
@@ -87,7 +76,6 @@ args = ["clippy", "--locked", "{packages}", "--all-targets", "--message-format",
 scope = "changed-crates"
 env = { CARGO_BUILD_WARNINGS = "deny" }
 ci_env = { CARGO_INCREMENTAL = "0" }
-timeout_s = 120
 parallel = true
 note = "clippy lints the changed crates only, as test and doctest do; a shared build input such as Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning without `-D warnings` in the rustc flags; the clippy docs advise that form (https://doc.rust-lang.org/clippy/usage.html). Proposed by the agent on 2026-12-02."
 
@@ -98,7 +86,6 @@ args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", 
 tool = "cargo-nextest"
 scope = "changed-crates"
 ci_env = { CARGO_INCREMENTAL = "0" }
-timeout_s = 180
 parallel = true
 
 [[gates.fast]]
@@ -108,7 +95,6 @@ args = ["test", "--doc", "--locked", "{packages}"]
 scope = "changed-crates"
 packages = "lib"
 ci_env = { CARGO_INCREMENTAL = "0" }
-timeout_s = 60
 parallel = true
 
 [[gates.fast]]
@@ -116,20 +102,10 @@ id = "unsafe-scope"
 check = "unsafe-scope"
 
 [[gates.full]]
-id = "test-all"
-program = "cargo"
-args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
-tool = "cargo-nextest"
-ci_env = { CARGO_INCREMENTAL = "0" }
-timeout_s = 1800
-note = "QM-38 on every crate of the workspace. CI runs it on Linux only, and macOS runs it locally."
-
-[[gates.full]]
 id = "deps-policy"
 program = "cargo-deny"
 args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
 tool = "cargo-deny"
-timeout_s = 120
 parallel = true
 note = "cargo-deny on licences, bans and sources (QM-61). `--offline` keeps the run from fetching anything; the `rust-audit` step checks the advisories."
 
@@ -146,7 +122,7 @@ defer_to_ci = true
 timeout_s = 300
 note = "QM-64: known vulnerabilities, withdrawn and unmaintained crates. It fetches the advisory database, so CI only, as a report."
 
-[[gates.full]]
+[[gates.scheduled]]
 id = "diff-coverage"
 program = "cargo"
 args = ["llvm-cov", "--locked", "--workspace", "--json"]
@@ -154,10 +130,8 @@ tool = "cargo-llvm-cov"
 env = { CARGO_LLVM_COV_SETUP = "no" }
 when_changed = ["crates/*/src/**", "{{crate_dir}}/src/**"]
 report_only = true
-defer_to_ci = true
-ci_env = { CARGO_INCREMENTAL = "0" }
-timeout_s = 180
-note = "QM-52: coverage of the changed lines of src files (`{{crate_dir}}` is [harness] crate_dir, the root when empty; ruling R-18), from the cargo-llvm-cov JSON export. It is a report on every crate at M0. CARGO_LLVM_COV_SETUP=no stops cargo-llvm-cov from installing the llvm-tools component itself; a toolchain without it gives the install command."
+timeout_s = 1800
+note = "QM-52: coverage of the changed lines of src files (`{{crate_dir}}` is [harness] crate_dir, the root when empty; ruling R-18), as a report. It builds and runs all tests a second time, so no check runs it: `harness verify diff-coverage` does. It needs the toolchain component llvm-tools and gives the command that installs it."
 
 # ---- Quality rows (harness/quality.toml [[row]] schema).
 
@@ -234,17 +208,7 @@ tool = "clippy"
 [[quality]]
 qm = "QM-38"
 step = "test"
-tier = "fast (changed crates), full (workspace)"
-mode = "gate"
-stage = "gate"
-threshold = "0"
-direction = "down"
-tool = "cargo-nextest"
-
-[[quality]]
-qm = "QM-38"
-step = "test-all"
-tier = "fast (changed crates), full (workspace)"
+tier = "fast (changed crates; all on the default branch)"
 mode = "gate"
 stage = "gate"
 threshold = "0"
@@ -294,7 +258,7 @@ tool = "cargo-deny"
 [[quality]]
 qm = "QM-52"
 step = "diff-coverage"
-tier = "full (CI)"
+tier = "scheduled"
 mode = "report"
 stage = "report"
 threshold = "90 percent"

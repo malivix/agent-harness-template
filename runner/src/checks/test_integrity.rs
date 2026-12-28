@@ -19,7 +19,8 @@ pub(super) mod proofs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::checks::duplicates::code::{Language, PATTERNS};
+use crate::checks::duplicates::code::Language;
+pub(crate) use crate::checks::duplicates::code::PATTERNS;
 use crate::checks::{CheckContext, CheckOutput, duplicates};
 use crate::exit::HarnessError;
 use crate::record::Finding;
@@ -70,6 +71,25 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         }
     }
     Ok(output.whole())
+}
+
+/// True when the file `text` at `path` holds a test, also one that is skipped.
+pub(crate) fn holds_test(path: &Path, text: &str) -> bool {
+    let proofs = proofs::read(path, text).unwrap_or_default();
+    proofs.iter().any(|proof| proof.kind == Kind::Test)
+}
+
+/// True when the file `text` at `path` holds a test that is not turned off. A test for one platform
+/// counts: it runs there.
+pub(crate) fn holds_running_test(path: &Path, text: &str) -> bool {
+    let proofs = proofs::read(path, text).unwrap_or_default();
+    let is_off = |name: &str| {
+        proofs.iter().any(|proof| {
+            proof.kind == Kind::Skip && proof.test == name && !proof.text.starts_with("#[cfg(")
+        })
+    };
+    let mut tests = proofs.iter().filter(|proof| proof.kind == Kind::Test);
+    tests.any(|test| !is_off(&test.text))
 }
 
 /// True when a change weakens a test, by its [`git::whole_file_diff`].

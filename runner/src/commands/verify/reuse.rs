@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,9 @@ struct State {
     fresh: Vec<Fresh>,
 }
 
+/// The changed files at a later time, `None` when one cannot be read.
+type Again = Result<Option<BTreeMap<PathBuf, Content>>, HarnessError>;
+
 /// The changed files of the run with a digest of each, and the passes on record.
 #[derive(Debug)]
 pub struct Reuse<'a> {
@@ -127,6 +131,11 @@ pub struct Reuse<'a> {
     /// The place of each step of the gates file.
     order: BTreeMap<String, usize>,
     saved: BTreeMap<String, Pass>,
+    /// The first look at the ignored files. Git makes the list while the checks before the first
+    /// program run: they write none.
+    listed: Mutex<Option<git::Started>>,
+    /// The last look at the changed files, from [`Reuse::look_again`].
+    last: Mutex<Option<JoinHandle<Again>>>,
     state: Mutex<State>,
 }
 
@@ -179,6 +188,8 @@ impl<'a> Reuse<'a> {
             scratch,
             order: steps.enumerate().map(|(at, id)| (id, at)).collect(),
             saved: saved(root),
+            last: Mutex::default(),
+            listed: Mutex::new(git::start_ignored(root).ok()),
             state: Mutex::new(State {
                 outputs: outputs::Outputs::load(root),
                 ..State::default()
@@ -218,7 +229,13 @@ impl<'a> Reuse<'a> {
     /// none, the caller starts the program, which can change what a later step reads.
     pub(super) fn find_or_start(&self, step: &Step, key: Option<&str>) -> Option<&Pass> {
         let mut state = self.state();
-        let read = || ignored::read(self.root, &self.scratch);
+        let read = || {
+            let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+            let listed = listed
+                .take()
+                .or_else(|| git::start_ignored(self.root).ok())?;
+            ignored::read(self.root, &self.scratch, listed)
+        };
         state.ignored.get_or_init(read);
         let pass = self.saved.get(&step.id).filter(|pass| {
             let age = self.now.checked_sub(pass.at);
@@ -237,6 +254,12 @@ impl<'a> Reuse<'a> {
             state.reused.insert(step.id.clone());
         }
         pass
+    }
+
+    /// A lister runs alone. What it writes stands there before the first program.
+    pub(super) fn list_later(&self) {
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        listed.take();
     }
 
     /// True for an ignored file as the steps left it whose passes this run reuses: they would
@@ -311,7 +334,8 @@ impl<'a> Reuse<'a> {
         let before = state.ignored.take().flatten();
         let now = before
             .as_ref()
-            .and_then(|_| ignored::read(self.root, &self.scratch));
+            .and_then(|_| git::start_ignored(self.root).ok())
+            .and_then(|listed| ignored::read(self.root, &self.scratch, listed));
         let only_own = match (&before, &now) {
             (Some(before), Some(now)) => state.outputs.record(&ran, before, now),
             _ => false,
@@ -320,11 +344,17 @@ impl<'a> Reuse<'a> {
         only_own
     }
 
-    /// The changed files as they are now, `None` when one cannot be read.
-    fn read_again(&self) -> Result<Option<BTreeMap<PathBuf, Content>>, HarnessError> {
-        let changes = git::Changes::WorkingTree;
-        let changed = git::checkout_changes(self.root, Some(&self.base), changes)?;
-        Ok(digests(self.root, &changed))
+    /// The changed files as they are now.
+    fn read_again(&self) -> Again {
+        changed_since(self.root, &self.base)
+    }
+
+    /// Looks at the changed files for [`Self::save`], beside the rest of the run. Call it after the
+    /// last step has ended.
+    pub(super) fn look_again(&self) {
+        let (root, base) = (self.root.to_path_buf(), self.base.clone());
+        let look = std::thread::Builder::new().spawn(move || changed_since(&root, &base));
+        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = look.ok();
     }
 
     /// Keeps `pass` for [`Self::settle`] when `row` passed with no finding. Any other end
@@ -371,7 +401,17 @@ impl<'a> Reuse<'a> {
             )),
             None => None,
         };
-        let same = self.read_again()?.as_ref() == Some(&self.files);
+        let last = self
+            .last
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let now = match last.map(JoinHandle::join) {
+            Some(Ok(now)) => now?,
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => self.read_again()?,
+        };
+        let same = now.as_ref() == Some(&self.files);
         // Another run can have removed a pass since this one started.
         let before = saved(self.root);
         let mut passes = before.clone();
@@ -428,11 +468,18 @@ fn drop_all(root: &Path) -> Result<(), HarnessError> {
 pub(super) fn forget_failed(root: &Path, rows: &[Row]) -> Result<(), HarnessError> {
     let before = saved(root);
     let mut passes = before.clone();
-    let unclean = |row: &&Row| row.kind.fails() || row.report_findings.unwrap_or(0) > 0;
+    let unclean =
+        |row: &&Row| row.kind.fails() || row.did_not_finish || row.report_findings.unwrap_or(0) > 0;
     for row in rows.iter().filter(unclean) {
         passes.remove(&row.id);
     }
     write(root, &before, &passes)
+}
+
+/// The files that differ from `base` now.
+fn changed_since(root: &Path, base: &str) -> Again {
+    let changed = git::checkout_changes(root, Some(base), git::Changes::WorkingTree)?;
+    Ok(digests(root, &changed))
 }
 
 /// The digest of each changed path: its bytes and its executable bit, a link's target, or that

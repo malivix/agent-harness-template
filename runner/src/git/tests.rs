@@ -690,3 +690,108 @@ fn language_inventory_keeps_git_calls_constant_across_plain_units() {
     assert_eq!(calls(1), 5);
     assert_eq!(calls(8), 5);
 }
+
+/// The kept Git must say what a new one says, also about what changed since it started.
+#[test]
+fn the_kept_reader_answers_as_a_new_git_does() {
+    let (fixture, base) = on_branch("the_kept_reader_answers");
+    let root = fixture.root();
+    let other = Fixture::new("the_kept_reader_other");
+    other.git_init();
+    other.write("a.txt", "other\n");
+    other.commit("other");
+    let unknown = "0".repeat(40);
+    let ask = || {
+        let file = |rev: &str, path: &str| format!("{:?}", show(root, rev, path));
+        (
+            resolve_all(root, ["HEAD", "HEAD^1", "HEAD^2", "main", "nope"]).unwrap(),
+            [&base[..8], "HEAD", "nope", &unknown].map(|rev| commit_of(root, rev).unwrap()),
+            [
+                file("HEAD", "README.md"),
+                file("HEAD", "a.rs"),
+                file("HEAD", "b\nc.txt"),
+                file("HEAD", "bytes"),
+                file("HEAD", "empty"),
+                file("HEAD", "none"),
+                file("HEAD", ""),
+                file("nope", "README.md"),
+                file(&unknown, "README.md"),
+            ],
+            show(other.root(), "HEAD", "a.txt").unwrap(),
+        )
+    };
+    // Each change is made while the reader runs.
+    let edits: [&dyn Fn(); 5] = [
+        &|| (),
+        &|| {
+            fixture.write("a.rs", "fn b() {}\n");
+            fixture.write("b\nc.txt", "line break\n");
+            fixture.write("empty", "");
+            std::fs::write(root.join("bytes"), b"\xff\0\n\nHEAD missing\n").unwrap();
+            fixture.commit("next");
+        },
+        &|| drop(fixture.git(&["pack-refs", "--all"])),
+        &|| drop(fixture.git(&["repack", "-a", "-d", "-q"])),
+        &|| drop(fixture.git(&["checkout", "-q", "--detach", "main"])),
+    ];
+    let mut seen = Vec::new();
+    let _guard = ONE_READER.lock().unwrap();
+    reader::serve(root);
+    for edit in edits {
+        edit();
+        CALLS.set(0);
+        seen.push(ask());
+        reader::stop();
+        assert_eq!(seen.last(), Some(&ask()));
+        reader::serve(root);
+        assert_eq!(
+            resolve_all(root, ["HEAD"]).unwrap(),
+            [Some(head_of(&fixture))]
+        );
+    }
+    reader::stop();
+    assert_ne!(seen[0], seen[1]);
+}
+
+fn head_of(fixture: &Fixture) -> String {
+    fixture.git(&["rev-parse", "HEAD"])
+}
+
+/// A process has one reader. Without this lock a test ends the one of another test.
+static ONE_READER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn the_kept_reader_starts_git_once_for_many_questions() {
+    let (fixture, base) = on_branch("the_kept_reader_starts_once");
+    let root = fixture.root();
+    let _guard = ONE_READER.lock().unwrap();
+    reader::serve(root);
+    CALLS.set(0);
+    for _ in 0..3 {
+        assert_eq!(commit_of(root, "main").unwrap(), Some(base.clone()));
+        assert_eq!(resolve_all(root, ["HEAD^1"]).unwrap(), [Some(base.clone())]);
+        assert_eq!(
+            show(root, "HEAD", "a.rs").unwrap().as_deref(),
+            Some("fn a() {}\n")
+        );
+    }
+    assert_eq!(CALLS.replace(0), 1);
+    // The reader knows that the file is absent. Git says why.
+    assert_eq!(show(root, "HEAD", "none").unwrap(), None);
+    assert_eq!(CALLS.replace(0), 1);
+    reader::stop();
+}
+
+/// An older Git ends at once, and a killed one leaves a broken pipe. A new Git then answers.
+#[test]
+fn a_reader_that_ends_changes_no_answer() {
+    let (fixture, base) = on_branch("a_reader_that_ends");
+    let root = fixture.root();
+    let _guard = ONE_READER.lock().unwrap();
+    reader::serve(root);
+    assert_eq!(commit_of(root, "main").unwrap(), Some(base.clone()));
+    reader::kill();
+    assert_eq!(commit_of(root, "main").unwrap(), Some(base));
+    assert_eq!(commit_of(root, "nope").unwrap(), None);
+    reader::stop();
+}

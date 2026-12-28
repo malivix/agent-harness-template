@@ -162,7 +162,6 @@ mod tests {
         assert!(!core.contains("tests/"), "{core}");
         assert!(!core.contains("*.snap"), "{core}");
         assert!(core.contains("/harness/**"), "{core}");
-        assert!(rendered(&["rust", "core"]).contains("/Cargo.lock"));
     }
 
     /// The compiled-in critical floor gets an owner even when the policy has no `[critical]`

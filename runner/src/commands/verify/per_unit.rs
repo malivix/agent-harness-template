@@ -24,6 +24,11 @@ pub(super) struct Invocation<'a> {
 }
 
 impl Invocation<'_> {
+    /// The units that the program gets in `{packages}`.
+    pub(super) fn packages(&self) -> &[String] {
+        self.packages
+    }
+
     /// The arguments with the unit names and no report path, which differs in each run.
     pub(super) fn expanded(
         &self,

@@ -303,8 +303,9 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(10));
         let kinds: Vec<RowKind> = result.rows.iter().map(|row| row.kind).collect();
         assert_eq!(kinds, [RowKind::Fail, RowKind::Fail]);
-        for row in &result.rows {
-            assert!(row.lines[0].contains("timeout"), "{:?}", row.lines);
+        let said = ["timeout", "not started: the time of the run was over"];
+        for (row, words) in result.rows.iter().zip(said) {
+            assert!(row.lines[0].contains(words), "{:?}", row.lines);
         }
         assert!(run_dir.join("slow-a.log").exists());
         assert!(run_dir.join("slow-b.log").exists());

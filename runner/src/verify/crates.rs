@@ -23,12 +23,21 @@ pub const BUILD_INPUTS: &[&str] = &[
     "rust-toolchain.toml",
     ".cargo/**",
     "clippy.toml",
-    "rustfmt.toml",
-    "deny.toml",
-    ".config/nextest.toml",
-    ".rustfmt.toml",
     ".clippy.toml",
 ];
+
+/// The settings of the test runner. A change to them selects one crate, so that a file that does
+/// not load is still found, and not each crate.
+const TEST_SETTINGS: &str = "nextest.toml";
+
+/// True for a file that changes how code builds. The settings of a formatter, a licence check or
+/// a test runner build nothing, also where the `build_inputs` of an older project name them.
+pub(crate) fn shapes_builds(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default();
+    ["rustfmt.toml", ".rustfmt.toml", "deny.toml", TEST_SETTINGS]
+        .iter()
+        .all(|other| name != *other)
+}
 
 /// The paths outside the crate folders that the tests of the harness crates read from the real
 /// root: the harness data, the agent and CI config, and the hook form in `harness.md`. A change
@@ -162,7 +171,10 @@ pub fn changed_crates_with(
             Some(krate) => {
                 touched.insert(krate.name.clone());
             }
-            None if matches_any(&scope.build_inputs, path) && !unit_local(path) => {
+            None if matches_any(&scope.build_inputs, path)
+                && shapes_builds(path)
+                && !unit_local(path) =>
+            {
                 return crates.iter().map(|krate| krate.name.clone()).collect();
             }
             None if matches_any(&scope.harness_inputs, path) => {
@@ -175,6 +187,11 @@ pub fn changed_crates_with(
             }
             None => {}
         }
+    }
+    let is_settings = |path: &PathBuf| path.file_name().is_some_and(|name| name == TEST_SETTINGS);
+    if touched.is_empty() && changed.iter().any(is_settings) {
+        let first = crates.iter().map(|krate| &krate.name).min();
+        return first.into_iter().cloned().collect();
     }
     loop {
         let before = touched.len();
@@ -285,6 +302,23 @@ mod tests {
     }
 
     #[test]
+    fn settings_that_build_nothing_mark_no_crate_or_one() {
+        let mut scope = ScopeInputs::default();
+        // As an older project lists them.
+        let old = ["rustfmt.toml", "deny.toml", ".config/nextest.toml"];
+        scope.build_inputs.extend(old.map(str::to_owned));
+        let marked = |names: &[&str]| {
+            changed_crates_with(&workspace(), &paths(names), &scope, &|_| false).len()
+        };
+        assert_eq!(marked(&["rustfmt.toml", "deny.toml"]), 0);
+        assert_eq!(marked(&[".config/nextest.toml"]), 1);
+        assert_eq!(
+            marked(&[".config/nextest.toml", "Cargo.lock"]),
+            workspace().len()
+        );
+    }
+
+    #[test]
     fn build_input_outside_every_crate_marks_all() {
         for path in [
             "Cargo.lock",
@@ -292,10 +326,6 @@ mod tests {
             "rust-toolchain.toml",
             ".cargo/config.toml",
             "clippy.toml",
-            "rustfmt.toml",
-            "deny.toml",
-            ".config/nextest.toml",
-            ".rustfmt.toml",
             ".clippy.toml",
         ] {
             let changed = paths(&["xtask/src/lib.rs", path]);

@@ -10,6 +10,7 @@ struct Event {
 
 #[derive(Deserialize)]
 struct EventPull {
+    title: Option<String>,
     head: EventHead,
 }
 
@@ -18,10 +19,11 @@ struct EventHead {
     sha: Option<String>,
 }
 
-/// `pull_request.head.sha` of the event file.
+/// `pull_request.head.sha` and `pull_request.title` of the event file.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct EventHeads {
     pub(super) sha: Option<String>,
+    pub(super) title: Option<String>,
 }
 
 impl EventHeads {
@@ -30,6 +32,7 @@ impl EventHeads {
         let event: Event = serde_json::from_str(text).ok()?;
         Some(Self {
             sha: event.pull_request.head.sha,
+            title: event.pull_request.title,
         })
     }
 }
@@ -45,7 +48,8 @@ mod tests {
         assert_eq!(
             heads,
             Some(EventHeads {
-                sha: Some("a".to_owned())
+                sha: Some("a".to_owned()),
+                title: None,
             })
         );
     }

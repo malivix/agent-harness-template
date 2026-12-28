@@ -2,13 +2,12 @@
 
 use std::cell::LazyCell;
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::escapes::REASON;
 use super::{ASIDE, Changed, Found, TESTS, has_word};
 use crate::checks::duplicates::read;
-use crate::exit::HarnessError;
-use crate::git::{self, Commit};
+use crate::git::Commit;
 use crate::trailers;
 use crate::walk::path_text;
 
@@ -33,26 +32,23 @@ fn is_requirements(name: &str) -> bool {
 
 /// The packages that are new in `files` and that no commit body gives a reason for.
 pub(super) fn found(
-    root: &Path,
+    (root, tracked): (&Path, &BTreeSet<PathBuf>),
     commits: &[Commit],
     files: &[Changed],
-) -> Result<Vec<Found>, HarnessError> {
+) -> Vec<Found> {
     let changed: Vec<&Changed> = files
         .iter()
         .filter(|file| is_manifest(&file.text.path))
         .collect();
     if changed.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let mut known = explained(commits);
     for file in &changed {
         known.extend(names(&file.text.path, &file.text.old).0.iter().map(key));
         known.extend(names(&file.text.path, &file.text.new).1.iter().map(key));
     }
-    for path in git::tracked_files(root)?
-        .iter()
-        .filter(|path| is_manifest(path))
-    {
+    for path in tracked.iter().filter(|path| is_manifest(path)) {
         let is_other = changed.iter().all(|file| file.text.path != *path);
         if let Some(text) = is_other.then(|| read(&root.join(path))).flatten() {
             let (wanted, own) = names(path, &String::from_utf8_lossy(&text));
@@ -83,7 +79,7 @@ pub(super) fn found(
             }
         }
     }
-    Ok(found)
+    found
 }
 
 /// What the bodies of the commits to a manifest name in a paragraph with at least [`REASON`] more

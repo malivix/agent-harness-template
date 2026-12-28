@@ -165,6 +165,97 @@ mod tests {
         assert_eq!(rows, ["first", "second", "alone", "last"], "{text}");
     }
 
+    /// [`project`] with the built-in check `id` after the step `after`, or first.
+    fn with_check(steps: &[Step<'_>], id: &str, after: usize, settings: &str) -> Scratch {
+        let root = project(steps);
+        let gates = read(&root, "harness/gates.toml");
+        let blocks: Vec<&str> = gates.split("[[fast]]\n").collect();
+        let check = format!("id = \"{id}\"\ncheck = \"{id}\"\n");
+        let (first, last) = blocks.split_at(after + 1);
+        let parts = [first, &[check.as_str()], last].concat();
+        write(&root, "harness/gates.toml", &parts.join("[[fast]]\n"));
+        let project = read(&root, "harness/project.toml");
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{project}{settings}"),
+        );
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "chore: add a check"]);
+        git(&root, &["branch", "-q", "-f", "main"]);
+        git(
+            &root,
+            &["commit", "-q", "--allow-empty", "-m", "chore: next"],
+        );
+        write(&root, "src/a.txt", "three\n");
+        root
+    }
+
+    /// The check reads no output of `one`, so it does not keep `two` waiting.
+    #[test]
+    fn a_check_between_two_marked_steps_does_not_part_them() {
+        let steps = [("one", MEET, PARALLEL), ("two", MEET, PARALLEL)];
+        let root = with_check(&steps, "secrets", 1, "");
+        let text = verify(&root, &["one", "secrets", "two"]);
+        assert!(text.contains("verify passed: "), "{text}");
+    }
+
+    /// `duplicates` starts beside `make`, which then writes a copy. What it found before is old.
+    #[test]
+    fn a_check_beside_a_program_that_edits_a_file_looks_again() {
+        let body = "    total = 0\n    for name, price in sorted(orders.items()):\n        \
+                    if price < minimum or name in skipped:\n            continue\n        \
+                    rate = rates.get(name, default_rate)\n        \
+                    total += round(price * (1 + rate), 2)\n        \
+                    while total > limit:\n            total -= discount(name)\n    \
+                    report.append({'total': total, 'count': len(orders)})\n    \
+                    return total if total else None\n";
+        let make = "sleep 1; [ -e .harness/copy ] && cp .harness/copy src/b.py; exit 0";
+        let steps = [("make", make, "reuse = false\nparallel = true\n")];
+        let root = with_check(&steps, "duplicates", 1, "");
+        let rows = read(&root, "harness/quality.toml");
+        let row = "[[row]]\nqm = \"QM-22\"\nstep = \"duplicates\"\ntier = \"fast\"\nmode = \"gate\"\n\
+                   stage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"harness\"\n";
+        write(&root, "harness/quality.toml", &format!("{rows}{row}"));
+        write(&root, "src/a.py", &format!("def one():\n{body}"));
+        write(&root, "src/b.py", "def two():\n    pass\n");
+        let both = ["make", "duplicates"];
+        let before = verify(&root, &both);
+        assert!(!before.contains("src/b.py"), "{before}");
+        write(&root, ".harness/copy", &format!("def two():\n{body}"));
+        let text = verify(&root, &both);
+        assert!(text.contains("src/b.py"), "{text}");
+    }
+
+    /// The lister starts the program of `test`. So it waits for `test` and not for `slow`.
+    #[test]
+    fn the_lister_runs_after_its_own_program_and_beside_the_others() {
+        let settings = "[[test_list]]\nunit = \"app\"\npath = \".\"\n\
+                        argv = [\"sh\", \"-c\", \"echo list >> $PWD/trace.log; echo test a\"]\n\
+                        pattern = '^test (?P<name>.+)$'\n";
+        let test = "sleep 1; echo test >> trace.log";
+        let slow = "n=0; while [ $n -lt 200 ]; do grep -q list trace.log && exit 0; \
+                    n=$((n+1)); sleep 0.05; done; exit 1";
+        let root = with_check(
+            &[("test", test, PARALLEL), ("slow", slow, PARALLEL)],
+            "test-lists",
+            2,
+            settings,
+        );
+        let gates = read(&root, "harness/gates.toml");
+        let (first, second) = gates.split_once("id = \"slow\"\nprogram = \"sh\"").unwrap();
+        let other = "id = \"slow\"\nprogram = \"bash\"";
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!("{first}{other}{second}"),
+        );
+        let text = verify(&root, &["test", "slow", "test-lists"]);
+        assert!(text.contains("verify passed: "), "{text}");
+        let trace = read(&root, "trace.log");
+        assert_eq!(trace.lines().collect::<Vec<_>>(), ["test", "list"]);
+    }
+
     #[test]
     fn at_most_four_programs_run_at_once() {
         let count = "mkdir -p .harness/on/$0; ls .harness/on | wc -l >> .harness/counts; \
@@ -181,32 +272,8 @@ mod tests {
         assert_eq!(most, Some(4), "{counts}");
     }
 
-    const SLOW_ONCE: &str =
-        "echo run >> .harness/runs; [ $(wc -l < .harness/runs) -gt 1 ] || exec sleep 20";
-
     #[test]
-    fn a_timeout_beside_another_step_is_repeated_alone() {
-        let keys = "timeout_s = 2\nparallel = true\n";
-        let root = project(&[("slow", SLOW_ONCE, keys), ("other", "sleep 1", PARALLEL)]);
-        let text = verify(&root, &["slow", "other"]);
-        assert!(text.contains("verify passed: 2 checks in "), "{text}");
-        assert!(
-            text.contains("slow: it ran twice: it hit its time limit"),
-            "{text}"
-        );
-        assert_eq!(runs(&root), 2);
-    }
-
-    #[test]
-    fn a_timeout_of_a_step_that_ran_alone_stays_a_failure() {
-        let root = project(&[("slow", SLOW_ONCE, "timeout_s = 1\nparallel = true\n")]);
-        let text = verify(&root, &["slow"]);
-        assert!(text.contains("stopped at its time limit of 1 s"), "{text}");
-        assert_eq!(runs(&root), 1);
-    }
-
-    #[test]
-    fn the_tier_deadline_stops_each_running_step_and_repeats_none() {
+    fn the_limit_of_the_run_stops_each_running_step_and_names_the_rest() {
         let wait = "echo run >> .harness/runs; exec sleep 20";
         let root = project(&[
             ("one", wait, PARALLEL),
@@ -217,18 +284,21 @@ mod tests {
         write(
             &root,
             "harness/project.toml",
-            &format!("{settings}[repo]\nfast_deadline_s = 2\n"),
+            &format!("{settings}[repo]\nrun_limit_s = 2\n"),
         );
-        git(&root, &["add", "-A"]);
-        git(&root, &["commit", "-q", "-m", "feat: limit"]);
-        git(&root, &["branch", "-f", "main"]);
-        write(&root, "src/a.txt", "three\n");
-        let begun = Instant::now();
         let text = verify(&root, &["one", "two", "later"]);
-        assert!(begun.elapsed() < Duration::from_secs(15), "{text}");
         assert_eq!(failed(&text), 3, "{text}");
-        assert!(text.contains("error[later]: did not start: "), "{text}");
+        let said = "the run reached its time limit of 2 s; stopped: one, two; did not run: later";
+        assert_eq!(text.matches(said).count(), 1, "{text}");
         assert_eq!(runs(&root), 2, "{text}");
+    }
+
+    /// A cold build outlasts the tight limit of an older gates file. Only the run has a limit.
+    #[test]
+    fn the_limit_of_a_gate_step_counts_no_more() {
+        let root = project(&[("slow", "exec sleep 2", "timeout_s = 1\n")]);
+        let text = verify(&root, &["slow"]);
+        assert!(text.contains("verify passed: 1 check in "), "{text}");
     }
 
     /// Each step has its own process group, and the loss of the caller stops both.
@@ -378,8 +448,7 @@ mod tests {
     }
 
     /// A script of the project can write anything, `tsc --build` writes what others read, and
-    /// golangci-lint refuses a second copy of itself. `test` and `test-all` write one nextest
-    /// report. The audits run in CI.
+    /// golangci-lint refuses a second copy of itself. The audits run in CI.
     #[test]
     fn the_packs_mark_only_steps_whose_writes_are_known() {
         let mut alone = Vec::new();
@@ -395,9 +464,7 @@ mod tests {
             alone.extend(unmarked.map(|step| step["id"].as_str().unwrap().to_owned()));
         }
         let expected = [
-            "test-all",
             "rust-audit",
-            "diff-coverage",
             "py-audit",
             "ts-lint",
             "ts-types-build",

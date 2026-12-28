@@ -1,0 +1,8 @@
+# Every text that the template shipped for a file of class local that no template file gives any
+# more: the first 16 characters of the SHA-256 of the file, then its path. `harness upgrade` removes
+# such a file while it still holds one of these texts.
+6da77e1979e06525 docs/owner-queue.md
+72b87a95f20a30ef docs/owner-queue.md
+73812dc9b89f1150 docs/owner-queue.md
+a21d96bdb980a078 docs/owner-queue.md
+b041c253efa7959a docs/owner-queue.md

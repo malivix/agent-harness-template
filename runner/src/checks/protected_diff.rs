@@ -218,7 +218,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
                 (Hit::Protected | Hit::Core, false) => QM_CORE_LOCAL,
                 (Hit::Worktree | Hit::LocalState(_) | Hit::Content { .. }, _) => QM,
             };
-            let no_head = ctx.approval.and_then(|given| given.head.as_ref().err());
+            let no_head = ctx
+                .approval
+                .and_then(|given| given.unread.as_ref().or(given.head.as_ref().err()));
             let (qm, protected) = if !worktree && approved(ctx.approval, Some(&path)) {
                 (QM_APPROVED, APPROVED.to_owned())
             } else if let Some(reason) = no_head {
@@ -540,7 +542,7 @@ fn rules_at(
         Some((name, text)) => {
             ProtectedRules::from_toml(&text).map_err(|message| config(name, message))?
         }
-        None => ProtectedRules::floor(),
+        None => ProtectedRules::floor(packs),
     };
     Ok((rules, extra))
 }
@@ -718,6 +720,8 @@ mod tests {
             reviews,
             owners: CodeOwners::parse(CODEOWNERS_TEXT),
             head: Ok(head.to_owned()),
+            unread: None,
+            title: None,
         }
     }
 
@@ -948,6 +952,8 @@ mod tests {
             reviews: vec![review(app, "APPROVED", &head)],
             owners: CodeOwners::parse(&format!("* @{OWNER} @{app}\n")),
             head: Ok(head.clone()),
+            unread: None,
+            title: None,
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         one_unapproved(&output, PROTECTED, NO_APPROVAL);
@@ -995,6 +1001,8 @@ mod tests {
             reviews: vec![review("second", "APPROVED", &head)],
             owners: CodeOwners::parse("* @malivix\n/crates/foo/ @second\n"),
             head: Ok(head.clone()),
+            unread: None,
+            title: None,
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         one_unapproved(&output, PROTECTED, NO_APPROVAL);
@@ -1011,6 +1019,8 @@ mod tests {
             reviews: vec![review(OWNER, "APPROVED", &head)],
             owners: CodeOwners::parse("/crates/ @malivix\n"),
             head: Ok(head.clone()),
+            unread: None,
+            title: None,
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         one_unapproved(&output, PROTECTED, NO_APPROVAL);
@@ -1245,6 +1255,8 @@ mod tests {
             reviews: vec![review(OWNER, "APPROVED", &head)],
             owners: CodeOwners::parse(CODEOWNERS_TEXT),
             head: Err("the event file at GITHUB_EVENT_PATH cannot be read".to_owned()),
+            unread: None,
+            title: None,
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         one_unapproved(
@@ -1522,6 +1534,22 @@ mod tests {
         assert_eq!(gate_row(output), RowKind::Pass);
     }
 
+    /// An outage of GitHub approves nothing, so what needs an approval still fails, with the reason.
+    #[test]
+    fn unread_reviews_approve_nothing_and_say_why() {
+        let (fixture, base) = branch("unread_reviews_approve_nothing_and_say_why");
+        fixture.write(PROTECTED, "changed\n");
+        fixture.commit("feat: change a protected path");
+        let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let given = Approval {
+            unread: Some("GitHub gave no reviews".to_owned()),
+            ..approval(Vec::new(), &head)
+        };
+        let output = run(&context(&fixture, &base, Some(&given))).unwrap();
+        let message = format!("{NO_APPROVAL}, because GitHub gave no reviews");
+        one_unapproved(&output, PROTECTED, &message);
+    }
+
     /// Adding a step changes the gates file too, so it also appears in the review report.
     #[test]
     fn added_gate_step_reports_without_approved_head() {
@@ -1718,11 +1746,22 @@ mod tests {
         fixture.write(ADR, "# ADR 1\n\nStatus: Accepted\n");
         let head = fixture.commit("accept");
         let given = approval(Vec::new(), &head);
-        let output = run(&context(&fixture, &base, Some(&given))).unwrap();
-        assert_eq!(paths_on(&output, QM), [Path::new(ADR)]);
+        let mut docs = Project::default();
+        docs.project.packs = vec!["docs".to_owned()];
+        let judged = || {
+            run(&CheckContext {
+                policy: &docs,
+                ..context(&fixture, &base, Some(&given))
+            })
+            .unwrap()
+        };
+        assert_eq!(paths_on(&judged(), QM), [Path::new(ADR)]);
+        // Without the docs pack nobody keeps decision records for the harness.
+        let without = run(&context(&fixture, &base, Some(&given))).unwrap();
+        assert_eq!(paths_on(&without, QM), [""; 0].map(Path::new));
         fixture.write(RULES, "[protected]\npaths = []\n");
         fixture.commit("own rules");
-        let own_rules = run(&context(&fixture, &base, Some(&given))).unwrap();
+        let own_rules = judged();
         assert_eq!(paths_on(&own_rules, QM), [Path::new(ADR)]);
         assert_eq!(
             gate_row_with(own_rules, &core_pack_quality()),
@@ -1833,6 +1872,8 @@ mod tests {
             reviews: vec![review(OWNER, "APPROVED", &head)],
             owners: CodeOwners::default(),
             head: Ok(head.clone()),
+            unread: None,
+            title: None,
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         assert_eq!(qms(&output), ["QM-108.core"]);

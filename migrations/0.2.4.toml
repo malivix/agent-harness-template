@@ -6,6 +6,8 @@ version = 1
 
 [[adopt_pack]]
 pack = "standards"
+held = "docs/standards/README.md"
 
 [[adopt_pack]]
 pack = "docs"
+held = "docs/improve.md"

@@ -732,7 +732,7 @@ probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo
 
     #[cfg(unix)]
     #[test]
-    fn version_probe_checks_each_distinct_key_before_running_gates() {
+    fn each_tool_is_asked_once_and_a_wrong_one_stops_only_its_step() {
         let root = pinned_project(
             "keys",
             &[("lint", "fake"), ("format", "fake"), ("scan", "other")],
@@ -754,7 +754,7 @@ probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo
         assert!(said.contains("harness/tools.toml wants 1.2.4"), "{said}");
         assert_eq!(
             std::fs::read_to_string(root.join("calls")).unwrap(),
-            "--version\n--version\n"
+            "--version\n--version\nlint\nformat\n"
         );
     }
 
@@ -1063,9 +1063,13 @@ test -f .artifacts/release";
             &root,
             "harness/gates.toml",
             &format!(
-                "{GATES}\n[[fast]]\nid = \"release\"\ncheck = \"links\"\ndefer_to_ci = true\n"
+                "{GATES}\n[[fast]]\nid = \"release\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                 measure = \"QM-01\"\ndefer_to_ci = true\n"
             ),
         );
+        let row = QUALITY.trim_start_matches("version = 1\n");
+        let second = row.replace("\"build\"", "\"release\"");
+        write(&root, "harness/quality.toml", &format!("{QUALITY}{second}"));
         let output = harness()
             .args(["verify", "fast"])
             .current_dir(&root)

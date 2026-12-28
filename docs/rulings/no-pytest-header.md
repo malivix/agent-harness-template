@@ -1,0 +1,1 @@
+- no-pytest-header: **Proposed.** The Python pack runs pytest with `--no-header`. With `-v`, which `test-steps-name-each-test` asks for, the header loads all of hypothesis where that is installed: 0.30 s against 0.19 s for 20 tests. The names of the tests stay. The price: the log no longer names the versions of Python and of the pytest plugins.

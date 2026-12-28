@@ -1,0 +1,1 @@
+- jobs-ask-for-what-is-there: **Proposed.** The generated workflow leaves out a step of `[[ci.jobs]]` that `harness/gates.toml` does not have for a pull request, and a job with no step left. `harness sync` and `harness upgrade` name it. Before, an upgrade that took a step out made each later pull request fail. A row whose steps cannot be split gets one job.

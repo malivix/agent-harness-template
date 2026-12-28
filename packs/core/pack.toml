@@ -6,7 +6,7 @@ version = 1
 
 [pack]
 name = "core"
-version = "0.6.0"
+version = "0.7.0"
 description = "Language-neutral checks: commits, secrets, agent maps, links, protected paths, generated-file drift, test lists."
 detect = []
 per_unit = false
@@ -90,8 +90,8 @@ timeout_s = 600
 qm = "QM-91"
 step = "commits"
 tier = "fast"
-mode = "gate"
-stage = "gate"
+mode = "report"
+stage = "report"
 threshold = "header 72 characters; trailer at least 8 words; 0 merge commits but those of the default branch"
 direction = "down"
 tool = "git harness"
@@ -132,7 +132,7 @@ step = "agents-md"
 tier = "fast"
 mode = "gate"
 stage = "gate"
-threshold = "100 lines; Safety at most 20 lines; nested AGENTS.md at most 40 lines"
+threshold = "0 agents that read no `AGENTS.md`; the limits of `[agents]` where the project sets them"
 direction = "down"
 tool = "harness"
 
@@ -154,7 +154,7 @@ step = "generated-drift"
 tier = "fast"
 mode = "gate"
 stage = "gate"
-threshold = "0 generated files that differ from `harness sync` output"
+threshold = "0 hand edits of generated files that guard something"
 direction = "down"
 tool = "harness sync --check"
 

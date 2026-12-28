@@ -21,12 +21,13 @@ file = "harness/project.toml"
 from = "docs.old_key"
 to = "paths.new_key"
 
-# Adds the pack to `packs` of harness/project.toml when the lock holds one of the pack's
-# install paths as a template file, so the upgrade keeps those files. Unlike the steps above,
+# Adds the pack to `packs` of harness/project.toml when the lock holds `held` as a template
+# file, so the upgrade keeps those files. Name a file that no later template gave every project. Unlike the steps above,
 # it runs on every upgrade, whatever the versions: it only adds a pack, and once the pack owns
 # the files the step no longer applies.
 [[adopt_pack]]
 pack = "standards"
+held = "docs/standards/README.md"
 ```
 
 Removing a pack is not supported: taking its name out of `packs` in `harness/project.toml`
@@ -40,5 +41,7 @@ project's docs link outside the lock and removes the unedited rest. `harness upg
 A runner built between the packs-standards change (R-342) and the packs-docs change (R-343) classes a moved local file as a pack file and replaces a file the project had before `init` (restore it from git), so run the upgrade with a runner that has the `as_local` fix.
 
 `agents-md-sections.txt` lists every text that the template shipped for the sections of `AGENTS.md` below the managed block. An upgrade replaces a section that still holds one of them.
+
+`local-files.txt` lists every text that the template shipped for a file of class local that it no longer ships. An upgrade removes such a file while it still holds one of them, and no other local file.
 
 `harness upgrade --check` lists the migrations it would run and changes nothing.

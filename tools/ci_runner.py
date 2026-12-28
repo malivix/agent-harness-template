@@ -9,15 +9,16 @@ import tempfile
 import zlib
 from enum import Enum
 from pathlib import Path
+from time import sleep
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bounded_output import CHUNK_BYTES
+from bounded_output import CHUNK_BYTES, OutputTooLarge
 from ci_releases import MAX_ARCHIVE, cached_download, download, worker_cache
 from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
 RELEASES = "https://github.com/malivix/agent-harness-template/releases/download"
-RELEASE_VERSION = "0.6.0"
+RELEASE_VERSION = "0.7.0"
 TARGETS = {
     ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
     ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
@@ -34,6 +35,30 @@ DIGEST = re.compile(r"[a-f0-9]{64}")
 ARCHIVE_PIN = re.compile(rf"(github|file|release):({DIGEST.pattern})")
 
 
+# A download that the network broke is asked for so many times, with a pause between two tries.
+TRIES = 3
+PAUSE_SECONDS = 1
+TOO_LONG = "it took too long"
+# The exit codes of curl for a fault of the network, which can be gone a second later.
+NETWORK = {
+    5: "the host name of the proxy was not found",
+    6: "the host name was not found",
+    7: "the server could not be reached",
+    16: "the connection broke",
+    18: "the connection broke",
+    28: TOO_LONG,
+    35: "the secure connection failed",
+    52: "the server sent no answer",
+    55: "the connection broke",
+    56: "the connection broke",
+    92: "the connection broke",
+}
+HTTP_ERROR = 22
+BAD_CERTIFICATE = 60
+BUSY = {408, 429, 500, 502, 503, 504}
+HTTP_STATUS = re.compile(rb"returned error: ([0-9]{3})\b")
+
+
 class Miss(Enum):
     """Fixed messages only. The underlying exception can contain private job data."""
 
@@ -46,15 +71,69 @@ class Miss(Enum):
     ARCHIVE = ("archive-digest", "compare the gzip file with the reviewed archive digest")
     FORMAT = ("archive-format", "stage one complete gzip member within the size limits")
     BUILD = ("fingerprint", "check the executable, revision, OS and CPU against the trusted build")
+    DOWNLOAD = ("download", "check the network of the worker and that the release has this file")
     RESTORE = ("restore", "check the private install folder and the configured source")
 
 
 class ImageError(Exception):
-    """Report only a fixed reason and a repair at the CLI boundary."""
+    """Report only a fixed reason and a repair at the CLI boundary.
 
-    def __init__(self, reason: Miss):
+    `detail` is fixed text too, or a number: never the text of another error."""
+
+    def __init__(self, reason: Miss, detail=""):
         code, repair = reason.value
-        super().__init__(f"runner-miss: no verified runner ({code})\nhelp: {repair}")
+        why = f": {detail}" if detail else ""
+        super().__init__(f"runner-miss: no verified runner ({code}){why}\nhelp: {repair}")
+
+
+def download_fault(error):
+    """Why curl failed, in fixed words, and whether another try can help."""
+    code = error.returncode
+    if code in NETWORK:
+        return NETWORK[code], True
+    if code == HTTP_ERROR:
+        status = HTTP_STATUS.search(error.stderr or b"")
+        if not status:
+            return "the server answered with an error", False
+        number = int(status[1])
+        return f"the server answered HTTP {number}", number in BUSY
+    if code == BAD_CERTIFICATE:
+        return "the certificate of the server is not trusted", False
+    return f"curl ended with code {code}", False
+
+
+def fetch(url, deadline=None):
+    """The bytes of `url`, or a `DownloadError` that says why there are none."""
+    try:
+        return download(url, deadline)
+    except subprocess.TimeoutExpired:
+        raise DownloadError(TOO_LONG, is_network=True) from None
+    except subprocess.CalledProcessError as error:
+        raise DownloadError(*download_fault(error)) from None
+    except OutputTooLarge:
+        raise DownloadError(f"the file is larger than {MAX_ARCHIVE} bytes", is_network=False) from None
+    except OSError:
+        raise DownloadError("curl did not start", is_network=False) from None
+
+
+class DownloadError(ImageError):
+    """The file did not arrive. A file that arrived and is wrong is another miss."""
+
+    def __init__(self, detail, is_network):
+        super().__init__(Miss.DOWNLOAD, detail)
+        self.is_network = is_network
+
+
+def with_retries(attempt):
+    """Run `attempt` again after a fault of the network. Each try has its own time limit."""
+    for left in reversed(range(TRIES)):
+        try:
+            return attempt()
+        except DownloadError as error:
+            if not left or not error.is_network:
+                raise
+        sleep(PAUSE_SECONDS)
+    raise AssertionError("the last try returns or raises")
 
 
 def fingerprint(revision, binary):
@@ -191,13 +270,15 @@ def restore_archive(candidate, revision, expected, archive):
         else:
             url = f"{RELEASES}/runner-cache/{digest}.gz"
         if cache is None:
-            accept(download(url))
+            accept(with_retries(lambda: fetch(url)))
         else:
-            cached_download(
-                cache / f"harness-runner-{digest}.gz",
-                candidate,
-                lambda deadline: download(url, deadline),
-                accept,
+            with_retries(
+                lambda: cached_download(
+                    cache / f"harness-runner-{digest}.gz",
+                    candidate,
+                    lambda deadline: fetch(url, deadline),
+                    accept,
+                )
             )
     except ValueError:
         raise ImageError(Miss.ARCHIVE) from None
@@ -309,5 +390,9 @@ if __name__ == "__main__":
         run_command()
     except ImageError as error:
         raise SystemExit(str(error)) from None
-    except (OSError, KeyError, ValueError, zlib.error, subprocess.SubprocessError):
-        raise SystemExit(str(ImageError(Miss.RESTORE))) from None
+    except OSError as error:
+        # The words of the system for the error number. The error itself also names a path.
+        detail = os.strerror(error.errno) if error.errno else type(error).__name__
+        raise SystemExit(str(ImageError(Miss.RESTORE, detail))) from None
+    except (KeyError, ValueError, zlib.error, subprocess.SubprocessError) as error:
+        raise SystemExit(str(ImageError(Miss.RESTORE, type(error).__name__))) from None

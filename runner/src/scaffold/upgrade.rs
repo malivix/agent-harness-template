@@ -2,7 +2,8 @@
 //! lock gets one action. Files `harness sync` writes are left to sync; the seed files
 //! (`gates.toml`, `quality.toml`, `tools.toml`, `project.toml`) are local.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use super::files::{self, Body, Item};
 use super::install::{NEW_SUFFIX, entry};
@@ -76,13 +77,70 @@ pub struct Planned {
     pub item: Option<Item>,
 }
 
+/// What the plan needs beside the files on disk.
+#[derive(Clone, Debug, Default)]
+pub struct Coming {
+    /// The agent map as the upgrade leaves it. Its links keep a dropped file, not those of the old
+    /// generated block on disk.
+    pub map: Option<(PathBuf, String)>,
+    /// The lines of [`SHIPPED_LOCAL`].
+    pub shipped: BTreeSet<String>,
+}
+
+/// The texts that the template shipped for files of class local and no longer ships, one
+/// `<first 16 characters of the digest> <path>` on a line. The lock cannot tell whether such a file
+/// is unedited: it holds the digest of the project's own text.
+pub const SHIPPED_LOCAL: &str = "migrations/local-files.txt";
+
+/// The files of `lock` that no item gives any more. One of class local is dropped only while it
+/// holds a text that the template shipped.
+fn dropped(
+    root: &Path,
+    items: &[Item],
+    lock: &Lock,
+    coming: &Coming,
+) -> Result<Vec<Planned>, HarnessError> {
+    let mut out = Vec::new();
+    for old in &lock.files {
+        let local = old.class == Class::Local;
+        let may_drop = local || matches!(old.class, Class::Template | Class::Pack);
+        if !may_drop || items.iter().any(|item| item.path == old.path) {
+            continue;
+        }
+        let Some(now) = disk_digest(root, &old.path) else {
+            continue;
+        };
+        let row = format!("{} {}", now.get(..16).unwrap_or_default(), old.path);
+        let shipped = coming.shipped.contains(&row);
+        if local && !shipped {
+            continue;
+        }
+        retained::checked_path(root, &old.path)?;
+        out.push(Planned {
+            path: old.path.clone(),
+            action: if shipped || now == old.sha256 {
+                Action::Remove
+            } else {
+                Action::LeaveEdited
+            },
+            item: None,
+        });
+    }
+    Ok(out)
+}
+
 /// The plan for the project at `root` with `lock`, against the desired `items`.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Config`] when a TOML merge fails or a path leaves the root.
 /// Returns [`HarnessError::Environment`] when the runner cannot read the project documents.
-pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, HarnessError> {
+pub fn plan(
+    root: &Path,
+    items: &[Item],
+    lock: &Lock,
+    coming: &Coming,
+) -> Result<Vec<Planned>, HarnessError> {
     let mut out = Vec::new();
     for item in items.iter().filter(|item| item.class != Class::Merged) {
         let found = disk_digest(root, &item.path);
@@ -144,27 +202,8 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
             }),
         });
     }
-    for old in &lock.files {
-        let dropped = matches!(old.class, Class::Template | Class::Pack)
-            && !items.iter().any(|item| item.path == old.path);
-        if !dropped {
-            continue;
-        }
-        retained::checked_path(root, &old.path)?;
-        let Some(now) = disk_digest(root, &old.path) else {
-            continue;
-        };
-        out.push(Planned {
-            path: old.path.clone(),
-            action: if now == old.sha256 {
-                Action::Remove
-            } else {
-                Action::LeaveEdited
-            },
-            item: None,
-        });
-    }
-    retained::protect_all(root, &mut out)?;
+    out.extend(dropped(root, items, lock, coming)?);
+    retained::protect_all(root, &mut out, coming.map.as_ref())?;
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
 }
@@ -262,7 +301,7 @@ mod tests {
             source: "template/.gitignore".to_owned(),
         };
         let mut lock = lock();
-        let plan = plan(fixture.root(), &[item], &lock).unwrap();
+        let plan = plan(fixture.root(), &[item], &lock, &Coming::default()).unwrap();
         assert_eq!(
             plan.first().map(|step| step.action),
             Some(Action::SkipEdited)
@@ -292,7 +331,7 @@ mod tests {
                 class,
                 ..generated("README.md", "# mine\n")
             });
-            let plan = plan(fixture.root(), &[item], &lock).unwrap();
+            let plan = plan(fixture.root(), &[item], &lock, &Coming::default()).unwrap();
             assert_eq!(plan[0].action, Action::SkipEdited);
         }
     }

@@ -19,7 +19,7 @@ fn install(root: &Path, items: &[Item]) -> Lock {
         packs: Vec::new(),
         files: Vec::new(),
     };
-    let initial = plan(root, items, &lock).unwrap();
+    let initial = plan(root, items, &lock, &Coming::default()).unwrap();
     apply(root, &initial, &mut lock).unwrap();
     lock
 }
@@ -47,7 +47,7 @@ fn an_edited_document_keeps_its_dropped_markdown_targets_only() {
     );
     let edit = "Local edit with a [link](notes.md#notes).\n";
     fixture.write("docs/old.md", edit);
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "docs/old.md"), "leave-edited");
     assert_eq!(action(&steps, "docs/notes.md"), "leave-linked");
     assert_eq!(action(&steps, "docs/unrelated.md"), "remove");
@@ -64,7 +64,10 @@ fn an_edited_document_keeps_its_dropped_markdown_targets_only() {
     );
     assert!(!root.join("docs/unrelated.md").exists());
     assert_eq!(lock.files, Vec::<Entry>::new());
-    assert_eq!(plan(root, &[], &lock).unwrap(), Vec::<Planned>::new());
+    assert_eq!(
+        plan(root, &[], &lock, &Coming::default()).unwrap(),
+        Vec::<Planned>::new()
+    );
 }
 
 #[test]
@@ -101,7 +104,7 @@ fn retained_edits_keep_only_reachable_documents_even_in_cycles() {
         doc("docs/same.md", "old\n"),
         doc("docs/changed.md", "new\n"),
     ];
-    let steps = plan(root, &desired, &lock).unwrap();
+    let steps = plan(root, &desired, &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "docs/same.md"), "keep");
     assert_eq!(action(&steps, "docs/changed.md"), "skip-edited");
     for path in ["docs/first link.md", "steps/second.md", "docs/other.md"] {
@@ -113,7 +116,7 @@ fn retained_edits_keep_only_reachable_documents_even_in_cycles() {
     apply(root, &steps, &mut lock).unwrap();
     assert!(root.join("steps/second.md").is_file());
     assert!(!root.join("docs/drop.md").exists());
-    let again = plan(root, &desired, &lock).unwrap();
+    let again = plan(root, &desired, &lock, &Coming::default()).unwrap();
     assert!(again.iter().all(|step| !step.action.is_drift()));
 }
 
@@ -133,7 +136,7 @@ fn an_edited_skill_keeps_the_files_of_its_folder() {
     }
     let lock = install(root, &files);
     fixture.write(&format!("{edited}/SKILL.md"), "Our own text.\n");
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(
         action(&steps, &format!("{edited}/SKILL.md")),
         "leave-edited"
@@ -160,7 +163,7 @@ fn a_linked_skill_keeps_the_files_of_its_folder() {
     let files = ["SKILL.md", "scripts/review"].map(|file| format!("{folder}/{file}"));
     let lock = install(root, &files.each_ref().map(|file| doc(file, "text\n")));
     fixture.write("notes.md", &format!("[skill]({folder}/SKILL.md)\n"));
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     for file in &files {
         assert_eq!(action(&steps, file), "leave-linked", "{file}");
     }
@@ -179,7 +182,7 @@ fn a_kept_skill_leaves_no_dead_link() {
     ];
     let lock = install(root, &files);
     fixture.write("notes.md", "[skill](old/SKILL.md)\n");
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     for file in &files[..3] {
         assert_eq!(action(&steps, &file.path), "leave-linked", "{}", file.path);
     }
@@ -193,16 +196,19 @@ fn a_guide_that_left_the_lock_protects_its_links_in_later_upgrades() {
     let first = [doc("guide.md", "old\n"), doc("details.md", "details\n")];
     let mut lock = install(root, &first);
     fixture.write("guide.md", "[Details](details.md)\n");
-    let steps = plan(root, &first[1..], &lock).unwrap();
+    let steps = plan(root, &first[1..], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "guide.md"), "leave-edited");
     apply(root, &steps, &mut lock).unwrap();
     assert!(lock.entry("guide.md").is_none());
 
-    let next = plan(root, &[], &lock).unwrap();
+    let next = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&next, "details.md"), "leave-linked");
     apply(root, &next, &mut lock).unwrap();
     assert!(root.join("details.md").is_file());
-    assert_eq!(plan(root, &[], &lock).unwrap(), Vec::<Planned>::new());
+    assert_eq!(
+        plan(root, &[], &lock, &Coming::default()).unwrap(),
+        Vec::<Planned>::new()
+    );
 }
 
 #[test]
@@ -211,7 +217,7 @@ fn preview_reports_the_transfer_of_edited_or_linked_files_to_the_project() {
     let root = fixture.root();
     let lock = install(root, &[doc("a.md", "a\n"), doc("b.md", "b\n")]);
     fixture.write("a.md", "[B](b.md)\n");
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "a.md"), "leave-edited");
     assert_eq!(action(&steps, "b.md"), "leave-linked");
     for step in steps {
@@ -246,7 +252,7 @@ fn only_links_in_the_project_after_the_upgrade_keep_dropped_documents() {
         doc("index.md", "[Replacement](replacement.md)\n"),
         doc("readme.md", "[New](new.md)\n"),
     ];
-    let steps = plan(root, &desired, &lock).unwrap();
+    let steps = plan(root, &desired, &lock, &Coming::default()).unwrap();
     for path in ["agents-guide.md", "notes.md", "replacement.md", "new.md"] {
         assert_eq!(action(&steps, path), "leave-linked", "{path}");
     }
@@ -277,7 +283,7 @@ fn a_target_can_start_on_the_next_line_of_prose() {
             "`[span](\nunused.md)`\n",
         ),
     );
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "details.md"), "leave-linked");
     assert_eq!(action(&steps, "reference.md"), "leave-linked");
     assert_eq!(action(&steps, "unused.md"), "remove");
@@ -292,7 +298,7 @@ fn an_encoding_error_does_not_hide_a_link() {
         &[doc("guide.md", "old\n"), doc("notes.md", "notes\n")],
     );
     std::fs::write(root.join("guide.md"), b"\xff\n[Notes](notes.md)\n").unwrap();
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "notes.md"), "leave-linked");
 }
 
@@ -309,7 +315,7 @@ fn a_link_to_a_markdown_file_is_not_read_as_an_edited_document() {
     std::fs::remove_file(root.join("old.md")).unwrap();
     outside.write("other.md", "[Link](unused.md)\n");
     std::os::unix::fs::symlink(outside.root().join("other.md"), root.join("old.md")).unwrap();
-    let steps = plan(root, &[], &lock).unwrap();
+    let steps = plan(root, &[], &lock, &Coming::default()).unwrap();
     assert_eq!(action(&steps, "old.md"), "leave-edited");
     assert_eq!(action(&steps, "unused.md"), "remove");
     apply(root, &steps, &mut lock).unwrap();
@@ -330,7 +336,7 @@ fn a_dropped_markdown_file_cannot_use_a_redirected_folder() {
     std::fs::rename(root.join("old"), root.join("new")).unwrap();
     std::os::unix::fs::symlink("new", root.join("old")).unwrap();
     fixture.write("new/a.md", "Local [notes](../notes.md)\n");
-    let error = plan(root, &[], &lock).unwrap_err();
+    let error = plan(root, &[], &lock, &Coming::default()).unwrap_err();
     assert!(error.to_string().contains("old/a.md"), "{error}");
     assert!(root.join("new/a.md").is_file());
     assert!(root.join("notes.md").is_file());

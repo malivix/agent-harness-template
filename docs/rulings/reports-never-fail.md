@@ -1,0 +1,1 @@
+- reports-never-fail: **Proposed.** A step that only reports never fails a run or a job: not for a finding, a time limit, a signal or a missing tool. One line says that it broke and names its log. Replaces R-317. The price: a broken report is easy to overlook, so its line stands in the last lines of each run.

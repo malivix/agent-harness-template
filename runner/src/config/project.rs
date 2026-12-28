@@ -13,13 +13,9 @@ use serde::Deserialize;
 use crate::exit::HarnessError;
 
 mod extra;
-mod next_ci;
-mod runner_upgrade;
-pub use extra::{Ci, CiJob, Forge, Owner, TestList, ToolInstall};
-pub use next_ci::NextCi;
-pub(crate) use next_ci::{is_archive_pin, is_digest};
-pub(crate) use runner_upgrade::check_staged;
+pub use extra::{Ci, CiJob, Forge, Owner, TestList};
 
+pub(crate) mod pins;
 pub mod trusted;
 pub(crate) mod unused;
 
@@ -75,8 +71,6 @@ pub struct Project {
     pub forge: Forge,
     /// `[ci]`.
     pub ci: Ci,
-    /// A pending change to the CI runner and its setup.
-    pub next_ci: Option<NextCi>,
     /// `[[test_list]]`: the test list commands of the `test-lists` check.
     pub test_list: Vec<TestList>,
 }
@@ -269,13 +263,13 @@ pub struct Agents {
     pub claude_file: String,
     /// The first line of the Claude file.
     pub claude_import: String,
-    /// The line limit of the root map and of the Claude file.
+    /// The line limit of the root map and of the Claude file; 0 is none.
     pub max_lines: usize,
-    /// The line limit of the `## Safety` section.
+    /// The line limit of the `## Safety` section; 0 is none.
     pub max_safety_lines: usize,
-    /// The line limit of every other agent map.
+    /// The line limit of every other agent map; 0 is none.
     pub max_nested_lines: usize,
-    /// The `##` sections of the root map, in order.
+    /// The `##` sections of the root map; each `required` one must be there.
     pub sections: Vec<Section>,
     /// The agents `sync` writes settings for: `claude`, `codex`.
     pub tools: Vec<String>,
@@ -290,25 +284,14 @@ pub struct Agents {
 
 impl Default for Agents {
     fn default() -> Self {
-        let section = |name: &str, required: bool| Section {
-            name: name.to_owned(),
-            required,
-        };
         Self {
             root_map: "AGENTS.md".to_owned(),
             claude_file: "CLAUDE.md".to_owned(),
             claude_import: "@AGENTS.md".to_owned(),
-            max_lines: 100,
-            max_safety_lines: 20,
-            max_nested_lines: 40,
-            sections: vec![
-                section("Safety", true),
-                section("Commands", true),
-                section("Where things live", true),
-                section("How to work", true),
-                section("Rules easy to get wrong here", false),
-                section("Done means", true),
-            ],
+            max_lines: 0,
+            max_safety_lines: 0,
+            max_nested_lines: 0,
+            sections: Vec::new(),
             tools: strings(&["claude", "codex"]),
             agent_files: None,
             own_deny: Vec::new(),
@@ -386,7 +369,7 @@ pub struct Commits {
     /// or a file as its value.
     pub harness_change_trailer: String,
     /// The harness paths: a commit that changes one needs [`Self::harness_change_trailer`].
-    /// Empty turns the rule off.
+    /// Empty, the default, turns the rule off.
     pub harness_change_globs: Vec<String>,
     /// The commit scopes; documentation for agents.
     pub scopes: Vec<String>,
@@ -430,7 +413,7 @@ impl Default for Commits {
             non_code_types: strings(&["docs", "chore"]),
             test_change_trailer: "Test-change".to_owned(),
             harness_change_trailer: "Harness-change".to_owned(),
-            harness_change_globs: strings(HARNESS_CHANGE_GLOBS),
+            harness_change_globs: Vec::new(),
             scopes: Vec::new(),
         }
     }
@@ -593,8 +576,8 @@ pub struct Repo {
     /// How `{packages}` renders one package; `{name}` and `{path}` expand. `None` gives
     /// `["-p", "{name}"]` for cargo and `["{path}"]` otherwise.
     pub package_arg: Option<Vec<String>>,
-    /// Optional fast verification limit in seconds. Use the reviewed value in Git.
-    pub fast_deadline_s: Option<u32>,
+    /// The time that one run gets, in seconds. `None` gives one hour.
+    pub run_limit_s: Option<u32>,
     /// Variables a step keeps from the parent environment, on top of the built-in list.
     pub env_passthrough: Vec<String>,
     /// In a monorepo, run a `{packages}` step once with every changed unit, as other layouts
@@ -602,19 +585,6 @@ pub struct Repo {
     /// once (**Proposed**, R-332). False (the default) keeps one row per unit.
     pub one_run_per_step: bool,
 }
-
-/// The default harness paths of `[commits] harness_change_globs` (ruling R-11) for a
-/// `project.toml` that omits the key. The first project's xtask had no such rule. Since R-344
-/// `harness init`
-/// writes `harness_change_globs = []`, so a new project asks no trailer; this default stays so
-/// an adopted project whose file omits the key keeps the rule it had.
-pub const HARNESS_CHANGE_GLOBS: &[&str] = &[
-    "harness/**",
-    "packs/**",
-    "runner/**",
-    ".agents/**",
-    "template/**",
-];
 
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
@@ -690,7 +660,7 @@ impl Project {
             .chain(unit)
             .next();
         let Some((key, value)) = bad else {
-            return Ok(());
+            return self.check_workflow(path);
         };
         Err(HarnessError::Config {
             path: path.to_path_buf(),
@@ -723,12 +693,12 @@ impl Project {
     /// Returns [`HarnessError::Config`] for a TOML fault, an unknown key or a bad value.
     pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
         let mut project = Self::read_older(text, path)?;
-        let max = super::gates::MAX_TIMEOUT_S;
-        if !(1..=max).contains(&project.fast_deadline_s()) {
+        let max = super::gates::MAX_RUN_LIMIT_S;
+        if !(1..=max).contains(&project.run_limit_s()) {
             return Err(HarnessError::Config {
                 path: path.to_path_buf(),
                 line: None,
-                message: format!("repo.fast_deadline_s must be 1 to {max} seconds"),
+                message: format!("repo.run_limit_s must be 1 to {max} seconds"),
             });
         }
         // Fewer tokens than this match in all code, so the check would list the whole project.
@@ -738,9 +708,6 @@ impl Project {
                 line: None,
                 message: "duplicates.min_tokens must be at least 20".to_owned(),
             });
-        }
-        if let Some(next) = &project.next_ci {
-            next.validate(&project, path, "next_ci")?;
         }
         if let Err(message) = project
             .ci
@@ -768,6 +735,76 @@ impl Project {
         Ok(project)
     }
 
+    /// Checks each value that `sync` writes into the workflow and that no other check covers, so
+    /// that none can add a line to it. `Ci::check_text` covers the setup lines, and `sync` itself
+    /// the pins of the runner, the cache keys and `template_repo`.
+    pub(super) fn check_workflow(&self, path: &Path) -> Result<(), HarnessError> {
+        let (ci, forge) = (&self.ci, &self.forge);
+        let is_line = |value: &str| !value.chars().any(pins::breaks_line);
+        let is_job = |value: &str| {
+            let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+            value.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && value.chars().all(is_plain)
+        };
+        let is_branch = |value: &str| {
+            let ends = |c: char| c.is_whitespace() || "[]{},:&*!|>'\"%`\\".contains(c);
+            is_line(value) && !value.chars().any(ends)
+        };
+        let toolchain = "a version such as `1.100.0`, or `stable`, `beta` or `nightly`, also with a \
+                         day, such as `nightly-2026-12-01`";
+        let mut values = vec![
+            (
+                "[ci] rust_toolchain",
+                &ci.rust_toolchain,
+                pins::is_toolchain(&ci.rust_toolchain),
+                toolchain,
+            ),
+            (
+                "[ci] install_harness",
+                &ci.install_harness,
+                is_line(&ci.install_harness),
+                "one line",
+            ),
+            (
+                "[project] runner",
+                &self.project.runner,
+                is_line(&self.project.runner),
+                "one line",
+            ),
+            (
+                "[forge] required_job",
+                &forge.required_job,
+                is_job(&forge.required_job),
+                "letters, digits and `-_`, with a letter first",
+            ),
+        ];
+        let labels = forge.ci_runner.iter();
+        values.extend(labels.map(|label| {
+            let key = "[forge] ci_runner";
+            (key, label, is_line(label), "one line per label")
+        }));
+        if let Some(branch) = &self.workspace.default_branch {
+            let key = "[workspace] default_branch";
+            values.push((
+                key,
+                branch,
+                is_branch(branch),
+                "a branch name without spaces and brackets",
+            ));
+        }
+        let Some((key, value, _, allowed)) = values.into_iter().find(|(_, _, good, _)| !good)
+        else {
+            return Ok(());
+        };
+        Err(HarnessError::Config {
+            path: path.to_path_buf(),
+            line: None,
+            message: format!(
+                "`{key}` value {value:?} could change the workflow text\nhelp: use only {allowed}"
+            ),
+        })
+    }
+
     /// The copy whose trust-bearing keys judge a change: the merge base's file when there is a
     /// merge base, so a branch cannot loosen the policy that grades it; the defaults when the
     /// merge base has no file; `head` when there is no merge base.
@@ -789,12 +826,10 @@ impl Project {
         }
     }
 
-    /// Fast verification only. Setup and individual step limits remain separate.
+    /// The time that one run gets. A change can set it for itself: it judges nothing.
     #[must_use]
-    pub fn fast_deadline_s(&self) -> u32 {
-        self.repo
-            .fast_deadline_s
-            .unwrap_or(super::gates::FAST_DEADLINE_S)
+    pub fn run_limit_s(&self) -> u32 {
+        self.repo.run_limit_s.unwrap_or(super::gates::RUN_LIMIT_S)
     }
 
     /// The scratch folder under `root`, as [`Paths::scratch`] says.
@@ -862,21 +897,16 @@ mod tests {
     use crate::fixture::Fixture;
 
     #[test]
-    fn reviewed_fast_deadline_stays_at_the_merge_base() {
-        let fixture = Fixture::new("trusted_fast_deadline");
-        fixture.git_init();
-        fixture.write(FILE, "[repo]\nfast_deadline_s = 550\n");
-        let base = fixture.commit("test: reviewed deadline");
-        fixture.write(FILE, "[repo]\nfast_deadline_s = 900\n");
-        let head = Project::load(fixture.root()).unwrap();
-        let trusted = Project::load_trusted(fixture.root(), Some(&base), &head).unwrap();
-        assert_eq!(trusted.fast_deadline_s(), 550);
-        assert_eq!(head.fast_deadline_s(), 900);
-        assert_eq!(Project::default().fast_deadline_s(), 480);
-        for bound in [0, 3601] {
-            let text = format!("[repo]\nfast_deadline_s = {bound}\n");
-            let err = Project::parse(&text, Path::new(FILE)).unwrap_err();
-            assert!(err.to_string().contains("fast_deadline_s"), "{err}");
+    fn a_run_gets_one_hour_or_what_the_project_sets() {
+        let path = Path::new(FILE);
+        let limit = |text: &str| Project::parse(text, path).map(|project| project.run_limit_s());
+        assert_eq!(limit("").unwrap(), 3600);
+        assert_eq!(limit("[repo]\nrun_limit_s = 7200\n").unwrap(), 7200);
+        // The tight limit of older versions counts no more.
+        assert_eq!(limit("[repo]\nfast_deadline_s = 480\n").unwrap(), 3600);
+        for bound in [0, 21_601] {
+            let err = limit(&format!("[repo]\nrun_limit_s = {bound}\n")).unwrap_err();
+            assert!(err.to_string().contains("run_limit_s"), "{err}");
         }
     }
 
@@ -950,7 +980,7 @@ mod tests {
         assert_eq!(project, Project::default());
         assert_eq!(project.project.name, "example");
         assert_eq!(project.commits.max_header, 72);
-        assert_eq!(project.agents.max_lines, 100);
+        assert_eq!(project.agents.max_lines, 0);
         assert_eq!(project.scope.harness_packages, ["xtask"]);
     }
 
@@ -998,6 +1028,12 @@ mod tests {
         let source: toml::Value = toml::from_str(text).unwrap();
         expected.project.name = source["project"]["name"].as_str().unwrap().to_owned();
         expected.project.runner = "cargo xtask".to_owned();
+        // A file that sets the limits and the sections of the map keeps them.
+        expected.agents.max_lines = 100;
+        expected.agents.max_safety_lines = 20;
+        expected.agents.max_nested_lines = 40;
+        expected.agents.sections = project.agents.sections.clone();
+        assert_eq!(expected.agents.sections.len(), 6);
         // R-352: a file that pins `link_scope` keeps its own list, the pre-R-352 default.
         expected.docs.link_scope = strings(&[
             "docs/standards/**/*.md",
@@ -1041,26 +1077,15 @@ mod tests {
         }
     }
 
-    /// R-344: a new project's file asks no `Harness-change:` trailer, and a file that omits
-    /// the key keeps the old default globs, so an adopted project that relies on it is
-    /// unchanged. This repository's own file keeps the rule.
+    /// No trailer is required unless the project lists paths, as this repository does.
     #[test]
-    fn harness_change_is_off_in_a_new_project_only() {
-        let text = include_str!("../../../template/harness/project.toml");
-        let project = Project::parse(text, Path::new(FILE)).unwrap();
-        assert_eq!(project.commits.harness_change_globs, Vec::<String>::new());
-        let omitted = Project::parse("[commits]\nmax_header = 72\n", Path::new(FILE)).unwrap();
-        assert_eq!(
-            omitted.commits.harness_change_globs,
-            strings(HARNESS_CHANGE_GLOBS)
-        );
+    fn harness_change_is_off_by_default() {
+        let empty = Project::parse("[commits]\nmax_header = 72\n", Path::new(FILE)).unwrap();
+        assert_eq!(empty.commits.harness_change_globs, Vec::<String>::new());
         let own = include_str!("../../../harness/project.toml");
         let own = Project::parse(own, Path::new(FILE)).unwrap();
-        assert!(
-            own.commits
-                .harness_change_globs
-                .contains(&"runner/**".to_owned())
-        );
+        let runner = "runner/**".to_owned();
+        assert!(own.commits.harness_change_globs.contains(&runner));
     }
 
     /// R-352: the built-in `link_scope` equals the list a new project gets, and both hold the
@@ -1104,6 +1129,37 @@ mod tests {
         ] {
             fixture.write(FILE, text);
             assert_eq!(Project::load(fixture.root()).is_ok(), good, "{text}");
+        }
+    }
+
+    /// A line break in a value that `sync` writes into the workflow would add a step to it.
+    #[test]
+    fn no_value_can_add_a_line_to_the_workflow() {
+        let fixture = Fixture::new("project_workflow_values");
+        for (table, key, good) in [
+            ("ci", "rust_toolchain", "1.100.0"),
+            ("ci", "rust_toolchain", "nightly-2026-12-01"),
+            ("ci", "install_harness", "make install # own"),
+            ("project", "runner", "cargo xtask"),
+            ("forge", "required_job", "all_checks-1"),
+            ("forge", "ci_runner", "${{ vars.RUNNER }}"),
+            ("workspace", "default_branch", "release/1.x"),
+        ] {
+            let load = |value: &str| {
+                let value = toml::Value::from(value);
+                let value = if key == "ci_runner" {
+                    format!("[{value}]")
+                } else {
+                    value.to_string()
+                };
+                fixture.write(FILE, &format!("[{table}]\n{key} = {value}\n"));
+                Project::load(fixture.root())
+            };
+            assert!(load(good).is_ok(), "{key}");
+            for end in ["\"\n      - run: evil\n", "\u{2028}x", "\r- run: evil"] {
+                let error = load(&format!("{good}{end}")).unwrap_err().to_string();
+                assert!(error.contains(key), "{error}");
+            }
         }
     }
 

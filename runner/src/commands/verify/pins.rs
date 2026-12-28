@@ -3,7 +3,8 @@
 //! A program step whose `tool` is set runs only when `.harness/tools/bin/<tool>` of the main
 //! checkout reports the version that `harness/tools.toml` of the current checkout pins. A
 //! worktree has no tools of its own: `tools install` writes them to the main checkout only. A
-//! missing or other version is exit 4. A worktree with a different pin needs a separate
+//! step whose tool is missing or has another version does not run, and the others do. The run then
+//! ends with exit 4, or with 1 when a check failed. A worktree with a different pin needs a separate
 //! checkout. A copy on the global `PATH` does not count.
 //!
 //! A local run may set [`ALLOW_UNPINNED`] to `1` while the pins are not installed. Each such
@@ -19,7 +20,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::config::gates::Action;
+use crate::config::gates::{Action, Step};
 use crate::config::tools::{self, Installed, ToolsFile};
 use crate::exit::HarnessError;
 use crate::message::Unmet;
@@ -42,6 +43,49 @@ pub(super) enum Policy {
 
 /// The note each step with an unpinned tool prints, by step ID. Empty when every pin holds.
 pub type Unpinned = BTreeMap<String, String>;
+
+/// Sets each step whose pin does not hold to [`Verdict::Missing`], or to [`Verdict::Broken`] when it
+/// `only_reports`. An error of [`check`] stops the run, but not for a step that only reports.
+pub(super) fn check_all(
+    (root, tools_root): (&Path, &Path),
+    planned: &mut [PlannedStep],
+    policy: Policy,
+    runtime: &Runtime<'_>,
+    only_reports: impl Fn(&Step) -> bool,
+) -> Result<Unpinned, HarnessError> {
+    let mut notes = Unpinned::new();
+    for entry in planned.iter_mut().filter(|entry| only_reports(&entry.step)) {
+        match check(
+            root,
+            tools_root,
+            std::slice::from_ref(entry),
+            policy,
+            runtime,
+        ) {
+            Ok((found, missing)) => {
+                notes.extend(found);
+                if let Some(tool) = missing.into_values().next() {
+                    let why = format!("{} in {}", tool.fact, tool.place);
+                    entry.verdict = Verdict::Broken(why);
+                }
+            }
+            Err(error) => entry.verdict = Verdict::Broken(error.to_string()),
+        }
+    }
+    let gates: Vec<PlannedStep> = planned
+        .iter()
+        .filter(|entry| !only_reports(&entry.step))
+        .cloned()
+        .collect();
+    let (found, mut missing) = check(root, tools_root, &gates, policy, runtime)?;
+    notes.extend(found);
+    for entry in planned {
+        if let Some(tool) = missing.remove(&entry.step.id) {
+            entry.verdict = Verdict::Missing(tool);
+        }
+    }
+    Ok(notes)
+}
 
 /// The same tier clock and execution environment as the planned steps.
 pub(super) struct Runtime<'a> {
@@ -77,7 +121,8 @@ enum Pin {
     Missing(Unmet),
 }
 
-/// Checks the pin of each program step that runs and names a `tool`.
+/// Checks the pin of each program step that runs and names a `tool`. Returns the notes, and what is
+/// missing under [`Policy::Pinned`], both by step.
 ///
 /// The pins come from `harness/tools.toml` under `root`, and the installed copies from
 /// `.harness/tools/bin` under `tools_root`, the main checkout of `root`. `policy` is
@@ -86,16 +131,15 @@ enum Pin {
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Unmet`], exit 4, for the tools that are missing or report another
-/// version under [`Policy::Pinned`], and [`HarnessError::Config`] for a `tool` with no
-/// row in `harness/tools.toml`.
-pub(super) fn check(
+/// Returns [`HarnessError::Config`] for a `tool` with no row in `harness/tools.toml`, and
+/// [`HarnessError::Environment`] when the time of the run is over.
+fn check(
     root: &Path,
     tools_root: &Path,
     planned: &[PlannedStep],
     policy: Policy,
     runtime: &Runtime<'_>,
-) -> Result<Unpinned, HarnessError> {
+) -> Result<(Unpinned, BTreeMap<String, Unmet>), HarnessError> {
     let mut wanted = planned
         .iter()
         .filter(|entry| entry.verdict == Verdict::Run)
@@ -109,8 +153,9 @@ pub(super) fn check(
         })
         .peekable();
     let mut unpinned = Unpinned::new();
+    let mut missing = BTreeMap::new();
     if wanted.peek().is_none() {
-        return Ok(unpinned);
+        return Ok((unpinned, missing));
     }
     let file = ToolsFile::load(root)?;
     let probe = |step: &str, key: &str, seconds| -> Result<Pin, HarnessError> {
@@ -145,40 +190,29 @@ pub(super) fn check(
         Ok(Pin::Other(format!("UNPINNED {key} {ran} (pin {version})")))
     };
     let mut probe_results = BTreeMap::new();
-    let mut missing = Vec::new();
     for (step, key, seconds) in wanted {
         let pin = match probe_results.entry(key) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => match probe(step, key, seconds) {
-                Ok(pin) => entry.insert(pin),
-                // The first fault decides how the run ends.
-                Err(_) if !missing.is_empty() => break,
-                Err(error) => return Err(error),
-            },
+            Entry::Vacant(entry) => entry.insert(probe(step, key, seconds)?),
         };
         match pin {
             Pin::Holds => {}
             Pin::Other(note) => {
                 unpinned.insert(step.to_owned(), note.clone());
             }
-            Pin::Missing(one) => missing.push(Unmet {
-                check: step.to_owned(),
-                ..one.clone()
-            }),
+            Pin::Missing(tool) => {
+                missing.insert(step.to_owned(), tool.clone());
+            }
         }
     }
-    if !missing.is_empty() {
-        return Err(HarnessError::Unmet(missing));
-    }
-    Ok(unpinned)
+    Ok((unpinned, missing))
 }
 
-/// The tool that a step needs and that is not there, as `fact` says. The step gets its name later.
+/// The tool that a step needs and that is not there, as `fact` says.
 fn missing_pin((root, tools_root): (&Path, &Path), tool: &tools::Tool, fact: String) -> Pin {
     let folder = tools::bin_folder(tools_root);
     let place = folder.strip_prefix(root).unwrap_or(&folder);
     Pin::Missing(Unmet {
-        check: String::new(),
         fact,
         place: place.display().to_string(),
         help: match recovery(root, tools_root, tool) {
@@ -251,7 +285,7 @@ fn running_version(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::gates::{PackageFilter, Scope, Step};
+    use crate::config::gates::{PackageFilter, Scope};
     use crate::exit::ExitCode;
     use crate::fixture::Fixture;
 
@@ -294,7 +328,7 @@ mod tests {
         planned: &[PlannedStep],
         policy: Policy,
         path: Option<&OsStr>,
-    ) -> Result<Unpinned, HarnessError> {
+    ) -> Result<(Unpinned, BTreeMap<String, Unmet>), HarnessError> {
         super::check(
             root,
             tools_root,
@@ -325,38 +359,39 @@ mod tests {
     }
 
     #[test]
-    fn planted_pins_missing_tool_is_exit_4() {
-        let fixture = fixture("planted_pins_missing_tool_is_exit_4");
+    fn planted_pins_missing_tool_is_named() {
+        let fixture = fixture("planted_pins_missing_tool_is_named");
         let planned = [program("step", Some("fake"), Verdict::Run)];
-        let error = check(
+        let (_, missing) = check(
             fixture.root(),
             fixture.root(),
             &planned,
             Policy::Pinned,
             None,
         )
-        .unwrap_err();
-        assert_eq!(error.exit_code(), ExitCode::Environment, "{error}");
-        assert!(error.to_string().contains("fake 1.2.3"), "{error}");
-        assert!(error.to_string().contains(INSTALL), "{error}");
+        .unwrap();
+        assert_eq!(missing["step"].fact, "fake 1.2.3 is not installed");
+        assert!(missing["step"].help.contains(INSTALL), "{missing:?}");
     }
 
     #[cfg(unix)]
     #[test]
-    fn planted_pins_wrong_version_is_exit_4() {
-        let fixture = fixture("planted_pins_wrong_version_is_exit_4");
+    fn planted_pins_wrong_version_is_named() {
+        let fixture = fixture("planted_pins_wrong_version_is_named");
         install(&fixture, "1.2.4");
         let planned = [program("step", Some("fake"), Verdict::Run)];
-        let error = check(
+        let (_, missing) = check(
             fixture.root(),
             fixture.root(),
             &planned,
             Policy::Pinned,
             None,
         )
-        .unwrap_err();
-        assert_eq!(error.exit_code(), ExitCode::Environment, "{error}");
-        assert!(error.to_string().contains("reports 1.2.4"), "{error}");
+        .unwrap();
+        assert!(
+            missing["step"].fact.contains("reports 1.2.4"),
+            "{missing:?}"
+        );
     }
 
     #[cfg(unix)]
@@ -374,7 +409,7 @@ mod tests {
                 None
             )
             .unwrap(),
-            Unpinned::new()
+            (Unpinned::new(), BTreeMap::new())
         );
     }
 
@@ -384,10 +419,9 @@ mod tests {
         let main = fixture("linked_pin_recovery_main");
         let planned = [program("step", Some("fake"), Verdict::Run)];
         let reason = || {
-            let error =
-                check(current.root(), main.root(), &planned, Policy::Pinned, None).unwrap_err();
-            assert_eq!(error.exit_code(), ExitCode::Environment);
-            error.to_string()
+            let roots = (current.root(), main.root());
+            let (_, missing) = check(roots.0, roots.1, &planned, Policy::Pinned, None).unwrap();
+            missing["step"].help.clone()
         };
         assert!(reason().contains(INSTALL));
         main.write(
@@ -435,7 +469,7 @@ mod tests {
     fn opt_out_marks_the_step() {
         let fixture = fixture("pins_opt_out_marks_the_step");
         let planned = [program("step", Some("fake"), Verdict::Run)];
-        let unpinned = check(
+        let (unpinned, _) = check(
             fixture.root(),
             fixture.root(),
             &planned,
@@ -530,7 +564,7 @@ mod tests {
             program("step", Some("fake"), Verdict::Run),
             program("other", Some("fake"), Verdict::Run),
         ];
-        let unpinned = check(
+        let (unpinned, _) = check(
             fixture.root(),
             fixture.root(),
             &planned,
@@ -561,7 +595,7 @@ mod tests {
                 None
             )
             .unwrap(),
-            Unpinned::new()
+            (Unpinned::new(), BTreeMap::new())
         );
     }
 }

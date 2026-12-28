@@ -9,8 +9,8 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 ## Authority, permissions and review
 
 - R-384 (owner): In a new project, shell commands of Claude Code run in its sandbox, with `gh` outside. `[sandbox] claude = true` in `harness/policy.toml` makes `harness sync` write the block; a block that the project wrote stays. The deny rules gain `pkill` and `killall`, because an agent closed most programs of a person with one `pkill -f`. It replaces the part of R-93 that turned on no sandbox.
-- R-4: Agents may use `gh api` for GET reads only.
-- R-5: Commands that change forge settings, rulesets or secrets are T4 and denied to agents.
+- R-4: Agents may use `gh api`. The template denies its calls that write (light-by-default); this repository allows GET reads only.
+- R-5: Changes of forge settings, rulesets and secrets are the owner's. The template denies the commands that delete a repository, change a secret, show a token, can make a repository public, read or change branch rules with `gh ruleset`, or sign in as another account (light-by-default).
 - R-6: Test and decision paths are T2 (review). Accepting an ADR stays T3.
 - R-22: Precedence: owner in the task, recorded owner decisions, ADRs, standards, research.
 - R-88 (owner): `main` here requires only the `required` check and blocks force pushes and deletion.
@@ -18,7 +18,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-92 (owner): Sync installs no agent hooks and removes those an older version wrote. Project hooks, Git hooks and static permission rules stay.
 - R-93 (owner): `unmatched = "allow"`: a command no deny rule names runs without a question. `harness hook` stays as a no-op.
 - R-189 (owner): No template Git restrictions, no comment approval. PRs may edit policy and workflows; path findings are reports. ADR acceptance needs a real owner review.
-- R-364: A small change (project documents, or one source file and its tests, with no public API, schema, dependency or security code) needs no independent review. Agent instructions, `harness/`, standards and CI files are never small.
+- R-364: Only a risky change needs an independent review: security, stored data, money, a removal, a public interface, a rule used in two places, concurrency, or agent, harness or CI files (light-by-default). "A rule used in two places" is in the list because a review for large or risky changes only lost such a fault (row 57 of the [findings](research/findings.md)).
 - R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
 - R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
 - R-370: The harness installs no Git hooks, and its own Git calls run none. `doctor` warns when `core.hooksPath` names a tracked folder, because a branch that you check out could then run programs. This replaces R-9. It proposes to narrow R-92, which says that Git hooks stay; the owner decides.
@@ -40,22 +40,22 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 
 ## Default text and install content
 
-- R-363: The core install has seven skills. `review-change` includes the work of `address-pr-comments`; `dream` is gone. A test holds the word limits of installed text ([E75, E76](research/findings.md)).
+- R-363: The core install has three skills: `verify`, `review-change` and `ship-a-change`. A test holds the names and the word limits of installed text ([E75, E76](research/findings.md)).
 - R-365: Text for agents follows Agent Technical English, ATE-01 to ATE-16, in the [writing guide](../packs/standards/docs/writing.md). It replaces the Simplified Technical English rule (R-101).
 - R-366: Sync sets Claude Code's built-in `Concise` output style when the project names none. No check counts the words of a reply.
 - R-17: `init` puts the managed block after the title of `AGENTS.md`, never on line 1.
 - R-134: A local project with a good check command starts without instructions. The ten-line map is for teams that need a checklist.
 - R-338: "How to work" tells agents to check other callers and copies of the faulty code before handover.
-- R-339: `template/AGENTS.md` keeps, after the managed block, only "How to work", "Where things live" and "Done means".
+- R-339: `template/AGENTS.md` keeps all its rules in the managed block, so `harness sync` brings each new text. Below it stands only "Where things live", which is the project's (light-by-default).
 - R-341: Correct a test that contradicts the spec if nothing newer supports it, and say so. If the spec looks wrong, run `harness blocked`; stop.
-- R-342: The default install holds only `agent-conduct.md` of the standards. The rest is the opt-in `standards` pack; `[[adopt_pack]]` keeps it in older projects.
-- R-343: Docs scaffolding is the opt-in `docs` pack. The default keeps `docs/owner-queue.md`. Pack files at `local` paths stay the project's.
-- R-344: New projects require no `Harness-change:` trailer. It is opt-in; adopted projects keep theirs.
-- R-346: Condensed rule cards do not ship. The path rule `docs.md` is gone too: the skill `write-docs` holds its rules. A cut needs proof that nothing uses the file.
-- R-347: "How to work" says: if the project keeps a changelog, add an entry.
+- R-342: The default install holds no standards. All rule files, `agent-conduct.md` and those of the language packs too, are the opt-in `standards` pack; `[[adopt_pack]]` keeps it in projects from before the pack (light-by-default).
+- R-343: Docs scaffolding is the opt-in `docs` pack, with the skill `write-docs`. `docs/owner-queue.md` is in the pack `standards`. Pack files at `local` paths stay the project's.
+- R-344: No project needs a `Harness-change:` trailer unless its file lists paths (`harness_change_globs`).
+- R-346: Condensed rule cards do not ship, and no pack ships a rule file that loads by path. A cut needs proof that nothing uses the file.
+- R-347: The skill `ship-a-change` says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
 - R-357: The text-only block has one optional line that lets agents commit and push a work branch.
-- R-361: "Done means" says to commit on the branch and to review the change, committed or not, unless it is a small change as agent-conduct.md defines it: only project documents, or one internal source file and its tests ([E77 to E83](research/findings.md)). It asks for a pull request and CI only with a remote.
+- R-361: "Done means" says to commit on the branch, and to review a risky change (R-364), committed or not. It asks for a pull request only with a remote ([E77 to E83](research/findings.md)).
 
 ## Skills: delivery, review and recovery
 
@@ -77,26 +77,26 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-181: Without Git, compare the reviewed inputs with each run.
 - R-182: Keep one delivery skill.
 - R-288: Collect final evidence after the commit. Keep staged results separate.
-- R-322: The delivery skill has one advice line on waiting for CI; no prohibition, hook or size limit.
+- R-322: The delivery skill says to start the next task and not to wait for CI or poll it. No hook enforces it.
 
 ## Install, sync and upgrade
 
-- R-371: Default CODEOWNERS list no tests, and Cargo paths only with the Rust pack. The guide tells the owner to require the `required` check, not a code owner review, unless agents have their own account. `upgrade-check` runs in the scheduled workflow, outside `required`, and a due upgrade fails that run. The policy allows reading a login state and secret names.
+- R-371: Default CODEOWNERS list no tests, and Cargo paths only with the Rust pack. The guide tells the owner to require the `required` check, not a code owner review, unless agents have their own account. `upgrade-check` runs in the scheduled workflow of a project that sets one, outside `required`, and a due upgrade fails that run. The policy allows reading a login state and secret names.
 - R-10: `.harness-new` files are not ignored by Git, so they get settled.
 - R-13: `harness sync` fills placeholders in the template text and never rebuilds the block.
 - R-14: `upgrade --from` takes a folder. A Git ref comes later, cloned to a scratch folder.
 - R-16: `init` ends by printing `harness tools install`. `verify` with no merge base is a first run against an empty base.
 - R-20: Worktree and ledger locations and session ID sources stay as built.
 - R-26: `init` writes `packages = "cargo"` when the root packs include rust and the project has units.
-- R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed.
-- R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify --ci` checks the trusted pin.
+- R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed. The pins of the runner count from the branch (`one-pull-request-upgrade`).
+- R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify` warns when it runs with another version.
 - R-82: Generated workflows replace only unchanged generated copies; else `.harness-new`, which is drift. `init`, `sync` and `upgrade` check every path before the first write. They refuse a linked lock, and a folder link that leaves the project or enters a Git folder. A linked generated file stays, with a `.harness-new` copy beside it. `root_map` and `claude_file` name an `.md` file, `[forge] codeowners` a file named `CODEOWNERS`.
 - R-83: Lock and migration paths are relative, plain and inside the project.
 - R-94: CI clones `template_repo`, checks out `runner_rev` and runs `cargo install --path`. The tag is the fallback.
-- R-95: `init` keeps the project's `AGENTS.md` text, Codex values, active hooks and own Claude Code deny rules (`own_deny`).
+- R-95: `init` keeps the project's `AGENTS.md` text, Codex values, active hooks and own Claude Code deny rules (`own_deny`). It asks for no section and no form of the map.
 - R-96: A pack changes nothing that a project's own commands read. A step whose tool an older project does not use is SKIP.
 - R-109: Adding a pack checks the request before writing, and keeps explicit packages, unit names and pending changes.
-- R-110: `tools install --tier fast` is offered for a first check. The complete install stays the default.
+- R-110: `tools install --tier fast` is offered for a first check. The complete install stays the default. It leaves out the tools that only CI needs (`one-ci-job`).
 - R-111: An upgrade keeps dropped Markdown files that retained documents link to, and hands them to the project.
 - R-113: Linked worktrees use the main checkout's tool installation. Different pins need a separate clone.
 - R-117: The upgrade preview reminds once of existing `.harness-new` copies.
@@ -107,13 +107,11 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-197: The upgrade preview shows pack default changes at the same version. Pending edits stay on install, sync and upgrade.
 - R-205: Upgrade and sync list held keys at the end. `sync --check --fail-held` returns 1 for held keys or differences.
 - R-260: `harness sync --pinned` regenerates only with the trusted runner revision and no held settings.
-- R-262: `[next_ci]` stages a CI change; activation takes only the exact merge-base values.
 - R-263: `init --vcs git` before `git init` uses the project's own settings, never a parent checkout's.
-- R-284: A runner that rejects `[next_ci]` stages its first upgrade in `[core.runner_upgrade]` of the policy.
 - R-294: The released runner's defaults match the template (`example`, `HARNESS`). Only `HARNESS_ALLOW_UNPINNED_TOOLS=1` relaxes local pins.
-- R-321: `doctor` reports a runner other than the pinned version. Only `verify --ci` enforces it.
+- R-321: `doctor` reports a runner other than the pinned version, and each `verify` warns once.
 - R-327: `[workspace] workon_setup` names one command, read from the default branch, that `workon` runs in a new worktree. A failure only warns.
-- R-333: Opt-in `[ci] one_pr_changes` lets setup keys land in one PR; install and pin keys stay held. `rerun_on_review = false` drops the review trigger.
+- R-333: Opt-in `[ci] one_pr_changes` lets setup keys land in one PR; the pins of the runner always do. `rerun_on_review = false` drops the review trigger; `reviews-start-no-run` proposes when it is there without the key.
 - R-352: Default `link_scope` is `docs/*.md` plus the standards, runbooks, product, architecture, decisions and plans folders.
 
 ## Trust and history
@@ -131,14 +129,13 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-129: A snapshot stays pending until its gate completes. Pending or damaged snapshots repeat the checks.
 - R-242: The first local edit cannot drop a check input: `uses` checks compare with the default commit.
 - R-243: A staged check reads the Git index, not the working files.
-- R-250: A merge preview is checked against its verified first parent.
+- R-250: A merge preview is checked against its verified first parent, also when the event names an older commit of the target (`preview-names-its-base`).
 - R-265: A PR preview without a valid `GITHUB_REPOSITORY` exits 4 before the base build.
 - R-305: One pass reads gates and quality from one target commit and stops if the target moves.
 - R-306: Both PR passes use the same checkout, target and comparison commits.
 
 ## Verdicts and steps
 
-- R-19: Over a 480 s fast budget, `init` warns and does not refuse. `verify` enforces the deadline on planned steps.
 - R-97: A tool that must see project dependencies is the project's own copy, then the pinned fallback.
 - R-98: Code files with no gating program step give an UNKNOWN row `code`.
 - R-99: Zero doc examples is SKIP. A test command that ran no test is UNKNOWN.
@@ -149,30 +146,24 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-120: A blocked report shows the final FAIL and UNKNOWN rows of the latest completed gate.
 - R-122: One lock per checkout covers direct and workspace verification.
 - R-191: On Linux and macOS each CI program has its own process group, signalled at timeout. Local programs stay in the terminal group.
-- R-194: Test lists share the step or tier deadline.
-- R-195: The fast budget sums selected runs after unit expansion.
+- R-194: Test lists share the time limit of the run.
 - R-196: Unit names and paths are literal in program arguments.
 - R-209: Timeout cleanup sends up to two TERM requests, then always KILL to the original group.
-- R-212: A version probe is bounded by the first selected step's limit and the remaining tier time.
 - R-223: `{junit}` gives each run a new report path. Fixed paths stay as they are (OQ-010).
 - R-224: A failed attempt inside a test case stays a finding.
 - R-247: A nextest pass needs a root total that matches the distinct test names.
 - R-276: `HARNESS_SUPERVISE_LOCAL=1` opts a local `verify` into process-group cleanup.
-- R-297 (owner): A project may set the fast deadline from 1 s to 3600 s; default 480 s; the merge-base value counts.
 - R-303: A suite-level error with clean cases is UNKNOWN.
 - R-304: `{nextest-junit}` binds a new report store per invocation.
 - R-372: A local run reuses a program step's clean pass for 24 hours while the command, environment, program, runner, pinned tool, merge base and each changed file that can select the step are the same. CI, `--staged` and the scheduled tier never do. When a step ran before it in the same run, the files are read again. A finding or a FAIL removes the pass, in every kind of run. `--rerun` drops the kept passes and runs all steps, `reuse = false` turns it off for one step. Measured here: a repeated `verify fast` takes 0.3 s, not 40 to 134 s.
 - R-373: Before the first commit on a branch, a local run applies `when_changed` to the uncommitted files. Until now it ran every step. A clean checkout of the default tip still runs every step.
-- R-391 (**Proposed**): `secrets` (QM-214) fails the fast tier for a new private key, provider token, or key or environment file. It matches fixed token forms only: a rule for `password = "..."` gave 42 false alarms in 7,370 public files. A `Not-a-secret: <path> <why>` commit trailer moves a false alarm to a report row, as `Test-change:` does. It keeps values out of every output. It is a core step (R-28), so a branch cannot switch it off.
+- R-391 (**Proposed**): `secrets` (QM-214) fails a run for a new private key, provider token, or key or environment file. It matches fixed token forms only: a rule for `password = "..."` gave 42 false alarms in 7,370 public files. A `Not-a-secret: <path> <why>` commit trailer moves a false alarm to a report row, as `Test-change:` does. It keeps values out of every output. It is a core step (R-28), so a branch cannot switch it off.
 - R-392 (**Proposed**): `init` reads every settings file that it keeps before its first write (a broken link stays as it is), and the CI setup quotes a unit folder with special characters. These two faults were OQ-006 and OQ-007; the 1,261 lines of Python that looked for them are deleted.
-- R-317: `report_only` covers findings only. A timeout, signal or fault still fails.
-- R-318: The over-budget note names up to two steps with the largest totals.
 - R-320: In cargo mode, a changed build input outside all crates selects all crates, unless a plain `[[unit]]` row without crates owns it.
 - R-324: A `{packages}` step runs one Cargo call per unit; no batched key.
 - R-334: A step the branch removed stays known to `--step` and `--skip`.
 - R-335: `--step`, `--skip` and `--shard` runs are partial. `shard_args` must name `{shard}` and `{shards}`.
 - R-336: `verify --pre-commit` runs in-process checks and only program steps with `pre_commit = true`.
-- R-345: `verify --pre-commit` leaves out `commits`. `harness commit-msg` judges the new message.
 
 ## Packs and tests
 
@@ -192,7 +183,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-208: A step's `env_passthrough` takes exact parent names, never the parent review token.
 - R-230: A missing test list for one unit is shown and never clears another unit's findings.
 - R-244: Integration tests reserve a fresh parent under Cargo's temporary folder and remove it.
-- R-273: Go race tests run uncached in the full tier for each module.
+- R-273: Go race tests run uncached in CI for each module.
 - R-274: `init` detects Go modules at the root and to depth two.
 - R-319: Rust `code_globs` cover all workspace members' `src`; rule paths use `**/*.rs`.
 - R-323: No platform key, doctest pre-skip, TypeScript de-duplication or Node pin check. The guide documents existing means.
@@ -205,22 +196,21 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-202: The merge-base runner builds in a new folder, with the `harness-ci` profile if that inherits `release`.
 - R-210: CI may reuse an installed runner that matches the full revision and a reviewed fingerprint; a miss builds from the pin.
 - R-214: A direct binary's SHA-256 is checked before and after its version command.
-- R-215: Each missing tool gets the fast limit for its whole install; installer clients never get `GH_TOKEN`.
-- R-216: The generated CI install has the fast setup limit and a private build.
-- R-219: A review comment starts no verification; approvals, dismissals and other reviews do.
+- R-215: Each missing tool gets the setup limit for its whole install; installer clients never get `GH_TOKEN`.
+- R-216: The generated CI install has the setup limit and a private build.
+- R-219: A review comment starts no verification. `reviews-start-no-run` proposes when an approval or a dismissal does.
 - R-220: Each job builds in a private `harness-install` folder. Compiler caches are off by default.
 - R-221: A compressed runner needs the R-210 fingerprint and a gzip hash.
-- R-225: The merge-base build has its own setup limit, outside both verification budgets.
+- R-225: The merge-base build has its own setup limit, outside the time limit of the run.
 - R-226: Each base build uses a fresh worktree outside the checkout and removes only that.
 - R-227: Each test inventory reserves its own path.
 - R-238: `ci_env` applies after `env`, only with `--ci`.
-- R-235: A passing CI gate prints its three slowest steps.
-- R-239: Here, the fast job installs with the dev profile and shares its target within the job; the full job keeps `harness-ci`.
+- R-235: A passing CI gate prints its three slowest steps. `output-form` proposes to end this: `timing.json` has them.
 - R-240: A project can prepare R-200 as an offline local patch.
 - R-246: Linux tool archives may be cached in a worker folder; each hit is verified.
 - R-249: Jobs that miss the same archive share one download.
 - R-251: If the CLI dies in CI, the active process group is stopped.
-- R-252: `[forge] required_runner` sets labels for the required job alone.
+- R-252: `[forge] required_runner` sets labels for the job that collects the results of `[[ci.jobs]]`.
 - R-254: `[ci] require_runner_binary` rejects a miss or a custom install.
 - R-255: `HARNESS_RUNNER_DIR` selects the exact digest when a worker keeps two builds.
 - R-253: Rehearse a merge offline with full locked Cargo metadata before a long build.
@@ -249,7 +239,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-325: Online link timeouts without errors give a warning in CI.
 - R-326: `runner-test` uses 8 test threads in CI.
 - R-328: `[ci] cache_paths` is opt-in. Only passing default-branch pushes save the build cache.
-- R-331: `[[ci.jobs]]` runs named full steps in parallel jobs or shards.
+- R-331: `[[ci.jobs]]` runs named steps in parallel jobs or shards.
 - R-332: `one_run_per_step` runs a step once for all changed units. `cache_when_changed` limits cache restores.
 - R-337: `runner-test` runs four test binaries at a time locally and plain `cargo test` in CI.
 
@@ -262,7 +252,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-85: The template's benefit is measured by the [measurement method](research/how-to-measure.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
-- R-378: `workon` does not clone the Cargo build folder: it saved about 3 s of 17 here. Measure again for a workspace of many crates, where a trial saved 15 to 45 s.
+- R-378: `workon` does not clone the Cargo build folder: it saved about 3 s of 17 here. Measure again for a workspace of many crates, where a trial saved 15 to 45 s. `worktree-starts-built` proposes to end this where a copy costs nothing.
 - R-383: On macOS the runner starts itself once more with `LANG=C.UTF-8` (`C` where the system lacks it) when `LANG` and `LC_ALL` are not set. Git from Homebrew otherwise asks one system service for the language at each start. With five sessions at once, a small check took 0.24 s in place of 0.36 s (median of 30 runs each).
 - R-385 (**Proposed**, replaces R-377): `duplicates` (QM-22) lists each block of a change that the project holds a second time. It compares function bodies outside tests, also with new names, from 60 tokens and 5 lines on. It reports and does not fail: all 10 findings in 259 commits here were useful, but only 56 of 80 in new versions of public crates and 12 of 20 in TypeScript. Before the first commit of a branch it compares with `HEAD`. A `Duplicate-code:` trailer accepts the copies in one file.
 - R-386: The Rust pack checks known vulnerabilities in CI (`rust-audit`, a report, QM-64), as the other packs do. Its comments promised this step, and no step did it. cargo-deny was pinned already.
@@ -270,13 +260,13 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-389 (**Proposed**): A final report has at most 100 words, more only to name a failure, another problem, a skipped check, a corrected test or a choice that the task did not ask for. The commit message holds the details. Measured: 170 against 307 words with the same facts (E88), and 188 against 249 with a nearly final text (E89).
 - R-390 (**Proposed**): Four Python helpers that no job ran are deleted: `compare_permissions`, `compare_standards`, `read_standard` and `report_gate`. `git diff` and `rg` do the same work.
 - R-394 (**Proposed**): Two parts of the runner are deleted, because they cost more than they help. The code that packed the positions of dead links into one line goes, with the command `link-locations` that read it: plain positions and an uploaded log do the same (R-282). The policy parity check goes: no command ran it, and the tests in `runner/src/policy/agent_rules.rs` keep what both agents must refuse and allow. The policy keys `match`, `not_match` and `no_examples` still load and do nothing.
-- R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice: here `full` gains and `fast` does not. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
+- R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
 - R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.
 - R-125: The ledger skips a damaged line, and the next record starts on its own line.
 
 ## Not listed
 
-Dropped: superseded (R-21, R-25, R-40 to R-44, R-60 to R-62, R-64, R-68, R-86, R-87, R-89, R-90, R-100, R-106, R-340, R-374), experiment records (R-348 to R-350, R-353, R-355, R-356, R-358 to R-360, R-362; see the [findings](research/findings.md)) and one-off fixes that code and tests now hold, trials or optional probes (R-12, R-112, R-114, R-116, R-118, R-121, R-124, R-126, R-128, R-130 to R-132, R-139, R-142, R-148, R-149, R-151, R-153 to R-156, R-159, R-160, R-162 to R-164, R-171 to R-176, R-186, R-190, R-192, R-193, R-203, R-204, R-206, R-211, R-213, R-217, R-218, R-222, R-229, R-231 to R-234, R-236, R-237, R-241, R-248, R-256, R-264, R-266, R-267, R-271, R-278, R-279, R-281, R-283, R-287, R-290, R-299 to R-301, R-308 to R-312).
+Dropped: superseded (R-19, R-195, R-212, R-239, R-262, R-284, R-297, R-317, R-318, R-345, R-21, R-25, R-40 to R-44, R-60 to R-62, R-64, R-68, R-86, R-87, R-89, R-90, R-100, R-106, R-340, R-374), experiment records (R-348 to R-350, R-353, R-355, R-356, R-358 to R-360, R-362; see the [findings](research/findings.md)) and one-off fixes that code and tests now hold, trials or optional probes (R-12, R-112, R-114, R-116, R-118, R-121, R-124, R-126, R-128, R-130 to R-132, R-139, R-142, R-148, R-149, R-151, R-153 to R-156, R-159, R-160, R-162 to R-164, R-171 to R-176, R-186, R-190, R-192, R-193, R-203, R-204, R-206, R-211, R-213, R-217, R-218, R-222, R-229, R-231 to R-234, R-236, R-237, R-241, R-248, R-256, R-264, R-266, R-267, R-271, R-278, R-279, R-281, R-283, R-287, R-290, R-299 to R-301, R-308 to R-312).
 
 Code and docs can still cite a dropped number. The full text at 719c3d4 explains it.
 

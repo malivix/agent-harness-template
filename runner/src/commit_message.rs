@@ -1,7 +1,7 @@
 //! The message rules of one commit (QM-91, GIT-01, GIT-02).
 //!
 //! [`check`] reads a message and nothing else, so `commits` calls it for each branch commit
-//! and `commit-msg` calls it for the message file. It checks:
+//! and for the title of the pull request. It checks:
 //!
 //! - the header form `type(scope)!: summary` or `type: summary`, a type from `[commits] types`, a
 //!   summary that starts in lower case and ends with no period, and a blank line 2;
@@ -20,7 +20,7 @@
 //! - an `Api-change:` value that names COMPAT-01 surface IDs, as in `Api-change: envelope`;
 //! - a `Design:` value that is `ADR NNNN` or a plan or decision path. `Design: none, <reason>`
 //!   keeps the floor. The `Design:` trailer is a Proposed row of GIT-02 and QM-91 that the owner
-//!   has not approved. It is built so the commits that carry it do not fail.
+//!   has not approved.
 
 use std::path::Path;
 
@@ -28,7 +28,7 @@ use crate::config::project::Commits;
 use crate::record::Finding;
 use crate::trailers;
 
-/// The measure of a header finding, which gates.
+/// The measure of a header finding.
 pub const QM: &str = "QM-91";
 /// The measure of a trailer finding, a report row (owner decision 2026-12-02).
 pub const QM_TRAILERS: &str = "QM-91.trailers";
@@ -241,7 +241,7 @@ mod tests {
     use super::*;
 
     /// Git strips trailing white space when it commits, so these tests read the message
-    /// directly, as `commit-msg` does before git cleans it.
+    /// directly.
     fn header_finding(message: &str) -> Finding {
         let found = check(message);
         assert_eq!(found.len(), 1, "{found:?}");

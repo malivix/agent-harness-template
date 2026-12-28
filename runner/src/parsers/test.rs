@@ -19,7 +19,8 @@
 //! A test that passed only on a retry is a finding, because QM-38 allows no retry.
 //!
 //! nextest exits with 4, `NO_TESTS_RUN` in nextest-metadata, when `--no-tests=fail` finds no
-//! test. Its finding asks for a test in the changed crate.
+//! test. Its finding asks for a test in the changed crate. When only the changed crates have none,
+//! `verify` makes a note of it (`no-test-in-a-part`).
 //!
 //! [nextest `JUnit` support]: https://nexte.st/docs/machine-readable/junit/
 
@@ -43,7 +44,7 @@ const FIX: &str = super::generic::TEST_FIX;
 const NO_TEST_FIX: &str = "add a test to the changed crate";
 
 /// nextest's exit code when no test ran.
-const NO_TESTS_RUN: i32 = 4;
+pub(super) const NO_TESTS_RUN: i32 = 4;
 
 /// A regular failure takes precedence over a retry marker in the same case.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -587,6 +588,10 @@ pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     Some(unescape(&value[..value.find('"')?]))
 }
 
+/// The most characters between the `&` and the `;` of an escape: `#x` and 8 digits. The largest
+/// character has 6 digits, and the longest name has 4.
+const LONGEST_ESCAPE: usize = 10;
+
 /// `text` with the XML escapes undone: the five names, and a character by its number (`&#10;`).
 /// Each is read once, so `&amp;#10;` gives the text `&#10;`.
 fn unescape(text: &str) -> String {
@@ -594,19 +599,8 @@ fn unescape(text: &str) -> String {
     let mut rest = text;
     while let Some(start) = rest.find('&') {
         out.push_str(&rest[..start]);
-        rest = &rest[start..];
-        let known = rest.split_once(';').and_then(|(name, after)| {
-            let char = match &name[1..] {
-                "lt" => '<',
-                "gt" => '>',
-                "quot" => '"',
-                "apos" => '\'',
-                "amp" => '&',
-                other => character(other.strip_prefix('#')?)?,
-            };
-            Some((char, after))
-        });
-        let (char, after) = known.unwrap_or(('&', &rest[1..]));
+        rest = &rest[start + 1..];
+        let (char, after) = escape(rest).unwrap_or(('&', rest));
         out.push(char);
         rest = after;
     }
@@ -614,8 +608,27 @@ fn unescape(text: &str) -> String {
     out
 }
 
+/// The character of the escape that `text` starts with, without its `&`, and the text after it.
+fn escape(text: &str) -> Option<(char, &str)> {
+    let mut near = text.bytes().take(LONGEST_ESCAPE + 1);
+    let end = near.position(|byte| byte == b';')?;
+    let char = match &text[..end] {
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "amp" => '&',
+        other => character(other.strip_prefix('#')?)?,
+    };
+    Some((char, &text[end + 1..]))
+}
+
 /// The character of an XML number, such as `10` or `xA`.
 fn character(number: &str) -> Option<char> {
+    // Rust reads a plus before a number. XML has none.
+    if number.contains('+') {
+        return None;
+    }
     let code = match number.strip_prefix('x') {
         Some(hex) => u32::from_str_radix(hex, 16),
         None => number.parse(),
@@ -760,6 +773,18 @@ expected 4 &amp; got 5</failure>"#,
         assert_eq!(
             unescape("a & b; &#; &#x110000; &other; &"),
             "a & b; &#; &#x110000; &other; &"
+        );
+    }
+
+    /// A log with thousands of `&` and no `;` near them was read to its end for each `&`.
+    #[test]
+    fn the_end_of_an_escape_is_looked_for_only_near_its_start() {
+        assert_eq!(unescape("&#x0010FFFF;"), "\u{10ffff}");
+        let far = format!("&#{}10; &quot;", "0".repeat(40));
+        assert_eq!(unescape(&far), far.replace("&quot;", "\""));
+        assert_eq!(
+            unescape("&#+10; &\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9};"),
+            "&#+10; &\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9};"
         );
     }
 

@@ -12,13 +12,12 @@ A pack adds the checks, files and tool settings of one language or topic. [pack.
 | --- | --- |
 | `core` | Always. |
 | `rust`, `python`, `typescript`, `go` | When a file in `detect` exists at the root or in a folder one or two levels down. |
-| `standards`, `docs` | Only by name: the standards except `agent-conduct.md` (R-342), and the scaffolding for project documents (R-343). |
+| `standards`, `docs` | Only by name: the rule files, also those of the language packs (R-342), and the scaffolding for project documents (R-343). |
 
 - `harness init --packs a,b` replaces detection. A named pack without a match applies at the root.
 - A match below the root becomes a `[[unit]]` in `harness/project.toml`. The outermost folder wins, but Go takes every module.
 - Detection skips hidden folders, `vendor`, `third_party`, `target`, `node_modules` and `__pycache__`.
 - Two packs with the same step ID in one tier must define the same step.
-- `init` warns when the `timeout_s` values of the fast tier add up to more than its [deadline](guide/ci-tools.md) (default 480 s).
 
 ## Add a pack later
 
@@ -35,7 +34,7 @@ version = 1
 
 [pack]
 name = "python"                    # equals the folder name
-version = "0.6.0"
+version = "0.7.0"
 description = "One sentence."
 detect = ["pyproject.toml"]        # marks the folder of a unit
 per_unit = true
@@ -59,7 +58,6 @@ program = "pytest"
 args = ["-v", "--junitxml", "{junit}"]
 parser = "junit"
 measure = "QM-38"
-timeout_s = 75
 
 [[quality]]                        # in harness/quality.toml
 qm = "QM-38"
@@ -89,10 +87,10 @@ install = "pypi"
 | `[project] code_globs`, `path_extensions` | Added to `[commits] code_globs` (under the unit folder) and `[docs] path_extensions`. The extensions also decide whether a unit is new. | `[]` |
 | `[project] doctor_probes`, `ci_components`, `ci_setup` | Added to `[doctor] probes`, `[ci] rust_components` and `[ci] setup` | `[]` |
 | `[test_list] argv`, `pattern` | One `[[test_list]]` row per unit, for `test-lists` | none; `pattern` is optional |
-| `[files]` | Pack path = install path, or `{ to, when_dir }` to install only when that folder exists | empty |
+| `[files]` | Pack path = install path | empty |
 | `[merge]` | Fragment = project file. Adds missing tables and keys (`.toml`) or missing lines | empty |
-| `[standards] dir` | Installs under `docs/standards/<pack>/` (R-2) | none |
-| `[rules] dir` | Installs under `.claude/rules/` | none |
+| `[standards] dir` | Installs under `docs/standards/<pack>/` (R-2) in a project that has the pack `standards` | none |
+| `[rules] dir` | Installs under `.claude/rules/`. No shipped pack uses it: such a file loads by path into each session | none |
 | `[hooks]` | Retired and ignored (R-93) | none |
 | `[[gates.fast]]`, `[[gates.full]]`, `[[gates.scheduled]]` | A step, plus `note` (a comment above it) and `requires = "test_list"` (kept only with a test list) | empty |
 | `[[quality]]` | `qm`, `step`, `tier`, `mode` (`gate`, `report`), `stage` (`gate`, `report`, `baseline`, `ratchet`, `planned`), `threshold`, `direction` (`up`, `down`), `tool` | all required |
@@ -144,7 +142,7 @@ One entry that holds is enough. Without one, the check does not run, or gives no
 
 ### Steps that overlap
 
-`parallel = true` on a program step says that it writes nothing that another step reads. It then runs beside the marked steps next to it, at most four at once. Leave it out for a build whose output others read, for a script that can do anything, and for a tool that refuses a second copy of itself. Built-in checks take no such key.
+`parallel = true` on a program step says that it writes nothing that another step reads. It then runs beside the other marked steps up to the next step without the key, at most four at once. A built-in check between them does not part them. Leave it out for a build whose output others read, for a script that can do anything, and for a tool that refuses a second copy of itself. Built-in checks take no such key.
 
 ### What an upgrade does
 
@@ -212,7 +210,7 @@ The shipped `py-test` and `go-test` use a fixed path, where a retry can read an 
 
 ### Isolate nextest reports
 
-Add `"--tool-config-file", "{nextest-junit}"` before any `--`, with the parser `test` or `test-all`.
+Add `"--tool-config-file", "{nextest-junit}"` before any `--`, with the parser `test`.
 
 - Pass one `--profile NAME`. Omit `measure` and `report`.
 - Keep the JUnit path of that profile at `junit.xml`, and leave `store.dir` unset.
@@ -228,7 +226,7 @@ Add `"--tool-config-file", "{nextest-junit}"` before any `--`, with the parser `
 
 ## Check Go tests for data races
 
-**Proposed (R-273).** `go-race` runs in the full tier for every configured module. It needs a [supported system](https://go.dev/doc/articles/race_detector#Requirements), a C compiler and `go env CGO_ENABLED` = `1`.
+**Proposed (R-273).** `go-race` runs in CI for every configured module. It needs a [supported system](https://go.dev/doc/articles/race_detector#Requirements), a C compiler and `go env CGO_ENABLED` = `1`.
 
 1. Compare `git ls-files -- go.mod '*/go.mod'` with the `go-race` steps. Add modules deeper than two levels as units.
 2. Run `harness verify go-race`, or `harness verify go-race-api` for the unit `api`.

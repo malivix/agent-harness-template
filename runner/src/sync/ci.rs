@@ -5,7 +5,8 @@
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
-use crate::config::project::{Ci, Project, ToolInstall, is_archive_pin, is_digest};
+use crate::config::gates::GatesFile;
+use crate::config::project::{Ci, CiJob, Project, pins};
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
@@ -16,9 +17,9 @@ const RESTORE: &str = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1
 const SAVE: &str = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
 
 /// The path of the workflow for pushes and pull requests.
-pub(super) const CI: &str = ".github/workflows/ci.yml";
+pub(crate) const CI: &str = ".github/workflows/ci.yml";
 /// The path of the workflow for scheduled runs.
-pub(super) const SCHEDULED: &str = ".github/workflows/scheduled.yml";
+pub(crate) const SCHEDULED: &str = ".github/workflows/scheduled.yml";
 
 /// `ci.yml` and `scheduled.yml` when `[ci] schedule`
 /// has a line.
@@ -55,10 +56,7 @@ pub(crate) fn runner_rev(project: &Project) -> Option<Result<&str, &str>> {
     if rev.is_empty() {
         return None;
     }
-    let hex = rev
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    Some(if hex && matches!(rev.len(), 40 | 64) {
+    Some(if pins::is_commit(rev) {
         Ok(rev)
     } else {
         Err(rev)
@@ -84,7 +82,7 @@ fn install_step(project: &Project, usage: TemplateUse) -> String {
         && matches!(runner_rev(project), Some(Ok(_)))
         && !project.harness.template_repo.trim().is_empty()
     {
-        let minutes = crate::config::gates::FAST_DEADLINE_S.div_ceil(60);
+        let minutes = crate::config::gates::SETUP_LIMIT_S.div_ceil(60);
         return format!("{line}\n        timeout-minutes: {minutes}");
     }
     line
@@ -98,9 +96,7 @@ fn quote_clone_argument(value: &str) -> Option<String> {
         || value.contains("${{")
         || value.contains(": ")
         || value.contains(" #")
-        || value
-            .chars()
-            .any(|letter| letter.is_control() || matches!(letter, '\u{2028}' | '\u{2029}'))
+        || value.chars().any(pins::breaks_line)
     {
         return None;
     }
@@ -225,12 +221,12 @@ fn image_arguments<'a>(
         return Err(ERROR);
     };
     let pin = &project.ci.runner_fingerprint;
-    if repository.is_empty() || !is_installed_runner(project) || !is_digest(pin) {
+    if repository.is_empty() || !is_installed_runner(project) || !pins::is_digest(pin) {
         return Err(ERROR);
     }
     let archive = match project.ci.runner_archive.as_str() {
         "" => String::new(),
-        value if is_archive_pin(value) => format!(" {value}"),
+        value if pins::archive(value).is_some() => format!(" {value}"),
         _ => return Err(ARCHIVE_ERROR),
     };
     Ok((revision, format!("{revision} {pin} \"$root\"{archive}")))
@@ -336,17 +332,15 @@ fn required_runs_on(inputs: &Inputs<'_>) -> String {
 
 #[derive(Clone, Copy)]
 enum Tools {
-    Fast,
-    Full,
+    /// Those of `[[fast]]` and `[[full]]`.
+    Checks,
     Scheduled,
 }
 
 impl Tools {
-    fn command(self, mode: ToolInstall) -> &'static str {
+    fn command(self) -> &'static str {
         match self {
-            Self::Fast if mode == ToolInstall::Tier => "tools install --tier fast",
-            Self::Full if mode == ToolInstall::Tier => "tools install --tier full",
-            Self::Fast | Self::Full => "tools install --skip-scheduled",
+            Self::Checks => "tools install --skip-scheduled",
             Self::Scheduled => "tools install",
         }
     }
@@ -357,7 +351,7 @@ fn needs_rust(project: &Project, install: Option<Tools>) -> bool {
     match install {
         None => false,
         Some(Tools::Scheduled) => true,
-        Some(Tools::Fast | Tools::Full) => {
+        Some(Tools::Checks) => {
             !project.ci.rust_components.is_empty()
                 || project.all_packs().iter().any(|pack| pack == "rust")
         }
@@ -385,7 +379,7 @@ fn toolchain(project: &Project, install: Option<Tools>) -> String {
 /// Charge the fallback for the time already spent on the checkout, restore
 /// and Rust setup. A zero timeout disables the limit, so reject it first.
 fn timed_build(revision: &str) -> String {
-    let seconds = crate::config::gates::FAST_DEADLINE_S;
+    let seconds = crate::config::gates::SETUP_LIMIT_S;
     let build = fallback("timeout -k 1 \"$left\" ");
     let command = format!(
         "left=$(python3 -I -B -c 'import sys,time; print(int(float(sys.argv[1]) + {seconds} - time.monotonic()))' \"$HARNESS_STARTED\") && \
@@ -419,7 +413,7 @@ fn restore_first(project: &Project, install: Option<Tools>) -> Option<String> {
     let start = "started=$(python3 -I -B -c 'import time; print(time.monotonic())')";
     let restore = install_pinned(&repository, revision, &probe);
     let build = timed_build(revision);
-    let minutes = crate::config::gates::FAST_DEADLINE_S.div_ceil(60);
+    let minutes = crate::config::gates::SETUP_LIMIT_S.div_ceil(60);
     let rust = toolchain(project, install);
     let condition = "if: steps.runner.outputs.restored != 'true'";
     Some(format!(
@@ -430,23 +424,9 @@ fn restore_first(project: &Project, install: Option<Tools>) -> Option<String> {
     ))
 }
 
-/// The build cache tier of the jobs of `install`: the tier name, or `None` for a job with
-/// no build cache.
-fn cache_tier(install: Tools) -> Option<&'static str> {
-    match install {
-        Tools::Fast => Some("fast"),
-        Tools::Full => Some("full"),
-        Tools::Scheduled => None,
-    }
-}
-
-/// The setup steps every job shares, up to and including the tool install command 'install'.
-fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
-    setup_cached(inputs, token, install, cache_tier(install))
-}
-
-/// [`setup`] with the build cache of `cache`, a tier or job ID, or none.
-fn setup_cached(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<&str>) -> String {
+/// The setup steps of a job, up to and including its tool install, with the build cache of the
+/// job `cache`, or none.
+fn setup(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<&str>) -> String {
     let project = inputs.project;
     let ci = &project.ci;
     let runner = &project.project.runner;
@@ -468,23 +448,29 @@ fn setup_cached(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<
         text += &install_step(project, TemplateUse::Tools);
         text += "\n";
     }
-    let tier = match install {
-        Tools::Fast => &ci.setup_fast,
-        Tools::Full => &ci.setup_full,
-        Tools::Scheduled => &[][..],
+    // Older projects can set up each tier on its own. The one job needs all of it, once.
+    let own: [&[String]; 2] = match install {
+        Tools::Checks => [&ci.setup_fast, &ci.setup_full],
+        Tools::Scheduled => [&[], &[]],
     };
-    for command in ci.setup.iter().chain(tier) {
+    let mut commands: Vec<&String> = Vec::new();
+    for command in ci.setup.iter().chain(own.into_iter().flatten()) {
+        if !commands.contains(&command) {
+            commands.push(command);
+        }
+    }
+    for command in commands {
         // A quoted scalar keeps colons, comments and line breaks inside one shell step.
         text += "      - run: ";
         text += &serde_json::Value::String(command.clone()).to_string();
         text += "\n";
     }
-    let tools = install.command(ci.tool_install);
+    let tools = install.command();
     format!("{text}      - run: {runner} {tools}\n")
 }
 
 /// The restore step of a verification job (R-328) and its key: `[ci] cache_paths` under a
-/// key of the tier, the OS, the contents of `[ci] cache_key_files` and the commit. A run
+/// key of the job, the OS, the contents of `[ci] cache_key_files` and the commit. A run
 /// restores the newest entry with the same files. Only a push to the default branch saves
 /// ([`build_cache_save`]), so a pull request cannot change what later runs restore (section
 /// 12.3). A value that could change the workflow text gives a failing step instead.
@@ -596,23 +582,99 @@ fn comment_suffix() -> String {
     format!("${{{{ {COMMENT} && ' (comment)' || '' }}}}")
 }
 
-fn job_header(id: &str, condition: &str) -> String {
-    format!(
-        "  {id}:\n    name: {id}{}\n    if: ${{{{ {condition}!({COMMENT}) }}}}\n",
-        comment_suffix()
-    )
+/// `condition` is when the job runs, such as `always()` for one that must also run after a failed
+/// job.
+fn job_header(inputs: &Inputs<'_>, id: &str, condition: Option<&str>) -> String {
+    let no_comment = format!("!({COMMENT})");
+    let (suffix, own) = if runs_on_reviews(inputs) {
+        (comment_suffix(), Some(no_comment.as_str()))
+    } else {
+        (String::new(), None)
+    };
+    let all: Vec<&str> = condition.into_iter().chain(own).collect();
+    let when = if all.is_empty() {
+        String::new()
+    } else {
+        format!("    if: ${{{{ {} }}}}\n", all.join(" && "))
+    };
+    format!("  {id}:\n    name: {id}{suffix}\n{when}")
 }
 
-/// One verification job: `id` names it, `install` picks its setup and tools, `cache` its
-/// build cache key and `verify` the arguments after `verify`. Only a job that `saves` writes
-/// the build cache, so the shards of one `[[ci.jobs]]` row do not race for one key.
+/// True when a review starts CI. Each start repeats all checks and stops a run that is on its way,
+/// so without `[ci] rerun_on_review` it happens only where an approval can pass a failed check:
+/// a `[[deny_content]]` rule, or a row for unapproved changes that the project made a gate.
+fn runs_on_reviews(inputs: &Inputs<'_>) -> bool {
+    use crate::checks::protected_diff::{QM_CORE, QM_UNAPPROVED};
+    use crate::config::quality::{QualityFile, Stage};
+    inputs.project.ci.rerun_on_review.unwrap_or_else(|| {
+        let gates = |file: QualityFile| {
+            file.rows.iter().any(|row| {
+                [QM_UNAPPROVED, QM_CORE].contains(&row.qm.as_str()) && row.stage == Stage::Gate
+            })
+        };
+        !inputs.policy.deny_content.is_empty() || QualityFile::load(inputs.root).is_ok_and(gates)
+    })
+}
+
+/// The rows of `[[ci.jobs]]` without the steps that the gates file does not have, such as one that
+/// an upgrade took out. A job that asks for such a step fails each pull request. A gates file that
+/// cannot be read keeps all rows; `verify` says what is wrong with it.
+fn jobs_of(root: &std::path::Path, project: &Project) -> Vec<CiJob> {
+    let mut jobs = project.ci.jobs.clone();
+    if !jobs.is_empty()
+        && let Ok(gates) = GatesFile::load(root)
+    {
+        let find = |id: &String| {
+            gates
+                .fast
+                .iter()
+                .chain(&gates.full)
+                .find(|step| step.id == *id)
+        };
+        for job in &mut jobs {
+            job.steps.retain(|id| find(id).is_some());
+            // `verify --shard` refuses a run in which no step can be split.
+            let splits = |id| find(id).is_some_and(|step| !step.shard_args.is_empty());
+            if !job.steps.iter().any(splits) {
+                job.shards = 1;
+            }
+        }
+        jobs.retain(|job| !job.steps.is_empty());
+    }
+    jobs
+}
+
+/// Says which steps of `[[ci.jobs]]` no job runs, because the gates file does not have them.
+pub(super) fn lost_steps(root: &std::path::Path, project: &Project) -> Option<String> {
+    let kept = jobs_of(root, project);
+    let kept: Vec<&String> = kept.iter().flat_map(|job| &job.steps).collect();
+    let named = project.ci.jobs.iter().flat_map(|job| &job.steps);
+    let lost: Vec<&str> = named
+        .filter(|step| !kept.contains(step))
+        .map(String::as_str)
+        .collect();
+    (!lost.is_empty()).then(|| {
+        format!(
+            "[[ci.jobs]] in harness/project.toml names {}, and harness/gates.toml has no such \
+             check for a pull request, so no job runs it; remove the name",
+            lost.join(", ")
+        )
+    })
+}
+
+/// One verification job: `id` names it, `cache` its build cache key and `verify` the arguments
+/// after `verify`. Only a job that `saves` writes the build cache, so the shards of one
+/// `[[ci.jobs]]` row do not race for one key.
 struct VerifyJob<'a> {
     id: String,
-    install: Tools,
     cache: &'a str,
     verify: String,
     saves: bool,
-    minutes: u32,
+}
+
+/// The minutes of a verification job: the time of the run, and an hour for the setup.
+fn job_minutes(project: &Project) -> u32 {
+    project.run_limit_s().div_ceil(60) + 60
 }
 
 fn job(inputs: &Inputs<'_>, spec: &VerifyJob<'_>) -> String {
@@ -624,13 +686,13 @@ fn job(inputs: &Inputs<'_>, spec: &VerifyJob<'_>) -> String {
         String::new()
     };
     format!(
-        "{}    runs-on: {}\n    timeout-minutes: {}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
+        "{}    runs-on: {}\n    timeout-minutes: {}\n    permissions:\n      contents: read\n      pull-requests: read\n    steps:\n{}\
          \x20     - run: {runner} verify {}\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
          {save}{}\n",
-        job_header(&spec.id, ""),
+        job_header(inputs, &spec.id, None),
         runs_on(inputs),
-        spec.minutes,
-        setup_cached(inputs, "${{ github.token }}", spec.install, cache),
+        job_minutes(inputs.project),
+        setup(inputs, "${{ github.token }}", Tools::Checks, cache),
         spec.verify,
         upload_logs("failure()", &spec.id),
     )
@@ -643,71 +705,82 @@ fn upload_logs(condition: &str, id: &str) -> String {
     )
 }
 
-/// The verification jobs: `fast`, `full` with `--skip` for each step of `[[ci.jobs]]`, and
-/// one job per row and shard (R-331). Every full step runs in exactly one of them.
-fn verify_jobs(ci: &Ci) -> Vec<VerifyJob<'_>> {
-    let mut full = "full --ci".to_owned();
-    for step in ci.jobs.iter().flat_map(|job| &job.steps) {
-        full += " --skip ";
-        full += step;
+/// The verification jobs. Without `[[ci.jobs]]` it is one job, and it has the name `required` that
+/// branch rules ask for. Else a first job does all but the steps of the rows, and each row and
+/// shard has a job (R-331), so every step runs in exactly one of them.
+fn verify_jobs<'a>(rows: &'a [CiJob], required: &'a str) -> Vec<VerifyJob<'a>> {
+    let mut all = "--ci".to_owned();
+    for step in rows.iter().flat_map(|job| &job.steps) {
+        all += " --skip ";
+        all += step;
     }
-    let mut jobs = vec![
-        VerifyJob {
-            id: "fast".to_owned(),
-            install: Tools::Fast,
-            cache: "fast",
-            verify: "fast --ci".to_owned(),
-            saves: true,
-            minutes: 60,
-        },
-        VerifyJob {
-            id: "full".to_owned(),
-            install: Tools::Full,
-            cache: "full",
-            verify: full,
-            saves: true,
-            minutes: 120,
-        },
-    ];
-    for row in &ci.jobs {
-        let mut steps = String::new();
+    let free = |name: &&str| *name != required && rows.iter().all(|row| row.id != *name);
+    let first = if rows.is_empty() {
+        required
+    } else {
+        let names = ["check", "all-checks", "harness-check"];
+        names.into_iter().find(free).unwrap_or("harness-verify")
+    };
+    let mut jobs = vec![VerifyJob {
+        id: first.to_owned(),
+        cache: if rows.is_empty() { "check" } else { first },
+        verify: all,
+        saves: true,
+    }];
+    for row in rows {
+        let mut verify = "--ci".to_owned();
         for step in &row.steps {
-            steps += " --step ";
-            steps += step;
+            verify += " --step ";
+            verify += step;
         }
         for shard in 1..=row.shards {
             let (id, verify) = if row.shards > 1 {
                 (
                     format!("{}-{shard}", row.id),
-                    format!("full --ci{steps} --shard {shard}/{}", row.shards),
+                    format!("{verify} --shard {shard}/{}", row.shards),
                 )
             } else {
-                (row.id.clone(), format!("full --ci{steps}"))
+                (row.id.clone(), verify.clone())
             };
             jobs.push(VerifyJob {
                 id,
-                install: Tools::Full,
                 cache: &row.id,
                 verify,
                 saves: shard == 1,
-                minutes: 120,
             });
         }
     }
     jobs
 }
 
+/// The job that needs all `specs`. A single job needs none.
+fn aggregator(inputs: &Inputs<'_>, specs: &[VerifyJob<'_>]) -> String {
+    if specs.len() < 2 {
+        return String::new();
+    }
+    let needs: Vec<&str> = specs.iter().map(|spec| spec.id.as_str()).collect();
+    let results = vec!["success"; needs.len()].join(" ");
+    format!(
+        "{}    needs: [{}]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
+         \x20     - run: test \"$RESULTS\" = \"{results}\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
+        job_header(inputs, &inputs.project.forge.required_job, Some("always()")),
+        needs.join(", "),
+        required_runs_on(inputs),
+    )
+}
+
 fn ci(inputs: &Inputs<'_>) -> String {
     let branch = inputs.default_branch();
     let required = &inputs.project.forge.required_job;
-    let specs = verify_jobs(&inputs.project.ci);
-    let jobs: String = specs.iter().map(|spec| job(inputs, spec)).collect();
-    let needs: Vec<&str> = specs.iter().map(|spec| spec.id.as_str()).collect();
-    let results = vec!["success"; needs.len()].join(" ");
-    let review = if inputs.project.ci.rerun_on_review {
-        "  pull_request_review:\n    types: [submitted, dismissed]\n"
+    let rows = jobs_of(inputs.root, inputs.project);
+    let specs = verify_jobs(&rows, required);
+    let jobs: Vec<String> = specs.iter().map(|spec| job(inputs, spec)).collect();
+    let jobs = jobs.concat() + &aggregator(inputs, &specs);
+    let (review, suffix) = if runs_on_reviews(inputs) {
+        let trigger = "  pull_request_review:\n    types: [submitted, dismissed]\n";
+        (trigger, comment_suffix())
     } else {
-        ""
+        ("", String::new())
     };
     format!(
         "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
@@ -715,14 +788,9 @@ fn ci(inputs: &Inputs<'_>) -> String {
          # no gate logic. Branch rules require only the `{required}` job.\n\
          name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n{review}\n\
          permissions:\n  contents: read\n\n\
-         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
-         jobs:\n{jobs}\
-         {}    needs: [{}]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
-         \x20     - run: test \"$RESULTS\" = \"{results}\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
-        comment_suffix(),
-        job_header(required, "always() && "),
-        needs.join(", "),
-        required_runs_on(inputs),
+         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{suffix}\n  cancel-in-progress: true\n\n\
+         jobs:\n{}\n",
+        jobs.trim_end(),
     )
 }
 
@@ -755,7 +823,7 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         (format!("{rust}      - run: {line}\n{clone}"), source)
     };
     format!(
-        "\n  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 30\n    permissions:\n      contents: read\n    steps:\n\
+        "\n  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 60\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
          {steps}\
          \x20     - run: {runner} upgrade --check --from {source}\n",
@@ -799,7 +867,7 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
          \x20     - run: {runner} verify scheduled --ci\n\
          {SCHEDULED_REPORT}{}{}",
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}", Tools::Scheduled),
+        setup(inputs, "${{ github.token }}", Tools::Scheduled, None),
         upload_logs("${{ !cancelled() }}", "scheduled"),
         upgrade_job(inputs),
     )
@@ -1117,8 +1185,14 @@ mod tests {
         );
     }
 
-    /// The workflows of `project` for a project at `root`.
+    /// The workflows of `project` for a project at `root`, with a scheduled run.
     fn workflows(root: &std::path::Path, project: &Project) -> Vec<Output> {
+        let mut nightly = project.clone();
+        nightly.ci.schedule = vec!["17 3 * * *".to_owned()];
+        own_workflows(root, &nightly)
+    }
+
+    fn own_workflows(root: &std::path::Path, project: &Project) -> Vec<Output> {
         let raw = toml::Table::new();
         let policy = crate::policy::Policy::parse(
             include_str!("../../../template/harness/policy.toml"),
@@ -1177,10 +1251,35 @@ mod tests {
         &rest[..end]
     }
 
-    /// R-331: each `[[ci.jobs]]` row is a job per shard beside `full`, which skips its steps,
-    /// so every full step runs in exactly one job; `check` needs every verification job.
+    /// By default CI is one job, with the name that branch rules ask for, and no nightly run.
     #[test]
-    fn ci_jobs_run_their_steps_beside_full() {
+    fn ci_is_one_job_and_no_nightly_run() {
+        let fixture = crate::fixture::Fixture::new("ci_one_job");
+        let mut project = pinned("https://example.test/t", Some("0.3.1"));
+        project.ci.setup = vec!["echo a".to_owned()];
+        project.ci.setup_fast = vec!["echo b".to_owned()];
+        project.ci.setup_full = vec!["echo b".to_owned(), "echo c".to_owned()];
+        let outputs = own_workflows(fixture.root(), &project);
+        assert!(
+            outputs
+                .iter()
+                .all(|out| out.path != ".github/workflows/scheduled.yml")
+        );
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("    runs-on: ").count(), 1, "{ci}");
+        let job = job_text(ci, "required");
+        assert!(job.contains("run: harness verify --ci\n"), "{job}");
+        assert!(job.contains("    timeout-minutes: 120\n"), "{job}");
+        // Each line of the older setup lists runs once.
+        for line in ["echo a", "echo b", "echo c"] {
+            assert_eq!(job.matches(line).count(), 1, "{line}: {job}");
+        }
+    }
+
+    /// R-331: each `[[ci.jobs]]` row is a job per shard beside `check`, which skips its steps,
+    /// so every step runs in exactly one job; `required` needs every verification job.
+    #[test]
+    fn ci_jobs_run_their_steps_beside_the_check() {
         let fixture = crate::fixture::Fixture::new("ci_jobs");
         let mut project = Project::default();
         project.ci.cache_paths = vec!["target".to_owned()];
@@ -1199,16 +1298,16 @@ mod tests {
         ];
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        let full = job_text(ci, "full");
+        let full = job_text(ci, "check");
         assert!(
             full.contains(
-                " verify full --ci --skip test-integrity --skip test-all --skip diff-coverage\n"
+                " verify --ci --skip test-integrity --skip test-all --skip diff-coverage\n"
             ),
             "{full}"
         );
         let integrity = job_text(ci, "integrity");
         assert!(
-            integrity.contains(" verify full --ci --step test-integrity\n"),
+            integrity.contains(" verify --ci --step test-integrity\n"),
             "{integrity}"
         );
         assert!(
@@ -1220,23 +1319,20 @@ mod tests {
             let text = job_text(ci, &format!("tests-{shard}"));
             assert!(
                 text.contains(&format!(
-                    " verify full --ci --step test-all --step diff-coverage --shard {shard}/2\n"
+                    " verify --ci --step test-all --step diff-coverage --shard {shard}/2\n"
                 )),
                 "{text}"
             );
-            assert!(
-                text.contains(&format!("name: tests-{shard}${{{{")),
-                "{text}"
-            );
+            assert!(text.contains(&format!("name: tests-{shard}\n")), "{text}");
             assert!(text.contains("key: \"build-tests-"), "{text}");
             assert_eq!(text.contains(SAVE), shard == 1, "{text}");
         }
         assert!(
-            ci.contains("    needs: [fast, full, integrity, tests-1, tests-2]\n"),
+            ci.contains("    needs: [check, integrity, tests-1, tests-2]\n"),
             "{ci}"
         );
         assert!(
-            ci.contains("run: test \"$RESULTS\" = \"success success success success success\"\n"),
+            ci.contains("run: test \"$RESULTS\" = \"success success success success\"\n"),
             "{ci}"
         );
     }
@@ -1278,11 +1374,11 @@ mod tests {
         project.ci.cache_when_changed = vec!["**/*.rs".to_owned(), "Cargo.lock".to_owned()];
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert_eq!(ci.matches("      - id: build-inputs\n").count(), 2, "{ci}");
+        assert_eq!(ci.matches("      - id: build-inputs\n").count(), 1, "{ci}");
         assert_eq!(
             ci.matches("      - if: steps.build-inputs.outputs.changed == 'true'\n        uses: actions/cache/restore@")
                 .count(),
-            2,
+            1,
             "{ci}"
         );
         let line = step_command(ci, "git rev-parse --verify --quiet HEAD^2");
@@ -1330,7 +1426,7 @@ mod tests {
     }
 
     #[test]
-    fn each_tier_restores_and_saves_its_own_build_cache() {
+    fn the_check_restores_and_saves_the_build_cache() {
         let fixture = crate::fixture::Fixture::new("ci_build_cache");
         let mut project = Project::default();
         project.ci.cache_paths = vec!["target".to_owned()];
@@ -1338,30 +1434,27 @@ mod tests {
             vec!["Cargo.lock".to_owned(), "rust-toolchain.toml".to_owned()];
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert_eq!(ci.matches(RESTORE).count(), 2, "{ci}");
-        assert_eq!(ci.matches(SAVE).count(), 2, "{ci}");
+        assert_eq!(ci.matches(RESTORE).count(), 1, "{ci}");
+        assert_eq!(ci.matches(SAVE).count(), 1, "{ci}");
         assert_eq!(
             ci.matches(
                 "      - if: github.event_name == 'push'\n        uses: actions/cache/save@"
             )
             .count(),
-            2,
+            1,
             "{ci}"
         );
-        for tier in ["fast", "full"] {
-            let prefix = format!(
-                "build-{tier}-${{{{ runner.os }}}}-${{{{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}}}-"
-            );
-            assert!(
+        let prefix =
+            "build-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-";
+        assert!(
                 ci.contains(&format!(
                     "        with:\n          path: |\n            target\n          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n"
                 )),
-                "{tier}: {ci}"
+                "{ci}"
             );
-        }
         let checkout = ci.find("actions/checkout@").unwrap();
         let cache = ci.find(RESTORE).unwrap();
-        let verify = ci.find(" verify fast --ci").unwrap();
+        let verify = ci.find(" verify --ci").unwrap();
         let save = ci.find(SAVE).unwrap();
         assert!(checkout < cache && cache < verify && verify < save);
     }
@@ -1400,27 +1493,87 @@ mod tests {
     #[test]
     fn dismissing_a_review_rechecks_approval() {
         let fixture = crate::fixture::Fixture::new("ci_review_dismissal");
-        let outputs = workflows(fixture.root(), &Project::default());
+        let mut project = Project::default();
+        project.ci.rerun_on_review = Some(true);
+        let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert!(ci.contains("  pull_request_review:\n    types: [submitted, dismissed]\n"));
         assert!(ci.contains("  pull_request:\n  push:\n"));
-        assert_eq!(ci.matches(" verify full --ci\n").count(), 1);
+        assert_eq!(ci.matches(" verify --ci\n").count(), 1);
     }
 
-    /// R-333: with `rerun_on_review = false`, a review starts no run; a person re-runs the
-    /// jobs when an approval must be read again.
+    /// A review started all checks again and stopped a run that was on its way, although nothing
+    /// in a new project waits for an approval.
     #[test]
-    fn a_review_can_start_no_run() {
+    fn a_review_starts_ci_only_where_it_can_change_the_result() {
         let fixture = crate::fixture::Fixture::new("ci_review_no_rerun");
+        let starts = |own: Option<bool>, rule: bool| {
+            let mut project = Project::default();
+            project.ci.rerun_on_review = own;
+            let text = include_str!("../../../template/harness/policy.toml");
+            let mut policy = crate::policy::Policy::parse(text, std::path::Path::new("p")).unwrap();
+            if rule {
+                policy.deny_content.push(toml::Table::new());
+            }
+            let raw = toml::Table::new();
+            let written = ci(&Inputs {
+                root: fixture.root(),
+                project: &project,
+                raw: &raw,
+                policy: &policy,
+                git: true,
+            });
+            let starts = written.contains("  pull_request_review:\n");
+            // Without the trigger nothing needs a second name or a condition.
+            assert_eq!(written.contains("(comment)"), starts, "{written}");
+            assert_eq!(written.contains("    if: "), starts, "{written}");
+            assert_eq!(
+                written.contains("  required:\n    name: required\n"),
+                !starts
+            );
+            starts
+        };
+        assert!(!starts(None, false));
+        assert!(starts(None, true));
+        assert!(!starts(Some(false), true));
+        assert!(starts(Some(true), false));
+        let row = "version = 1\n[[row]]\nqm = \"QM-108.unapproved\"\nstep = \"protected-diff\"\n\
+                   tier = \"full\"\nmode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\n\
+                   direction = \"down\"\ntool = \"x\"\n";
+        fixture.write("harness/quality.toml", row);
+        assert!(starts(None, false), "an approval passes this row");
+    }
+
+    /// An upgrade took `test-all` out, and then CI failed each pull request with "no such check".
+    #[test]
+    fn a_job_asks_for_no_step_that_is_gone() {
+        let fixture = crate::fixture::Fixture::new("ci_jobs_gone");
+        let step = |tier: &str, id: &str, more: &str| {
+            format!("[[{tier}]]\nid = \"{id}\"\nprogram = \"x\"\nargs = []\n{more}")
+        };
+        let gates = [
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n".to_owned(),
+            step("fast", "test", ""),
+            step("scheduled", "nightly", ""),
+        ];
+        fixture.write("harness/gates.toml", &gates.concat());
+        let row = |id: &str, steps: &[&str], shards| CiJob {
+            id: id.to_owned(),
+            steps: steps.iter().map(|name| (*name).to_owned()).collect(),
+            shards,
+        };
         let mut project = Project::default();
-        project.ci.rerun_on_review = false;
-        let outputs = workflows(fixture.root(), &project);
-        let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert!(!ci.contains("  pull_request_review:\n"), "{ci}");
-        assert!(
-            ci.contains("on:\n  pull_request:\n  push:\n    branches: [main]\n\n"),
-            "{ci}"
-        );
+        project.ci.jobs = vec![
+            row("slow", &["test-all", "nightly"], 2),
+            row("tests", &["test", "gone"], 2),
+        ];
+        let outputs = own_workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, CI);
+        assert!(ci.contains(" verify --ci --skip test\n"), "{ci}");
+        assert!(ci.contains(" verify --ci --step test\n"), "{ci}");
+        assert!(ci.contains("    needs: [check, tests]\n"), "{ci}");
+        let lost = lost_steps(fixture.root(), &project);
+        assert!(lost.unwrap().contains("names test-all, nightly, gone, and"));
     }
 
     #[test]
@@ -1437,21 +1590,33 @@ mod tests {
         let fixture = crate::fixture::Fixture::new("ci_review_comments");
         let mut project = pinned("https://example.test/t", Some("0.3.1"));
         project.forge.required_job = "merge-ok".to_owned();
+        project.ci.rerun_on_review = Some(true);
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         let comment = "github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'commented'";
         let suffix = format!("${{{{ {comment} && ' (comment)' || '' }}}}");
         let group = "group: ci-${{ github.event.pull_request.number || github.run_id }}";
         assert!(ci.contains(&format!("{group}{suffix}\n")));
-        for id in ["fast", "full", "merge-ok"] {
-            let prefix = if id == "merge-ok" { "always() && " } else { "" };
+        project.ci.jobs = vec![crate::config::project::CiJob {
+            id: "slow".to_owned(),
+            steps: vec!["test-all".to_owned()],
+            shards: 1,
+        }];
+        let more = workflows(fixture.root(), &project);
+        let more = text_of(&more, ".github/workflows/ci.yml");
+        for (text, id, prefix) in [
+            (ci, "merge-ok", ""),
+            (more, "check", ""),
+            (more, "slow", ""),
+            (more, "merge-ok", "always() && "),
+        ] {
             let header = format!(
                 "  {id}:\n    name: {id}{suffix}\n    if: ${{{{ {prefix}!({comment}) }}}}\n"
             );
-            assert!(ci.contains(&header), "{header}");
+            assert!(text.contains(&header), "{header}");
         }
-        assert!(ci.contains("needs: [fast, full]"));
-        assert!(ci.contains("test \"$RESULTS\" = \"success success\""));
+        assert!(more.contains("needs: [check, slow]"));
+        assert!(more.contains("test \"$RESULTS\" = \"success success\""));
         assert!(!text_of(&outputs, ".github/workflows/scheduled.yml").contains("review.state"));
     }
 
@@ -1464,19 +1629,18 @@ mod tests {
             project.ci.runner_fingerprint = fingerprint;
             let outputs = workflows(fixture.root(), &project);
             let step = format!(
-                "- run: {}\n        timeout-minutes: 8\n",
+                "run: {}\n        timeout-minutes: 30\n",
                 install_line(&project)
             );
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&step).count(), 2);
+            assert_eq!(ci.matches(&step).count(), 1);
             assert_eq!(scheduled.matches(&step).count(), 2);
-            assert!(ci.contains("needs: [fast, full]"));
         }
         project.ci.install_harness = "echo custom".to_owned();
         for output in workflows(fixture.root(), &project) {
             assert!(output.text.contains("- run: echo custom\n"));
-            assert!(!output.text.contains("timeout-minutes: 8\n"));
+            assert!(!output.text.contains("timeout-minutes: 30\n"));
         }
     }
 
@@ -1584,10 +1748,10 @@ mod tests {
             .filter(|line| line.contains("ci_runner.py"))
             .map(|line| line.trim().strip_prefix("- run: ").unwrap())
             .collect::<Vec<_>>();
-        assert_eq!(commands.len(), 4);
+        assert_eq!(commands.len(), 3);
         let job = Fixture::new("tools only worker");
         let mirror = source.root().join(".git");
-        for (index, name) in ["fast", "full", "scheduled", "upgrade"].iter().enumerate() {
+        for (index, name) in ["required", "scheduled", "upgrade"].iter().enumerate() {
             let (directory, result) = run_worker_install(&job, commands[index], name, "1", &mirror);
             assert!(result.status.success(), "{result:?}");
             assert_eq!(
@@ -1681,7 +1845,7 @@ mod tests {
         ] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, conditional) in [("ci", 2, 2), ("scheduled", 2, 1)] {
+            for (file, jobs, conditional) in [("ci", 1, 1), ("scheduled", 2, 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(workflow.matches("id: runner\n").count(), conditional);
                 assert_eq!(
@@ -1699,18 +1863,16 @@ mod tests {
                 assert_eq!(workflow.matches(TOOLCHAIN).count(), jobs);
                 assert_eq!(workflow.matches("sh ./ci-install.sh").count(), jobs);
                 assert_eq!(
-                    workflow.matches("timeout-minutes: 8\n").count(),
+                    workflow.matches("timeout-minutes: 30\n").count(),
                     jobs + 2 * conditional
                 );
                 assert_eq!(
-                    workflow.matches("if: steps.runner.outputs.restored != 'true'\n        timeout-minutes: 8\n").count(),
+                    workflow.matches("if: steps.runner.outputs.restored != 'true'\n        timeout-minutes: 30\n").count(),
                     conditional
                 );
                 assert_eq!(workflow.matches("git clone ").count(), jobs);
                 assert_eq!(workflow.matches("ci_runner.py ").count(), jobs);
             }
-            let ci = text_of(&outputs, ".github/workflows/ci.yml");
-            assert!(ci.contains("needs: [fast, full]"));
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
             assert!(!job_text(scheduled, "scheduled").contains("id: runner"));
             assert!(
@@ -1729,7 +1891,7 @@ mod tests {
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert_eq!(ci.matches("id: runner\n").count(), 0);
-        assert_eq!(ci.matches("components: clippy").count(), 2);
+        assert_eq!(ci.matches("components: clippy").count(), 1);
         project.ci.rust_components.clear();
         project.project.packs.push("rust".into());
         let rust_jobs = workflows(fixture.root(), &project);
@@ -1902,7 +2064,7 @@ mod tests {
         for archive in [String::new(), format!("file:{}", "c".repeat(64))] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, toolchains) in [("ci", 2, 0), ("scheduled", 2, 1)] {
+            for (file, jobs, toolchains) in [("ci", 1, 0), ("scheduled", 2, 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(
                     workflow
@@ -1912,16 +2074,13 @@ mod tests {
                 );
                 assert!(!workflow.contains("ci-install.sh") && !workflow.contains("cargo install"));
                 assert_eq!(workflow.matches(TOOLCHAIN).count(), toolchains);
-                assert_eq!(
-                    workflow.matches("run: harness tools install").count(),
-                    if file == "ci" { 2 } else { 1 }
-                );
+                assert_eq!(workflow.matches("run: harness tools install").count(), 1);
             }
         }
         project.ci.rust_components = vec!["clippy".into(), "rustfmt".into()];
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert_eq!(ci.matches("components: clippy, rustfmt").count(), 2);
+        assert_eq!(ci.matches("components: clippy, rustfmt").count(), 1);
         project.ci.runner_archive.clear();
         project.ci.runner_fingerprint.clear();
         assert!(install_line(&project).contains("runner-pin:"));
@@ -1950,12 +2109,12 @@ mod tests {
             let command = format!("ci_runner.py {rev} {pin} \"$root\" {archive} ||");
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&command).count(), 2);
+            assert_eq!(ci.matches(&command).count(), 1);
             assert_eq!(scheduled.matches(&command).count(), 2);
-            assert_eq!(ci.matches("sh ./ci-install.sh").count(), 2);
+            assert_eq!(ci.matches("sh ./ci-install.sh").count(), 1);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
-                2
+                1
             );
         }
         for (archive, fingerprint) in [
@@ -1970,7 +2129,7 @@ mod tests {
             } else {
                 ("runner-archive:", "`runner_archive`")
             };
-            for (file, count) in [("ci", 2), ("scheduled", 2)] {
+            for (file, count) in [("ci", 1), ("scheduled", 2)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert!(!workflow.contains("ci_runner.py") && !workflow.contains(&archive));
                 let errors = workflow
@@ -2008,11 +2167,11 @@ mod tests {
             let outputs = workflows(fixture.root(), &project);
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&line).count(), 2);
+            assert_eq!(ci.matches(&line).count(), 1);
             assert_eq!(scheduled.matches(&line).count(), 2);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
-                2
+                1
             );
         }
         for bad in ["echo bad", "--fingerprint", &pin[..40]] {
@@ -2036,7 +2195,6 @@ mod tests {
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert!(!ci.contains("upgrade"), "{ci}");
-        assert!(ci.contains("needs: [fast, full]"), "{ci}");
         let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
         let job = scheduled.split_once("  upgrade-check:\n").unwrap().1;
         // A due upgrade fails the nightly run, else nobody sees it.
@@ -2060,10 +2218,10 @@ mod tests {
         assert_eq!(
             ci.matches("harness tools install --skip-scheduled\n")
                 .count(),
-            2,
+            1,
             "{ci}"
         );
-        assert_eq!(ci.matches("harness tools install").count(), 2, "{ci}");
+        assert_eq!(ci.matches("harness tools install").count(), 1, "{ci}");
         let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
         assert!(scheduled.contains("harness tools install\n"), "{scheduled}");
     }
@@ -2133,22 +2291,17 @@ gh() {
         }
     }
 
-    /// Keep read access during migration for runners at an older merge base.
-    /// No workflow may write a status in response to a comment.
+    /// The verification job reads the checkout and the reviews, and writes nothing.
     #[test]
-    fn the_verify_jobs_may_read_commit_statuses() {
-        let fixture = crate::fixture::Fixture::new("ci_statuses_read");
+    fn the_job_has_no_permission_that_it_does_not_use() {
+        let fixture = crate::fixture::Fixture::new("ci_permissions");
         let project = pinned("https://example.test/t", Some("0.3.1"));
-        let outputs = workflows(fixture.root(), &project);
-        let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert_eq!(ci.matches("      statuses: read\n").count(), 2, "{ci}");
-        assert_eq!(ci.matches("      actions: read\n").count(), 2, "{ci}");
-        assert!(
-            outputs
-                .iter()
-                .all(|output| !output.path.ends_with("owner-approval.yml")
-                    && !output.text.contains("issue_comment"))
-        );
+        let outputs = own_workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, CI);
+        let job = "    permissions:\n      contents: read\n      pull-requests: read\n    steps:\n";
+        assert_eq!(ci.matches(job).count(), 1, "{ci}");
+        assert_eq!(ci.matches("permissions:").count(), 2, "{ci}");
+        assert!(!ci.contains("write"), "{ci}");
     }
 
     /// The console holds the first dead links only. A run whose links only timed out passes, so

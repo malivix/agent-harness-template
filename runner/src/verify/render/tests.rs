@@ -240,12 +240,11 @@ fn report_row_never_fails() {
 }
 
 #[test]
-fn report_row_unknown_still_fails() {
+fn report_row_that_examined_nothing_says_that_it_broke() {
     let mut demo = step("demo");
     demo.report_only = true;
     let unknown = row_for(&demo, &checked(0, Vec::new()), &quality("report"), &[]);
-    assert_eq!(unknown.kind, RowKind::Unknown);
-    assert_eq!(code_of(&[unknown]), ExitCode::Failed);
+    assert_broke(&unknown);
 }
 
 #[test]
@@ -336,6 +335,60 @@ fn exit_code_one_on_any_bad_state() {
     assert_eq!(ExitCode::Failed as u8, 1);
 }
 
+/// A report that broke has one line, prints on a passing run and fails nothing.
+fn assert_broke(row: &Row) {
+    assert_eq!(row.kind, RowKind::Report, "{row:?}");
+    assert!(row.did_not_finish, "{row:?}");
+    assert_eq!(code_of(std::slice::from_ref(row)), ExitCode::Success);
+    assert!(row.lines[0].starts_with("broke: "), "{row:?}");
+    let line = row.shown.line.as_deref().unwrap();
+    assert!(line.starts_with("broke: "), "{line}");
+    assert!(
+        line.contains("; it only reports, so nothing fails"),
+        "{line}"
+    );
+    assert_eq!(line.lines().count(), 1, "{line}");
+}
+
+/// Every way to end without a result, for a check whose rows all report.
+#[test]
+fn a_check_whose_rows_only_report_cannot_fail_a_run() {
+    let mut demo = step("demo");
+    demo.action = Action::Check("duplicates".to_owned());
+    let limit = Duration::from_secs(1);
+    for ending in [
+        Ending::Fault("no such file".to_owned()),
+        Ending::TimedOut {
+            limit,
+            seen: Box::default(),
+        },
+        Ending::DeadlineBeforeStart { limit },
+        checked(0, Vec::new()),
+        checked(1, vec![finding("QM-99")]),
+        Ending::Exited {
+            status: Some(0),
+            signal: None,
+            parsed: Err("bad JSON".to_owned()),
+        },
+    ] {
+        let row = row_for(&demo, &ending, &quality("report"), &[]);
+        assert_eq!(row.kind, RowKind::Report, "{row:?}");
+        assert!(row.did_not_finish, "{row:?}");
+        assert!(row_for(&demo, &ending, &quality("gate"), &[]).kind.fails());
+        // A program finds true faults, also when its rows only report.
+        demo.action = Action::Program {
+            program: "tool".to_owned(),
+            args: Vec::new(),
+        };
+        assert!(
+            row_for(&demo, &ending, &quality("report"), &[])
+                .kind
+                .fails()
+        );
+        demo.action = Action::Check("duplicates".to_owned());
+    }
+}
+
 fn report_step() -> Step {
     let mut demo = step("demo");
     demo.report_only = true;
@@ -358,45 +411,29 @@ fn exited(status: Option<i32>, examined: u64, findings: Vec<Finding>) -> Ending 
 }
 
 #[test]
-fn report_row_ended_by_signal_fails() {
+fn report_row_ended_by_signal_says_that_it_broke() {
     let ending = exited(None, 3, Vec::new());
     let row = row_for(&report_step(), &ending, &quality("report"), &[]);
-    assert_eq!(row.kind, RowKind::Fail);
+    assert_broke(&row);
 }
 
 #[test]
-fn report_row_timeout_fails() {
+fn report_row_timeout_says_that_it_broke() {
     let ending = Ending::TimedOut {
         limit: Duration::from_secs(1),
         seen: Box::default(),
     };
     let row = row_for(&report_step(), &ending, &quality("report"), &[]);
-    assert_eq!(row.kind, RowKind::Fail);
-    assert!(row.lines[0].starts_with("timeout after"), "{:?}", row.lines);
-    let fixes: Vec<_> = row
-        .lines
-        .iter()
-        .filter(|line| line.starts_with("fix: "))
-        .collect();
-    assert_eq!(fixes.len(), 1, "{:?}", row.lines);
-    assert!(
-        fixes[0].contains("`report_only` covers findings, not a timeout"),
-        "{:?}",
-        row.lines
-    );
+    assert_broke(&row);
     let gate = row_for(&step("demo"), &ending, &quality("gate"), &[]);
-    assert!(
-        !gate.lines.join(" ").contains("report_only"),
-        "{:?}",
-        gate.lines
-    );
+    assert_eq!(gate.kind, RowKind::Fail);
 }
 
 #[test]
-fn report_row_nonzero_exit_without_findings_fails() {
+fn report_row_nonzero_exit_without_findings_says_that_it_broke() {
     let ending = exited(Some(2), 3, Vec::new());
     let row = row_for(&report_step(), &ending, &quality("report"), &[]);
-    assert_eq!(row.kind, RowKind::Fail);
+    assert_broke(&row);
 }
 
 #[test]
@@ -694,8 +731,8 @@ fn the_step_measures_says_how_many_files_it_read_and_never_passes() {
         (RowKind::Report, vec!["nothing to read".to_owned()])
     );
     // The engine is broken.
-    assert_eq!(read(0, Some(3)).kind, RowKind::Unknown);
-    assert_eq!(read(0, None).kind, RowKind::Unknown);
+    assert_broke(&read(0, Some(3)));
+    assert_broke(&read(0, None));
 }
 
 /// A file that nobody can read is no fault of the engine. One that nobody names is.
@@ -715,9 +752,7 @@ fn the_step_measures_names_the_files_when_none_can_be_read() {
     assert_eq!(named.lines[1], "not readable as text: a.py, b.py");
     assert!(named.lines[2].starts_with("log: "), "{named:?}");
     for broken in [row(&["a.py"], 2), row(&[""], 1)] {
-        assert_eq!(broken.kind, RowKind::Unknown);
-        let has_wrong_fix = |line: &String| line.contains("[duplicates]");
-        assert!(!broken.lines.iter().any(has_wrong_fix), "{broken:?}");
+        assert_broke(&broken);
     }
 }
 

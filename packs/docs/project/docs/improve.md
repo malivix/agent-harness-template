@@ -81,11 +81,6 @@ Follow the core check procedure (harness.md in the standards pack; add it with `
 To mark harness changes, list their paths in `[commits] harness_change_globs`; each commit that changes one then needs a `Harness-change: <rule ID or file>` trailer.
 The runner reads the setting from the merge base. Empty globs, the default of a new project, disable the check.
 
-## Owner queue
-
-Follow the [owner queue procedure](owner-queue.md).
-Its Open table does not hold the items of other branches.
-
 ## Measures
 
 `harness stats [--since YYYY-MM-DD]` compares 14 days with the 14 before. Lower is better:

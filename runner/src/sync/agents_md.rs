@@ -123,7 +123,7 @@ fn after_title(current: &str, block: &str) -> String {
 }
 
 /// The managed block of `text`, markers and the end marker's line break included.
-fn managed(text: &str) -> Option<&str> {
+pub(crate) fn managed(text: &str) -> Option<&str> {
     let begin = text.find(START)?;
     let end = text.get(begin..)?.find(END)? + begin + END.len();
     let end = if text.get(end..end + 1) == Some("\n") {

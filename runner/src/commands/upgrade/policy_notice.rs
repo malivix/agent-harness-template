@@ -14,10 +14,6 @@ use crate::scaffold::source::Source;
 /// `root` does not. Empty when there is nothing to say, or when either has no policy file. A
 /// file that does not load is said, never an error: a notice must not stop an upgrade half way,
 /// and a newer template's policy may hold keys this runner does not know.
-pub(super) fn lines(root: &Path, source: &Source) -> Vec<String> {
-    with_project(root, source, crate::config::project::Project::load(root))
-}
-
 pub(super) fn with_project(
     root: &Path,
     source: &Source,
@@ -213,12 +209,12 @@ mod tests {
     #[test]
     fn path_rules_and_weakened_rules_count() {
         let text = edited("\"**/*.pem\"", "\"**/*.other\"").replace(
-            "id = \"gh-pr-merge-admin\"\ntier = \"T4\"\ndecision = \"deny\"",
-            "id = \"gh-pr-merge-admin\"\ntier = \"T4\"\ndecision = \"ask\"",
+            "id = \"show-secret\"\ntier = \"T4\"\ndecision = \"deny\"",
+            "id = \"show-secret\"\ntier = \"T4\"\ndecision = \"ask\"",
         );
         let lines = compare_to_template(&text);
         assert!(
-            lines[0].contains("rules to copy: gh-pr-merge-admin, secrets."),
+            lines[0].contains("rules to copy: show-secret, secrets."),
             "{lines:?}"
         );
     }
@@ -230,11 +226,8 @@ mod tests {
             "\"**/.env.[0-9A-Za-df-z]*\", \"**/.env.e[0-9a-wyz]*\"",
             "\"**/.env.*\"",
         )
-        .replace("gh secret set|delete|remove", "gh secret")
-        .replace(
-            "gh auth login|logout|refresh|setup-git|switch|token",
-            "gh auth",
-        );
+        .replace("gh secret|variable set|delete|remove", "gh secret|variable")
+        .replace("gh auth token|git-credential", "gh auth");
         assert_eq!(compare_to_template(&wide), Vec::<String>::new());
     }
 
@@ -242,18 +235,26 @@ mod tests {
     /// does not use is not asked for.
     #[test]
     fn a_wider_refusal_and_another_pack_s_rule_are_not_missing() {
-        let wider = edited(
-            "patterns = [\"gh pr merge --admin\"]",
-            "patterns = [\"gh pr merge\"]",
-        )
-        .replace("id = \"gh-pr-merge-admin\"", "id = \"own-name\"");
+        let wider = edited("\"gh repo delete\"", "\"gh repo\"")
+            .replace("id = \"forge-delete\"", "id = \"own-name\"");
         assert_eq!(compare_to_template(&wider), Vec::<String>::new());
-        let no_publish = edited("[\"cargo publish\"]", "[\"cargo yank\"]");
-        assert_ne!(compare_to_template(&no_publish), Vec::<String>::new());
-        let none: &[String] = &[];
-        assert_eq!(
-            compare(&policy(&no_publish), &policy(TEMPLATE), none, "main"),
-            Vec::<String>::new()
+        let ours = edited("\"cargo publish\"", "\"cargo yank\"");
+        let missing = |packs: &[String]| compare(&policy(&ours), &policy(TEMPLATE), packs, "main");
+        assert_eq!(missing(&["rust".to_owned()]).len(), 1);
+        assert_eq!(missing(&[]), Vec::<String>::new());
+    }
+
+    /// The short list of the template is inside that of 0.5.0, so an upgrade asks for no rule.
+    #[test]
+    fn the_longer_list_of_an_older_project_is_enough() {
+        let older = edited(
+            "\"gh api -X|--method POST|PUT|PATCH|DELETE\", \"gh api -f|-F|--input\"",
+            "\"gh api -X|--method|-f|-F|--input\"",
+        )
+        .replace(
+            "\"gh auth login\"",
+            "\"gh auth login|logout|refresh|switch\"",
         );
+        assert_eq!(compare_to_template(&older), Vec::<String>::new());
     }
 }

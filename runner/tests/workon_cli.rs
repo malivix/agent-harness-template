@@ -746,6 +746,97 @@ mod tests {
         assert_eq!(branch, "chore/smoke");
     }
 
+    /// Cargo in `dir`, without network. Returns what it says of each crate.
+    fn cargo_build(setup: &Setup, dir: &Path) -> String {
+        let mut command = Command::new("cargo");
+        isolate(&mut command, &setup.root);
+        let output = command
+            .args(["build", "--offline", "--verbose"])
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        let said = stderr(&output);
+        assert!(output.status.success(), "{said}");
+        said
+    }
+
+    /// The new worktree compiles its own crate and no dependency, in each target folder of the
+    /// steps. Where the file system cannot clone, it starts empty and nothing is said.
+    #[test]
+    fn a_worktree_takes_over_the_build_output() {
+        // The intermediate files in the checkout, or in a folder for each workspace outside.
+        take_over("takes_over_the_build_output", "{workspace-root}/target");
+        take_over(
+            "takes_over_a_build_folder_outside",
+            "{fixture}/built/{workspace-path-hash}",
+        );
+    }
+
+    fn take_over(name: &str, build: &str) {
+        let setup = local_repo(name);
+        let build = build.replace("{fixture}", &setup.root.to_string_lossy());
+        let write = |path: &str, text: &str| {
+            let file = setup.root.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        };
+        let package = |own: &str| format!("[package]\nname = \"{own}\"\nversion = \"1.0.0\"\n");
+        write("vendor/needed/Cargo.toml", &package("needed"));
+        write("vendor/needed/src/lib.rs", "pub fn one() -> u8 { 1 }\n");
+        write("vendor/needed/.cargo-checksum.json", "{\"files\":{}}");
+        write(
+            "repo/.cargo/config.toml",
+            &format!(
+                "[source.crates-io]\nreplace-with = \"kept\"\n[source.kept]\ndirectory = {:?}\n\
+                 [build]\nbuild-dir = {build:?}\n",
+                setup.root.join("vendor")
+            ),
+        );
+        for part in ["", "tool/"] {
+            let own = format!(
+                "{}[dependencies]\nneeded = \"1\"\n[workspace]\n",
+                package("app")
+            );
+            write(&format!("repo/{part}Cargo.toml"), &own);
+            write(
+                &format!("repo/{part}src/main.rs"),
+                "fn main() { assert_eq!(needed::one(), 1); }\n",
+            );
+        }
+        let gates = std::fs::read_to_string(setup.repo.join("harness/gates.toml")).unwrap();
+        let step =
+            "\n[[fast]]\nid = \"build\"\nprogram = \"cargo\"\nargs = [\"build\"]\ndir = \"tool\"\n";
+        write("repo/harness/gates.toml", &(gates + step));
+        write("repo/.gitignore", "target/\n.worktrees/\nCargo.lock\n");
+        commit_in(&setup, &setup.repo, "build.md", "build");
+        for part in ["", "tool"] {
+            let first = cargo_build(&setup, &setup.repo.join(part));
+            assert!(first.contains("Compiling needed"), "{first}");
+        }
+        let out = workon(&setup, &["feat/fast"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let said = stdout(&out).contains("has the build output of the main checkout\n");
+        let folder = setup.worktree("feat-fast");
+        assert_eq!(folder.join("target").exists(), said, "{}", stdout(&out));
+        assert!(said || cfg!(not(target_os = "macos")), "{}", stdout(&out));
+        assert!(!folder.join("target/debug/incremental").exists());
+        assert_eq!(git(&setup.root, &folder, &["status", "--porcelain"]), "");
+        for part in ["", "tool"] {
+            let again = cargo_build(&setup, &folder.join(part));
+            assert_eq!(again.contains("Fresh needed"), said, "{again}");
+            // The sources of the branch are new files, so its own crate is built from them.
+            assert!(again.contains("Compiling app"), "{again}");
+        }
+
+        // While a build runs in the main checkout, its output is half written.
+        let lock = setup.repo.join("target/debug/.cargo-lock");
+        let lock = std::fs::File::open(lock).unwrap();
+        lock.lock().unwrap();
+        let busy = workon(&setup, &["feat/busy"]);
+        assert_eq!(busy.status.code(), Some(0), "stderr: {}", stderr(&busy));
+        assert!(!setup.worktree("feat-busy").join("target").exists());
+    }
+
     /// As [`remote_repo`], with `[workspace] workon_setup` set to `argv` on `main`.
     fn repo_with_setup(name: &str, argv: &str) -> Setup {
         let setup = remote_repo(name);

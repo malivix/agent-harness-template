@@ -1,4 +1,4 @@
-//! `harness verify` with no tier: the one local command.
+//! `harness verify` with no tier: the one local command, and with `--ci` the one CI job.
 //!
 //! It runs the steps of `[[fast]]` and the built-in checks of `[[full]]`, without those that wait
 //! for CI, and names what only CI runs. `harness verify <step>...` runs the named steps of any
@@ -10,8 +10,8 @@ use std::path::Path;
 
 use super::text::Measured;
 use super::{
-    CrateScope, HarnessError, Inputs, Level, Options, PlannedStep, Row, RowKind, RunInput,
-    Selection, StepRecord, Tier, Verdict, asking, usage,
+    CrateScope, DefaultCopy, HarnessError, Inputs, Level, Options, PlannedStep, Row, RowKind,
+    RunInput, Selection, StepRecord, Tier, Verdict, asking, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::change_view::{View, one_line};
@@ -35,6 +35,9 @@ pub(super) enum Form {
     Tier,
     /// `verify [<step>...]`.
     One,
+    /// `verify --ci`: each step of `[[fast]]` and then of `[[full]]`, once. They run as the fast
+    /// tier of a gates file made for the run, as with [`Form::One`].
+    Whole,
 }
 
 /// True for a word that names a step. A step that has the name of a tier needs `--step`.
@@ -42,14 +45,11 @@ pub(super) fn is_step(form: Form, word: &str) -> bool {
     form == Form::One && !word.starts_with('-') && Tier::parse(word).is_none()
 }
 
-/// Refuses the options of CI jobs, which name their tier.
+/// Refuses the options of CI jobs in a local run.
 pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
-    let for_ci = options.ci || options.level == Level::FromBase || options.shard.is_some();
+    let for_ci = options.level == Level::FromBase || options.shard.is_some();
     if options.form == Form::One && for_ci {
-        return Err(usage(
-            "`--ci`, `--from-base` and `--shard` need a tier first: `verify fast --ci` or \
-             `verify full --ci`",
-        ));
+        return Err(usage("`--from-base` and `--shard` need `--ci`"));
     }
     Ok(())
 }
@@ -59,8 +59,10 @@ pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
 enum Take {
     /// What a plain run starts here.
     Local,
-    /// What CI runs and a plain run can leave out.
+    /// What CI runs and a plain run leaves out.
     Ci,
+    /// What CI runs.
+    Whole,
     /// Every step, for a run that names some. The caller asked for them, so none waits for CI.
     Any,
 }
@@ -72,14 +74,10 @@ impl Take {
         match self {
             Self::Any => true,
             Self::Local => tier != Tier::Scheduled && local,
-            Self::Ci => tier != Tier::Scheduled && (!local || skips(step)),
+            Self::Ci => tier != Tier::Scheduled && !local,
+            Self::Whole => tier != Tier::Scheduled,
         }
     }
-}
-
-/// True for a step that skips some files here. CI ignores such a `!` glob.
-fn skips(step: &Step) -> bool {
-    step.when_changed.iter().any(|glob| glob.starts_with('!'))
 }
 
 /// Refuses two different steps with one ID. A tier can tell them apart, and a run over all tiers
@@ -149,14 +147,16 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
             if !matches!(take, Take::Local) {
                 step.defer_to_ci = false;
             }
-            match take {
-                Take::Local => {}
-                Take::Ci => step.when_changed.retain(|glob| !glob.starts_with('!')),
+            if matches!(take, Take::Any) {
                 // Else a named step that no changed file selects gives a pass of nothing.
-                Take::Any => step.when_changed.clear(),
+                step.when_changed.clear();
             }
             fast.push(step);
         }
+    }
+    if matches!(take, Take::Whole) {
+        // The checks of the runner take seconds, so their faults come before a build starts.
+        fast.sort_by_key(|step| !matches!(&step.action, Action::Check(id) if id != "test-lists"));
     }
     GatesFile {
         default_branch: file.default_branch.clone(),
@@ -164,6 +164,60 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
         full: Vec::new(),
         scheduled: Vec::new(),
     }
+}
+
+/// Makes the steps of CI the fast tier of each gates file that the run compares.
+pub(super) fn select_whole(options: &Options, inputs: &mut Inputs) -> Result<(), HarnessError> {
+    if options.form != Form::Whole {
+        return Ok(());
+    }
+    check_ids(&inputs.branch)?;
+    inputs.branch = made(&inputs.branch, Take::Whole);
+    inputs.tree_file = inputs
+        .tree_file
+        .as_ref()
+        .map(|file| made(file, Take::Whole));
+    if let DefaultCopy::Found(file) | DefaultCopy::Mismatch(file) = &mut inputs.copy {
+        *file = made(file, Take::Whole);
+    }
+    Ok(())
+}
+
+/// Leaves out a step that runs the tests of an earlier one again. Older projects run the tests of
+/// the changed crates in `[[fast]]` and of all crates in `[[full]]`. A push to the default branch
+/// changes no crate more than another, so there the first of them runs all.
+pub(super) fn skip_repeats(planned: &mut [PlannedStep]) {
+    for at in 1..planned.len() {
+        let (before, rest) = planned.split_at_mut(at);
+        let own = &mut rest[0];
+        let ran = before.iter().find(|old| {
+            matches!(old.verdict, Verdict::Run | Verdict::Skip(_)) && repeats(&own.step, &old.step)
+        });
+        if let (Verdict::Run, Some(ran)) = (&own.verdict, ran) {
+            own.verdict = Verdict::Skip(format!("`{}` runs these tests", ran.step.id));
+        }
+    }
+}
+
+/// True when `step` is `old` for all packages instead of the changed ones.
+fn repeats(step: &Step, old: &Step) -> bool {
+    let (
+        Action::Program { program, args },
+        Action::Program {
+            program: first,
+            args: some,
+        },
+    ) = (&step.action, &old.action)
+    else {
+        return false;
+    };
+    let whole: Vec<&String> = args.iter().filter(|arg| *arg != "--workspace").collect();
+    let part: Vec<&String> = some.iter().filter(|arg| *arg != "{packages}").collect();
+    program == first
+        && step.dir == old.dir
+        && whole.len() < args.len()
+        && part.len() < some.len()
+        && whole == part
 }
 
 /// Plans a run with no tier.
@@ -318,13 +372,12 @@ pub(super) fn left_out(
     };
     let files = (&file, Baseline::Default(&default), &[][..]);
     let rest = plan_files((root, inputs, &all), files, &[])?;
-    // A step that the branch moved to CI is in the plan as removed, and did not run. CI also runs
-    // a step that skips the changed files here.
+    // A step that the branch moved to CI is in the plan as removed, and did not run.
     let here = |id: &str| {
         let mut local = planned.iter().filter(|entry| entry.step.id == id);
         local.any(|entry| match entry.verdict {
             Verdict::Removed => false,
-            Verdict::Run | Verdict::Lost(_) => true,
+            Verdict::Run | Verdict::Lost(_) | Verdict::Broken(_) | Verdict::Missing(_) => true,
             Verdict::Skip(_) | Verdict::Defer | Verdict::CiUnavailable => !has_ci,
         })
     };

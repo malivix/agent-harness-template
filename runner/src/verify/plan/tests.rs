@@ -24,6 +24,7 @@ const AGENTS: &str = "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\n";
 const AGENTS_DOCS: &str =
     "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\nwhen_changed = [\"docs/**\"]\n";
 const COMMITS: &str = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
+const INTEGRITY: &str = "[[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n";
 const AGENTS_EXTRA: &str = "[[fast]]\nid = \"agents-extra\"\ncheck = \"agents-md\"\n";
 
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
@@ -61,6 +62,12 @@ const REGISTRY: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "commits",
+        run: pass,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "test-integrity",
         run: pass,
         harness: false,
         needs_merge_base: true,
@@ -251,9 +258,9 @@ fn when_changed_skips_on_no_match() {
     );
 }
 
-/// A test can read a document, so CI runs the step that a local docs edit skips.
+/// A change of documents alone runs no tests, here and in CI.
 #[test]
-fn an_excluded_path_skips_the_step_on_this_computer_only() {
+fn an_excluded_path_skips_the_step_everywhere() {
     let step = "[[fast]]\nid = \"unit\"\nprogram = \"cargo\"\n\
                 when_changed = [\"**\", \"!**/*.md\"]\ntimeout_s = 10\n";
     let mut case = Case::new(&[step]);
@@ -263,8 +270,7 @@ fn an_excluded_path_skips_the_step_on_this_computer_only() {
         Verdict::Skip("no changed path matches".to_owned())
     );
     case.place = Place::Ci;
-    assert_eq!(case.verdict("unit"), Verdict::Run);
-    case.place = Place::Local;
+    assert!(matches!(case.verdict("unit"), Verdict::Skip(_)));
     case.changed.push(PathBuf::from("src/a.py"));
     assert_eq!(case.verdict("unit"), Verdict::Run);
 }
@@ -652,16 +658,19 @@ fn default_copy_as_branch_plans_default_steps() {
 #[test]
 fn a_core_check_the_branch_removed_runs_from_the_default_copy() {
     let mut case = Case::new(&[FMT]);
-    case.base = Base::Copy(gates(&[FMT, COMMITS]));
+    case.base = Base::Copy(gates(&[FMT, INTEGRITY]));
     let planned = case.plan().unwrap();
-    let commits = planned
+    let integrity = planned
         .iter()
-        .find(|entry| entry.step.id == "commits")
+        .find(|entry| entry.step.id == "test-integrity")
         .unwrap();
-    assert_eq!(commits.verdict, Verdict::Run);
-    assert!(commits.gate_diff);
-    assert_eq!(commits.step.action, Action::Check("commits".to_owned()));
-    assert!(!commits.step.report_only);
+    assert_eq!(integrity.verdict, Verdict::Run);
+    assert!(integrity.gate_diff);
+    assert_eq!(
+        integrity.step.action,
+        Action::Check("test-integrity".to_owned())
+    );
+    assert!(!integrity.step.report_only);
 }
 
 /// A branch may not weaken a core check: `report_only`, a `when_changed` list, a renamed ID
@@ -669,34 +678,34 @@ fn a_core_check_the_branch_removed_runs_from_the_default_copy() {
 #[test]
 fn a_core_check_the_branch_weakened_runs_in_its_default_form() {
     let weakened = [
-        COMMITS.replace(
-            "check = \"commits\"",
-            "check = \"commits\"\nreport_only = true",
+        INTEGRITY.replace(
+            "check = \"test-integrity\"",
+            "check = \"test-integrity\"\nreport_only = true",
         ),
-        COMMITS.replace(
-            "check = \"commits\"",
-            "check = \"commits\"\nwhen_changed = [\"nothing/**\"]",
+        INTEGRITY.replace(
+            "check = \"test-integrity\"",
+            "check = \"test-integrity\"\nwhen_changed = [\"nothing/**\"]",
         ),
-        COMMITS.replace("id = \"commits\"", "id = \"commits-renamed\""),
-        COMMITS.replace(
-            "check = \"commits\"",
+        INTEGRITY.replace("id = \"test-integrity\"", "id = \"integrity-renamed\""),
+        INTEGRITY.replace(
+            "check = \"test-integrity\"",
             "program = \"true\"\nparser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 5",
         ),
     ];
     for branch in &weakened {
-        let mut case = Case::new(&[FMT, COMMITS]);
+        let mut case = Case::new(&[FMT, INTEGRITY]);
         case.branch = gates(&[FMT, branch]);
         let planned = case.plan().unwrap();
-        let commits: Vec<&PlannedStep> = planned
+        let integrity: Vec<&PlannedStep> = planned
             .iter()
-            .filter(|entry| entry.step.id == "commits")
+            .filter(|entry| entry.step.id == "test-integrity")
             .collect();
-        assert_eq!(commits.len(), 1, "{branch}");
-        assert_eq!(commits[0].verdict, Verdict::Run, "{branch}");
-        assert!(commits[0].gate_diff, "{branch}");
+        assert_eq!(integrity.len(), 1, "{branch}");
+        assert_eq!(integrity[0].verdict, Verdict::Run, "{branch}");
+        assert!(integrity[0].gate_diff, "{branch}");
         assert_eq!(
-            commits[0].step,
-            gates(&[COMMITS]).fast[0],
+            integrity[0].step,
+            gates(&[INTEGRITY]).fast[0],
             "the default form runs for {branch}"
         );
     }
@@ -706,14 +715,14 @@ fn a_core_check_the_branch_weakened_runs_in_its_default_form() {
 #[test]
 fn a_core_check_the_branch_added_runs_in_its_branch_form() {
     let mut case = Case::new(&[FMT]);
-    case.branch = gates(&[FMT, COMMITS]);
+    case.branch = gates(&[FMT, INTEGRITY]);
     let planned = case.plan().unwrap();
-    let commits = planned
+    let integrity = planned
         .iter()
-        .find(|entry| entry.step.id == "commits")
+        .find(|entry| entry.step.id == "test-integrity")
         .unwrap();
-    assert_eq!(commits.verdict, Verdict::Run);
-    assert!(!commits.gate_diff);
+    assert_eq!(integrity.verdict, Verdict::Run);
+    assert!(!integrity.gate_diff);
 }
 
 /// The task's planted case: a branch that sets `report_only` on `protected-diff` still runs

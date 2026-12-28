@@ -108,6 +108,31 @@ pub fn empty_fix(id: &str) -> Option<&'static str> {
         .map(|(_, fix)| *fix)
 }
 
+/// pytest's exit code when it collected no test.
+const PYTEST_NONE: i32 = 5;
+
+/// The files that hold the tests of a runner in JavaScript or TypeScript.
+pub(crate) const SCRIPTS: &[&str] = &["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"];
+
+/// When the runner behind `parser` says, in its own way, that it found no test to run: the
+/// extensions of the files that it takes tests from.
+#[must_use]
+pub fn ran_no_test(parser: &str, output: &ProgramOutput) -> Option<&'static [&'static str]> {
+    let says = |start: &str| {
+        let text = String::from_utf8_lossy(&output.stdout);
+        text.lines()
+            .any(|line| line.trim_matches(['=', ' ']).starts_with(start))
+    };
+    match (parser, output.status) {
+        ("test" | "test-all", Some(test::NO_TESTS_RUN)) => Some(&["rs"]),
+        ("junit", Some(PYTEST_NONE)) if says("no tests ran") => Some(&["py"]),
+        // The last line of `gotestsum`.
+        ("junit", Some(0)) if says("DONE 0 tests") => Some(&["go"]),
+        ("test-output", _) if test_output::ran_none(output) => Some(SCRIPTS),
+        _ => None,
+    }
+}
+
 /// The report that the program of the step `id` writes at a fixed place below the root. `None` when
 /// its parser reads the output, or a file that only this run has.
 #[must_use]

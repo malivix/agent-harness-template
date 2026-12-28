@@ -1,13 +1,17 @@
 //! What a run says ([`crate::message`]), from the rows of its steps.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{ExitCode, Form, Options, Row, RowKind, Rows, Selection, StepTime, Tier};
+use super::{
+    ExitCode, Form, Options, PlannedStep, Row, RowKind, Rows, Selection, StepTime, Tier, unchecked,
+};
 use crate::message::{Block, CHANGE, Ending, Level, Problem, RunText, Verdict, count};
 use crate::profile::Finished;
+use crate::verify::plan;
 use crate::verify::render::{Shown, short_path};
+use crate::verify::uses::NOT_SET_UP;
 
 /// A longer run names its slowest checks.
 const LONG: Duration = Duration::from_secs(60);
@@ -16,7 +20,7 @@ const LONG: Duration = Duration::from_secs(60);
 const SLOWEST: usize = 3;
 
 /// The rows that no step of the project made. Nobody can run them again by name.
-const MADE_UP: [&str; 2] = ["staged", "code"];
+const MADE_UP: [&str; 3] = ["staged", "code", super::lost_tests::ID];
 
 /// The name of the merge-base run when nobody knows which of its checks failed. The name of its
 /// branch follows.
@@ -110,6 +114,16 @@ fn label(row: &Row) -> (String, String) {
     (row.id.clone(), result.to_owned())
 }
 
+/// Why a row was left out. How to turn a check on is for who asks for it by name, not for every
+/// run.
+fn skip_reason<'a>(row: &'a Row, options: &Options) -> &'a str {
+    let why = row_reason(row);
+    if !options.names_steps() && why.starts_with(NOT_SET_UP) {
+        return NOT_SET_UP;
+    }
+    why
+}
+
 /// The text of a run with `rows`. `not_run` has the steps that somebody asked for and that have no
 /// result, each with the reason, and `first_run` says why there is nothing to compare with.
 pub(super) fn of_rows(
@@ -129,6 +143,11 @@ pub(super) fn of_rows(
     }
     verdict.not_run = not_run.iter().map(|(id, _)| id.clone()).collect();
     let mut warnings = Vec::new();
+    // Checks without their tool have one line each. What to do is mostly the same.
+    let mut missing = Block {
+        is_close: true,
+        ..Block::error(Vec::new())
+    };
     for row in rows {
         let is_open = verdict.not_run.iter().any(|id| id == base(&row.id));
         match row.kind {
@@ -146,11 +165,20 @@ pub(super) fn of_rows(
                 }));
                 continue;
             }
+            RowKind::Missing => {
+                if !is_open {
+                    verdict.not_run.push(row.id.clone());
+                }
+                verdict.has_missing_tools = true;
+                missing.problems.extend(row.shown.problems.clone());
+                continue;
+            }
             // The merge-base run has said what this step finds.
             RowKind::Pass | RowKind::Report if is_core(row) => continue,
             RowKind::Pass | RowKind::Report => {}
             RowKind::Skip => {
-                add_skip(&mut text.not_run, &row.id, row_reason(row), first_run);
+                let why = skip_reason(row, options);
+                add_skip(&mut text.not_run, &row.id, why, first_run);
                 continue;
             }
             RowKind::Defer => {
@@ -165,6 +193,9 @@ pub(super) fn of_rows(
         if !row.shown.result.is_empty() {
             verdict.warned.push(label(row));
         }
+        let line = row.shown.line.iter();
+        text.warnings
+            .extend(line.map(|line| format!("{}: {line}", row.id)));
         if let Some(own) = block(row, Level::Warning) {
             warnings.push(own);
         } else {
@@ -173,11 +204,24 @@ pub(super) fn of_rows(
             text.notes.extend(notes);
         }
     }
+    if !missing.problems.is_empty() {
+        text.blocks.push(missing);
+    }
     text.blocks.append(&mut warnings);
     text.blocks.sort_by_key(|block| {
         let first = block.problems.first().and_then(|one| one.check.as_deref());
         (block.level == Level::Warning, first != Some("secrets"))
     });
+    add_open(&mut text, rows, (not_run, first_run));
+    text
+}
+
+/// Adds the steps that somebody asked for and that nothing else names.
+fn add_open(
+    text: &mut RunText,
+    rows: &[Row],
+    (not_run, first_run): (&[(String, String)], Option<&str>),
+) {
     for (id, why) in not_run {
         let is_said = |(_, ids): &(String, Vec<String>)| ids.iter().any(|own| base(own) == id);
         let has_block = rows
@@ -187,7 +231,53 @@ pub(super) fn of_rows(
             add_skip(&mut text.not_run, id, why, first_run);
         }
     }
-    text
+}
+
+/// Names the steps that this change takes out of the checks. Nothing else says that they did not run.
+pub(super) fn add_removed(text: &mut RunText, planned: &[PlannedStep]) {
+    let removed = planned
+        .iter()
+        .filter(|entry| entry.verdict == plan::Verdict::Removed)
+        .map(|entry| &entry.step.id)
+        .filter(|id| !text.only_ci.contains(id) && !text.verdict.not_run.contains(id));
+    let removed: Vec<String> = removed.cloned().collect();
+    if removed.is_empty() {
+        return;
+    }
+    let problem = |id: &String| Problem {
+        check: Some(id.clone()),
+        fact: "did not run: this change takes it out of harness/gates.toml".to_owned(),
+        ..Problem::default()
+    };
+    text.blocks.push(Block {
+        level: Level::Warning,
+        problems: removed.iter().map(problem).collect(),
+        is_close: true,
+        ..Block::default()
+    });
+    let label = |id| (id, "removed".to_owned());
+    text.verdict.warned.extend(removed.into_iter().map(label));
+}
+
+/// Names the changed code `files` that no check reads.
+pub(super) fn add_outside(text: &mut RunText, files: &[PathBuf]) {
+    let Some(first) = files.first() else {
+        return;
+    };
+    let number = count(files.len(), "changed code file");
+    let help = "add checks for the folder to harness/gates.toml, like those of another folder";
+    text.blocks.push(Block {
+        level: Level::Warning,
+        problems: vec![Problem {
+            check: Some(unchecked::ID.to_owned()),
+            fact: format!("no check reads {number}, such as {}", first.display()),
+            helps: vec![help.to_owned()],
+            ..Problem::default()
+        }],
+        ..Block::default()
+    });
+    let label = (unchecked::ID.to_owned(), count(files.len(), "file"));
+    text.verdict.warned.push(label);
 }
 
 /// Adds how to run only the failed checks again, before every other help.

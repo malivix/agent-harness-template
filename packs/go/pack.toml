@@ -5,7 +5,7 @@ version = 1
 
 [pack]
 name = "go"
-version = "0.6.0"
+version = "0.7.0"
 description = "Go: gofmt, go vet, golangci-lint, tests and race detection through gotestsum with JUnit, govulncheck."
 detect = ["go.mod"]
 per_unit = true
@@ -23,10 +23,7 @@ pattern = '^(?P<name>(?:Test|Example|Fuzz|Benchmark)\w*)$'
 [standards]
 dir = "standards"
 
-[rules]
-dir = "rules"
-
-# ---- Gate steps. Fast-tier timeouts sum to 180 s (Proposed budget; see the python pack).
+# ---- Gate steps
 
 # QM-01: files gofmt would change; `gofmt -l` lists them and exits 0.
 [[gates.fast]]
@@ -37,7 +34,6 @@ parser = "lines"
 pattern = '^(?P<msg>(?P<path>\S+\.go))$'
 measure = "QM-01"
 when_changed = ["**/*.go"]
-timeout_s = 15
 parallel = true
 pre_commit = true
 
@@ -50,11 +46,11 @@ parser = "lines"
 pattern = '^(?:vet: )?(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.go", "go.mod", "go.sum", "go.work"]
-timeout_s = 45
 parallel = true
 
 # QM-38: failed tests from the JUnit report gotestsum writes. The verbose form names the test
-# that still runs when the time is over.
+# that still runs when the time is over. CI runs them once, with the race detector and with no
+# cached result.
 [[gates.fast]]
 id = "go-test"
 program = "gotestsum"
@@ -63,9 +59,9 @@ args = ["--format", "standard-verbose", "--junitfile", ".harness/out/go-test.xml
 parser = "junit"
 report = "{{unit}}/.harness/out/go-test.xml"
 measure = "QM-38"
-timeout_s = 120
 parallel = true
 when_changed = ["**", "!**/*.md"]
+ci_env = { GOFLAGS = "-race -count=1" }
 
 # QM-05: golangci-lint (v2 text output, one line per issue). Full tier: a cold run is slow.
 # Code that was there before the harness gets it once the project has a golangci-lint config.
@@ -80,21 +76,8 @@ measure = "QM-05"
 when_changed = ["**/*.go", "go.mod", "go.sum", "go.work", ".golangci.*"]
 uses = ["new", ".golangci.*"]
 # Not `parallel`: golangci-lint stops when another copy of it runs, as with two modules.
-timeout_s = 600
 
 # QM-38: instrument each module and rerun its tests without cached results.
-[[gates.full]]
-id = "go-race"
-program = "gotestsum"
-tool = "gotestsum"
-args = ["--format", "standard-verbose", "--junitfile", "{junit}", "--", "-race", "-count=1", "./..."]
-parser = "junit"
-measure = "QM-38"
-# Keep full test coverage across modules that import one another.
-when_changed = []
-timeout_s = 120
-parallel = true
-
 # QM-64: known vulnerabilities in called code; needs the network, so CI only, report.
 [[gates.full]]
 id = "go-vuln"
@@ -149,16 +132,6 @@ stage = "gate"
 threshold = "0"
 direction = "down"
 tool = "golangci-lint"
-
-[[quality]]
-qm = "QM-38"
-step = "go-race"
-tier = "full"
-mode = "gate"
-stage = "gate"
-threshold = "0"
-direction = "down"
-tool = "gotestsum"
 
 [[quality]]
 qm = "QM-64"

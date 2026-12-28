@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Deserializer};
 
+use super::pins;
+
 /// `[owner]`: the person who decides, and the account agents push as.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -107,17 +109,6 @@ impl Default for Forge {
     }
 }
 
-/// How the generated verification jobs select pinned tools.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ToolInstall {
-    /// Install all regular pins in both jobs.
-    #[default]
-    Shared,
-    /// Use the selected tier and retain pins with no declared consumer.
-    Tier,
-}
-
 /// `[ci]`: what the generated workflow installs before it calls the runner.
 #[expect(
     clippy::struct_excessive_bools,
@@ -145,16 +136,14 @@ pub struct Ci {
     pub gh_version: String,
     /// Extra setup lines from the packs, such as a Python or Node setup; one `run:` each.
     pub setup: Vec<String>,
-    /// Shell commands after shared setup, only in the fast job.
+    /// More setup lines, from when each tier had a job. They run after `setup`, once each.
     pub setup_fast: Vec<String>,
-    /// Shell commands after shared setup, only in the full job.
+    /// As `setup_fast`, and after it.
     pub setup_full: Vec<String>,
-    /// Select tools for each verification tier. Leave off for opaque scripts.
-    pub tool_install: ToolInstall,
-    /// The cron lines of the scheduled workflow; empty writes no scheduled workflow.
+    /// The cron lines of the scheduled workflow. Empty (the default) writes no such workflow.
     pub schedule: Vec<String>,
-    /// Folders the fast and full jobs restore before setup and save after the job, through
-    /// the forge's cache service, each tier under its own key. Empty (the default) writes no
+    /// Folders the verification jobs restore before setup and save after the job, through
+    /// the forge's cache service. Empty (the default) writes no
     /// cache step (**Proposed**, R-328).
     pub cache_paths: Vec<String>,
     /// The files whose contents name the cache, such as a lock file and a toolchain file.
@@ -169,23 +158,22 @@ pub struct Ci {
     /// runner install and pin keys stay held. False (the default) keeps R-80 (**Proposed**,
     /// R-333).
     pub one_pr_changes: bool,
-    /// Start a CI run on a submitted or dismissed pull request review, so owner-approval
-    /// rows read the new review. False starts none; re-run the jobs by hand after an
-    /// approval that a gating row needs (**Proposed**, R-333). Default true.
-    pub rerun_on_review: bool,
-    /// Full-tier steps that run in their own CI jobs, beside the `full` job, which skips
-    /// them. Empty (the default) keeps every full step in the `full` job (**Proposed**, R-331).
+    /// Start a CI run on a submitted or dismissed pull request review. Without the key it does so
+    /// only where a review can change the result (`reviews-start-no-run`). False starts none;
+    /// re-run the job by hand after an approval that a failed check waits for.
+    pub rerun_on_review: Option<bool>,
+    /// Steps that run in their own CI jobs, beside a job for all others. Empty (the default)
+    /// keeps every step in one job (**Proposed**, R-331).
     pub jobs: Vec<CiJob>,
 }
 
-/// One `[[ci.jobs]]` row: a CI job that runs some full-tier steps in parallel with the
-/// `full` job.
+/// One `[[ci.jobs]]` row: a CI job that runs some steps in parallel with the others.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CiJob {
     /// The job ID, in kebab case. With `shards` over 1 the jobs are `<id>-1` to `<id>-<n>`.
     pub id: String,
-    /// The full-tier step IDs the job runs, with `verify full --ci --step <id>`.
+    /// The step IDs the job runs, with `verify --ci --step <id>`.
     pub steps: Vec<String>,
     /// How many jobs share the steps, each with `--shard <k>/<n>`; 1 (the default) is one job.
     #[serde(default = "one")]
@@ -204,7 +192,7 @@ impl Ci {
     /// character in a `setup`, `setup_fast` or `setup_full` line, which `sync` writes as a
     /// quoted scalar, and only plain characters in `gh_version`, `rust_components` and
     /// `schedule`, which it writes as plain text, so no value can add a key, a step or a
-    /// trigger (R-333).
+    /// trigger (R-333). `Project::check_workflow` has the rest.
     ///
     /// # Errors
     ///
@@ -223,12 +211,7 @@ impl Ci {
         ];
         for (key, setup) in lines {
             for line in setup {
-                // Control characters and the Unicode line and paragraph separators, which a
-                // YAML 1.1 reader takes as line breaks.
-                if line
-                    .chars()
-                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-                {
+                if line.chars().any(pins::breaks_line) {
                     return fault(key, line, "one line per command");
                 }
             }
@@ -297,7 +280,7 @@ impl Ci {
                     .all(|id| crate::config::gates::is_kebab(id))
             {
                 return Err(format!(
-                    "`[[ci.jobs]]` `{}`: name one or more full-tier step IDs in `steps`",
+                    "`[[ci.jobs]]` `{}`: name one or more step IDs in `steps`",
                     job.id
                 ));
             }
@@ -332,13 +315,12 @@ impl Default for Ci {
             setup: Vec::new(),
             setup_fast: Vec::new(),
             setup_full: Vec::new(),
-            tool_install: ToolInstall::Shared,
-            schedule: strings(&["17 3 * * *"]),
+            schedule: Vec::new(),
             cache_paths: Vec::new(),
             cache_key_files: Vec::new(),
             cache_when_changed: Vec::new(),
             one_pr_changes: false,
-            rerun_on_review: true,
+            rerun_on_review: None,
             jobs: Vec::new(),
         }
     }

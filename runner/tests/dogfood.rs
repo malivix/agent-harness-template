@@ -4,7 +4,7 @@
 
 #[cfg(test)]
 mod tests {
-    use harness_runner::config::gates::{Action, GatesFile, Overlap, PassReuse, Step};
+    use harness_runner::config::gates::GatesFile;
 
     const GATES: &str = include_str!("../../harness/gates.toml");
     const PROJECT: &str = include_str!("../../harness/project.toml");
@@ -28,7 +28,7 @@ mod tests {
     #[test]
     fn only_ci_turns_off_incremental_output_for_clippy_and_tests() {
         let gates = GatesFile::from_toml(GATES).unwrap();
-        for id in ["runner-clippy", "runner-build", "runner-test"] {
+        for id in ["runner-clippy", "runner-test"] {
             let step = gates.fast.iter().find(|step| step.id == id).unwrap();
             // The optimizer level is that of `ci-branch.py`: with another one Cargo builds all
             // crates again.
@@ -38,37 +38,6 @@ mod tests {
                 assert_eq!(value, Some("0"), "{id}: {name}");
             }
         }
-    }
-
-    /// After a complete rebuild the tests need all of their own time. So the build is a step
-    /// before them with a limit of its own, and what it builds is what the tests start.
-    #[test]
-    fn the_build_does_not_take_the_time_of_the_tests() {
-        let gates = GatesFile::from_toml(GATES).unwrap();
-        let at = |id| gates.fast.iter().position(|step| step.id == id).unwrap();
-        let (build, test) = (
-            &gates.fast[at("runner-build")],
-            &gates.fast[at("runner-test")],
-        );
-        assert!(at("runner-build") < at("runner-test"));
-        assert_eq!(build.when_changed, test.when_changed);
-        assert_eq!(build.dir, test.dir);
-        // Beside clippy it would wait for the lock of the build folder, and beside the tests
-        // they would wait for it.
-        assert_eq!(build.overlap, Overlap::Never);
-        // A kept pass does not say that the build folder is still there.
-        assert_eq!(build.reuse, PassReuse::Never);
-        let args = |step: &Step| match &step.action {
-            Action::Program { args, .. } => args.clone(),
-            Action::Check(id) => panic!("{id} is no program"),
-        };
-        let cargo_args = args(test);
-        let split = cargo_args.iter().position(|arg| arg == "--").unwrap();
-        let expected = [&["test".to_owned()], &cargo_args[split + 1..]].concat();
-        assert_eq!(
-            args(build),
-            [expected, vec!["--no-run".to_owned()]].concat()
-        );
     }
 
     #[test]
@@ -178,7 +147,7 @@ mod tests {
                 .to_owned()
         }
 
-        fn install(root: &Path, job: &str, line: &str) -> Command {
+        fn install(root: &Path, line: &str) -> Command {
             let shared = root.join("shared");
             let mut command = Command::new("sh");
             command.env_clear();
@@ -197,7 +166,6 @@ mod tests {
                 .args(["-ec", line])
                 .current_dir(root)
                 .env("RUNNER_TEMP", root)
-                .env("GITHUB_JOB", job)
                 .env("GITHUB_ENV", root.join("env"))
                 .env("GITHUB_PATH", root.join("path"))
                 .env("CARGO_INSTALL_ROOT", &shared)
@@ -209,29 +177,18 @@ mod tests {
         }
 
         #[test]
-        fn branch_install_shares_only_the_fast_jobs_own_target() {
+        fn branch_install_builds_in_the_folder_of_the_steps() {
             let root = workspace();
-            let line = install_line();
-            let mut targets = Vec::new();
-            for (job, expected) in [("fast", "true\n"), ("full", "false\n")] {
-                let result = install(&root, job, &line).output().unwrap();
-                assert!(result.status.success(), "{result:?}");
-                assert!(!root.join("shared").exists(), "used shared Cargo output");
-                let path = fs::read_to_string(root.join("path")).unwrap();
-                let bin = Path::new(path.trim());
-                assert!(bin.starts_with(&root));
-                let binary = Command::new(bin.join("harness")).output().unwrap();
-                assert!(binary.status.success());
-                assert_eq!(binary.stdout, expected.as_bytes());
-                targets.push(bin.parent().unwrap().join("target"));
-                fs::remove_file(root.join("path")).unwrap();
-                if job == "fast" {
-                    check_fast_paths(&root, &targets[0]);
-                    fs::remove_file(root.join("env")).unwrap();
-                }
-            }
-            assert_ne!(targets[0], targets[1]);
-            assert!(!root.join("env").exists());
+            let result = install(&root, &install_line()).output().unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert!(!root.join("shared").exists(), "used shared Cargo output");
+            let path = fs::read_to_string(root.join("path")).unwrap();
+            let bin = Path::new(path.trim());
+            assert!(bin.starts_with(&root));
+            let binary = Command::new(bin.join("harness")).output().unwrap();
+            assert!(binary.status.success());
+            assert_eq!(binary.stdout, b"true\n");
+            check_paths(&root, &bin.parent().unwrap().join("target"));
             fs::remove_dir_all(&root).unwrap();
         }
 
@@ -248,7 +205,6 @@ dir = "runner"
 ci_env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_OPT_LEVEL = "0" }
 parser = "exit-code"
 measure = "QM-01"
-timeout_s = 120
 "#;
 
         const QUALITY: &str = r#"version = 1
@@ -264,12 +220,12 @@ tool = "cargo"
 "#;
 
         #[test]
-        fn the_steps_of_the_fast_job_build_nothing_again() {
+        fn the_steps_of_the_job_build_nothing_again() {
             let root = workspace();
             // As on a hosted worker, the build is not inside of the checkout.
             let temp = root.with_extension("temp");
             fs::create_dir(&temp).unwrap();
-            let mut install = install(&root, "fast", &install_line());
+            let mut install = install(&root, &install_line());
             let result = install.env("RUNNER_TEMP", &temp).output().unwrap();
             assert!(result.status.success(), "{result:?}");
             let layout = "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n";
@@ -286,7 +242,7 @@ tool = "cargo"
                 }
             }
             let done = verify
-                .args(["verify", "fast", "--ci", "--step", "again"])
+                .args(["verify", "--ci", "--step", "again"])
                 .current_dir(&root)
                 .env_remove("CARGO_PROFILE_DEV_OPT_LEVEL")
                 .envs(vars.lines().filter_map(|line| line.split_once('=')))
@@ -319,7 +275,7 @@ tool = "cargo"
             .unwrap();
             let preferred = root.join("branch.build/bin");
             for first in [true, false] {
-                let result = install(&root, "fast", &line).output().unwrap();
+                let result = install(&root, &line).output().unwrap();
                 assert!(result.status.success(), "{result:?}");
                 let path = fs::read_to_string(root.join("path")).unwrap();
                 let bin = Path::new(path.trim());
@@ -340,7 +296,7 @@ tool = "cargo"
                 "compile_error!(\"planted\");",
             )
             .unwrap();
-            let failure = install(&root, "fast", &line).output().unwrap();
+            let failure = install(&root, &line).output().unwrap();
             assert!(!failure.status.success());
             assert!(String::from_utf8_lossy(&failure.stderr).contains("planted"));
             assert!(!root.join("path").exists());
@@ -373,9 +329,9 @@ echo late
             .unwrap();
             fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
             let line = install_line();
-            let short = line.replace(" 480", " 0.3");
+            let short = line.replace(" 1800", " 0.3");
             assert_ne!(short, line);
-            let result = install(&root, "fast", &short)
+            let result = install(&root, &short)
                 .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
                 .output()
                 .unwrap();
@@ -394,7 +350,7 @@ echo late
             let cargo = root.join("cargo");
             fs::write(&cargo, "#!/bin/sh\nexit 0\n").unwrap();
             fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
-            let result = install(&root, "fast", &install_line())
+            let result = install(&root, &install_line())
                 .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
                 .output()
                 .unwrap();
@@ -407,7 +363,7 @@ echo late
             fs::remove_dir_all(&root).unwrap();
         }
 
-        fn check_fast_paths(root: &Path, target: &Path) {
+        fn check_paths(root: &Path, target: &Path) {
             let vars = fs::read_to_string(root.join("env")).unwrap();
             assert!(target.join("debug/harness").is_file());
             for key in [

@@ -166,85 +166,48 @@ fn sync_warns_when_the_owner_cannot_review() {
     assert!(report.lines.join("\n").contains("invalid owner login"));
 }
 
-/// A project's own map passes `agents-md` after `init`, with all of its text.
+/// A project's own map keeps every line, and passes `agents-md` whatever its form.
 #[test]
 fn an_agents_file_passes_agents_md() {
     let fixture = Fixture::new("existing_agents_passes");
-    fixture.write(
-        "AGENTS.md",
-        "Read this first.\n\n```sh\n# not a title\n## nor a section\n```\n\n## Commands\n\n\
-         make test\n\n## Testing \"x\"\n\nTest it.\n\n## Testing \"x\"\n\nTwice.\n\n\
-         ## Done means\n\nMerged.\n",
-    );
-    let text = init(&fixture);
+    let ours = "Read this first.\n\n```sh\n# not a title\n## nor a section\n```\n\n## Commands\n\n\
+        make test\n\n## Testing\n\nTest it.\n\n## Testing\n\nTwice.\n";
+    fixture.write("AGENTS.md", ours);
+    init(&fixture);
     let map = read(&fixture, "AGENTS.md");
-    for kept in [
-        "\n\nRead this first.\n\n```sh\n# not a title\n## nor a section\n```\n",
-        "\n## Commands (project)\n\nmake test\n",
-        "\n## Testing \"x\"\n\nTest it.\n",
-        "\n## Testing \"x\" (2)\n\nTwice.\n",
-        "\n## Done means\n\nMerged.\n",
-        "\n## Where things live\n",
-    ] {
-        assert!(map.contains(kept), "{kept:?} in {map}");
-    }
-    let output = agents_md(&fixture);
-    assert_eq!(messages(&output), Vec::<&str>::new(), "{map}");
-    assert!(text.contains("Commands (project)"), "{text}");
-    assert!(text.contains("[agents] sections"), "{text}");
+    assert!(map.starts_with(ours), "{map}");
+    assert!(map.contains("\n## Done means\n"), "{map}");
+    assert!(!read(&fixture, "harness/project.toml").contains("sections"));
+    assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
     assert_settled(&fixture);
-    // The sections stay required: a map that loses one fails.
-    fixture.write("AGENTS.md", &map.replace("## How to work", "## Testing"));
-    assert!(messages(&agents_md(&fixture)).contains(&"no `## How to work` section"));
 }
 
-/// A new project's map is the measured short core (R-339) and passes `agents-md`: the
-/// required sections the core lacks are kept as small as the check allows.
+/// All rules are in the managed block, so each project gets a new text with `sync`. The lines are
+/// those that changed what agents did (`docs/research/findings.md`).
 #[test]
-fn a_new_map_is_the_short_core_and_passes_agents_md() {
-    let fixture = Fixture::new("existing_agents_short_core");
+fn a_new_map_is_one_page_with_the_rules_that_work() {
+    let fixture = Fixture::new("existing_agents_one_page");
     fixture.write("harness/project.toml", PROJECT);
     init(&fixture);
     let map = read(&fixture, "AGENTS.md");
-    let tail = map.split_once(crate::sync::agents_md::END).unwrap().1;
-    let how = tail.split_once("## How to work\n\n").unwrap().1;
-    assert!(
-        how.starts_with("Work here. Read the task and local rules.\n"),
-        "{tail}"
-    );
-    assert!(
-        how.contains(
-            "\nSend independent reads, searches and checks in one step, and run slow \
-             independent commands at the same time.\n"
-        ),
-        "{tail}"
-    );
-    assert!(
-        how.contains(
-            "\nBefore handover, check other callers and copies of the faulty code with a \
-             nearby valid input. Search the project for documents and messages that state \
-             the changed behavior, and run the local, harmless examples they show. If the \
-             project keeps a changelog, add an entry.\n"
-        ),
-        "{tail}"
-    );
-    // A project without a remote can still meet "Done means": commit first (R-361). The
-    // review skill is named, because clients seldom start a skill that no text names.
-    let done = tail.split_once("\n## Done means\n\n").unwrap().1;
-    assert!(
-        done.starts_with("`harness verify` must end with `verify passed`. Commit your work"),
-        "{done}"
-    );
-    let place = |words: &str| done.find(words).unwrap_or(usize::MAX);
-    assert!(
-        place("Commit your work") < place("`review-change`")
-            && place("`review-change`") < place("If the project has a remote")
-            && place("If the project has a remote") < place("**Not checked**")
-            && place("**Not checked**") < usize::MAX,
-        "{done}"
-    );
-    assert!(!tail.contains("## Rules easy to get wrong here"), "{tail}");
-    assert!(!tail.contains("1. "), "{tail}");
+    assert!(map.split_whitespace().count() <= 350, "{map}");
+    let (_, rest) = map.split_once(crate::sync::agents_md::START).unwrap();
+    let (block, tail) = rest.split_once(crate::sync::agents_md::END).unwrap();
+    assert_eq!(tail, "\n\n## Where things live\n");
+    for rule in [
+        "See a test fail before you change behavior.",
+        "a write that fails halfway",
+        "Fix other callers and copies",
+        "Never weaken or skip a check or test.",
+        "Keep secrets and real user data out",
+        "The owner decides on new dependencies",
+        "turns on auto-merge",
+        "Run `harness verify` once before handover.",
+        "`review-change` skill, even if you cannot commit",
+        "Start the next task while CI runs.",
+    ] {
+        assert!(block.contains(rule), "{rule}: {block}");
+    }
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
 }
 
@@ -253,25 +216,41 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
 #[test]
 fn installed_agent_text_stays_within_its_word_budget() {
     let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../template");
-    let words = |path: &Path| {
-        std::fs::read_to_string(path)
-            .unwrap()
-            .split_whitespace()
-            .count()
-    };
-    assert!(words(&template.join("AGENTS.md")) <= 550);
-    assert!(words(&template.join("docs/standards/agent-conduct.md")) <= 650);
-    let mut total = 0;
-    for skill in std::fs::read_dir(template.join(".agents/skills")).unwrap() {
-        let path = skill.unwrap().path().join("SKILL.md");
-        let count = words(&path);
-        assert!(count <= 450, "{}: {count} words, over 450", path.display());
-        total += count;
+    let mut skills: Vec<_> = std::fs::read_dir(template.join(".agents/skills"))
+        .unwrap()
+        .map(|skill| skill.unwrap().path())
+        .collect();
+    skills.sort();
+    let names: Vec<_> = skills.iter().filter_map(|path| path.file_name()).collect();
+    assert_eq!(names, ["review-change", "ship-a-change", "verify"]);
+    for skill in skills {
+        let text = std::fs::read_to_string(skill.join("SKILL.md")).unwrap();
+        let count = text.split_whitespace().count();
+        assert!(
+            (1..=350).contains(&count),
+            "{}: {count} words",
+            skill.display()
+        );
     }
+}
+
+/// The skill sends no agent into a wait for CI, and auto-merge is the owner's.
+#[test]
+fn the_ship_skill_neither_waits_nor_turns_on_auto_merge() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../template/.agents/skills/ship-a-change/SKILL.md");
+    let text = std::fs::read_to_string(path).unwrap();
     assert!(
-        (1..=2800).contains(&total),
-        "all skills: {total} words, over 2800"
+        text.contains("Do not wait for CI and do not poll it."),
+        "{text}"
     );
+    assert!(
+        text.contains("auto-merge only when the owner asked for it"),
+        "{text}"
+    );
+    for gone in ["--watch", "--auto", "Test-change", "owner-queue"] {
+        assert!(!text.contains(gone), "{gone}: {text}");
+    }
 }
 
 /// The texts name one local check, `harness verify`, and no command that is gone
@@ -342,7 +321,7 @@ fn installed_text_names_steps_that_exist() {
             }
         }
     }
-    assert!(named >= 4, "{named}");
+    assert!(named >= 2, "{named}");
 }
 
 /// The managed Safety section tells an agent to correct a test that contradicts the
@@ -367,25 +346,7 @@ fn the_managed_block_corrects_a_test_that_contradicts_the_spec() {
         ),
         "{block}"
     );
-    assert!(
-        !block.contains("If a test or specification looks wrong"),
-        "{block}"
-    );
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
-}
-
-/// A project file that was there first is not edited; the report names the sections to list.
-#[test]
-fn an_agents_file_with_a_kept_project_file_names_the_next_step() {
-    let fixture = Fixture::new("existing_agents_kept_project");
-    fixture.write("harness/project.toml", PROJECT);
-    fixture.write("AGENTS.md", "# Demo\n\n## Testing\n\nTest it.\n");
-    let text = init(&fixture);
-    assert_eq!(read(&fixture, "harness/project.toml"), PROJECT);
-    assert!(
-        text.contains("{ name = \"Testing\", required = false }"),
-        "{text}"
-    );
 }
 
 /// One text under both names stays whole, and each agent still reads it.
@@ -450,7 +411,7 @@ fn a_kept_workflow_says_how_to_settle() {
     )
     .unwrap();
     sync_in(fixture.root(), Mode::Write).unwrap();
-    assert!(read(&fixture, ".github/workflows/ci.yml").contains("verify fast --ci"));
+    assert!(read(&fixture, ".github/workflows/ci.yml").contains("harness verify --ci"));
     assert_eq!(
         read(&fixture, ".github/workflows/ci-project.yml"),
         "name: ours\n"

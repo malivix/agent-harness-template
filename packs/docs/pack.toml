@@ -1,23 +1,22 @@
 # The docs pack: the project documentation scaffolding of the template (the doc index, the
 # architecture map, ADR and plan templates, research and runbook folders, the product pages,
-# the improvement and layout guides, SECURITY.md and THREATS.md). No core check needs them;
-# every project gets docs/owner-queue.md without this pack. A project opts in
-# with `harness init --packs <language packs>,docs`, or by adding "docs" to `packs` in
-# harness/project.toml and running `harness upgrade`. Nothing detects it. The files install at
-# the paths the template used; those that `local` of harness-template.toml lists stay the
-# project's own. Ruling R-343.
+# the improvement and layout guides, SECURITY.md and THREATS.md) and the skill `write-docs`. No
+# check needs them. A project opts in with `harness init --packs <language packs>,docs` or
+# `harness upgrade --packs docs`. Nothing detects it. The files that `local` of
+# harness-template.toml lists stay the project's own. Rulings R-343 and light-by-default.
 
 version = 1
 
 [pack]
 name = "docs"
-version = "0.6.0"
-description = "The template's project documentation scaffolding: docs/, ARCHITECTURE.md, SECURITY.md, THREATS.md."
+version = "0.7.0"
+description = "The template's project documentation scaffolding: docs/, ARCHITECTURE.md, SECURITY.md, THREATS.md, the skill write-docs."
 detect = []
 per_unit = false
 build_inputs = []
 
 [files]
+"skills/write-docs/SKILL.md" = ".agents/skills/write-docs/SKILL.md"
 "project/.worktreeinclude" = ".worktreeinclude"
 "project/ARCHITECTURE.md" = "ARCHITECTURE.md"
 "project/SECURITY.md" = "SECURITY.md"

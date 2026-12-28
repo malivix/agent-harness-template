@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use super::{Options, RecordPaths, RunInput};
 use crate::config::gates::Action;
 use crate::exit::HarnessError;
+use crate::git;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
 use crate::record::{StepRecord, StepState};
@@ -38,6 +39,8 @@ pub(super) struct RunFacts<'a> {
     pub wall: Option<Duration>,
     /// A single monotonic start for all lock waits in this report.
     pub started: Instant,
+    /// The commit when the tree is clean.
+    pub head: Option<String>,
 }
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
@@ -46,9 +49,11 @@ pub(super) fn record_run(
     options: &Options,
     run: &RunInput<'_>,
     rows: &[Row],
+    status: Option<git::Started>,
 ) {
     let facts = RunFacts {
         paths,
+        head: clean_head(status),
         tier: options.tier.name(),
         run,
         now: crate::clock::now(),
@@ -72,7 +77,7 @@ pub(super) fn record_error(
     }
     let class = match error {
         HarnessError::Config { .. } => Class::ConfigError,
-        HarnessError::Environment { .. } | HarnessError::Unmet(_) => Class::ToolMissing,
+        HarnessError::Environment { .. } => Class::ToolMissing,
         HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
@@ -96,11 +101,7 @@ pub(super) fn record(
 ) {
     let (ledger_root, repo) = ledger::location_for(facts.paths.root, Some(facts.run.tools_root));
     let session = ledger::session_of(facts.run.parent_env);
-    let head = if facts.run.context.staged {
-        None
-    } else {
-        clean_head(facts.paths.root)
-    };
+    let head = facts.head.clone();
     let mut earlier = BTreeMap::new();
     if head.is_some() {
         let candidates: BTreeSet<_> = rows
@@ -129,6 +130,12 @@ pub(super) fn record(
             RowKind::Fail => "fail",
             RowKind::Unknown => "unknown",
             RowKind::Report => "report",
+            RowKind::Missing => {
+                let mut entry = Entry::new("verify", &row.id, Class::ToolMissing, facts.now);
+                entry.summary = row.lines.first().cloned().unwrap_or_default();
+                let _ignored = append(&ledger_root, &stamp(entry), facts.started).is_ok();
+                continue;
+            }
             RowKind::Skip | RowKind::Defer | RowKind::GateDiff => continue,
         };
         steps.push((row.id.clone(), end.to_owned()));
@@ -168,13 +175,16 @@ fn pass_outcome(folder: &Path, step: &str) -> &'static str {
     }
 }
 
+/// Asks what [`clean_head`] answers. `None` in a run over the index and without Git.
+pub(super) fn start_status(root: &Path, options: &Options) -> Option<git::Started> {
+    let is_asked = !options.staged && root.join(".git").exists();
+    is_asked.then(|| git::start_status(root).ok()).flatten()
+}
+
 /// The `HEAD` commit when the tree is clean, else `None`: only a clean commit tells a flaky step
 /// from a fixed one.
-fn clean_head(root: &Path) -> Option<String> {
-    if !root.join(".git").exists() {
-        return None;
-    }
-    let (head, clean) = crate::git::head_and_clean(root).ok()?;
+fn clean_head(status: Option<git::Started>) -> Option<String> {
+    let (head, clean) = git::head_and_clean_of(status?).ok()?;
     head.filter(|_| clean)
 }
 

@@ -76,7 +76,11 @@ fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
 
 /// Keeps what the remaining files need. A kept skill can hold a document with links, and a kept
 /// document can link to a skill, so this repeats until it keeps nothing more.
-pub(super) fn protect_all(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
+pub(super) fn protect_all(
+    root: &Path,
+    steps: &mut [Planned],
+    map: Option<&(PathBuf, String)>,
+) -> Result<(), HarnessError> {
     let removals = |plan: &[Planned]| {
         let removed = plan.iter().filter(|step| step.action == Action::Remove);
         removed.count()
@@ -85,7 +89,7 @@ pub(super) fn protect_all(root: &Path, steps: &mut [Planned]) -> Result<(), Harn
     while removals(steps) < before {
         before = removals(steps);
         protect_skills(steps);
-        protect(root, steps)?;
+        protect(root, steps, map)?;
     }
     Ok(())
 }
@@ -112,7 +116,11 @@ fn protect_skills(steps: &mut [Planned]) {
 
 /// Start with the documents that will remain, including those that left the lock in an
 /// earlier upgrade. Only the walker and the plan can supply a file to read.
-fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
+fn protect(
+    root: &Path,
+    steps: &mut [Planned],
+    map: Option<&(PathBuf, String)>,
+) -> Result<(), HarnessError> {
     let mut dropped: BTreeSet<PathBuf> = steps
         .iter()
         .filter(|step| step.action == Action::Remove && document(&step.path))
@@ -138,6 +146,9 @@ fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
         if let Some(Body::Bytes(bytes)) = step.item.as_ref().map(|item| &item.body) {
             pending.insert(PathBuf::from(&step.path), Some(bytes));
         }
+    }
+    if let Some((path, text)) = map {
+        pending.insert(path.clone(), Some(text.as_bytes()));
     }
 
     let mut linked = BTreeSet::new();

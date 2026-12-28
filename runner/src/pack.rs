@@ -58,21 +58,6 @@ pub struct ProjectKeys {
     pub ci_setup: Vec<String>,
 }
 
-/// Where a pack file installs.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
-pub enum Target {
-    /// Always at this path.
-    Path(String),
-    /// At `to`, only when the folder `when_dir` exists in the project.
-    When {
-        /// The install path.
-        to: String,
-        /// The folder that must exist.
-        when_dir: String,
-    },
-}
-
 /// A folder of the pack.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,7 +103,7 @@ pub struct Pack {
     pub project: ProjectKeys,
     /// `[files]`: pack path to install target.
     #[serde(default)]
-    pub files: BTreeMap<String, Target>,
+    pub files: BTreeMap<String, String>,
     /// `[merge]`: fragment path to the project file it merges into.
     #[serde(default)]
     pub merge: BTreeMap<String, String>,

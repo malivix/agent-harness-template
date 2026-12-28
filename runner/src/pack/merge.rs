@@ -327,9 +327,9 @@ fn gates_text(tiers: &BTreeMap<&str, Vec<Placed>>, default_branch: &str) -> Stri
     let mut out = vec![
         "# The gate steps of `harness verify` (harness.md), merged by `harness init` from"
             .to_owned(),
-        "# the language packs. Owner class: local. Edit freely; `harness upgrade` reports pack"
+        "# the language packs. Owner class: local. Edit freely: once you did, `harness upgrade`"
             .to_owned(),
-        "# changes and never overwrites this file.".to_owned(),
+        "# writes pack changes beside this file and never overwrites it.".to_owned(),
         String::new(),
         "version = 1".to_owned(),
         String::new(),

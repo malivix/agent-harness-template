@@ -739,24 +739,24 @@ func TestSharedCounter(t *testing.T) {
 "#,
         );
         one_step_passes(demo, "fast", "go-test");
-        let output = demo.harness(&["verify", "full", "--step", "go-race"]);
+        let output = demo.harness(&["verify", "--ci", "--step", "go-test"]);
         let printed = text(&output);
         assert_eq!(output.status.code(), Some(1), "{printed}");
         assert!(
-            printed.contains("error[go-race]: ") && printed.contains("TestSharedCounter"),
+            printed.contains("error[go-test]: ") && printed.contains("TestSharedCounter"),
             "{printed}"
         );
         let path_to_log = printed
             .lines()
             .find_map(|line| line.strip_prefix("  = note: full log: "))
-            .expect("go-race failure log");
+            .expect("go-test failure log");
         let log = std::fs::read_to_string(demo.path(path_to_log)).unwrap();
         assert!(log.contains("WARNING: DATA RACE"), "{log}");
         let fixed = demo
             .read(path)
             .replace("\tcounter = 1\n\t<-done", "\t<-done\n\tcounter = 1");
         demo.write(path, &fixed);
-        one_step_passes(demo, "full", "go-race");
+        one_step_passes(demo, "--ci", "go-test");
         std::fs::remove_file(demo.path(path)).unwrap();
     }
 
@@ -795,7 +795,6 @@ func TestSharedCounter(t *testing.T) {
             ("harness/project.toml", "packs = [\"python\", \"core\"]"),
             ("harness/project.toml", "[[test_list]]"),
             ("harness/harness.lock", "python"),
-            ("docs/standards/python/python.md", "py-test"),
         ] {
             assert!(demo.read(path).contains(want), "{want} in {path}");
         }
@@ -842,11 +841,11 @@ func TestSharedCounter(t *testing.T) {
                 }
                 let init = demo.harness(&args);
                 assert!(init.status.success(), "{name}: {}", text(&init));
-                let found = std::fs::read_dir(demo.path("docs/standards"))
-                    .unwrap()
-                    .filter(|entry| entry.as_ref().unwrap().path().is_file())
-                    .count();
-                assert_eq!(found, if standards { 19 } else { 1 }, "{name}");
+                let found = std::fs::read_dir(demo.path("docs/standards")).map_or(0, |entries| {
+                    let files = entries.filter(|entry| entry.as_ref().unwrap().path().is_file());
+                    files.count()
+                });
+                assert_eq!(found, if standards { 19 } else { 0 }, "{name}");
                 for path in [
                     "docs/README.md",
                     "ARCHITECTURE.md",

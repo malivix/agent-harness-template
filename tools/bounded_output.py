@@ -12,12 +12,14 @@ class OutputTooLarge(ValueError):
     """The process wrote more bytes than the caller can accept."""
 
 
-def read_output(arguments, limit_bytes, timeout_seconds, environment=None):
-    """Read a bounded pipe. The same deadline covers silence, output and process exit."""
+def read_output(arguments, limit_bytes, timeout_seconds, environment=None, errors=subprocess.DEVNULL):
+    """Read a bounded pipe. The same deadline covers silence, output and process exit.
+
+    The process writes its messages to the file `errors`."""
     end = monotonic() + timeout_seconds
     data = bytearray()
     with selectors.DefaultSelector() as selector, subprocess.Popen(
-        arguments, env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        arguments, env=environment, stdout=subprocess.PIPE, stderr=errors
     ) as process:
         try:
             selector.register(process.stdout, selectors.EVENT_READ)

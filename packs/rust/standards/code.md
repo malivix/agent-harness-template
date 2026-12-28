@@ -27,7 +27,7 @@ The template's `pack:lint` token is the `clippy` step in this pack.
 
 ## 2. Layout
 
-Product crates live in `crates/<prefix>-<role>/`, and the folder name equals the package name. Every product crate has an entry in `harness/architecture.toml`. Every crate inherits the workspace lint table, except the unsafe crates of CODE-37. `deny.toml` turns the layers into cargo-deny `wrappers`, so an upward edge fails `deps-policy`; the pack's `deny.toml` shows the form in a comment. Each crate with `io = false` has its own `clippy.toml`: a copy of the root plus the I/O bans (`clippy.pure-crate.toml`); a test keeps the copies equal.
+Product crates live in `crates/<prefix>-<role>/`, and the folder name equals the package name. Every product crate has an entry in `harness/architecture.toml`. Every crate inherits the workspace lint table, except the unsafe crates of CODE-37. `deny.toml` turns the layers into cargo-deny `wrappers`, so an upward edge fails `deps-policy`; the pack's `deny.toml` shows the form in a comment. Each crate with `io = false` has its own `clippy.toml`: a copy of the root plus the I/O bans (`packs/rust/files/clippy.pure-crate.toml` in the template's repository); a test keeps the copies equal.
 
 ## 3. Lint tables
 

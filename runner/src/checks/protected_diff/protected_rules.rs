@@ -70,7 +70,10 @@ impl RawGroup {
     }
 }
 
-/// The `adr-accept` rule every project gets when the merge base has no rules file at all. The
+/// The pack that brings the folder of the decision records.
+const DOCS_PACK: &str = "docs";
+
+/// The `adr-accept` rule of a project with the docs pack that writes no content rule itself. The
 /// glob matches an ADR in a subfolder too; `**/` also matches no folder at all.
 const FLOOR_ADR_ACCEPT: (&str, &str, &str) = (
     "docs/decisions/**/*.md",
@@ -112,7 +115,7 @@ impl ProtectedRules {
     /// Reads the rules from the text of `harness/policy.toml`, or `None` when the file holds
     /// no `[[protected]]` group and no `[[deny_content]]` rule, such as a policy file with only
     /// `[core] paths`. A group with `pack` counts only when `packs` holds it. With groups but
-    /// no content rule, the floor's `adr-accept` rule stays.
+    /// no content rule, the content rule of the floor holds.
     ///
     /// # Errors
     ///
@@ -139,7 +142,7 @@ impl ProtectedRules {
             .flat_map(|group| group.paths.iter().cloned())
             .collect();
         let content = if raw.deny_content.is_empty() {
-            Self::floor().content
+            Self::floor(packs).content
         } else {
             content_rules(raw.deny_content)?
         };
@@ -149,11 +152,17 @@ impl ProtectedRules {
         }))
     }
 
-    /// The compiled-in floor: no protected glob beyond the core paths, and the `adr-accept`
-    /// content rule. It judges when the merge base has no rules file, so a branch never
+    /// The compiled-in floor: no protected glob beyond the core paths, and with the docs pack the
+    /// `adr-accept` content rule. It judges when the merge base has no rules file, so a branch never
     /// writes the rules it is checked against.
     #[must_use]
-    pub(crate) fn floor() -> Self {
+    pub(crate) fn floor(packs: &[String]) -> Self {
+        if !packs.iter().any(|pack| pack == DOCS_PACK) {
+            return Self {
+                protected: GlobSet::empty(),
+                content: Vec::new(),
+            };
+        }
         let (glob, line, reason) = FLOOR_ADR_ACCEPT;
         // Both parts are constants that a test parses, so the empty list is never taken.
         let content = match (glob_set(&[glob.to_owned()]), Regex::new(line)) {
@@ -287,11 +296,13 @@ mod tests {
 
     #[test]
     fn the_floor_catches_an_accepted_adr() {
-        let floor = ProtectedRules::floor();
+        let floor = ProtectedRules::floor(&[DOCS_PACK.to_owned()]);
         let adr = Path::new("docs/decisions/0002-y.md");
         assert!(floor.content_rule_hit(adr, "Status: Accepted").is_some());
         assert!(floor.content_rule_hit(adr, "Status: Proposed").is_none());
         assert!(!floor.is_protected(Path::new("AGENTS.md")));
+        let without = ProtectedRules::floor(&["rust".to_owned()]);
+        assert!(without.content_rule_hit(adr, "Status: Accepted").is_none());
     }
 
     /// An ADR in a subfolder of `docs/decisions/` is still the owner's to accept: the floor and
@@ -302,7 +313,7 @@ mod tests {
         let policy = ProtectedRules::from_policy(root_policy, &[])
             .unwrap()
             .unwrap();
-        for rules in [ProtectedRules::floor(), policy] {
+        for rules in [ProtectedRules::floor(&[DOCS_PACK.to_owned()]), policy] {
             for adr in [
                 "docs/decisions/0001-x.md",
                 "docs/decisions/runner/0002-y.md",
@@ -326,12 +337,23 @@ mod tests {
         assert!(rules.is_protected(Path::new("harness/gates.toml")));
         assert!(!rules.is_protected(Path::new("crates/a/tests/t.rs")));
         assert!(!rules.is_protected(Path::new("Cargo.lock")));
-        let rust = ProtectedRules::from_policy(text, &["rust".to_owned()])
-            .unwrap()
-            .unwrap();
-        assert!(rust.is_protected(Path::new("Cargo.lock")));
+        let grouped = format!(
+            "{text}\n[[protected]]\nid = \"r\"\ntier = \"T2\"\napproval = \"owner\"\npack = \"rust\"\npaths = [\"Cargo.lock\"]\nreason = \"r\"\n"
+        );
+        let of = |packs: &[String]| {
+            let owned = ProtectedRules::from_policy(&grouped, packs);
+            owned
+                .unwrap()
+                .unwrap()
+                .is_protected(Path::new("Cargo.lock"))
+        };
+        assert!(of(&["rust".to_owned()]) && !of(&[]));
         let adr = Path::new("docs/decisions/0001-x.md");
-        assert!(rules.content_rule_hit(adr, "Status: Accepted").is_some());
+        let accepts = |packs: &[String]| {
+            let owned = ProtectedRules::from_policy(text, packs).unwrap().unwrap();
+            owned.content_rule_hit(adr, "Status: Accepted").is_none()
+        };
+        assert!(accepts(&[]) && !accepts(&[DOCS_PACK.to_owned()]));
         assert!(
             ProtectedRules::from_policy("[core]\npaths = []\n", &[])
                 .unwrap()

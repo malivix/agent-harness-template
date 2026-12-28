@@ -27,6 +27,9 @@ macro_rules! gap {
     };
 }
 
+/// The name of the form whose lines [`hide_marked_lines`] looks for.
+const PRIVATE_KEY: &str = "private key";
+
 /// The name, the length and the pattern of each form. A pattern has no capture group and starts
 /// with fixed text, which keeps the scan fast. `\b` stands before a start that other words can
 /// contain. "Checksum" marks a form whose last characters prove it; nothing here computes one,
@@ -35,7 +38,7 @@ pub(super) const SHAPES: &[(&str, Length, &str)] = &[
     // PEM, OpenSSH and PGP. The base64 line keeps out text that only names the header. The
     // value goes to the end of the key, because many keys start with the same line.
     (
-        "private key",
+        PRIVATE_KEY,
         Open,
         concat!(
             r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----",
@@ -341,6 +344,11 @@ impl Scanner {
     pub(super) fn hide(&self, text: &str) -> String {
         let mut out = text.to_owned();
         for hit in self.scan(text.as_bytes()) {
+            // A path or a commit ID can stand right behind the name of a header.
+            let mut words = hit.value.split(|char| !is_in_word(char));
+            if hit.shape == PRIVATE_KEY && !words.any(|word| is_key_text(word, Place::First)) {
+                continue;
+            }
             let name = format!("[hidden: {}]", hit.shape);
             out = out.replace(secret_part(&hit.value), &name);
         }
@@ -348,36 +356,78 @@ impl Scanner {
     }
 }
 
+/// Where a line stands in a private key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// No line of the key was seen before it, so the line alone has to look like one.
+    First,
+    /// Right behind another line of the key.
+    Later,
+}
+
+impl Place {
+    /// How many characters the line has at least. The last line of a key can be short, and a
+    /// shorter rest than this one tells nothing.
+    fn length(self) -> usize {
+        match self {
+            Self::First => 40,
+            Self::Later => 16,
+        }
+    }
+}
+
+/// True for a character of Base64.
+fn is_in_word(char: char) -> bool {
+    char.is_ascii_alphanumeric() || "+/=".contains(char)
+}
+
+/// True when `word` can be a line of a private key: Base64 that is no ID in hex digits, no path
+/// and no long name. In a path or a name most small letters stand behind another small letter, in
+/// random Base64 one pair of six does. A random first line of 64 characters is taken for a name
+/// once in 4,000 times, and then its next line starts the key. A full later line never was in
+/// 400,000 tries.
+fn is_key_text(word: &str, place: Place) -> bool {
+    let has = |is_kind: fn(&u8) -> bool| word.as_bytes().iter().any(is_kind);
+    let is_mixed = has(u8::is_ascii_uppercase) && has(u8::is_ascii_lowercase);
+    let small = |byte: &u8| byte.is_ascii_lowercase();
+    let pairs = word.as_bytes().windows(2);
+    let count = pairs.len();
+    let small_pairs = pairs.filter(|pair| pair.iter().all(small)).count();
+    let is_random = match place {
+        Place::First => is_mixed && has(u8::is_ascii_digit) && small_pairs * 5 < count * 2,
+        Place::Later => small_pairs * 5 < count * 3,
+    };
+    is_random
+        && word.len() >= place.length()
+        && !word.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && !is_placeholder(word.as_bytes())
+}
+
 /// `text` without the lines of a private key that have other text before them, such as the name of
 /// a container or a time. The form of a private key does not find those.
 fn hide_marked_lines(text: String) -> String {
-    /// A full line of a key has at least so many characters.
-    const FULL: usize = 40;
-    /// The last line of a key can be shorter. A shorter rest than this one tells nothing.
-    const REST: usize = 16;
     /// So many other lines can stand between two lines of a key, as its headers do.
     const OTHERS: u32 = 10;
     if !text.contains("PRIVATE KEY") {
         return text;
     }
-    let in_word = |char: char| char.is_ascii_alphanumeric() || "+/=".contains(char);
     let mut out = String::with_capacity(text.len());
-    let (mut others, mut wanted) = (OTHERS, FULL);
+    let (mut others, mut place) = (OTHERS, Place::First);
     for line in text.split_inclusive('\n') {
         let names_key = line.contains("PRIVATE KEY");
         if names_key && line.contains("-----BEGIN ") {
-            (others, wanted) = (0, FULL);
+            (others, place) = (0, Place::First);
         } else if names_key && line.contains("-----END ") {
             others = OTHERS;
         } else if others < OTHERS {
-            let mut words = line.split(|char| !in_word(char));
-            let word = words.rfind(|word| word.len() >= wanted && !is_placeholder(word.as_bytes()));
+            let mut words = line.split(|char| !is_in_word(char));
+            let word = words.rfind(|word| is_key_text(word, place));
             if let Some(word) = word {
                 out.push_str(&line.replace(word, "[hidden: private key]"));
-                (others, wanted) = (0, REST);
+                (others, place) = (0, Place::Later);
                 continue;
             }
-            (others, wanted) = (others + 1, FULL);
+            (others, place) = (others + 1, Place::First);
         }
         out.push_str(line);
     }
@@ -391,8 +441,7 @@ fn secret_part(value: &str) -> &str {
     if !value.contains('\n') {
         return value;
     }
-    let in_word = |char: char| char.is_ascii_alphanumeric() || "+/=".contains(char);
-    let mut words = value.split(|char| !in_word(char));
+    let mut words = value.split(|char| !is_in_word(char));
     let last = words.rfind(|word| word.len() >= LONG);
     let end = last.and_then(|word| Some(value.rfind(word)? + word.len()));
     &value[..end.unwrap_or(value.len())]

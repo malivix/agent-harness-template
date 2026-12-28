@@ -64,11 +64,13 @@ mod tests {
 
     const HEAD: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
 
-    /// The core step `commits`, which the merge-base build runs and the branch reports.
-    const CORE: &str = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
+    /// The core step `test-integrity`, which the merge-base build runs and the branch reports.
+    const CORE: &str = "[[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n";
+
+    const COMMITS: &str = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
 
     /// The `--step` IDs of a run of the core step alone.
-    const CORE_RUN: &[&str] = &["verify", "fast", "--ci", "--step", "commits"];
+    const CORE_RUN: &[&str] = &["verify", "fast", "--ci", "--step", "test-integrity"];
 
     /// A step whose program does not exist, so it fails.
     const FAILING: &str =
@@ -203,6 +205,14 @@ mod tests {
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
         repo
+    }
+
+    /// Gives each run of `repo` `seconds`, the only limit of a step that gates.
+    fn limit_run(repo: &Repo, seconds: u64) {
+        let path = repo.root.join("harness/project.toml");
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let limit = format!("{text}\n[repo]\nrun_limit_s={seconds}\n");
+        repo.write("harness/project.toml", &limit);
     }
 
     const PULL: &[(&str, &str)] = &[
@@ -348,7 +358,7 @@ mod tests {
         write_maps(&fixture);
         fixture.commit("docs: add agent instructions\n\nExplain how to check the change.");
         let preview = prepare_preview(&fixture);
-        check_step_results(&fixture, &preview, "PASS=commits");
+        check_step_results(&fixture, &preview, "SKIP=test-integrity");
         let selected = verify_preview(&fixture, "pull_request", &preview);
         assert_eq!(selected.status.code(), Some(0), "{}", stdout(&selected));
     }
@@ -361,14 +371,14 @@ mod tests {
         fixture.write("README.md", "updated\n");
         fixture.commit("docs: describe setup\n\nExplain how to start a local trial.");
         let preview = prepare_preview(&fixture);
-        check_step_results(&fixture, &preview, "REPORT-PASS=commits");
+        check_step_results(&fixture, &preview, "REPORT-SKIP=test-integrity");
     }
 
     /// The gates file of the target names `main`, and the event names the target itself.
     #[test]
     fn a_pull_request_onto_another_branch_marks_only_what_it_changed() {
         let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
-                     [[fast]]\nid = \"commits\"\ncheck = \"commits\"\n\
+                     [[fast]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n\
                      [[fast]]\nid = \"links\"\ncheck = \"links\"\n";
         let fixture = make_installed_branch("stacked_pull_request", gates);
         write_maps(&fixture);
@@ -398,8 +408,8 @@ mod tests {
             let seen = stdout(&output);
             let records = pr_gate_records(&fixture);
             let lines = records[0]["lines"].to_string();
-            assert!(lines.contains(" commits: "), "{lines}");
-            assert!(!lines.contains("GATE-DIFF commits"), "{lines}");
+            assert!(lines.contains(" test-integrity: "), "{lines}");
+            assert!(!lines.contains("GATE-DIFF test-integrity"), "{lines}");
             assert_eq!(lines.contains("GATE-DIFF links"), marked, "{lines}");
             std::fs::remove_dir_all(fixture.root.join(".artifacts/verify")).unwrap();
             assert!(seen.contains("goes to `feat/x`"), "{seen}");
@@ -410,7 +420,7 @@ mod tests {
     /// `harness check` compares with the branch that `verify` compares with.
     #[test]
     fn a_branch_that_names_itself_the_default_is_still_checked() {
-        let fixture = make_installed_branch("names_itself", &format!("{HEAD}{CORE}"));
+        let fixture = make_installed_branch("names_itself", &format!("{HEAD}{COMMITS}"));
         let main = fixture.git(&["rev-parse", "main"]);
         fixture.git(&["update-ref", "refs/remotes/origin/main", &main]);
         fixture.git(&[
@@ -418,21 +428,22 @@ mod tests {
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/main",
         ]);
-        let gates = format!("{HEAD}{CORE}").replace("\"main\"", "\"feat/x\"");
+        let gates = format!("{HEAD}{COMMITS}").replace("\"main\"", "\"feat/x\"");
         fixture.write("harness/gates.toml", &gates);
         fixture.commit("no conventional header");
         let output = fixture.xtask(&["check", "commits"], &[]);
         let text = stdout(&output);
-        assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(text.contains("commits"), "{text}");
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(text.contains("no conventional header"), "{text}");
 
         // The remote renamed its default branch, and `origin/HEAD` still has the old name.
         fixture.git(&["update-ref", "-d", "refs/remotes/origin/main"]);
         fixture.git(&["branch", "--quiet", "-m", "main", "trunk"]);
-        let renamed = format!("{HEAD}{CORE}").replace("\"main\"", "\"trunk\"");
-        fixture.write("harness/gates.toml", &renamed);
+        let trunk = format!("{HEAD}{COMMITS}").replace("\"main\"", "\"trunk\"");
+        fixture.write("harness/gates.toml", &trunk);
         let after = fixture.xtask(&["check", "commits"], &[]);
-        assert_eq!(after.status.code(), Some(1), "{}", stdout(&after));
+        let renamed = stdout(&after);
+        assert!(renamed.contains("no conventional header"), "{renamed}");
     }
 
     #[test]
@@ -475,7 +486,7 @@ mod tests {
         let output = verify_preview(&repo, "pull_request", &preview);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
-        assert!(text.contains("verify passed: 1 check in "), "{text}");
+        assert!(text.contains("did not run: test-integrity ("), "{text}");
     }
 
     #[test]
@@ -483,7 +494,7 @@ mod tests {
         let (repo, preview) = installed_preview("queued_preview_new_core", HEAD);
         repo.git(&["switch", "--quiet", "--detach", "origin/main"]);
         repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
-        let new_tip = repo.commit("ci: check commits");
+        let new_tip = repo.commit("ci: check tests");
         repo.git(&["update-ref", "refs/remotes/origin/main", &new_tip]);
         repo.git(&["switch", "--quiet", "--detach", &preview]);
         let output = verify_preview(&repo, "pull_request", &preview);
@@ -493,7 +504,7 @@ mod tests {
             text.contains("installed runner: core steps run from the default-branch gates file"),
             "{text}"
         );
-        assert!(text.contains("verify passed: 1 check in "), "{text}");
+        assert!(text.contains("did not run: test-integrity ("), "{text}");
     }
 
     #[test]
@@ -525,31 +536,72 @@ mod tests {
         assert!(repo.runner_temp_is_empty());
     }
 
+    /// The target got a commit after the event was written, and GitHub built the preview on it.
+    /// The event still names the commit before.
     #[test]
-    fn queued_preview_rejects_a_different_base_or_unrelated_target() {
+    fn a_preview_on_a_newer_target_than_the_event_names_is_checked() {
+        // It fails when it runs, and it runs only for a change of the other page.
+        let other = "[[full]]\nid='other'\nprogram='acme-missing-program'\n\
+                     when_changed=['other.md']\nparser='exit-code'\nmeasure='QM-05'\n";
+        let gates = format!("{HEAD}{CORE}{other}");
+        let repo = make_installed_branch("preview_newer_target", &gates);
+        let old = repo.git(&["rev-parse", "main"]);
+        write_maps(&repo);
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: describe setup");
+        repo.git(&["switch", "--quiet", "main"]);
+        repo.write("other.md", "of another pull request\n");
+        let moved = repo.commit("docs: add another page");
+        repo.git(&["switch", "--quiet", "feat/x"]);
+        let preview = prepare_preview(&repo);
+        let path = repo.root.join("target/event.json");
+        let event = std::fs::read_to_string(path).unwrap();
+        repo.write("target/event.json", &event.replace(&moved, &old));
+        let name = Some("example/project");
+        let output = run_preview(&repo, "pull_request", &preview, name, &["verify", "--ci"]);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(text.contains("verify passed"), "{text}");
+    }
+
+    #[test]
+    fn a_preview_with_a_wrong_parent_or_an_unrelated_target_is_refused() {
         let repo = workspace("queued_preview_identity", &format!("{HEAD}{CORE}"));
         repo.write("README.md", "updated\n");
         let head = repo.commit("docs: describe setup");
         let preview = prepare_preview(&repo);
-        let path = repo.root.join("target/event.json");
-        let event = std::fs::read_to_string(path).unwrap();
         let base = repo.git(&["rev-parse", "main"]);
-        repo.write("target/event.json", &event.replace(&base, &head));
-        let mismatch = verify_preview(&repo, "pull_request", &preview);
-        assert_eq!(mismatch.status.code(), Some(4), "{}", stdout(&mismatch));
-        assert!(stdout(&mismatch).contains("cannot verify the pull request preview"));
+        let refused = |sha: &str, why: &str| {
+            repo.git(&["switch", "--quiet", "--detach", sha]);
+            let output = verify_preview(&repo, "pull_request", sha);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(4), "{why}: {text}");
+            assert!(text.contains("target history disagrees"), "{why}: {text}");
+        };
+        let merge = |parents: &[&str]| {
+            let mut args = vec!["commit-tree", "HEAD^{tree}", "-m", "forged"];
+            args.extend(parents.iter().flat_map(|parent| ["-p", parent]));
+            repo.git(&args)
+        };
+        let stranger = merge(&[&base]);
+        refused(&merge(&[&stranger, &head]), "no commit of the target");
+        refused(&merge(&[&base, &stranger]), "not the head");
+        refused(&merge(&[&head, &base]), "the parents in the wrong order");
+        refused(&merge(&[&base]), "one parent");
+        refused(&merge(&[&base, &head, &stranger]), "three parents");
 
-        repo.write("target/event.json", &event);
-        let other = repo.git(&["commit-tree", "HEAD^{tree}", "-m", "unrelated"]);
-        repo.git(&["update-ref", "refs/remotes/origin/main", &other]);
-        let unrelated = verify_preview(&repo, "pull_request", &preview);
-        assert_eq!(unrelated.status.code(), Some(4), "{}", stdout(&unrelated));
-        assert!(stdout(&unrelated).contains("target history disagrees"));
+        repo.git(&["switch", "--quiet", "--detach", &preview]);
+        let other = verify_preview(&repo, "pull_request", &base);
+        assert_eq!(other.status.code(), Some(4), "{}", stdout(&other));
+
+        let unrelated = merge(&[]);
+        repo.git(&["update-ref", "refs/remotes/origin/main", &unrelated]);
+        refused(&preview, "an unrelated target");
     }
 
     #[test]
-    fn queued_preview_keeps_the_original_runner_pin() {
-        let repo = Repo::new("queued_preview_keeps_the_original_runner_pin");
+    fn queued_preview_only_warns_of_another_runner_than_the_pin() {
+        let repo = Repo::new("queued_preview_other_runner");
         repo.git(&["init", "--quiet", "--template="]);
         repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
         repo.write("harness/quality.toml", "version = 1\n");
@@ -563,15 +615,14 @@ mod tests {
         );
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
-        repo.write("harness/project.toml", "version=1\n");
-        repo.commit("chore: change the pin");
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: say more");
         let output = verify_preview(&repo, "pull_request", &prepare_preview(&repo));
         let text = stdout(&output);
-        assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(
-            text.contains(&format!("pins runner_version {other}")),
-            "{text}"
-        );
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        let said = format!("pins runner_version {other}");
+        assert_eq!(text.matches(&said).count(), 1, "{text}");
+        assert!(text.contains("\nwarning: the runner is "), "{text}");
     }
 
     /// All that the merge-base run printed. The output of the whole run quotes only a failure.
@@ -782,8 +833,8 @@ timeout_s = 10
             "harness/quality.toml",
             r#"version=1
 [[row]]
-qm="QM-91"
-step="commits"
+qm="QM-40"
+step="test-integrity"
 tier="fast"
 mode="gate"
 stage="gate"
@@ -792,10 +843,14 @@ direction="down"
 tool="git"
 "#,
         );
-        let base = repo.commit("add a commit check");
+        repo.write(
+            "tests/sum.rs",
+            "#[test]\nfn adds() {\n    assert_eq!(1 + 1, 2);\n}\n",
+        );
+        let base = repo.commit("add a test");
         repo.git(&["branch", "-f", "main", &base]);
-        repo.write("README.md", "updated");
-        repo.commit("invalid header");
+        repo.write("tests/sum.rs", "\n");
+        repo.commit("drop the test");
         let output = run_nested_gate(
             &repo,
             r#"exec ./target/current "$@""#,
@@ -805,19 +860,25 @@ tool="git"
                 "--ci",
                 "--report-only",
                 "--step",
-                "commits",
+                "test-integrity",
             ],
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         let last = std::str::from_utf8(&output.stdout).unwrap().lines().last();
         let last = last.unwrap();
-        assert!(last.starts_with("verify failed: commits (1 finding); "));
+        assert!(last.starts_with("verify failed: test-integrity (1 finding); "));
         assert!(last.ends_with("; `--report-only` ends with 0"), "{last}");
         // Both passes found it.
-        assert!(base_log(&repo).contains("error[commits]: "), "{text}");
+        assert!(
+            base_log(&repo).contains("error[test-integrity]: "),
+            "{text}"
+        );
         assert!(text.contains("found by the checks of `main`"), "{text}");
-        assert!(text.contains("do not block: commits (1 finding)"), "{text}");
+        assert!(
+            text.contains("do not block: test-integrity (1 finding)"),
+            "{text}"
+        );
         assert_no_gate_history(&repo);
         assert!(repo.runner_temp_is_empty());
 
@@ -843,13 +904,13 @@ tool="git"
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
-            text.contains("stub xtask verify fast --ci --from-base --step commits"),
+            text.contains("stub xtask verify fast --ci --from-base --step test-integrity"),
             "{text}"
         );
         assert_base_fail(&text);
         assert!(
             repo.root
-                .join("target/quality-report/commits.json")
+                .join("target/quality-report/test-integrity.json")
                 .exists(),
             "the branch pass reports the core step: {text}"
         );
@@ -869,7 +930,13 @@ tool="git"
         repo.commit("add a failing step");
         let output = repo.xtask(
             &[
-                "verify", "fast", "--ci", "--step", "commits", "--step", "fmt",
+                "verify",
+                "fast",
+                "--ci",
+                "--step",
+                "test-integrity",
+                "--step",
+                "fmt",
             ],
             PULL,
         );
@@ -877,7 +944,8 @@ tool="git"
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert_eq!(
             base_log(&repo),
-            "stub xtask verify fast --ci --from-base --step commits\nPASS      planted: clean\n"
+            "stub xtask verify fast --ci --from-base --step test-integrity\n\
+             PASS      planted: clean\n"
         );
         assert!(text.contains("error[fmt]: could not start"), "{text}");
     }
@@ -917,7 +985,13 @@ tool = "git"
         let repo = budget_repo("ci-two-pass-budget", CORE, 32);
         let output = repo.xtask(
             &[
-                "verify", "fast", "--ci", "--step", "commits", "--step", "lint",
+                "verify",
+                "fast",
+                "--ci",
+                "--step",
+                "test-integrity",
+                "--step",
+                "lint",
             ],
             PULL,
         );
@@ -925,7 +999,6 @@ tool = "git"
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(base_log(&repo).contains("PASS      planted: clean"));
         for expected in [
-            "600 s",
             "error[lint]: 32 findings\n  | fault\n",
             "26 more: ",
             "lint.log",
@@ -937,15 +1010,12 @@ tool = "git"
     }
 
     #[test]
-    fn branch_reason_and_budget_fit_the_failing_ci_report() {
+    fn the_branch_reason_fits_the_failing_ci_report() {
         let repo = budget_repo("ci-branch-budget", "", 36);
         let output = repo.xtask(&["verify", "fast", "--ci", "--step", "lint"], PULL);
         let text = String::from_utf8_lossy(&output.stdout);
         assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(
-            text.contains("600 s") && text.contains("error[lint]: 36 findings\n"),
-            "{text}"
-        );
+        assert!(text.contains("error[lint]: 36 findings\n"), "{text}");
         // Six stand here. The log of the step has all of them.
         assert_eq!(text.matches("\n  | fault").count(), 6, "{text}");
         let more = "  = note: 30 more: ";
@@ -1231,7 +1301,6 @@ id='compile'
 program='cargo-probe'
 args=['check','--locked','{{packages}}']
 scope='changed-units'
-timeout_s=1
 parser='exit-code'
 measure='QM-201'
 "
@@ -1379,6 +1448,8 @@ exec git "$@"
     #[test]
     fn cargo_lock_timeout_stops_the_query_before_launch() {
         let repo = lock_project("lock-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
+        limit_run(&repo, BLOCKED_LIMIT_S);
+        repo.commit("limit the run");
         let tools = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&tools).unwrap();
         std::fs::copy(
@@ -1393,7 +1464,7 @@ exec git "$@"
         let (output, ()) = blocked_result(&repo, || (run_lock(&repo), ()));
         let text = stdout(&output);
         assert!(
-            text.contains("error[compile@first]: stopped at its time limit of 1 s"),
+            text.contains("error[compile@first]: stopped at its time limit of "),
             "{text}"
         );
         assert!(!text.contains("pinned copy ran"), "{text}");
@@ -1403,10 +1474,7 @@ exec git "$@"
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn index_inventory(name: &str, action: &str) -> Repo {
         let repo = language_inventory(name, "gate", "vitest");
-        repo.write(
-            "harness/gates.toml",
-            &format!("{HEAD}[[full]]\nid='test-lists'\ncheck='test-lists'\ntimeout_s=1\n"),
-        );
+        repo.write("harness/gates.toml", &format!("{HEAD}{LISTS}"));
         repo.write("api/cases", "same\n");
         repo.write("web/cases", "keep\ngone\n");
         let base = repo.commit("list packages");
@@ -1497,6 +1565,8 @@ esac
     #[test]
     fn inventory_timeout_interrupts_the_project_index_query() {
         let repo = index_inventory("index-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
+        limit_run(&repo, BLOCKED_LIMIT_S);
+        repo.commit("limit the run");
         program::ready_copy(
             Path::new(env!("CARGO_BIN_EXE_step-probe")),
             &repo.runner_temp.join("probe"),
@@ -1504,7 +1574,7 @@ esac
         let (output, ()) = blocked_result(&repo, || (run_index(&repo), ()));
         let text = stdout(&output);
         assert!(
-            text.contains("error[test-lists]: stopped at its time limit of 1 s"),
+            text.contains("error[test-lists]: stopped at its time limit of "),
             "{text}"
         );
     }
@@ -1610,9 +1680,9 @@ esac
         repo.commit("change head");
         let (output, dir) = run_inventory_step(&repo);
         let text = stdout(&output);
-        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert_eq!(output.status.code(), Some(0), "{text}");
         let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
-        for (evidence, word) in [(&text, "no result"), (&gate, "UNKNOWN")] {
+        for (evidence, word) in [(&text, "no result"), (&gate, "broke: ")] {
             assert!(
                 evidence.contains(word) && evidence.contains("web not compared"),
                 "{evidence}"
@@ -1623,7 +1693,10 @@ esac
     #[cfg(unix)]
     #[test]
     fn failed_head_inventory_still_compares_the_other_unit() {
-        for (stage, verdict) in [("report", "UNKNOWN"), ("gate", "FAIL")] {
+        for (stage, said, verdict) in [
+            ("report", "warning[test-lists]: ", "broke: "),
+            ("gate", "error[test-lists]: ", "FAIL"),
+        ] {
             let repo = language_inventory(&format!("failed-head-{stage}"), stage, "cat");
             repo.write("api/cases", "keep\ngone\n");
             repo.write("web/cases", "same\n");
@@ -1634,19 +1707,24 @@ esac
             repo.commit("change both packages");
             let (output, dir) = run_inventory_step(&repo);
             let text = stdout(&output);
-            assert_eq!(output.status.code(), Some(1), "{text}");
+            assert_eq!(
+                output.status.code(),
+                Some(i32::from(stage == "gate")),
+                "{text}"
+            );
             let record: serde_json::Value = serde_json::from_slice(
                 &std::fs::read(dir.join("quality/test-lists.json")).unwrap(),
             )
             .unwrap();
             assert_eq!(record["examined"], 1, "{record}");
             assert_eq!(record["findings"].as_array().unwrap().len(), 2);
+            assert!(text.contains("`gone`"), "{text}");
             let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
-            for (evidence, word) in [(&text, "error[test-lists]: "), (&gate, verdict)] {
+            for (evidence, word) in [(&text, said), (&gate, verdict)] {
                 assert!(
                     evidence.contains(word)
                         && evidence.contains("web not compared")
-                        && evidence.contains("`gone`"),
+                        && (evidence.contains("`gone`") || word == "broke: "),
                     "{evidence}"
                 );
             }
@@ -1835,10 +1913,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn blocked_inventory(name: &str, blocked: Blocked) {
         let repo = inventory(name);
-        repo.write(
-            "harness/gates.toml",
-            &format!("{HEAD}{LISTS}timeout_s={BLOCKED_LIMIT_S}\n"),
-        );
+        limit_run(&repo, BLOCKED_LIMIT_S);
         let mode = if blocked == Blocked::Pipe {
             "open_pipe"
         } else {
@@ -2010,6 +2085,7 @@ program = "sh"
 args = ["runner.sh"]
 parser = "exit-code"
 measure = "QM-38"
+report_only = true
 timeout_s = 1
 
 [[fast]]
@@ -2018,7 +2094,6 @@ program = "step-probe"
 args = ["next"]
 parser = "exit-code"
 measure = "QM-38"
-timeout_s = 1
 "#;
         let repo = workspace(name, &format!("{HEAD}{gates}"));
         repo.write("runner.sh", script);
@@ -2393,7 +2468,8 @@ exec git "$@"
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn timeout_workspace(name: &str) -> Repo {
-        let gate = |id| {
+        // Only a step that reports has a limit of its own, so the next step still runs.
+        let gate = |id, keys| {
             format!(
                 r#"[[fast]]
 id = "{id}"
@@ -2401,11 +2477,17 @@ program = "step-probe"
 args = ["{id}"]
 parser = "exit-code"
 measure = "QM-38"
-timeout_s = 1
-"#
+{keys}"#
             )
         };
-        let repo = workspace(name, &format!("{HEAD}{}{}", gate("worker"), gate("next")));
+        let repo = workspace(
+            name,
+            &format!(
+                "{HEAD}{}{}",
+                gate("worker", "report_only = true\ntimeout_s = 1\n"),
+                gate("next", "")
+            ),
+        );
         repo.write("README.md", "change\n");
         repo.commit("change");
         repo
@@ -2424,18 +2506,14 @@ timeout_s = 1
         release.lock().unwrap();
         let output = repo.xtask(args, vars);
         let text = stdout(&output);
-        assert_eq!(output.status.code(), Some(1), "{text}");
-        assert!(
-            text.contains("error[worker]: stopped at its time limit"),
-            "{text}"
-        );
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(text.contains("warning: worker: broke: "), "{text}");
         assert!(repo.root.join("held").is_file(), "{text}");
         assert!(
             repo.root.join("acquired").is_file(),
             "worker still holds the lock: {text}"
         );
-        let last = "error: verify failed: worker (time limit); 1 check passed in ";
-        assert!(text.contains(last), "{text}");
+        assert!(text.contains("\nverify passed: 1 check in "), "{text}");
     }
 
     #[test]
@@ -2558,12 +2636,19 @@ timeout_s = 1
         repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
         repo.commit("add the core step on the branch");
         let output = repo.xtask(
-            &["verify", "fast", "--ci", "--from-base", "--step", "commits"],
+            &[
+                "verify",
+                "fast",
+                "--ci",
+                "--from-base",
+                "--step",
+                "test-integrity",
+            ],
             PULL,
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(2), "{text}");
-        assert!(text.contains("no such check: `commits`"), "{text}");
+        assert!(text.contains("no such check: `test-integrity`"), "{text}");
         assert!(output.stdout.is_empty(), "{text}");
     }
 
@@ -2675,7 +2760,13 @@ timeout_s = 1
         repo.commit("add a step that writes a marker");
         let output = repo.xtask(
             &[
-                "verify", "fast", "--ci", "--step", "commits", "--step", "fmt",
+                "verify",
+                "fast",
+                "--ci",
+                "--step",
+                "test-integrity",
+                "--step",
+                "fmt",
             ],
             PULL,
         );
@@ -2691,11 +2782,14 @@ timeout_s = 1
         let quality = repo.root.join("target");
         assert!(quality.join("quality").join("fmt.json").exists(), "{text}");
         assert!(
-            !quality.join("quality").join("commits.json").exists(),
+            !quality.join("quality").join("test-integrity.json").exists(),
             "{text}"
         );
         assert!(
-            quality.join("quality-report").join("commits.json").exists(),
+            quality
+                .join("quality-report")
+                .join("test-integrity.json")
+                .exists(),
             "{text}"
         );
     }
@@ -3101,6 +3195,241 @@ fi"#,
         assert!(!text.contains("merge-base run: "), "{text}");
     }
 
+    const ONE_TEST: &str = "#[test]\nfn adds() {\n    assert_eq!(1 + 1, 2);\n}\n";
+
+    const TEST_ROW: &str = "version = 1\n[[row]]\nqm = \"QM-38\"\nstep = \"test\"\ntier = \"fast\"\n\
+                            mode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\n\
+                            direction = \"down\"\ntool = \"cargo-nextest\"\n";
+
+    /// The crates `base`, `other` and `user`, which depends on `base`, and the branch `feat/x`.
+    /// Only `other` has a test.
+    fn three_crates(name: &str, gates: &str) -> Repo {
+        let repo = Repo::new(name);
+        repo.write(
+            "Cargo.toml",
+            "[workspace]\nresolver = \"2\"\nmembers = [\"base\", \"other\", \"user\"]\n",
+        );
+        let mut lock = "version = 4\n".to_owned();
+        for (member, uses) in [("base", ""), ("other", ""), ("user", "base")] {
+            let head = format!("[package]\nname = \"{member}\"\nversion = \"0.1.0\"\n");
+            let (needs, locked) = match uses {
+                "" => (String::new(), String::new()),
+                uses => (
+                    format!("[dependencies]\n{uses} = {{ path = \"../{uses}\" }}\n"),
+                    format!("dependencies = [\n \"{uses}\",\n]\n"),
+                ),
+            };
+            let manifest = format!("{head}edition = \"2021\"\n{needs}");
+            repo.write(&format!("{member}/Cargo.toml"), &manifest);
+            repo.write(&format!("{member}/src/lib.rs"), "");
+            let head = head.replace("[package]", "[[package]]");
+            lock = format!("{lock}\n{head}{locked}");
+        }
+        repo.write("Cargo.lock", &lock);
+        repo.write("other/src/lib.rs", ONE_TEST);
+        repo.write("harness/gates.toml", &format!("{HEAD}{gates}"));
+        repo.write("harness/quality.toml", TEST_ROW);
+        repo.write(
+            "harness/project.toml",
+            "version = 1\n[harness]\ncrate_dir = ''\ncrate = ''\n",
+        );
+        repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
+        write_maps(&repo);
+        repo.git(&["init", "--quiet", "--template="]);
+        repo.commit("base");
+        repo.git(&["switch", "--quiet", "-c", "feat/x"]);
+        repo
+    }
+
+    /// A pull request runs the tests of the crates that it changed and of their users. A push to
+    /// the default branch runs those of all crates, once, also in an older project that has a
+    /// second step for all.
+    #[test]
+    fn a_push_to_the_default_branch_tests_every_crate_once() {
+        let test = |id: &str, tier: &str, packages: &str| {
+            format!(
+                "[[{tier}]]\nid = \"{id}\"\nprogram = \"sh\"\nscope = \"changed-crates\"\n\
+                 args = [\"-c\", 'echo \"$@\" >> target/tested', \"sh\", \"{packages}\"]\n\
+                 parser = \"exit-code\"\nmeasure = \"QM-05\"\n"
+            )
+        };
+        let one = test("test", "fast", "{packages}");
+        let all =
+            test("test-all", "full", "--workspace").replace("scope = \"changed-crates\"\n", "");
+        for (name, gates) in [
+            ("push_tests_all", one.clone()),
+            ("push_tests_all_old", format!("{one}{all}")),
+        ] {
+            let repo = three_crates(name, &gates);
+            repo.write("base/src/lib.rs", "//! Changed.\n");
+            repo.commit("feat: change one crate");
+
+            let preview = prepare_preview(&repo);
+            let tested = || std::fs::read_to_string(repo.root.join("target/tested")).unwrap();
+            let run = ["verify", "--ci"];
+            let pull = run_preview(
+                &repo,
+                "pull_request",
+                &preview,
+                Some("example/project"),
+                &run,
+            );
+            assert_eq!(pull.status.code(), Some(0), "{}", stdout(&pull));
+            assert_eq!(tested(), "-p base -p user\n");
+
+            std::fs::remove_file(repo.root.join("target/tested")).unwrap();
+            repo.git(&["update-ref", "refs/remotes/origin/main", &preview]);
+            repo.write(
+                "target/event.json",
+                "{\"repository\": {\"default_branch\": \"main\"}}",
+            );
+            let event = repo.root.join("target/event.json");
+            let push = repo.xtask(
+                &run,
+                &[
+                    ("GITHUB_EVENT_NAME", "push"),
+                    ("GITHUB_REF", "refs/heads/main"),
+                    ("GITHUB_SHA", &preview),
+                    ("GITHUB_EVENT_PATH", event.to_str().unwrap()),
+                ],
+            );
+            assert_eq!(push.status.code(), Some(0), "{}", stdout(&push));
+            assert_eq!(tested(), "-p base -p other -p user\n");
+        }
+    }
+
+    /// `cargo nextest` ends with 4 when the crates it was given have no test.
+    #[test]
+    fn a_changed_crate_without_a_test_is_a_note_while_others_have_some() {
+        let gates = "[[fast]]\nid = \"test\"\nprogram = \"sh\"\nscope = \"changed-crates\"\n\
+                     args = [\"-c\", \"echo 'error: no tests to run' >&2; exit 4\", \"sh\", \
+                     \"{packages}\"]\n";
+        let repo = three_crates("crate_without_a_test", gates);
+        let run = |files: &[(&str, &str)]| {
+            repo.git(&["switch", "--quiet", "feat/x"]);
+            for (path, text) in files {
+                repo.write(path, text);
+            }
+            repo.commit("feat: change a crate");
+            let preview = prepare_preview(&repo);
+            let name = Some("example/project");
+            let output = run_preview(&repo, "pull_request", &preview, name, &["verify", "--ci"]);
+            (output.status.code(), stdout(&output))
+        };
+        let (code, text) = run(&[("base/src/lib.rs", "//! Changed.\n")]);
+        assert_eq!(code, Some(0), "{text}");
+        let note = "did not run: test (`base` and `user` have no test; others of this check do)";
+        assert!(text.contains(note), "{text}");
+
+        // A test that is there and did not run is no crate without a test.
+        let ignored = ONE_TEST.replace("#[test]", "#[test]\n#[ignore]");
+        let (still, unseen) = run(&[("base/src/lib.rs", &ignored)]);
+        assert_eq!(still, Some(1), "{unseen}");
+        assert!(unseen.contains("no tests to run"), "{unseen}");
+
+        // The last test of the project goes.
+        let gone = [
+            ("base/src/lib.rs", ""),
+            ("other/src/lib.rs", "// #[test]\n"),
+        ];
+        let (red, none) = run(&gone);
+        assert_eq!(red, Some(1), "{none}");
+        assert!(none.contains("no tests to run"), "{none}");
+    }
+
+    /// Only a test that the same step can run excuses a crate without one. Else all tests of a
+    /// workspace could go while a test that no step runs keeps CI green.
+    #[test]
+    fn a_test_that_the_step_cannot_run_excuses_nothing() {
+        let gates = "[[fast]]\nid = \"test\"\nprogram = \"sh\"\nscope = \"changed-crates\"\n\
+                     args = [\"-c\", \"echo 'error: no tests to run' >&2; exit 4\", \"sh\", \
+                     \"{packages}\"]\n";
+        let ignored = ONE_TEST.replace("#[test]", "#[test]\n#[ignore]");
+        let python = "def test_x():\n    assert True\n";
+        let own_crate = "[package]\nname = \"left-out\"\nversion = \"0.1.0\"\n[workspace]\n";
+        let gone = ("other/src/lib.rs", "");
+        let all = ("user/src/lib.rs", "//! Changed.\n");
+        let base = ("base/src/lib.rs", "//! Changed.\n");
+        for (name, files) in [
+            // Every crate changed, and none has a test.
+            ("python", vec![gone, base, all, ("tools/test_x.py", python)]),
+            // The one crate with a test lost it. What is left is in no crate, in another
+            // language, in a crate that the workspace leaves out, or turned off.
+            ("root", vec![gone, ("tools/test_x.py", python)]),
+            (
+                "language",
+                vec![gone, ("base/test_x.py", python), ("base/a.rs", "")],
+            ),
+            ("stray", vec![gone, ("tools/a.rs", ONE_TEST)]),
+            (
+                "left_out",
+                vec![
+                    gone,
+                    ("user/fuzz/Cargo.toml", own_crate),
+                    ("user/fuzz/src/lib.rs", ONE_TEST),
+                ],
+            ),
+        ] {
+            let repo = three_crates(&format!("no_excuse_{name}"), gates);
+            for (path, text) in files {
+                repo.write(path, text);
+            }
+            repo.commit("feat: take the tests out");
+            let preview = prepare_preview(&repo);
+            let of = Some("example/project");
+            let output = run_preview(&repo, "pull_request", &preview, of, &["verify", "--ci"]);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(1), "{name}: {text}");
+            assert!(text.contains("no tests to run"), "{name}: {text}");
+        }
+
+        // `user` changes, and the only other test is turned off.
+        let repo = three_crates("no_excuse_ignored", gates);
+        repo.git(&["switch", "--quiet", "main"]);
+        repo.write("other/src/lib.rs", &ignored);
+        repo.commit("test: turn it off");
+        repo.git(&["switch", "--quiet", "-C", "feat/x"]);
+        repo.write("user/src/lib.rs", "//! Changed.\n");
+        repo.commit("feat: change a crate");
+        let preview = prepare_preview(&repo);
+        let of = Some("example/project");
+        let output = run_preview(&repo, "pull_request", &preview, of, &["verify", "--ci"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    }
+
+    /// A failing test does not pass because its check goes with it. Another check for the same tests
+    /// can take its place.
+    #[test]
+    fn a_change_cannot_take_out_the_only_check_of_the_tests() {
+        let step = |id: &str, program: &str, script: &str| {
+            format!(
+                "[[fast]]\nid = \"{id}\"\nprogram = \"{program}\"\nargs = [\"-c\", \"{script}\"]\n\
+                 parser = \"exit-code\"\nmeasure = \"QM-05\"\n"
+            )
+        };
+        let lint = step("lint", "sh", "true");
+        let red = step("test", "sh", "true || cargo test; exit 1");
+        let green = step("unit-tests", "sh", "true || cargo nextest run");
+        let all = ["verify", "--ci"];
+        let job = ["verify", "--ci", "--skip", "lint"];
+        for (name, after, args, code) in [
+            ("gone", String::new(), &all[..], 1),
+            ("gone_in_jobs", String::new(), &job[..], 1),
+            ("replaced", green, &all[..], 0),
+        ] {
+            let repo = three_crates(&format!("test_step_{name}"), &format!("{lint}{red}"));
+            repo.write("harness/gates.toml", &format!("{HEAD}{lint}{after}"));
+            repo.commit("chore: change the checks");
+            let preview = prepare_preview(&repo);
+            let of = Some("example/project");
+            let output = run_preview(&repo, "pull_request", &preview, of, args);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(code), "{name}: {text}");
+            let says = "error[tests]: no check runs the tests of the project";
+            assert_eq!(text.contains(says), code == 1, "{name}: {text}");
+        }
+    }
+
     #[test]
     fn schedule_reads_the_default_branch_from_github_ref() {
         let repo = default_tip("schedule_reads_the_default_branch_from_github_ref");
@@ -3300,7 +3629,7 @@ fi"#,
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(text.contains("merge-base build: "), "{text}");
         assert!(
-            text.contains("stub xtask verify fast --ci --from-base --step commits"),
+            text.contains("stub xtask verify fast --ci --from-base --step test-integrity"),
             "{text}"
         );
         assert_base_fail(&text);

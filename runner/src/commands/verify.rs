@@ -22,6 +22,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::checks::inventory_checkout::BaseCheckout;
 use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn, ReadingCell};
 use crate::commands::Report;
 use crate::config::gates::{Action, GatesFile, Step};
@@ -37,7 +38,7 @@ use crate::verify::plan::{
 use crate::verify::render::{self, Ending, Row, RowKind, StepEnd};
 use crate::verify::run_step::{self, ProgramSpec};
 use crate::verify::{GateRecord, base, build_folder, crates, logs, packages};
-use crate::{git, repo, snapshot};
+use crate::{git, repo, snapshot, together};
 
 mod asking;
 mod base_run;
@@ -71,6 +72,8 @@ use head_policy::HeadPolicy;
 
 mod junit;
 mod link_locations;
+mod lost_tests;
+mod no_tests;
 pub(super) mod one;
 use one::Form;
 
@@ -96,7 +99,8 @@ pub(crate) mod runner_pin;
 
 mod step_log;
 mod step_time;
-pub use step_time::StepTime;
+mod tree;
+pub use step_time::{Cut, StepTime};
 mod text;
 
 mod outcome;
@@ -124,9 +128,8 @@ const NO_VCS_NOTE: &str = "advisory: no VCS";
 /// How many log lines a failure with no parsed diagnostic prints.
 const TAIL_LINES: usize = 20;
 
-/// The kill limit of a program step with no `timeout_s`. The loader requires one, so this is
-/// only a floor for the type.
-const MAX_TIMEOUT: Duration = Duration::from_secs(3600);
+/// The limit of a step when neither the step nor the run gives one.
+const MAX_TIMEOUT: Duration = Duration::from_secs(crate::config::gates::MAX_RUN_LIMIT_S as u64);
 
 /// How the rows of a run count: `--report-only` makes every row a `REPORT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +161,7 @@ enum Level {
 /// The parsed command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Options {
-    /// The tier to run. The steps of [`Form::One`] run as the fast tier.
+    /// The tier to run. The steps of [`Form::One`] and [`Form::Whole`] run as the fast tier.
     tier: Tier,
     form: Form,
     staged: bool,
@@ -272,6 +275,9 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
             other => return Err(unknown_option(other)),
         }
     }
+    if options.ci && options.form == Form::One {
+        options.form = Form::Whole;
+    }
     if !options.filter.is_empty() && !options.skip.is_empty() {
         return Err(usage("use `--step` or `--skip`, not both"));
     }
@@ -357,8 +363,11 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         let root = root
             .or_else(git::known_checkout)
             .or_else(|| repo::toplevel().ok());
+        let mut text = message::stopped(&error, root.as_deref());
+        let pin = root.as_deref().and_then(runner_pin::warning_at);
+        text.warnings.extend(pin);
         Ok(Report {
-            lines: message::stopped(&error, root.as_deref()).lines(),
+            lines: text.lines(),
             code: error.exit_code(),
         })
     })
@@ -374,32 +383,39 @@ fn start(args: &[String]) -> Result<Report, HarnessError> {
     {
         return workspace::run(&root, args);
     }
-    let mut options = parse_options(args)?;
+    let options = parse_options(args)?;
     let root = repo::toplevel()?;
+    git::reader::serve(&root);
+    let done = start_at(&root, options);
+    git::reader::stop();
+    done
+}
+
+/// [`start`] in the checkout at `root`.
+fn start_at(root: &Path, mut options: Options) -> Result<Report, HarnessError> {
     // A local run waits for another local run in this checkout, because both rebuild the
     // same test fixtures under `target/`. CI runs never share a checkout, and the CI
     // merge-base run starts a nested `verify`, so CI takes no lock.
     let _lock = if options.ci {
         None
     } else {
-        Some(run_lock::acquire(&root)?)
+        Some(run_lock::acquire(root)?)
     };
     let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     if options.ci && event::is_pull_request(&vars) {
-        let pr = PrInputs::read(&root, &vars, options.level)?;
-        pr.check_pin(&root)?;
+        let pr = PrInputs::read(root, &vars, options.level)?;
         options.pr = Some(pr);
-    } else if options.ci {
-        let base = event::base_ref(&vars);
-        runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
     }
     let started = Instant::now();
-    if options.level == Level::Top
+    let mut done = if options.level == Level::Top
         && let Some(pr) = &options.pr
     {
-        return base_run::run(&root, &options, pr, &vars, started).map(|done| done.report());
-    }
-    run_recorded(&root, &options, &vars, started).map(|done| done.report())
+        base_run::run(root, &options, pr, &vars, started)?
+    } else {
+        run_recorded(root, &options, &vars, started)?
+    };
+    done.text.warnings.extend(runner_pin::warning_at(root));
+    Ok(done.report())
 }
 
 /// What the run reads before it plans.
@@ -417,7 +433,7 @@ struct Inputs {
     copy: DefaultCopy,
     merge_base: Option<String>,
     /// Keep the reviewed revision even when HEAD equals the base and scope expands.
-    deadline_base: Option<String>,
+    local_base: Option<String>,
     /// A local checkout at the trusted tip can still lose a configured input.
     /// Keep its commit for `uses` only. Scope selection must still cover every crate.
     local_tip: Option<String>,
@@ -437,28 +453,9 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn limit(
-        &self,
-        root: &Path,
-        options: &Options,
-        policy: &Project,
-    ) -> Result<Option<Duration>, HarnessError> {
-        // A named step can come from the full tier, which has no deadline.
-        if options.tier != Tier::Fast || options.names_steps() {
-            return Ok(None);
-        }
-        let seconds = match (self.merge_base.as_ref(), self.deadline_base.as_deref()) {
-            (None, Some(base)) => {
-                Project::load_trusted(root, Some(base), &self.project)?.fast_deadline_s()
-            }
-            _ => policy.fast_deadline_s(),
-        };
-        Ok(Some(Duration::from_secs(u64::from(seconds))))
-    }
-
     /// What judges the open edits when `HEAD` is the merge base, else `None`.
     fn head_policy(&self, root: &Path) -> Result<Option<HeadPolicy>, HarnessError> {
-        let base = self.deadline_base.as_deref();
+        let base = self.local_base.as_deref();
         let head = base.filter(|_| self.history == History::LocalTip);
         head.map(|head| HeadPolicy::read(root, head, &self.project))
             .transpose()
@@ -536,14 +533,18 @@ fn read_inputs(
     };
     plan::check_history(place, copy.baseline(), found.as_deref())?;
     let merge_base = effective_merge_base(root, found.clone(), options.pr.as_ref())?;
-    let changed = changed_of(root, options, first_run.as_deref(), merge_base.as_deref())?;
+    // Cargo and Git do not need the answer of each other.
+    let (workspace, changed) = together::both(
+        || packages::workspace_packages(root, &project),
+        || changed_of(root, options, first_run.as_deref(), merge_base.as_deref()),
+    );
+    let (changed, workspace) = (changed?, workspace?);
     let bases = (found.as_deref(), merge_base.as_deref());
     let (history, change_base) = history_of(place, bases, tip.as_deref(), &changed);
     // An unchanged tree file is the merge base's copy. A step it holds that the default tip
     // removed is no branch-added step.
     let gates_path = Path::new("harness").join("gates.toml");
     let tree_file = tree_file.filter(|_| changed.contains(&gates_path));
-    let workspace = packages::workspace_packages(root, &project)?;
     let packages = select_packages(
         (root, &workspace),
         options.crates,
@@ -551,11 +552,7 @@ fn read_inputs(
         &changed,
         &project,
     );
-    let lib_packages = workspace
-        .iter()
-        .filter(|krate| krate.has_lib && packages.contains(&krate.name))
-        .map(|krate| krate.name.clone())
-        .collect();
+    let lib_packages = libraries(&workspace, &packages);
     Ok(Inputs {
         snapshot: None,
         workspace,
@@ -565,7 +562,7 @@ fn read_inputs(
         name,
         copy,
         merge_base,
-        deadline_base: found.or_else(|| tip.clone()),
+        local_base: found.or_else(|| tip.clone()),
         local_tip: if place == Place::Local { tip } else { None },
         history,
         place,
@@ -707,11 +704,7 @@ fn read_inputs_no_vcs(
     } else {
         packages::changed_packages(root, &project, &workspace, &changed)
     };
-    let lib_packages = workspace
-        .iter()
-        .filter(|krate| krate.has_lib && packages.contains(&krate.name))
-        .map(|krate| krate.name.clone())
-        .collect();
+    let lib_packages = libraries(&workspace, &packages);
     Ok(Inputs {
         snapshot: Some(taken),
         workspace,
@@ -721,7 +714,7 @@ fn read_inputs_no_vcs(
         branch,
         quality,
         merge_base: None,
-        deadline_base: None,
+        local_base: None,
         local_tip: None,
         history: if recover {
             History::RecoverSnapshot
@@ -762,7 +755,7 @@ fn plan_run(
     filter: &[String],
 ) -> Result<Vec<PlannedStep>, HarnessError> {
     match options.form {
-        Form::Tier => plan_files(
+        Form::Tier | Form::Whole => plan_files(
             (root, inputs, options),
             (&inputs.branch, inputs.copy.baseline(), CHECKS),
             filter,
@@ -851,6 +844,7 @@ fn selected_inputs(
     vars: &[(OsString, OsString)],
 ) -> Result<Inputs, HarnessError> {
     let mut inputs = read_inputs(root, options, vars)?;
+    one::select_whole(options, &mut inputs)?;
     one::select_units(options, &mut inputs);
     Ok(inputs)
 }
@@ -907,18 +901,22 @@ fn run_view(
     let Some(filter) = run_filter(options, &inputs) else {
         return Ok(no_base_step());
     };
-    let mut planned = with_shard(plan_run(root, &inputs, options, &filter)?, options.shard)?;
-    mark_unavailable(&mut planned, inputs.place, vars);
-    check_parsers(&planned, PARSERS)?;
+    let mut planned = planned_steps(root, &inputs, (options, &filter), vars)?;
     let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
+    // Git looks at the files while the tools say their versions.
+    let status = (vcs == Vcs::Git && !options.staged)
+        .then(|| git::start_status(source))
+        .transpose()?;
     let pinning = pin_policy(options, vars);
     let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
-    let limit = inputs.limit(root, options, &policy)?;
+    let limit = Some(Duration::from_secs(inputs.project.run_limit_s().into()));
     let runtime = pins::Runtime::new(path_var(vars), limit, started, inputs.place);
-    let unpinned = pins::check(root, tools_root, &planned, pinning, &runtime)?;
+    let reports = |step: &Step| render::only_reports(step, &inputs.quality);
+    let folders = (root, tools_root);
+    let unpinned = pins::check_all(folders, &mut planned, pinning, &runtime, reports)?;
     let records = records_of(source, root, &inputs.project)?;
     crate::verify::cancellation::check()?;
-    let measured = start_records(&records, options, vcs)?;
+    let measured = start_records(&records, options, (vcs, status))?;
     let run_dir = logs::create_run(source, SystemTime::now())?;
     let expansion = expansion(
         root,
@@ -974,6 +972,22 @@ fn run_view(
     Ok(done)
 }
 
+/// The steps of the run with their verdicts, before the pins of their tools are read.
+fn planned_steps(
+    root: &Path,
+    inputs: &Inputs,
+    (options, filter): (&Options, &[String]),
+    vars: &[(OsString, OsString)],
+) -> Result<Vec<PlannedStep>, HarnessError> {
+    let mut planned = with_shard(plan_run(root, inputs, options, filter)?, options.shard)?;
+    if options.form == Form::Whole && options.filter.is_empty() {
+        one::skip_repeats(&mut planned);
+    }
+    mark_unavailable(&mut planned, inputs.place, vars);
+    check_parsers(&planned, PARSERS)?;
+    Ok(planned)
+}
+
 /// Keeps the passes of the run. Returns what the user must know about it.
 fn save_passes(reuse: Reuse<'_>) -> Option<String> {
     let kept = reuse.save();
@@ -1003,13 +1017,17 @@ fn execute_plan(
     (measured, staged): ((Option<String>, bool), Option<&git::staged::Snapshot>),
 ) -> Result<Outcome, HarnessError> {
     let expanded = per_unit::split(run);
-    let over = over_budget(run.deadline, &expanded);
     let links = if options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate {
         link_locations::Console::Positions
     } else {
         link_locations::Console::Tail
     };
     let result = run_steps_in(run, records, &expanded, links)?;
+    // Git looks at the tree for the last lines while the run reads what the steps found.
+    if let Some(reuse) = run.reuse {
+        reuse.look_again();
+    }
+    let status = ledger_rows::start_status(records.root, options);
     write_timing(run.run_dir, options.tier, &result)?;
     let first_run = inputs.first_run.as_deref();
     if options.rows == Rows::ReportOnly {
@@ -1019,6 +1037,7 @@ fn execute_plan(
         // it, and its records stay in `target/quality-report/`.
         let not_run = one::not_run(options, run.planned, &result.rows);
         let mut text = text::of_rows(run.run_dir, options, &result.rows, (&not_run, first_run));
+        text::add_removed(&mut text, run.planned);
         text.warnings.extend(old_pass_stays(forgotten));
         text.verdict.wall = run.started.elapsed();
         if options.base_result.is_none() {
@@ -1029,6 +1048,7 @@ fn execute_plan(
     }
     let mut rows = result.rows;
     rows.extend(unchecked_row(run.root, options, inputs, &rows)?);
+    rows.extend(lost_tests_row(run.root, options, inputs)?);
     if let Some(view) = staged
         && !view.unchanged(records.root)?
     {
@@ -1044,13 +1064,13 @@ fn execute_plan(
         text.warnings.extend(old_pass_stays(forgotten));
     }
     let taken = inputs.snapshot.as_ref();
-    let (code, note) = end_gate_run((records, options), run, rows, taken, measured)?;
+    let (code, note) = end_gate_run((records, options), run, rows, taken, (measured, status))?;
     text.notes.extend(note);
-    if over.is_some() || run.root != records.root {
+    if run.root != records.root {
         let copy = "used a private copy of the index without local build folders";
-        let copy = (run.root != records.root).then(|| copy.to_owned());
-        text.notes.extend(copy.into_iter().chain(over));
+        text.notes.push(copy.to_owned());
     }
+    text.notes.extend(limit_note(run.deadline, &result.walls));
     text.notes.extend(target_note(options, inputs));
     text.notes.extend(key_notes(records.root, run.planned));
     text.notes.extend(reused_note(&result.walls));
@@ -1058,6 +1078,11 @@ fn execute_plan(
         let ci_is_down = ci_is_down(inputs.place, run.parent_env);
         let left_out = one::left_out(run.root, inputs, options, (run.planned, ci_is_down))?;
         add_left_out(&mut text, left_out);
+    }
+    text::add_removed(&mut text, run.planned);
+    if !options.partial() && options.tier != Tier::Scheduled && !inputs.from_base {
+        let files = unchecked::outside(run.root, &inputs.branch, &inputs.changed);
+        text::add_outside(&mut text, &files);
     }
     text.verdict.wall = run.started.elapsed();
     if options.base_result.is_none() {
@@ -1160,6 +1185,59 @@ fn unchecked_row(
     }
 }
 
+/// The row for tests that no check runs any more, when the change edits the gates file. The first of
+/// several CI jobs skips the steps of the others and says it for all.
+fn lost_tests_row(
+    root: &Path,
+    options: &Options,
+    inputs: &Inputs,
+) -> Result<Option<Row>, HarnessError> {
+    const GATES_FILE: &str = "harness/gates.toml";
+    let is_whole = options.filter.is_empty()
+        && options.shard.is_none()
+        && options.selection == Selection::Tier
+        && options.tier != Tier::Scheduled;
+    let edits = inputs
+        .changed
+        .iter()
+        .any(|path| path == Path::new(GATES_FILE));
+    let base = inputs
+        .merge_base
+        .as_deref()
+        .or(inputs.local_base.as_deref());
+    let (true, true, false, Some(base)) = (is_whole, edits, inputs.from_base, base) else {
+        return Ok(None);
+    };
+    let Some(text) = git::show(root, base, GATES_FILE)? else {
+        return Ok(None);
+    };
+    lost_tests::row(root, &GatesFile::from_toml(&text)?, &inputs.branch)
+}
+
+/// What the time limit of the run stopped, and what did not run after it.
+fn limit_note(limit: Option<Duration>, steps: &[StepTime]) -> Option<String> {
+    let named = |cut: Cut| -> Vec<&str> {
+        let steps = steps.iter().filter(|step| step.cut == Some(cut));
+        steps.map(|step| step.step.as_str()).collect()
+    };
+    let parts = [
+        ("stopped", named(Cut::Stopped)),
+        ("did not run", named(Cut::NotStarted)),
+    ];
+    let parts: Vec<String> = parts
+        .into_iter()
+        .filter(|(_, ids)| !ids.is_empty())
+        .map(|(what, ids)| format!("; {what}: {}", ids.join(", ")))
+        .collect();
+    (!parts.is_empty()).then(|| {
+        format!(
+            "the run reached its time limit of {} s{}",
+            limit.unwrap_or_default().as_secs(),
+            parts.concat()
+        )
+    })
+}
+
 /// Names the steps whose recorded pass stood in for a run.
 fn reused_note(steps: &[StepTime]) -> Option<String> {
     let reused: Vec<&str> = steps
@@ -1175,59 +1253,6 @@ fn reused_note(steps: &[StepTime]) -> Option<String> {
     })
 }
 
-/// The planned budget of a fast run when it passes the deadline (ruling R-19).
-fn over_budget(limit: Option<Duration>, planned: &[per_unit::Invocation<'_>]) -> Option<String> {
-    let seconds = limit?.as_secs();
-    let total = planned_budget(planned);
-    (total > seconds).then(|| budget_note(total, seconds, &largest_steps(planned)))
-}
-
-/// Up to two configured steps with the largest totals (N x `timeout_s`), ties in plan order.
-/// A step ID has no length limit, so the count keeps the note short. No unit name appears.
-fn largest_steps(planned: &[per_unit::Invocation<'_>]) -> String {
-    let mut groups: Vec<(&str, u64, u64)> = Vec::new();
-    for entry in planned.iter().map(|invocation| &invocation.planned) {
-        let (Verdict::Run, Some(timeout)) = (&entry.verdict, entry.step.timeout_s) else {
-            continue;
-        };
-        let id = entry
-            .step
-            .id
-            .split_once('@')
-            .map_or(&*entry.step.id, |(id, _)| id);
-        match groups.iter_mut().find(|group| group.0 == id) {
-            Some(group) => group.1 += 1,
-            None => groups.push((id, 1, u64::from(timeout))),
-        }
-    }
-    groups.sort_by_key(|&(_, count, timeout)| std::cmp::Reverse(count * timeout));
-    let named: Vec<String> = groups
-        .iter()
-        .take(2)
-        .map(|(id, count, timeout)| format!("{id} {count} x {timeout} s"))
-        .collect();
-    named.join(", ")
-}
-
-/// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
-fn planned_budget(planned: &[per_unit::Invocation<'_>]) -> u64 {
-    planned
-        .iter()
-        .map(|invocation| &invocation.planned)
-        .filter(|entry| entry.verdict == Verdict::Run)
-        .filter_map(|entry| entry.step.timeout_s)
-        .map(u64::from)
-        .sum()
-}
-
-/// The sum of the limits can exceed the deadline even on a short run (R-19).
-fn budget_note(total: u64, seconds: u64, largest: &str) -> String {
-    format!(
-        "the time limits of these checks are {total} s together, over the {seconds} s of the run; \
-         largest: {largest}; timing.json has the real times"
-    )
-}
-
 /// Ends a gate run: the core steps of a merge-base run as reports, the completed gate
 /// ([`finish_run`]), then the ledger records ([`ledger_rows`]).
 fn end_gate_run(
@@ -1235,11 +1260,11 @@ fn end_gate_run(
     run: &RunInput<'_>,
     rows: Vec<Row>,
     taken: Option<&snapshot::Snapshot>,
-    (head, clean): (Option<String>, bool),
+    (measured, status): ((Option<String>, bool), Option<git::Started>),
 ) -> Result<(ExitCode, Option<String>), HarnessError> {
     let rows = core_as_reports(rows, &options.core_reports);
-    let done = finish_run((records, options), run.run_dir, &rows, taken, (head, clean))?;
-    ledger_rows::record_run(records, options, run, &rows);
+    let done = finish_run((records, options), run.run_dir, &rows, taken, measured)?;
+    ledger_rows::record_run(records, options, run, &rows, status);
     crate::verify::cancellation::check()?;
     Ok(done)
 }
@@ -1356,13 +1381,12 @@ fn core_as_reports(rows: Vec<Row>, core: &[String]) -> Vec<Row> {
 fn start_records(
     records: &RecordPaths<'_>,
     options: &Options,
-    vcs: Vcs,
+    (vcs, status): (Vcs, Option<git::Started>),
 ) -> Result<(Option<String>, bool), HarnessError> {
-    let root = records.root;
-    let (head, clean) = match vcs {
-        Vcs::Git if options.staged => (git::commit_of(root, "HEAD")?, false),
-        Vcs::Git => git::head_and_clean(root)?,
-        Vcs::None => (None, false),
+    let (head, clean) = match (vcs, status) {
+        (Vcs::Git, Some(status)) => git::head_and_clean_of(status)?,
+        (Vcs::Git, None) => (git::commit_of(records.root, "HEAD")?, false),
+        (Vcs::None, _) => (None, false),
     };
     if let Some(pr) = &options.pr
         && vcs == Vcs::Git
@@ -1443,6 +1467,7 @@ fn as_report(row: Row) -> Row {
         kind @ (RowKind::Pass
         | RowKind::Fail
         | RowKind::Unknown
+        | RowKind::Missing
         | RowKind::Defer
         | RowKind::Skip
         | RowKind::GateDiff) => {
@@ -1516,6 +1541,13 @@ fn approval_of(
     } else {
         ci_approval::read_head(root, vars, event)
     }
+}
+
+/// Those of `packages` that have a library.
+fn libraries(workspace: &[crates::Crate], packages: &[String]) -> Vec<String> {
+    let names = workspace.iter().filter(|krate| krate.has_lib);
+    let names = names.map(|krate| krate.name.clone());
+    names.filter(|name| packages.contains(name)).collect()
 }
 
 /// Select all packages on request or without a merge base. Otherwise use the change set.
@@ -1633,7 +1665,10 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
 }
 
 fn skipped_record(planned: &PlannedStep) -> StepRecord {
-    let is_lost = matches!(planned.verdict, Verdict::Lost(_) | Verdict::CiUnavailable);
+    let is_lost = matches!(
+        planned.verdict,
+        Verdict::Lost(_) | Verdict::CiUnavailable | Verdict::Broken(_) | Verdict::Missing(_)
+    );
     let state = if is_lost {
         crate::record::StepState::Unknown
     } else {
@@ -1647,12 +1682,15 @@ fn run_one(
     input: &RunInput<'_>,
     invocation: &per_unit::Invocation<'_>,
     (folders, turn): (&expansion::Folders<'_>, Turn<'_, '_, '_>),
-    left: Option<Duration>,
+    (left, checkout): (Option<Duration>, Option<BaseCheckout>),
     mut output: step_log::StepLog,
 ) -> Result<Ended, HarnessError> {
     let step = &invocation.planned.step;
     let begun = Instant::now();
-    let mut check = checks::CheckRun::default();
+    let mut check = checks::CheckRun {
+        checkout,
+        ..checks::CheckRun::default()
+    };
     let mut ran = None;
     let mut pass_key = None;
     let ending = match (&step.action, left) {
@@ -1661,7 +1699,7 @@ fn run_one(
             drop(turn);
             check.deadline = builtin::check_deadline(
                 (input.started, input.deadline),
-                (begun, step.timeout_s),
+                (begun, own_limit(step, input.quality)),
                 input.place,
             );
             builtin::run_check(input, id, &output.path, &mut check)?
@@ -1688,8 +1726,8 @@ fn run_one(
         }
     };
     let ending = past_deadline(input, ending, &output.path)?;
-    let deadline_before_start = matches!(ending, Ending::DeadlineBeforeStart { .. });
-    let wall = if deadline_before_start {
+    let cut = cut_of(input, &ending);
+    let wall = if cut == Some(Cut::NotStarted) {
         Duration::ZERO
     } else {
         begun.elapsed()
@@ -1719,18 +1757,31 @@ fn run_one(
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
             reused: false,
-            deadline_before_start,
+            cut,
         },
         record,
-        timed_out: matches!(ending, Ending::TimedOut { .. }),
     })
+}
+
+/// What the limit of the run did to a step.
+fn cut_of(input: &RunInput<'_>, ending: &Ending) -> Option<Cut> {
+    let is_over = input
+        .deadline
+        .is_some_and(|limit| input.started.elapsed() >= limit);
+    match ending {
+        Ending::DeadlineBeforeStart { .. } => Some(Cut::NotStarted),
+        Ending::TimedOut { .. } if is_over => Some(Cut::Stopped),
+        Ending::TimedOut { .. } | Ending::Checked(_) | Ending::Exited { .. } | Ending::Fault(_) => {
+            None
+        }
+    }
 }
 
 /// The end of a step whose turn came after the deadline.
 fn not_started(input: &RunInput<'_>, log: &Path) -> Result<Ending, HarnessError> {
     write_log(
         log,
-        "xtask: the tier deadline passed before this step started\n",
+        "xtask: the time of the run was over before this step started\n",
     )?;
     Ok(Ending::DeadlineBeforeStart {
         limit: input.deadline.unwrap_or_default(),
@@ -1809,13 +1860,12 @@ fn reused(
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
             reused: true,
-            deadline_before_start: false,
+            cut: None,
         },
         record: StepRecord {
             examined: pass.examined,
             ..StepRecord::new(&step.id, crate::record::StepState::Ok)
         },
-        timed_out: false,
     })
 }
 
@@ -1930,7 +1980,7 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
         return Ok(ending);
     }
     let text = format!(
-        "{}xtask: the step ended after the tier deadline of {} s\n",
+        "{}xtask: the step ended after the time limit of the run, {} s\n",
         std::fs::read_to_string(log).unwrap_or_default(),
         deadline.as_secs()
     );
@@ -1938,11 +1988,16 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
     Ok(out_of_time(deadline))
 }
 
-/// The step's own timeout, or the time left before the deadline when that is less.
-fn time_limit(step: &Step, left: Option<Duration>) -> Duration {
-    let own = step
-        .timeout_s
-        .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
+/// The limit of one step: only a step that reports has one. The time of the run is the limit of
+/// the others, because no fixed number fits both a cold build and a warm one.
+fn own_limit(step: &Step, quality: &QualityFile) -> Option<u32> {
+    step.timeout_s
+        .filter(|_| render::only_reports(step, quality))
+}
+
+/// The step's own limit, or the time left for the run when that is less.
+fn time_limit(own: Option<u32>, left: Option<Duration>) -> Duration {
+    let own = own.map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
     left.map_or(own, |time| own.min(time))
 }
 
@@ -1962,7 +2017,7 @@ fn run_program_step<'a>(
     };
     let deadline = run_step::Deadline {
         start: begun,
-        limit: time_limit(step, left),
+        limit: time_limit(own_limit(step, input.quality), left),
         place: input.place,
     };
     let configured = turn
@@ -2029,6 +2084,7 @@ fn run_program_step<'a>(
         (&run, deadline.limit),
         (started, old.as_ref(), question.as_ref()),
     );
+    let ending = no_tests::settled(input, invocation, &run.output, ending);
     Ok(Ran::Ended {
         ending,
         program: run.fault.is_none().then_some(spec.program),

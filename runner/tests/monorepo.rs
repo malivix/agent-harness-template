@@ -175,35 +175,6 @@ tool = "harness"
     }
 
     #[test]
-    fn fast_budget_counts_only_the_units_that_will_run() {
-        let root = folder("unit-budget");
-        write(
-            &root,
-            "harness/gates.toml",
-            &GATES.replace("timeout_s = 30", "timeout_s = 300"),
-        );
-        let run = || {
-            let output = invoke(&root, &["fast"]);
-            assert!(output.status.success(), "{output:?}");
-            String::from_utf8(output.stdout).unwrap()
-        };
-        let both = run();
-        assert_eq!(
-            recorded_rows(&root),
-            [row("PASS", "check@api"), row("PASS", "check@web")]
-        );
-        assert!(
-            both.contains("the time limits of these checks are 600 s together"),
-            "{both}"
-        );
-        assert!(both.contains("largest: check 2 x 300 s"), "{both}");
-        write(&root, "apps/web/index.ts", "export const x = 1;\n");
-        let one = run();
-        assert_eq!(recorded_rows(&root), [row("PASS", "check@web")]);
-        assert!(!one.contains("time limits of these checks"), "{one}");
-    }
-
-    #[test]
     fn changed_units_run_one_by_one() {
         let root = folder("changed");
         let (code, first) = rows(&root);
@@ -221,6 +192,94 @@ tool = "harness"
         let (shared_code, shared) = rows(&root);
         assert_eq!(shared_code, Some(1), "{shared:?}");
         assert_eq!(shared, [row("FAIL", "check@api"), row("PASS", "check@web")]);
+    }
+
+    /// Each runner of tests says in its own way that a unit has none.
+    #[test]
+    fn a_unit_without_a_test_is_a_note_while_another_of_the_step_has_some() {
+        let python = ("test_a.py", "def test_one():\n    assert 1 == 1\n");
+        let go = (
+            "a_test.go",
+            "package a\n\nfunc TestOne(t *testing.T) {\n\tt.Log(1)\n}\n",
+        );
+        let script = (
+            "a.test.ts",
+            "test('one', () => {\n  expect(1).toBe(1);\n});\n",
+        );
+        for (name, parser, says, code, own, other) in [
+            (
+                "pytest",
+                "junit",
+                "==== no tests ran in 0.01s ====",
+                5,
+                python,
+                go,
+            ),
+            ("gotestsum", "junit", "DONE 0 tests in 0.1s", 0, go, python),
+            (
+                "vitest",
+                "test-output",
+                "No test files found, exiting with code 1",
+                1,
+                script,
+                python,
+            ),
+            ("node", "test-output", "# pass 0", 0, script, python),
+        ] {
+            let root = folder(&format!("no-test-{name}"));
+            assert_eq!(rows(&root).0, Some(0), "{name}");
+            let report = if parser == "junit" {
+                "report = \"none.xml\"\n"
+            } else {
+                ""
+            };
+            let gates = |place: &str| {
+                format!(
+                    "version = 1\n[repo]\ndefault_branch = \"main\"\n[[fast]]\nid = \"check\"\n\
+                     program = \"sh\"\nargs = [\"-c\", \"echo '{says}'; exit {code}\", \
+                     \"{{packages}}\"]\n{place}\nparser = \"{parser}\"\nmeasure = \"QM-01\"\n{report}"
+                )
+            };
+            write(
+                &root,
+                "harness/gates.toml",
+                &gates("scope = \"changed-units\""),
+            );
+            let put = |unit: &str, (file, text): (&str, &str)| {
+                write(&root, &format!("{unit}/tests/{file}"), text);
+            };
+            // The runner of the step cannot run a test of another language.
+            put("tools", other);
+            put("services/api", other);
+            let (red, foreign) = rows(&root);
+            assert_eq!(red, Some(1), "{name}: {foreign:?}");
+
+            // Now `web` has one. The last green run knows it, so only `api` changes.
+            put("apps/web", own);
+            write(&root, "harness/gates.toml", GATES);
+            assert_eq!(rows(&root).0, Some(0), "{name}");
+            write(
+                &root,
+                "harness/gates.toml",
+                &gates("scope = \"changed-units\""),
+            );
+            write(&root, "services/api/main.py", "print(2)\n");
+            let (exit, note) = rows(&root);
+            assert_eq!(exit, Some(0), "{name}: {note:?}");
+            assert_eq!(note, [row("SKIP", "check@api")], "{name}");
+
+            // The unit has a test, and its runner did not find it.
+            put("services/api", own);
+            let (missed, unseen) = rows(&root);
+            assert_eq!(missed, Some(1), "{name}: {unseen:?}");
+
+            // A step for one folder can run no test of another one.
+            std::fs::remove_dir_all(root.join("services/api/tests")).unwrap();
+            let one = gates("dir = \"services/api\"").replace(", \"{packages}\"", "");
+            write(&root, "harness/gates.toml", &one);
+            let (alone, none) = rows(&root);
+            assert_eq!(alone, Some(1), "{name}: {none:?}");
+        }
     }
 
     #[test]

@@ -13,6 +13,15 @@ use crate::walk;
 
 pub(super) const ROW: MeasureId = MeasureId("agent-instruction-length");
 
+/// The limits of this row where the project sets none.
+const FILE_LINES: usize = 100;
+const SAFETY_LINES: usize = 20;
+const NESTED_LINES: usize = 40;
+
+const fn or_own(set: usize, own: usize) -> usize {
+    if set == 0 { own } else { set }
+}
+
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
     let config = settings(view)?.agents;
     let root_map = Path::new(&config.root_map);
@@ -24,13 +33,17 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
             && ![root_map, claude].contains(&&*file.path)
             && !is_of_other_project(&view.sources().root, &file.path)
     };
-    let of_root =
-        [root_map, claude].map(|path| (file_at(view, path, SideSet::HEAD), config.max_lines));
+    let of_root = [root_map, claude].map(|path| {
+        (
+            file_at(view, path, SideSet::HEAD),
+            or_own(config.max_lines, FILE_LINES),
+        )
+    });
     let of_root = of_root
         .into_iter()
         .filter_map(|(file, limit)| Some((file?, limit)));
     let nested = view.sources().files.iter().filter(is_nested);
-    let nested = nested.map(|file| (file, config.max_nested_lines));
+    let nested = nested.map(|file| (file, or_own(config.max_nested_lines, NESTED_LINES)));
     for (file, limit) in of_root.chain(nested) {
         let Some(text) = read(view, file, out) else {
             continue;
@@ -41,7 +54,12 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
             && let Some((line, length)) = safety(&text)
         {
             let place = Place::lines(&file.path, LineRange::one(line));
-            found.push((place, Part::Safety, length, config.max_safety_lines));
+            found.push((
+                place,
+                Part::Safety,
+                length,
+                or_own(config.max_safety_lines, SAFETY_LINES),
+            ));
         }
         for (place, part, count, most) in found.into_iter().filter(|(.., now, most)| now > most) {
             // One that was too long and got longer is worse.

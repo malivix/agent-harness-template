@@ -62,7 +62,7 @@ test_change_trailer = "Test-change"
 [scope]
 build_inputs = [
   "Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/**", "clippy.toml",
-  "rustfmt.toml", "deny.toml", ".config/nextest.toml", ".rustfmt.toml", ".clippy.toml",
+  ".clippy.toml",
 ]
 harness_inputs = [
   "harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills",

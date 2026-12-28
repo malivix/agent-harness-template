@@ -174,7 +174,8 @@ tool = "git harness"
         let root = sync_project("sync-result-worker");
         let project_file = "harness/project.toml";
         let initial = format!(
-            "{PROJECT}\n[forge]\nkind='github'\nci_runner=['self-hosted','linux','build']\nrequired_job='check'\n"
+            "{PROJECT}\n[ci]\nschedule=['17 3 * * *']\n[[ci.jobs]]\nid='slow'\nsteps=['commits']\n\
+             [forge]\nkind='github'\nci_runner=['self-hosted','linux','build']\nrequired_job='check'\n"
         );
         write(&root, project_file, &initial);
         let read = |file: &str| {
@@ -186,7 +187,7 @@ tool = "git harness"
         let (build, result) = original.split_once("\n  check:\n").unwrap();
         let labels = "runs-on: [self-hosted, linux, build]";
         assert!(build.matches(labels).count() >= 2 && scheduled.contains(labels));
-        assert!(result.contains(labels) && result.contains("needs: [fast, full]"));
+        assert!(result.contains(labels) && result.contains("needs: [all-checks, slow]"));
         assert!(result.contains("test \"$RESULTS\" = \"success success\""));
         commit(&root, "original worker pool");
         git(&root, &["switch", "-q", "-c", "trial"]);
@@ -281,33 +282,6 @@ tool = "git harness"
         }
     }
 
-    #[test]
-    fn pinned_sync_does_not_send_the_upgrade_back_to_the_old_runner() {
-        let root = sync_project("sync-stale");
-        let project = "harness/project.toml";
-        write(&root, project, &workflow_project(&"1".repeat(40)));
-        assert_sync(&root, &[], 0);
-        commit(&root, "old runner");
-        git(&root, &["switch", "-q", "-c", "trial"]);
-        let next = workflow_project(&"2".repeat(64));
-        write(&root, project, &next);
-        commit(&root, "upgrade");
-        let held = workflow_sync(&root, &["--pinned"]);
-        assert_eq!(held.status.code(), Some(1), "{held:?}");
-        let text = String::from_utf8(held.stdout).unwrap();
-        assert!(text.contains("harness.runner_rev"), "{text}");
-        assert!(!text.contains("Install runner"), "{text}");
-        git(&root, &["branch", "-f", "trunk", "HEAD"]);
-        let stale = workflow_sync(&root, &["--pinned"]);
-        assert_eq!(stale.status.code(), Some(1), "{stale:?}");
-        assert!(
-            String::from_utf8(stale.stdout)
-                .unwrap()
-                .contains(&"2".repeat(64))
-        );
-        git(&root, &["diff", "--exit-code"]);
-    }
-
     fn assert_archive_refuses_write(root: &Path) {
         assert!(
             !Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -332,7 +306,8 @@ tool = "git harness"
         let root = sync_project("sync-migration");
         let build = env!("HARNESS_BUILD_REVISION");
         let project = "harness/project.toml";
-        let initial = workflow_project(build);
+        let nightly = "\n[ci]\nschedule=['17 3 * * *']\n";
+        let initial = workflow_project(build) + nightly;
         write(&root, project, &initial);
         write(
             &root,
@@ -350,7 +325,7 @@ tool = "git harness"
         write(
             &root,
             project,
-            &format!("{initial}\n[ci]\nsetup=['echo trial-marker']\n"),
+            &format!("{initial}setup=['echo trial-marker']\n"),
         );
         commit(&root, "change setup");
         let ci = ".github/workflows/ci.yml";

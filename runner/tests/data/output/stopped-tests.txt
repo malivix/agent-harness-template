@@ -13,8 +13,7 @@ error[runner-test]: stopped at its time limit of 238 s: 1 of 2,301 tests never e
     checks::measures::tests::it_counts_the_source_files_and_keeps_the_judged_rows
   = note: the reasons of 9 failures are not in the output: the program was stopped before it printed them
   = note: full log: .artifacts/verify/20261227T121522.288Z/runner-test.log
-  = note: this was the second try, with no other check running
-  = help: repair the tests that never ended first; a higher `timeout_s` in harness/gates.toml needs the owner
+  = help: repair the tests that never ended first; `run_limit_s` under `[repo]` in harness/project.toml gives the run more time
 
 help: run only this check again: `harness verify runner-test`
 error: verify failed: runner-test (time limit; 9 tests failed, 1 never ended); 0 checks passed in 480.6 s

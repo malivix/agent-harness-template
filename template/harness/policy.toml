@@ -1,8 +1,7 @@
 # The autonomy policy: what an agent may do alone and what is never done. `harness sync` compiles
 # it into `.claude/settings.json`, `.codex/` and CODEOWNERS; edit this file, never those.
-# docs/standards/agent-conduct.md explains the tiers T0 to T4. Owner class: local, so an upgrade
-# never changes this file. The runner reads it from the merge base, so a branch cannot loosen the
-# rules it is checked against.
+# Owner class: local, so an upgrade never changes this file. The runner reads it from the merge
+# base, so a branch cannot loosen the rules it is checked against.
 
 version = 1
 
@@ -24,9 +23,10 @@ claude = true
 codex_approval_policy = "on-request"
 codex_approvals_reviewer = "auto_review"
 
-# Command rules. A pattern is a literal command prefix; `a|b` is either word. A prefix misses a flag
-# that comes after the operands, so the forge's branch rules stay the real stop. `pack` limits a
-# rule to projects with that pack.
+# Command rules. The deny rules name only what cannot be undone, shows a secret, goes round the
+# merge gate or speaks for the owner. Everything else is a rule in AGENTS.md or a branch rule of the
+# forge. A pattern is a literal command prefix; `a|b` is either word. A prefix misses a flag that
+# comes after the operands. `pack` limits a rule to projects with that pack.
 
 [[command]]
 id = "tools"
@@ -50,69 +50,69 @@ patterns = ["pkill|killall"]
 reason = "stops every program whose name or path matches, not only the agent's own"
 
 [[command]]
+id = "forge-delete"
+tier = "T4"
+decision = "deny"
+patterns = ["gh repo delete", "gh secret|variable set|delete|remove"]
+reason = "deletes or replaces what the forge cannot bring back"
+
+# Reading stays free: `gh api <path>`, also with `-X GET` or `--paginate`.
+[[command]]
 id = "gh-api-write"
 tier = "T3"
 decision = "deny"
-patterns = ["gh api -X|--method|-f|-F|--input"]
-reason = "a gh api call other than GET can change forge state"
+patterns = ["gh api -X|--method POST|PUT|PATCH|DELETE", "gh api -f|-F|--input"]
+reason = "a call that writes can change every setting of the forge"
 
 [[command]]
 id = "gh-pr-approve"
 tier = "T4"
 decision = "deny"
 patterns = ["gh pr review --approve|-a"]
-reason = "an approving review is the owner's"
+reason = "an approval is the owner's"
+
+[[command]]
+id = "forge-settings"
+tier = "T4"
+decision = "deny"
+patterns = ["gh ruleset", "gh auth login"]
+reason = "branch rules and the account that agents act as are the owner's"
 
 [[command]]
 id = "gh-pr-merge-admin"
 tier = "T4"
 decision = "deny"
 patterns = ["gh pr merge --admin"]
-reason = "an admin merge skips the branch rules"
+reason = "goes round the merge gate"
 
 [[command]]
-id = "gh-release"
+id = "show-secret"
 tier = "T4"
 decision = "deny"
-patterns = ["gh release create|new|delete|delete-asset|edit|upload"]
-reason = "changes a release; only the owner publishes, tags or releases"
-
-# `gh auth status`, `gh secret list` (names only) and `gh variable list` stay allowed.
-[[command]]
-id = "forge-settings"
-tier = "T4"
-decision = "deny"
-patterns = [
-  "gh repo edit|delete|rename|archive",
-  "gh secret set|delete|remove",
-  "gh variable set|delete|remove",
-  "gh ruleset",
-  "gh auth login|logout|refresh|setup-git|switch|token|git-credential",
-  "gh auth status --show-token|-t",
-]
-reason = "forge settings and secrets are the owner's"
+patterns = ["gh auth token|git-credential", "gh auth status --show-token|-t", "gh repo edit"]
+reason = "prints the sign-in token, or can make a private repository public"
 
 [[command]]
 id = "publish"
-pack = "rust"
 tier = "T4"
 decision = "deny"
+pack = "rust"
 patterns = ["cargo publish"]
-reason = "publishes a package; only the owner publishes, tags or releases"
+reason = "a published version cannot be taken back; only the owner publishes"
 
 [[command]]
 id = "publish-package"
 tier = "T4"
 decision = "deny"
 patterns = [
+  "gh release create|new|delete|delete-asset|edit|upload",
   "npm|pnpm|yarn|bun publish",
   "yarn npm publish",
   "twine upload",
   "python|python3 -m twine upload",
   "uv|poetry|hatch|flit publish",
 ]
-reason = "publishes a package; only the owner publishes, tags or releases"
-
+reason = "a published version cannot be taken back; only the owner publishes"
 
 # Paths no edit tool may write, for Claude Code only. Two globs stand for `.env.*` so that
 # `.env.example` stays editable.
@@ -124,57 +124,20 @@ globs = ["**/.env", "**/.env.[0-9A-Za-df-z]*", "**/.env.e[0-9a-wyz]*", "**/*.pem
 reason = "secrets never enter the repository or a prompt"
 agents = ["claude"]
 
-# Paths CODEOWNERS gives to [owner] login. CI reports a change to an "owner" path; "review" only
-# names the reviewer. The runner adds its own list: this folder, the workflows, CODEOWNERS and a
+# Paths CODEOWNERS gives to [owner] login: what tells agents what to do and what judges them. CI
+# only reports a change. The runner adds its own list: this folder, the workflows, CODEOWNERS and a
 # `.githooks/` folder.
 
 [[protected]]
 id = "agent-instructions"
 tier = "T2"
 approval = "owner"
-paths = ["AGENTS.md", "CLAUDE.md", ".claude/rules/**", ".claude/settings.json", ".agents/agents/**", ".codex/**"]
+paths = ["AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".agents/**", ".codex/**"]
 reason = "changing it changes what every agent is told"
 
 [[protected]]
 id = "harness-config"
 tier = "T2"
 approval = "owner"
-paths = ["harness/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
+paths = ["harness/**", ".github/workflows/**"]
 reason = "changing it changes a gate or a rule"
-
-[[protected]]
-id = "standards"
-tier = "T2"
-approval = "owner"
-paths = ["docs/standards/**", "docs/quality/history.jsonl"]
-reason = "only the owner changes a rule; the runner writes the history file"
-
-[[protected]]
-id = "supply-chain"
-tier = "T2"
-approval = "owner"
-paths = ["supply-chain/**", "THREATS.md", "contracts/**", "vendor/**", "REUSE.toml", "LICENSE*", "LICENSES/**", "typos.toml", ".rumdl.toml"]
-reason = "an exception, licence or threat entry is an owner decision"
-
-[[protected]]
-id = "rust-config"
-pack = "rust"
-tier = "T2"
-approval = "owner"
-paths = ["Cargo.toml", "Cargo.lock", "**/clippy.toml", "rustfmt.toml", "deny.toml", "rust-toolchain.toml", ".cargo/*.toml", ".config/nextest.toml", "**/tests/secret_canary.rs"]
-reason = "lint levels, limits, the toolchain and the dependency policy are thresholds"
-
-[[protected]]
-id = "decisions"
-tier = "T2"
-approval = "review"
-paths = ["docs/decisions/**"]
-reason = "the owner sees decision records"
-
-# A new line that `adds_line` matches is a finding.
-[[deny_content]]
-id = "adr-accept"
-tier = "T3"
-paths = ["docs/decisions/**/*.md"]
-adds_line = '(?i)\bstatus\W*:\W*accepted'
-reason = "only the owner accepts an ADR"

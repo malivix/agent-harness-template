@@ -124,6 +124,13 @@ pub fn unsettled(
         .collect())
 }
 
+/// The digest of each file that sync last wrote, by path. Empty without a lock.
+pub(crate) fn recorded_in(
+    root: &Path,
+) -> Result<std::collections::BTreeMap<String, String>, HarnessError> {
+    Ok(lock::Lock::load(root)?.as_ref().map_or_default(recorded))
+}
+
 /// The digest of each generated file `lock` records, by path.
 fn recorded(lock: &lock::Lock) -> std::collections::BTreeMap<String, String> {
     lock.files
@@ -151,7 +158,9 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
                 &Policy::load(root)?,
             )?),
             ".github/workflows/ci.yml" => {
-                out.extend(owner_note(&Project::load(root)?));
+                let project = Project::load(root)?;
+                out.extend(owner_note(&project));
+                out.extend(ci::lost_steps(root, &project));
                 if root.join(".github/workflows/owner-approval.yml").exists() {
                     out.push("review and remove the retired .github/workflows/owner-approval.yml in a PR. Sync leaves existing files intact.".to_owned());
                 }
@@ -460,7 +469,6 @@ pub(crate) fn check_paths(root: &Path, project: &Project) -> Result<(), HarnessE
 
 fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, HarnessError> {
     check_paths(inputs.root, inputs.project)?;
-    crate::config::project::check_staged(inputs.project, inputs.policy)?;
     let mut out = Vec::new();
     out.extend(agents_md::render(inputs)?);
     if inputs.has_agent("claude") {
@@ -733,31 +741,13 @@ mod tests {
     const BASE_PROJECT: &str = "version = 1\n[project]\nname = \"demo\"\n\
                                 [owner]\nlogin = \"owner\"\n[workspace]\nvcs = \"git\"\n\
                                 default_branch = \"main\"\n[forge]\nkind = \"github\"\n\
-                                [ci]\nsetup = []\n";
+                                [ci]\nschedule = [\"17 3 * * *\"]\nsetup = []\n";
 
     /// A git project on `main` whose generated files `sync` wrote, then the branch `feat/x`.
     fn synced(test: &str) -> Fixture {
         let fixture = sync_main(test, BASE_PROJECT);
         fixture.branch("feat/x");
         fixture
-    }
-
-    fn make_migration() -> (String, String, String) {
-        let active = format!(
-            "{BASE_PROJECT}[harness]\ncrate_dir = ''\ntemplate_repo = 'https://example.test/t'\nrunner_rev = '{}'\n",
-            "a".repeat(40)
-        );
-        let revision = "b".repeat(64);
-        let settings = format!(
-            "setup = ['echo next']\nrunner_fingerprint = '{}'\nrunner_archive = 'file:{}'\nrequire_runner_binary = true",
-            "c".repeat(64),
-            "d".repeat(64)
-        );
-        let staged = format!("{active}[next_ci]\nrunner_rev = '{revision}'\n{settings}\n");
-        let target = active
-            .replace(&"a".repeat(40), &revision)
-            .replace("setup = []", &settings);
-        (active, staged, target)
     }
 
     fn sync_main(name: &str, project: &str) -> Fixture {
@@ -772,228 +762,6 @@ mod tests {
         write(fixture.root(), &render(fixture.root()).unwrap()).unwrap();
         fixture.commit("sync");
         fixture
-    }
-
-    mod runner_upgrade;
-
-    #[test]
-    fn next_ci_keeps_both_merges_in_sync() {
-        let (active, staged, target) = make_migration();
-        let fixture = sync_main("next_ci_merges", &active);
-        let root = fixture.root();
-        fixture.branch("stage");
-        fixture.write(PROJECT_FILE, &staged);
-        fixture.commit("propose");
-        let unchanged = || {
-            let old = render_held(root, None).unwrap();
-            assert_eq!(old.held, Vec::<String>::new());
-            assert_eq!(old.runner_pin, Some("a".repeat(40)));
-            assert_eq!(drift(root, &old.outputs), Vec::<String>::new());
-        };
-        unchanged();
-        fixture.git(&["switch", "-q", "main"]);
-        fixture.git(&["merge", "--ff-only", "stage"]);
-        unchanged();
-        fixture.branch("activate");
-        unchanged();
-        fixture.write(PROJECT_FILE, &target);
-        let next = render_held(root, None).unwrap();
-        assert_eq!(next.runner_pin, Some("b".repeat(64)));
-        assert_eq!(next.held, Vec::<String>::new());
-        assert_eq!(drift(root, &next.outputs).len(), 2);
-        for path in [
-            ".github/workflows/ci.yml",
-            ".github/workflows/scheduled.yml",
-        ] {
-            let text = text_of(&next.outputs, path);
-            assert!(text.contains("echo next") && text.contains(&"b".repeat(64)));
-        }
-        write(root, &next.outputs).unwrap();
-        fixture.commit("apply");
-        fixture.git(&["switch", "-q", "main"]);
-        fixture.git(&["merge", "--ff-only", "activate"]);
-        assert_eq!(drift(root, &render(root).unwrap()), Vec::<String>::new());
-    }
-
-    /// The branch that applies a proposal can also remove a setting that nothing reads.
-    #[test]
-    fn next_ci_applies_while_an_unused_setting_goes() {
-        let (active, staged, target) = make_migration();
-        let unused = staged.replace("[forge]\n", "[forge]\nrulesets = ['main']\n");
-        let fixture = sync_main("next_ci_unused", &active);
-        fixture.write(PROJECT_FILE, &unused);
-        fixture.commit("propose");
-        fixture.branch("activate");
-        fixture.write(PROJECT_FILE, &target);
-        let next = render_held(fixture.root(), None).unwrap();
-        assert_eq!(next.runner_pin, Some("b".repeat(64)));
-        assert_eq!(next.held, Vec::<String>::new());
-    }
-
-    #[test]
-    fn next_ci_needs_an_exact_proposal_at_the_merge_base() {
-        let (active, staged, target) = make_migration();
-        let fixture = sync_main("next_ci_refusals", &active);
-        let root = fixture.root();
-        let base = fixture.git(&["rev-parse", "HEAD"]);
-        fixture.write(PROJECT_FILE, &staged);
-        fixture.commit("stage");
-        fixture.branch("activate");
-        for wrong in [
-            target.replace("echo next", "echo other"),
-            target.replace(&"b".repeat(64), &"e".repeat(64)),
-            target.replace(
-                "require_runner_binary = true",
-                "require_runner_binary = false",
-            ),
-            target.replace("login = \"owner\"", "login = \"other\""),
-            target.replace("setup = ", "rust_components = []\nsetup = "),
-            staged.replace("setup = []", "setup = ['echo next']"),
-        ] {
-            fixture.write(PROJECT_FILE, &wrong);
-            let error = render_held(root, None).unwrap_err();
-            assert!(
-                matches!(error, HarnessError::Config { ref message, .. } if message.contains("proposal at the merge base")),
-                "{error}"
-            );
-        }
-        fixture.write(PROJECT_FILE, &active);
-        assert_eq!(drift(root, &render(root).unwrap()), Vec::<String>::new());
-        fixture.write(PROJECT_FILE, &target);
-        let stale = render_held(root, Some(base.trim())).unwrap();
-        assert_eq!(stale.runner_pin, Some("a".repeat(40)));
-        assert!(stale.held.iter().any(|key| key == "ci.setup"));
-        assert_eq!(drift(root, &stale.outputs), Vec::<String>::new());
-    }
-
-    #[test]
-    fn next_ci_rejects_unknown_keys_and_obsolete_binary_pins() {
-        let (active, staged, target) = make_migration();
-        let path = Path::new(PROJECT_FILE);
-        Project::parse(&staged, path).unwrap();
-        for wrong in [
-            staged.replace(&"b".repeat(64), "1234"),
-            staged.replace(&"c".repeat(64), "invalid"),
-            staged.replace("file:", "other:"),
-            staged.replace("crate_dir = ''", "crate_dir = 'runner'"),
-            format!("{staged}install_harness = 'other'\n"),
-            format!("{staged}schedule = []\n"),
-            format!("{target}[next_ci]\nrunner_rev = '{}'\n", "e".repeat(40)),
-            format!(
-                "{active}[next_ci]\nrunner_rev = '{}'\nrequire_runner_binary = true\n",
-                "c".repeat(40)
-            ),
-        ] {
-            assert!(Project::parse(&wrong, path).is_err(), "accepted {wrong}");
-        }
-    }
-
-    #[test]
-    fn next_ci_enables_rust_on_runner_miss_only_after_review() {
-        let (_, staged, target) = make_migration();
-        let change = |text: String| {
-            text.replace("require_runner_binary = true", "rust_on_runner_miss = true")
-                .replace("[ci]\n", "[ci]\nrust_components = []\n")
-        };
-        let fixture = sync_main("next_ci_rust", &change(staged));
-        let root = fixture.root();
-        assert!(
-            !text_of(&render(root).unwrap(), ".github/workflows/ci.yml").contains("id: runner")
-        );
-        fixture.branch("apply");
-        let next = change(target);
-        fixture.write(PROJECT_FILE, &next);
-        let activated = render_held(root, None).unwrap();
-        assert_eq!(activated.held, Vec::<String>::new());
-        assert_eq!(
-            text_of(&activated.outputs, ".github/workflows/ci.yml")
-                .matches("id: runner")
-                .count(),
-            2
-        );
-        fixture.write(
-            PROJECT_FILE,
-            &next.replace("rust_on_runner_miss = true", "rust_on_runner_miss = false"),
-        );
-        let error = render_held(root, None).unwrap_err();
-        assert!(
-            error.to_string().contains("proposal at the merge base"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn next_ci_names_the_pin_to_correct() {
-        let (_, staged, _) = make_migration();
-        let wrong = staged.replace(&"b".repeat(64), "1234");
-        let error = Project::parse(&wrong, Path::new(PROJECT_FILE)).unwrap_err();
-        let message = error.to_string();
-        assert!(
-            message.contains("`[next_ci]`")
-                && message.contains("\nhelp: ")
-                && message.contains("`runner_rev`"),
-            "{message}"
-        );
-    }
-
-    #[test]
-    fn tier_setup_requires_the_exact_reviewed_proposal() {
-        let (_, _, current) = make_migration();
-        let current = current.replace("[project]", "[project]\nrunner_version = '0.2.1'");
-        let settings = "setup_fast = ['echo fast-only']\nsetup_full = ['echo full-only']\ntool_install = 'tier'\n";
-        let target = current.replace("[ci]\n", &format!("[ci]\n{settings}"));
-        let staged = format!(
-            "{current}[next_ci]\nrunner_rev = '{}'\n{settings}",
-            "b".repeat(64)
-        );
-        let fixture = sync_main("next_ci_tier_setup", &staged);
-        fixture.branch("job-setup");
-        fixture.write(
-            PROJECT_FILE,
-            &target.replace("echo fast-only", "echo other"),
-        );
-        let error = render_held(fixture.root(), None).unwrap_err();
-        assert!(
-            error.to_string().contains("proposal at the merge base"),
-            "{error}"
-        );
-        fixture.write(PROJECT_FILE, &target);
-        let rendered = render_held(fixture.root(), None).unwrap();
-        assert_eq!(rendered.held, Vec::<String>::new());
-        let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
-        let (fast, rest) = ci.split_once("  full:\n").unwrap();
-        let (full, other) = rest.split_once("  required:\n").unwrap();
-        for (job, tier, excluded) in [(fast, "fast", "full"), (full, "full", "fast")] {
-            let shared = job.find("echo next").unwrap();
-            let extra = job.find(&format!("echo {tier}-only")).unwrap();
-            let tools = job.find(&format!("tools install --tier {tier}\n")).unwrap();
-            assert!(shared < extra && extra < tools);
-            assert!(!job.contains(&format!("echo {excluded}-only")));
-            assert!(!job.contains("--skip-scheduled"));
-        }
-        let scheduled = text_of(&rendered.outputs, ".github/workflows/scheduled.yml");
-        assert!(scheduled.contains("tools install\n"));
-        for job in [other, &scheduled] {
-            assert!(!job.contains("-only"));
-            assert!(!job.contains("tools install --tier"));
-        }
-    }
-
-    #[test]
-    fn next_ci_setup_alone_preserves_the_installed_runner() {
-        let (_, _, current) = make_migration();
-        let staged = format!(
-            "{current}[next_ci]\nrunner_rev = '{}'\nsetup = ['echo later']\n",
-            "b".repeat(64)
-        );
-        let fixture = sync_main("next_ci_setup", &staged);
-        fixture.branch("setup");
-        fixture.write(PROJECT_FILE, &current.replace("echo next", "echo later"));
-        let next = render_held(fixture.root(), None).unwrap();
-        assert_eq!(next.held, Vec::<String>::new());
-        let ci = text_of(&next.outputs, ".github/workflows/ci.yml");
-        assert!(ci.contains("echo later") && ci.contains(&"c".repeat(64)));
-        assert!(ci.contains(&format!("file:{}", "d".repeat(64))));
     }
 
     fn text_of(outputs: &[Output], path: &str) -> String {
@@ -1060,7 +828,7 @@ mod tests {
         let rendered = render_held(fixture.root(), None).unwrap();
         let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
         assert!(!ci.contains("example.test"), "{ci}");
-        assert!(ci.contains("harness verify fast --ci"), "{ci}");
+        assert!(ci.contains("harness verify --ci"), "{ci}");
         let owners = text_of(&rendered.outputs, ".github/CODEOWNERS");
         assert!(
             owners.contains("@owner") && !owners.contains("@agent"),

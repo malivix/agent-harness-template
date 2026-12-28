@@ -3,7 +3,6 @@
 mod adapter;
 mod blocked;
 mod check_harness;
-mod commit_msg;
 pub mod doctor;
 pub mod init;
 mod ledger_cmd;
@@ -22,7 +21,7 @@ use crate::exit::{ExitCode, HarnessError};
 
 /// The usage line for an unknown or missing command.
 const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|\
-                     workon|commit-msg|blocked|init|sync|upgrade|workspace|\
+                     workon|blocked|init|sync|upgrade|workspace|\
                      stats|version|help> ...";
 
 const BUILD: &str = env!("HARNESS_BUILD_REVISION");
@@ -57,7 +56,6 @@ fn help(name: &str) -> Result<Report, HarnessError> {
         "doctor" => doctor::USAGE,
         "tools" => tools_install::USAGE,
         "workon" => workon::USAGE,
-        "commit-msg" => commit_msg::USAGE,
         "blocked" => blocked::USAGE,
         "workspace" => workspace_cmd::USAGE,
         "stats" => stats::USAGE,
@@ -108,7 +106,6 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some((name, rest)) if name == "tools" => tools_install::run(rest),
         Some((name, rest)) if name == "verify" => verify::run(rest),
         Some((name, rest)) if name == "workon" => workon::run(rest),
-        Some((name, rest)) if name == "commit-msg" => commit_msg::run(rest),
         Some((name, rest)) if name == "blocked" => blocked::run(rest),
         Some((name, rest)) if name == "workspace" => workspace_cmd::run(rest),
         Some((name, rest)) if name == "stats" => stats::run(rest),

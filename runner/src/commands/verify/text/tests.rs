@@ -8,8 +8,9 @@ use crate::config::gates::{Action, Scope, Step};
 use crate::config::quality::QualityFile;
 use crate::engine::answer::{Gap, Reason};
 use crate::message::tests::{assert_golden, golden};
-use crate::message::{RUN_BYTES, RUN_LINES, RunText};
+use crate::message::{RUN_BYTES, RUN_LINES, RunText, Unmet};
 use crate::record::Finding;
+use crate::verify::plan::{self, PlannedStep};
 use crate::verify::render::{self, StepEnd, step_row};
 use std::path::PathBuf;
 
@@ -226,10 +227,7 @@ fn a_time_limit_quotes_what_the_program_said_last() {
         "",
         "test b::passes ... ok",
     ];
-    let mut slow = row(&test, &ending, &tail);
-    slow.shown
-        .notes
-        .push("this was the second try, with no other check running".to_owned());
+    let slow = row(&test, &ending, &tail);
     let mut rows = vec![slow];
     rows.extend(passed(&["fmt"]));
     let warned = finding(
@@ -247,10 +245,7 @@ fn a_time_limit_quotes_what_the_program_said_last() {
 fn a_time_limit_names_the_endless_test_first_and_then_the_failed_ones() {
     let test = program("runner-test", &["python3", "tools/cargo_test_targets.py"]);
     let tail = ["test commands::init::tests::passes ... ok"];
-    let mut slow = row(&test, &stopped(238, "ci-stopped.txt"), &tail);
-    slow.shown
-        .notes
-        .push("this was the second try, with no other check running".to_owned());
+    let slow = row(&test, &stopped(238, "ci-stopped.txt"), &tail);
     let rows = [slow];
     assert_golden("stopped-tests", &run(&["fast", "--ci"], &rows, 4806));
 }
@@ -376,6 +371,37 @@ fn five_failed_checks() {
     assert_golden("04", &run(&[], &rows, 16));
 }
 
+/// The others ran, so the last line has both. A failure among them would give exit code 1.
+#[test]
+fn a_missing_tool_is_the_result_of_its_check() {
+    let missing = |id: &str, tool: &str| {
+        let verdict = plan::Verdict::Missing(Unmet {
+            fact: format!("{tool} is not installed"),
+            place: ".harness/tools/bin".to_owned(),
+            help: "install the tools: `cargo xtask tools install`".to_owned(),
+        });
+        let planned = PlannedStep {
+            step: check(id),
+            verdict,
+            gate_diff: false,
+        };
+        render::verdict_row(&planned).unwrap()
+    };
+    let mut rows = vec![
+        missing("py-lint", "ruff 0.17.6"),
+        missing("py-security", "ruff 0.17.6"),
+        missing("py-types", "mypy 2.4.1"),
+    ];
+    rows.extend(passed(&["fmt", "links"]));
+    assert_golden("06", &run(&[], &rows, 3));
+    let failed = render::Ending::Fault("could not start `cargo`".to_owned());
+    rows.push(row(&program("test", &["cargo"]), &failed, &[]));
+    assert_eq!(render::code_of(&rows), ExitCode::Failed);
+    let last = "error: verify failed: test (did not start); 2 checks passed in 0.3 s; \
+                3 did not run (py-lint, py-security, py-types)";
+    assert!(run(&[], &rows, 3).contains(last), "{}", run(&[], &rows, 3));
+}
+
 #[test]
 fn a_pass_with_many_warnings() {
     let lines = |number: u32| {
@@ -388,7 +414,7 @@ fn a_pass_with_many_warnings() {
         found((1..=number).map(one).collect())
     };
     let mut rows = vec![row(&check("test-integrity"), &lines(104), &[])];
-    rows.push(row(&check("commits"), &lines(4), &[]));
+    rows.push(row(&check("links"), &lines(4), &[]));
     let line = |at: u32| crate::profile::Line {
         level: crate::measures::Level::Medium,
         row: "new-copies".to_owned(),
@@ -408,7 +434,7 @@ fn a_pass_with_many_warnings() {
         count: 2,
         unknown: None,
     };
-    let text = text_of(&["test-integrity", "commits"], &rows, (measured, 86));
+    let text = text_of(&["test-integrity", "links"], &rows, (measured, 86));
     assert_golden("11", &golden(&text.lines(), render::code_of(&rows)));
 }
 
@@ -647,4 +673,66 @@ fn a_time_limit_does_not_quote_the_runner_as_the_program() {
     // A program that is not stopped can print such words itself.
     let failed = row(&slow, &exited(Some(1), 1, Vec::new()), &tail).shown;
     assert_eq!(failed.problems[0].quote, [tail[0], tail[2], tail[3]]);
+}
+
+/// A run can be green although a step is gone, so the text and the last line name it.
+#[test]
+fn a_step_that_the_change_removes_is_named() {
+    let removed = |id: &str| PlannedStep {
+        step: program(id, &["true"]),
+        verdict: plan::Verdict::Removed,
+        gate_diff: true,
+    };
+    let mut text = RunText {
+        only_ci: vec!["audit".to_owned()],
+        ..RunText::default()
+    };
+    add_removed(
+        &mut text,
+        &[removed("test"), removed("audit"), removed("lint")],
+    );
+    assert_eq!(
+        text.lines(),
+        [
+            "warning[test]: did not run: this change takes it out of harness/gates.toml",
+            "warning[lint]: did not run: this change takes it out of harness/gates.toml",
+            "",
+            "note: only CI runs: audit",
+            "verify passed with warnings: test (removed), lint (removed); 0 checks in 0.0 s",
+        ]
+    );
+}
+
+#[test]
+fn changed_code_that_no_check_reads_is_named() {
+    let mut text = RunText::default();
+    add_outside(&mut text, &[]);
+    assert_eq!(text, RunText::default());
+    add_outside(&mut text, &["extra/b.py".into(), "extra/c.py".into()]);
+    assert_eq!(
+        text.lines(),
+        [
+            "warning[code]: no check reads 2 changed code files, such as extra/b.py",
+            "  = help: add checks for the folder to harness/gates.toml, like those of another folder",
+            "verify passed with warnings: code (2 files); 0 checks in 0.0 s",
+        ]
+    );
+}
+
+/// Four such lines in each run are read by nobody. A check asked for by name says what it needs.
+#[test]
+fn checks_that_are_not_set_up_are_one_line() {
+    let rows = ["a", "b"].map(|id| {
+        let why = format!("not set up in this project; to turn it on, add {id}.toml");
+        silent(id, RowKind::Skip, &why)
+    });
+    let lines = |words: &[&str]| {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let options = parse_options(&words).unwrap();
+        of_rows(Path::new(RUN), &options, &rows, (&[], None)).lines()
+    };
+    let plain = "note: did not run: a, b (not set up in this project)";
+    assert_eq!(lines(&[])[0], plain);
+    let named = "note: did not run: a (not set up in this project; to turn it on, add a.toml)";
+    assert_eq!(lines(&["a", "b"])[0], named);
 }

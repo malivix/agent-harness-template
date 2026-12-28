@@ -32,6 +32,7 @@ from ci_tools import (
 MAX_ARCHIVE = 16 * 1024 * 1024
 SECONDS = 15
 CONNECT_SECONDS = 5
+MAX_MESSAGE = 4096
 LOCK_WAIT_SECONDS = 5
 
 
@@ -68,13 +69,27 @@ def fetch(release, package, folder, deadline):
 
 
 def download(url, deadline=None):
-    """Fetch one public release with the job's credentials removed."""
+    """Fetch one public release with the job's credentials removed.
+
+    The error of a failed request holds the first message of curl, which can name a host or a
+    path: read only known words from it, never print it."""
+    with tempfile.TemporaryFile() as messages:
+        try:
+            return request(url, deadline, messages)
+        except subprocess.CalledProcessError as error:
+            messages.seek(0)
+            error.stderr = messages.read(MAX_MESSAGE)
+            raise
+
+
+def request(url, deadline, messages):
     return read_output(
         [
             "curl",
             "-q",
             "--fail",
             "--silent",
+            "--show-error",
             "--location",
             "--max-redirs",
             "5",
@@ -91,6 +106,7 @@ def download(url, deadline=None):
         MAX_ARCHIVE,
         SECONDS if deadline is None else max(0, deadline - monotonic()),
         {"PATH": os.environ["PATH"]},
+        messages,
     )
 
 

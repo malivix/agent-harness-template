@@ -34,6 +34,10 @@ const QM: &str = "QM-61";
 /// The tail of the fix line of a policy finding. The cargo-deny message comes first.
 const FIX_TAIL: &str = "remove the crate, or ask the owner to change deny.toml";
 
+/// The fix of a crate with no licence, which is most often the project's own.
+const FIX_UNLICENSED: &str = "in your own crate, set `publish = false` or `license` in Cargo.toml; \
+                              for another crate, ask the owner";
+
 /// The fix line of a run that stopped on a tool or config fault.
 const FIX_RUN: &str = "fix the fault cargo-deny names, then run the step again";
 
@@ -199,7 +203,11 @@ fn diagnostic(fields: &Value) -> Option<Finding> {
         value: None,
         limit: None,
         message: text,
-        fix: format!("{message}; {FIX_TAIL}"),
+        fix: if code == "unlicensed" {
+            FIX_UNLICENSED.to_owned()
+        } else {
+            format!("{message}; {FIX_TAIL}")
+        },
     })
 }
 
@@ -234,6 +242,15 @@ mod tests {
         assert_eq!(finding.qm, "QM-61");
         assert_eq!(finding.path, Some(PathBuf::from("Cargo.lock")));
         assert!(finding.fix.ends_with(FIX_TAIL), "{}", finding.fix);
+    }
+
+    /// Each new Rust project met "remove the crate" about its own crate.
+    #[test]
+    fn a_crate_without_a_licence_gets_a_help_that_fits() {
+        let line = br#"{"type":"diagnostic","fields":{"severity":"error","code":"unlicensed","message":"demo = 0.1.0 is unlicensed","graphs":[{"Krate":{"name":"demo","version":"0.1.0"}}],"labels":[]}}"#;
+        let parsed = parsed(4, b"", line);
+        assert_eq!(parsed.findings.len(), 1);
+        assert_eq!(parsed.findings[0].fix, FIX_UNLICENSED);
     }
 
     #[test]

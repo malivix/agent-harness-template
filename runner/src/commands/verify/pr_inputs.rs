@@ -5,8 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use super::{Level, default_name, event, preview, runner_pin};
-use crate::config::project;
+use super::{Level, default_name, event, preview};
 use crate::exit::HarnessError;
 use crate::git::{self, ObjectId};
 use crate::verify::plan::Place;
@@ -114,17 +113,6 @@ impl PrInputs {
         self.check(root)?;
         command.env(EXPECTED, self.identity());
         Ok(())
-    }
-
-    pub(super) fn check_pin(&self, root: &Path) -> Result<(), HarnessError> {
-        if let Comparison::Preview { base, .. } = &self.comparison {
-            return runner_pin::check_preview(root, base.as_str());
-        }
-        let revision = self.base().or(self.target.as_ref());
-        runner_pin::check(
-            &project::trusted::load_at(root, revision)?,
-            runner_pin::RUNNING,
-        )
     }
 
     pub(super) fn effective_base(&self) -> Option<String> {

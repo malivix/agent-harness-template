@@ -4,14 +4,14 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-`harness commit-msg <file>` and the `commits` step apply the same commit rules, with the values of `[commits]` in `harness/project.toml`.
+The `commits` step applies the commit rules, with the values of `[commits]` in `harness/project.toml`. It only reports, also for the title of the pull request, so never force-push to repair a message.
 
 ## 1. Commits
 
 ### GIT-01 Commit headers follow Conventional Commits
 
 - Rule: Use `type(scope): summary` or `type: summary` within the [QM-91](quality-measures.md#310-git-pull-requests-and-review) length. For a breaking change, add `!` and an `Api-change:` trailer.
-- Checked by: `commits`.
+- Checked by: `commits` (report).
 
 - `type`: a [branch type](harness.md#32-workon), `style` or `revert`.
 - `scope`: a unit name, a package name or a value of `[commits] scopes`.
@@ -25,7 +25,7 @@ Date: 2026-12-05
 | Trailer | Required when the commit | Value |
 | --- | --- | --- |
 | `Test-change:` | removes, skips or ignores a test, or changes an assertion or snapshot | why the old test was wrong |
-| `Harness-change:` | changes a path in `[commits] harness_change_globs` (empty in a new project) | the rule ID or file |
+| `Harness-change:` | changes a path in `[commits] harness_change_globs` (empty by default) | the rule ID or file |
 | `Fails-first:` | adds a test for a bug fix | the command and failing line before the fix |
 | `Large-change:` | belongs to a pull request over the GIT-06 limit | why it cannot be split |
 | `Api-change:` | breaks semver (GIT-12) | what callers must change |
@@ -39,7 +39,7 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 ### GIT-04 One logical change per commit, and the type matches the diff
 
 - Rule: A `docs` or `chore` commit never touches files that match `[commits] code_globs`. Stage files by explicit path, never with `git add -A`.
-- Checked by: `commits`, `review`.
+- Checked by: `commits` (report), `review`.
 
 ## 2. Branches and history
 
@@ -75,11 +75,11 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 
 ## 4. Review
 
-### GIT-08 An independent review approves every change
+### GIT-08 An independent review checks every risky change
 
-- Rule: An agent merges a pull request only after CI `required` passes and an independent agent review leaves no open blocker. A [small change](agent-conduct.md#autonomy-tiers) needs no review.
+- Rule: An agent merges a pull request only after CI `required` passes. For a [risky change](agent-conduct.md#autonomy-tiers), an independent agent review must also leave no open blocker.
 
-### GIT-15 Agents push as a machine user, and an independent review approves
+### GIT-15 Agents push as a machine user
 
 - Rule: Agents push as `[owner] bot_login` in `harness/project.toml`, or as the owner while it is empty. That user has write access, no admin role and no ruleset bypass.
 

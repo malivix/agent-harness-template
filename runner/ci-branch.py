@@ -63,7 +63,6 @@ def folder_of_steps(target):
 
 
 def install(seconds):
-    fast = os.environ["GITHUB_JOB"] == "fast"
     # sccache keys include output paths. Never reuse another build's files.
     parent = Path(os.environ["RUNNER_TEMP"])
     root = parent / "branch.build"
@@ -72,12 +71,12 @@ def install(seconds):
     except FileExistsError:
         root = Path(tempfile.mkdtemp(prefix="branch.", dir=parent))
     target = root / "target"
-    built = str(folder_of_steps(target) if fast else target)
-    settings = {**dict.fromkeys(FOLDERS, built), "CARGO_INCREMENTAL": "0"}
-    if fast:
+    settings = {
+        **dict.fromkeys(FOLDERS, str(folder_of_steps(target))),
+        "CARGO_INCREMENTAL": "0",
         # As in `ci_env` of harness/gates.toml: with another level the steps build all crates again.
-        settings["CARGO_PROFILE_DEV_OPT_LEVEL"] = "0"
-    profile = "dev" if fast else "harness-ci"
+        "CARGO_PROFILE_DEV_OPT_LEVEL": "0",
+    }
     command = [
         "cargo",
         "install",
@@ -85,7 +84,7 @@ def install(seconds):
         "--bin",
         "harness",
         "--profile",
-        profile,
+        "dev",
         "--path",
         "runner",
         "--root",
@@ -97,10 +96,9 @@ def install(seconds):
         sys.exit(
             "branch-binary: no executable at `bin/harness`\nhelp: check the binary name and install permissions"
         )
-    if fast:
-        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-            for name in FOLDERS:
-                print(f"{name}={target}", file=output)
+    with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+        for name in FOLDERS:
+            print(f"{name}={target}", file=output)
     with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as output:
         print(binary.parent, file=output)
 

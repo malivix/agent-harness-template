@@ -18,7 +18,7 @@ See `[workspace]` in `harness/project.toml`. [Select a layout](runbooks/install-
 Source order with **Proposed** item 2
 
 1. Current owner instructions
-2. Owner decisions in rulings or the [Answered table](owner-queue.md#answered)
+2. Recorded owner decisions
 3. Accepted architecture decision records in `docs/decisions/`
 4. Standards in `docs/standards/`
 5. Plans in `docs/plans/`

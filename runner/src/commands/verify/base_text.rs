@@ -43,7 +43,13 @@ pub(super) fn joined(
         text: stopped(&error, Some(root)),
         code: error.exit_code(),
     });
-    let code = super::base_run::worse(base.code, branch.code);
+    // A failure counts more than a tool that is missing.
+    let is_failed = base.code == ExitCode::Failed && branch.text.verdict.has_missing_tools;
+    let code = if is_failed {
+        base.code
+    } else {
+        super::base_run::worse(base.code, branch.code)
+    };
     let mut text = base_text(root, base, target);
     let own = branch.text;
     text.blocks.extend(own.blocks);
@@ -228,6 +234,33 @@ mod tests {
             ),
             "{last}"
         );
+    }
+
+    #[test]
+    fn a_failure_of_the_first_pass_counts_more_than_a_missing_tool() {
+        let fixture = Fixture::new("base_text_missing_tool");
+        let base = BaseRun {
+            code: ExitCode::Failed,
+            steps: Vec::new(),
+            records: fixture.root().join("target/quality"),
+            output: String::new(),
+            log: None,
+        };
+        let branch = Outcome {
+            text: RunText {
+                verdict: Verdict {
+                    not_run: vec!["lint".to_owned()],
+                    has_missing_tools: true,
+                    ..Verdict::default()
+                },
+                ..RunText::default()
+            },
+            code: ExitCode::Environment,
+        };
+        let options = parse_options(&["fast".to_owned(), "--ci".to_owned()]).unwrap();
+        let whole = (&options, Duration::ZERO);
+        let done = joined(fixture.root(), (&base, "main"), Ok(branch), whole);
+        assert_eq!(done.code, ExitCode::Failed);
     }
 
     /// A finding that does not block in the first pass stays visible after a pass.

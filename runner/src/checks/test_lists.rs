@@ -3,10 +3,10 @@
 //! `[[test_list]]` of `harness/project.toml` names a command whose output lines are test names
 //! (`pytest --collect-only -q`, `vitest list`, `go test -list .`).
 //!
-//! The check runs each command in its unit folder at the head, and in a scratch worktree at
-//! the merge base. A name the merge base lists and the head does not is a finding. A unit
-//! folder the merge base does not have is new and is skipped. `examined` is the count of names
-//! at the head. With no `[[test_list]]` or no merge base the step is skipped. So is a lister
+//! The check runs each command in its unit folder at the head and, at the same time, in a scratch
+//! worktree at the merge base. A list that fails is made once more, with nothing beside it. A name
+//! the merge base lists and the head does not is a finding. A unit folder the merge base does not
+//! have is new and is skipped. `examined` is the count of names at the head. With no `[[test_list]]` or no merge base the step is skipped. So is a lister
 //! that is not installed (but not one the change took out of `package.json`), or that cannot list the merge base, such as one whose code needs a
 //! dependency the head dropped; the run then goes on, and the row says what was not compared.
 //! Findings and a completed head count of zero take precedence over a skip.
@@ -21,12 +21,13 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::checks::inventory_checkout::checkout;
+use crate::checks::inventory_checkout::{BaseCheckout, checkout};
 use crate::checks::{CheckContext, CheckOutput};
 use crate::config::project::TestList;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::record::Finding;
+use crate::together;
 use crate::verify::run_step::{Deadline, Listing};
 use crate::verify::{run_step, uses};
 
@@ -43,7 +44,6 @@ pub fn run(
     ctx: &CheckContext<'_>,
     check: &mut super::CheckRun,
 ) -> Result<CheckOutput, HarnessError> {
-    let deadline = check.deadline;
     // The trusted copy's lists (ruling R-28): a branch must not drop or narrow the lister
     // that grades it.
     let lists = &ctx.policy.test_list;
@@ -54,12 +54,89 @@ pub fn run(
         return Ok(skipped("no merge base to compare with"));
     };
     let commands = ListCommands::new(ctx.root, check)?;
+    let Sides {
+        head: at_head,
+        base: at_base,
+    } = Sides::list(&commands, lists, base, check.checkout.take());
+    let (dir, at_base) = match at_base {
+        Ok((dir, sides)) => (Ok(dir), sides),
+        Err(error) => (Err(error), Vec::new()),
+    };
+    let own = dir.as_ref().ok().cloned();
+    let output = compare(ctx, check, (&commands, base), (at_head, dir, at_base));
+    let removed = own.map_or(Ok(()), |own| git::remove_checkout(ctx.root, &own));
+    let output = output?;
+    removed?;
+    Ok(output)
+}
+
+/// What the lister of one side gave, `None` when it did not run.
+type Side = Option<Result<Listed, HarnessError>>;
+
+/// The lists of both sides. They are made at the same time, because each side has its own folder.
+struct Sides {
+    head: Vec<Side>,
+    /// The checkout of the merge base and its lists.
+    base: Result<(PathBuf, Vec<Side>), HarnessError>,
+}
+
+impl Sides {
+    fn list(
+        commands: &ListCommands<'_>,
+        lists: &[TestList],
+        base: &str,
+        ready: Option<BaseCheckout>,
+    ) -> Self {
+        let side = |root: &Path| -> Vec<Side> {
+            let folders = lists.iter().map(|list| (list, root.join(&list.path)));
+            folders
+                .map(|(list, folder)| folder.is_dir().then(|| names(commands, list, &folder)))
+                .collect()
+        };
+        let at_base = || {
+            let ready = ready.and_then(|ready| ready.take(base));
+            let dir = ready.map_or_else(|| checkout(commands.root, base), Ok)?;
+            let sides = side(&dir);
+            Ok((dir, sides))
+        };
+        let (head, at_base) = together::both(|| side(commands.root), at_base);
+        Self {
+            head,
+            base: at_base,
+        }
+    }
+}
+
+/// The first answer of a lister, or a second one when the first is a failure. The two sides ran at
+/// the same time and can both use one thing outside, such as a port. Now nothing runs beside it.
+fn settled(
+    first: Side,
+    again: impl FnOnce() -> Result<Listed, HarnessError>,
+) -> Result<Listed, HarnessError> {
+    match first {
+        Some(Ok(listed @ (Listed::Names(_) | Listed::Missing))) => Ok(listed),
+        Some(Ok(Listed::Failed(_)) | Err(_)) | None => again(),
+    }
+}
+
+/// Compares the lists of both sides.
+fn compare(
+    ctx: &CheckContext<'_>,
+    check: &mut super::CheckRun,
+    (commands, base): (&ListCommands<'_>, &str),
+    (at_head, dir, at_base): (Vec<Side>, Result<PathBuf, HarnessError>, Vec<Side>),
+) -> Result<CheckOutput, HarnessError> {
+    let deadline = check.deadline;
+    let lists = &ctx.policy.test_list;
     let mut head = Vec::new();
     let mut skips = Vec::new();
     let mut findings = Vec::new();
-    for list in lists {
-        match names(&commands, list, &ctx.root.join(&list.path))? {
-            Listed::Names(names) => head.push((list, names)),
+    // Without a checkout of the merge base there is no list of it either.
+    let at_base = at_base.into_iter().chain(std::iter::repeat_with(|| None));
+    for ((list, first), before) in lists.iter().zip(at_head).zip(at_base) {
+        let again = || names(commands, list, &ctx.root.join(&list.path));
+        match settled(first, again)? {
+            Listed::Names(names) => head.push((list, names, before)),
             Listed::Missing => skips.push(missing_head(
                 ctx.root,
                 base,
@@ -85,12 +162,8 @@ pub fn run(
     if let Some(limit) = deadline {
         limit.check()?;
     }
-    let dir = checkout(ctx.root, base)?;
-    let gone = gone_names(&commands, &head, &dir, &mut skips);
-    let removed = git::remove_checkout(ctx.root, &dir);
-    findings.extend(gone?);
-    removed?;
-    let examined = head.iter().map(|(_, set)| set.len() as u64).sum();
+    let examined = head.iter().map(|(_, set, _)| set.len() as u64).sum();
+    findings.extend(gone_names(commands, head, &dir?, &mut skips)?);
     Ok(list_result(Some(examined), findings, &skips))
 }
 
@@ -207,15 +280,16 @@ fn skipped(reason: &str) -> CheckOutput {
     }
 }
 
-/// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not.
+/// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not. Each
+/// entry of `head` comes with the first answer at the merge base.
 fn gone_names(
     commands: &ListCommands<'_>,
-    head: &[(&TestList, BTreeSet<String>)],
+    head: Vec<(&TestList, BTreeSet<String>, Side)>,
     base_dir: &Path,
     skips: &mut Vec<String>,
 ) -> Result<Vec<Finding>, HarnessError> {
     let mut findings = Vec::new();
-    for (list, now) in head {
+    for (list, now, before) in head {
         let folder = base_dir.join(&list.path);
         if !folder.is_dir() {
             skips.push(format!(
@@ -224,7 +298,7 @@ fn gone_names(
             ));
             continue;
         }
-        let before = match names(commands, list, &folder)? {
+        let before = match settled(before, || names(commands, list, &folder))? {
             Listed::Names(before) => before,
             Listed::Missing => {
                 skips.push(format!(
@@ -242,7 +316,7 @@ fn gone_names(
                 continue;
             }
         };
-        for name in before.difference(now) {
+        for name in before.difference(&now) {
             findings.push(Finding {
                 qm: QM.to_owned(),
                 path: Some(PathBuf::from(&list.path)),
@@ -525,6 +599,52 @@ mod tests {
         assert_eq!(output.examined, 0, "nothing was compared");
     }
 
+    /// Each list waits for the other one, so one after the other they would not end.
+    #[test]
+    fn both_sides_are_listed_at_the_same_time() {
+        let fixture = Fixture::new("test_lists_both_sides");
+        fixture.git_init();
+        fixture.write("tests.txt", "test a\n");
+        let base = fixture.commit("test: add a");
+        let mut project = project();
+        let on = fixture.root().join("target/on");
+        std::fs::create_dir_all(&on).unwrap();
+        let meet = format!(
+            "touch '{0}'/$$; n=0; while [ $n -lt 400 ]; do \
+             [ $(ls '{0}' | wc -l) = 2 ] && exec cat tests.txt; \
+             n=$((n+1)); sleep 0.05; done; exit 1",
+            on.display()
+        );
+        project.test_list[0].argv = ["sh", "-c", &meet].map(str::to_owned).to_vec();
+        let output = check(&fixture, &project, Some(&base));
+        assert_eq!((output.examined, output.findings), (1, Vec::new()));
+        assert_eq!(output.skipped, None);
+    }
+
+    /// Only one of two copies gets a thing outside of both folders. That is no failure.
+    #[test]
+    fn a_list_that_fails_beside_the_other_one_is_made_again() {
+        let fixture = Fixture::new("test_lists_again");
+        fixture.git_init();
+        fixture.write("tests.txt", "test a\ntest b\n");
+        let base = fixture.commit("test: add a and b");
+        fixture.write("tests.txt", "test a\n");
+        let lock = fixture.root().join("target/port");
+        std::fs::create_dir_all(fixture.root().join("target")).unwrap();
+        let alone = format!(
+            "mkdir '{0}' || exit 1; sleep 1; rmdir '{0}'; cat tests.txt",
+            lock.display()
+        );
+        let mut project = project();
+        project.test_list[0].argv = ["sh", "-c", &alone].map(str::to_owned).to_vec();
+        let output = check(&fixture, &project, Some(&base));
+        assert_eq!((output.examined, output.skipped), (1, None));
+        assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+        assert!(output.findings[0].message.contains("`b`"));
+        let left = fixture.root().join("target/harness-test-lists");
+        assert_eq!(std::fs::read_dir(left).unwrap().count(), 0);
+    }
+
     #[cfg(unix)]
     #[test]
     fn missing_base_lister_reports_the_uncompared_unit() {
@@ -536,7 +656,10 @@ mod tests {
         let mut project = project();
         project.test_list[0].argv = vec!["once-lister".to_owned()];
         let path = ".harness/tools/bin/once-lister";
-        fixture.write(path, "#!/bin/sh\nmv \"$0\" \"$0.off\" && cat tests.txt\n");
+        // Its interpreter stands only in the folder of the head, so it cannot start elsewhere.
+        fixture.write(path, "#!own/sh\ncat tests.txt\n");
+        std::fs::create_dir(fixture.root().join("own")).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", fixture.root().join("own/sh")).unwrap();
         std::fs::set_permissions(
             fixture.root().join(path),
             std::fs::Permissions::from_mode(0o755),

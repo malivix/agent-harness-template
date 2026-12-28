@@ -1945,6 +1945,8 @@ mod tests {
         let restore = step_command(ci, "ci_runner.py ");
         let build = step_command(ci, "sh ./ci-install.sh");
         let path = job.root().join("path");
+        // The clock counts from the start of the machine, and a CI machine is minutes old.
+        let started = format!("-{}", crate::config::gates::SETUP_LIMIT_S);
         let run = |line: &str| {
             let mut command = std::process::Command::new("sh");
             crate::fixture::isolate(&mut command, job.root());
@@ -1955,7 +1957,7 @@ mod tests {
                 .env("GITHUB_PATH", &path)
                 .env("GITHUB_OUTPUT", job.root().join("out"))
                 .env("TRIAL", "miss")
-                .env("HARNESS_STARTED", "-480")
+                .env("HARNESS_STARTED", &started)
                 .output()
                 .unwrap()
         };

@@ -93,7 +93,7 @@ mod tests {
     fn after_the_last_number_it_starts_again() {
         let fixture = Fixture::new("store_last_number");
         let folder = StoreFolder::below(fixture.root());
-        fixture.write("harness/store/v1/commits-1/g99999999-ffffffff/a/b.tab", "x");
+        fixture.write("harness/store/v1/commits-2/g99999999-ffffffff/a/b.tab", "x");
         start_new(&folder, Kind::Commits).unwrap();
         let newest = newest(&folder, Kind::Commits).unwrap();
         assert!(newest.starts_with("g00000001-"), "{newest}");

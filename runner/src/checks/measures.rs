@@ -1,18 +1,20 @@
 //! The step `measures`: reads the project once and judges all due rows. It only reports.
 //!
 //! `examined` is the count of source files that were read, of those that may get a finding. The
-//! judged rows stay in the [`ReadingCell`](super::ReadingCell) for the profile.
+//! judged rows stay in the [`ReadingCell`] for the profile.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{CheckContext, CheckOutput, ProjectFacts, SharedReading};
+use super::change_view::ChangeFacts;
+use super::{CheckContext, CheckOutput, ProjectFacts, ReadingCell, SharedReading, past_runs};
 use crate::engine::answer::{Gap, Outcome, Reason};
 use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, History, HistoryScope, Limits, Reading, Work, history};
 use crate::exit::HarnessError;
 use crate::fixture::{FixtureReport, run_planted};
+use crate::measures::history::{FIXES, OF_YEAR};
 use crate::measures::{Catalog, Judged, Row, RunWhen, Runs, UNITS, ViewParts, is_changed, run};
 use crate::profile::Results;
 use crate::record::StepRecord;
@@ -20,6 +22,9 @@ use crate::store::{Store, StoreMode};
 
 /// The name of the check. `render` knows it, because its row has rules of its own.
 pub const ID: &str = "measures";
+
+/// The unit whose rows look at the runs before this one.
+const RUN_RECORDS: &str = "run_records";
 
 /// The time for the step. What is not judged by then is unknown.
 const TIME: Duration = Duration::from_secs(20);
@@ -43,18 +48,24 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         let shared = cell.for_run(when)?;
         let project = cell.project(when)?;
         let rows = due_rows(&project.catalog, when);
-        let judged = judge_rows((shared, project), &rows, &limits);
+        let mut notes = Vec::new();
+        let past = Past::read(ctx, (cell, project, shared), when, (&limits, &mut notes));
+        let judged = judge_with((shared, project), past, &rows, &limits);
         let judged = judged.map_err(|reason| reason.text().to_owned())?;
-        Ok((shared, project, judged))
+        Ok((shared, project, judged, notes))
     };
-    let (shared, project, judged) = match judge() {
+    let (shared, project, judged, notes) = match judge() {
         Ok(all) => all,
         Err(fault) => return Ok(broken(&fault)),
     };
     let mut output = read_files(&shared.reading);
     let fault = project.fault.as_ref();
     let fault = fault.map(|fault| format!("; the settings of the project do not count: {fault}"));
-    let note = summary(&judged) + &fault.unwrap_or_default();
+    let mut note = summary(&judged) + &fault.unwrap_or_default();
+    for own in notes {
+        note.push_str("; ");
+        note.push_str(&own);
+    }
     output.note = Some(note.replace(char::is_control, " "));
     cell.keep_judged(judged);
     Ok(output)
@@ -70,7 +81,13 @@ fn broken(fault: &str) -> CheckOutput {
 
 /// The run that the checks belong to.
 pub(crate) fn when_of(ctx: &CheckContext<'_>) -> RunWhen {
-    if ctx.ci { RunWhen::Ci } else { RunWhen::Verify }
+    if ctx.reading.is_some_and(|cell| cell.is_scheduled) {
+        RunWhen::Schedule
+    } else if ctx.ci {
+        RunWhen::Ci
+    } else {
+        RunWhen::Verify
+    }
 }
 
 /// True for a row that has to be answered in the run `when`. A planned one has no answer.
@@ -84,46 +101,103 @@ pub(super) fn due_rows(catalog: &Catalog, when: RunWhen) -> Vec<&Row> {
     rows.filter(|row| run::is_due_in_step(row, when)).collect()
 }
 
+/// What Git says beyond the files and the commits of the change.
+#[derive(Clone, Copy, Debug)]
+struct Past<'a> {
+    year: Result<&'a History, Reason>,
+    fixes: Result<&'a [String], Reason>,
+}
+
+impl<'a> Past<'a> {
+    /// Reads what the rows of the run `when` ask for, also those after the last step, which take it
+    /// from the cell. `notes` gets the faults of the store.
+    fn read(
+        ctx: &CheckContext<'_>,
+        (cell, project, shared): (&'a ReadingCell, &ProjectFacts, &SharedReading),
+        when: RunWhen,
+        (limits, notes): (&Limits, &mut Vec<String>),
+    ) -> Self {
+        let catalog = &project.catalog;
+        let is_asked = |id: &str| catalog.find(id).is_some_and(|row| is_due(row, when));
+        let year = if OF_YEAR.iter().any(|id| is_asked(id)) {
+            cell.year(&work_of_commits(shared, limits), |faults| *notes = faults)
+        } else {
+            Err(Reason::UndeclaredFact)
+        };
+        let fixes = if is_asked(FIXES) {
+            let base = ctx.merge_base.ok_or(Reason::NoMergeBase);
+            let change =
+                base.and_then(|base| cell.read_change(ctx, base).ok_or(Reason::Unreadable));
+            change.map(ChangeFacts::fixes)
+        } else {
+            Err(Reason::UndeclaredFact)
+        };
+        Self { year, fixes }
+    }
+}
+
+/// Judges `rows`, none of which looks at past commits, on the reading of the run.
+#[cfg(test)]
+pub(crate) fn judge_rows(
+    input: (&SharedReading, &ProjectFacts),
+    rows: &[&Row],
+    limits: &Limits,
+) -> Result<Vec<Judged>, Reason> {
+    let past = Past {
+        year: Err(Reason::UndeclaredFact),
+        fixes: Err(Reason::UndeclaredFact),
+    };
+    judge_with(input, past, rows, limits)
+}
+
 /// Judges `rows` on the reading of the run.
 ///
 /// # Errors
 ///
 /// As [`run::run`].
-pub(crate) fn judge_rows(
+fn judge_with(
     (shared, project): (&SharedReading, &ProjectFacts),
+    past: Past<'_>,
     rows: &[&Row],
     limits: &Limits,
 ) -> Result<Vec<Judged>, Reason> {
     let commits = commits(shared, rows, limits);
-    let parts = parts((shared, project), &commits);
+    let parts = parts((shared, project), &commits, past);
     run::run(&parts, rows, limits)
 }
 
-/// The commits of the change, when a row asks for them. They need no store. The rows about a year
-/// come with their unit.
+/// The commits of the change, when a row asks for them. They need no store.
 fn commits(shared: &SharedReading, rows: &[&Row], limits: &Limits) -> Result<History, Reason> {
     let mut asking = rows.iter().filter(|row| row.is_built());
-    if !asking.any(|row| row.facts.has(FactGroup::History)) {
+    let is_of_change = |row: &&Row| !OF_YEAR.contains(&row.id.0);
+    if !asking.any(|row| row.facts.has(FactGroup::History) && is_of_change(row)) {
         return Err(Reason::UndeclaredFact);
     }
     let store = Store::open(Path::new(""), StoreMode::Off);
+    let work = work_of_commits(shared, limits);
+    let set = &shared.reading.sources;
+    history(set, HistoryScope::ThisChange, &store, &work)
+}
+
+fn work_of_commits(shared: &SharedReading, limits: &Limits) -> Work {
     let steps = shared.reading.counts.tokens;
     let steps = steps.saturating_mul(limits.steps_per_token);
     let facts = FactSet::of(&[FactGroup::History]);
-    let work = Work::new(steps.saturating_add(1_000_000), limits.deadline, facts);
-    let set = &shared.reading.sources;
-    history(set, HistoryScope::ThisChange, &store, &work)
+    Work::new(steps.saturating_add(1_000_000), limits.deadline, facts)
 }
 
 /// All that a unit can look at before the last step has ended.
 fn parts<'a>(
     (shared, project): (&'a SharedReading, &'a ProjectFacts),
     commits: &'a Result<History, Reason>,
+    past: Past<'a>,
 ) -> ViewParts<'a> {
     ViewParts {
         reading: &shared.reading,
         bytes: &shared.bytes,
         history: commits.as_ref().map_err(|reason| *reason),
+        year: past.year,
+        fixes: past.fixes,
         formats: Ok(&shared.formats),
         base_formats: shared.base_formats.as_deref().map_err(|reason| *reason),
         declared: project.declared.as_ref().map_err(|reason| *reason),
@@ -181,8 +255,15 @@ pub(crate) fn judge_after<'a>(
         (early.is_some() && is_late) || is_offered(row)
     };
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
+    let asks_past = |row: &&Row| row.unit.0 == RUN_RECORDS && is_due(row, when);
+    let past = if rows.iter().any(asks_past) {
+        past_runs::read(ctx, cell, project)
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
     let runs = Runs {
         steps: steps.to_vec(),
+        past,
     };
     let needs_fixtures = |row: &Row| is_due(row, when) && row.facts.has(FactGroup::Fixtures);
     let fixtures = if rows.iter().any(|row| needs_fixtures(row)) {
@@ -191,11 +272,14 @@ pub(crate) fn judge_after<'a>(
         Err(Reason::UndeclaredFact)
     };
     let commits = commits(shared, &rows, &limits);
+    // The step has said what is wrong with the store.
+    let input = (cell, project, shared);
+    let of_git = Past::read(ctx, input, when, (&limits, &mut Vec::new()));
     let parts = ViewParts {
         fixtures: fixtures.as_ref().map_err(|reason| *reason),
         evidence: &evidence,
         runs: Ok(&runs),
-        ..parts((shared, project), &commits)
+        ..parts((shared, project), &commits, of_git)
     };
     let late = run::run(&parts, &rows, &limits).ok()?;
     let place = |judged: &Judged| catalog.rows().iter().position(|row| row.id == judged.row);

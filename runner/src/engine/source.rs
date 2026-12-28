@@ -23,6 +23,7 @@ mod target;
 mod versions;
 
 pub use checkout::Checkout;
+pub(crate) use class::of_path as class_of_path;
 pub(crate) use event::{PULL_REQUEST_EVENTS, event_file};
 
 use std::collections::HashSet;

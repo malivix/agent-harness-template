@@ -29,7 +29,7 @@ const FIXED: [&str; 16] = [
     "--raw",
     "-l1000",
     // An empty field, then what `Header` reads. Git ends the message with a zero byte.
-    "--format=%x00%H%x00%P%x00%ct%x00%at%x00%ae%x00%B",
+    "--format=%x00%H%x00%P%x00%ct%x00%at%x00%aE%x00%B",
     "-O",
 ];
 
@@ -37,6 +37,10 @@ const FIXED: [&str; 16] = [
 /// around the changed ones: with none, Git compares in another way than for `--numstat` and can
 /// find other lines. An empty line there keeps its space.
 const SETTINGS: [&str; 2] = ["diff.context=1", "diff.suppressBlankEmpty=false"];
+
+/// The mailmap is the file at the root of the checkout, which everybody has, and no other. An empty
+/// setting turns off the files that only this machine has.
+const MAILMAP: [&str; 2] = ["mailmap.file=", "mailmap.blob="];
 
 /// The files that make facts of what Git prints. A changed rule must not meet the answers of the
 /// old one in the store, and nobody has to remember that.
@@ -63,6 +67,8 @@ pub(super) struct Repository {
     attributes: Option<&'static str>,
     /// Nothing outside of a commit changes its facts.
     is_stable: bool,
+    /// The text of the mailmap, which decides who wrote a commit.
+    mailmap: Vec<u8>,
 }
 
 impl Repository {
@@ -82,6 +88,7 @@ impl Repository {
         Ok(Self {
             root: root.to_owned(),
             cuts: cuts(&common)?,
+            mailmap: mailmap(root)?,
             is_partial: has_promised_packs(&common).map_err(unreadable)?,
             is_stable: attributes.is_some() && !has_own,
             common,
@@ -119,8 +126,15 @@ impl Repository {
             return None;
         }
         let mut parts = vec![&*self.version];
+        parts.push(&self.mailmap);
         parts.extend(self.attributes.map(str::as_bytes));
-        parts.extend(SETTINGS.iter().chain(&RULES).map(|part| part.as_bytes()));
+        parts.extend(
+            SETTINGS
+                .iter()
+                .chain(&MAILMAP)
+                .chain(&RULES)
+                .map(|part| part.as_bytes()),
+        );
         parts.extend(FIXED.iter().chain(options).map(|option| option.as_bytes()));
         Some(Context::new(kind, &parts))
     }
@@ -134,7 +148,12 @@ impl Repository {
         command.args(["-c", &format!("core.attributesFile={NULL_DEVICE}")]);
         // Above this size a file has no lines. The user can set another one.
         command.args(["-c", "core.bigFileThreshold=512m"]);
-        command.args(SETTINGS.iter().flat_map(|setting| ["-c", setting]));
+        command.args(
+            SETTINGS
+                .iter()
+                .chain(&MAILMAP)
+                .flat_map(|setting| ["-c", setting]),
+        );
         command.args(FIXED).arg(NULL_DEVICE).args(options);
         command
     }
@@ -231,6 +250,16 @@ fn read_or_empty(path: &Path) -> Result<Vec<u8>, Reason> {
     match std::fs::read(path) {
         Err(error) if is_absent(&error) => Ok(Vec::new()),
         bytes => bytes.map_err(unreadable),
+    }
+}
+
+/// The text of `.mailmap`. Git follows no link there.
+fn mailmap(root: &Path) -> Result<Vec<u8>, Reason> {
+    let path = root.join(".mailmap");
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => read_or_empty(&path),
+        Err(error) if !is_absent(&error) => Err(Reason::Unreadable),
+        _ => Ok(Vec::new()),
     }
 }
 

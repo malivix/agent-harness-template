@@ -1,0 +1,1 @@
+- people-rows-stay-off: **Proposed.** `author-experience`, `ownership-minor-authors` and `truck-factor` are off until the project sets a level for them in `harness/measures.toml`. They print numbers and paths, never a name, an address or a hash, and have no answer when all commits come from one address.

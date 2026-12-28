@@ -32,7 +32,7 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::message;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
-use crate::verify::uses::{Uses, lost, uses};
+use crate::verify::uses::{SWITCHED_OFF, Uses, lost, uses};
 use crate::walk;
 
 mod crate_scope;
@@ -158,7 +158,7 @@ pub(crate) fn plan_for_project(
                     .map(|base| lost(input.root, base, step.dir.as_deref(), &step.uses));
                 match gone.transpose()?.flatten() {
                     Some(gone) => Verdict::Lost(gone),
-                    None => Verdict::Skip(reason),
+                    None => Verdict::Skip(switched_off_by_uses(input, &step).unwrap_or(reason)),
                 }
             }
             Uses::Covered if input.filter.is_empty() => continue,
@@ -491,9 +491,37 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
         && !selected
         && !any_matches(&step.when_changed, input.changed_files)
     {
-        return Verdict::Skip("no changed path matches".to_owned());
+        let why = switched_off_by_paths(input, step);
+        return Verdict::Skip(why.unwrap_or_else(|| "no changed path matches".to_owned()));
     }
     Verdict::Run
+}
+
+/// The step `step` as the default branch has it.
+fn before<'a>(input: &PlanInput<'a>, step: &Step) -> Option<&'a Step> {
+    match input.baseline {
+        Baseline::Default(file) | Baseline::Mismatch(file) => {
+            input.tier.steps(file).iter().find(|old| old.id == step.id)
+        }
+        Baseline::Scaffold | Baseline::NoRef => None,
+    }
+}
+
+/// The reason when the change gave `step` a `uses` that nothing here fulfills.
+fn switched_off_by_uses(input: &PlanInput<'_>, step: &Step) -> Option<String> {
+    let old = before(input, step).filter(|old| old.uses != step.uses)?;
+    (uses(input.root, old) == Uses::Yes)
+        .then(|| format!("{SWITCHED_OFF}: `uses` in harness/gates.toml names nothing that is here"))
+}
+
+/// The reason when the change gave `step` a `when_changed` that no file of the project matches.
+fn switched_off_by_paths(input: &PlanInput<'_>, step: &Step) -> Option<String> {
+    let old = before(input, step).filter(|old| old.when_changed != step.when_changed)?;
+    let files = walk::files(input.root, &["**"]).ok()?;
+    let is_nothing = |globs: &[String]| !any_matches(globs, &files);
+    let was_on = old.when_changed.is_empty() || !is_nothing(&old.when_changed);
+    (was_on && is_nothing(&step.when_changed))
+        .then(|| format!("{SWITCHED_OFF}: `when_changed` in harness/gates.toml matches no file"))
 }
 
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {

@@ -4,7 +4,7 @@ use super::super::facts::ObjectId;
 use super::CommitKind;
 
 /// The kind by the number of parents and the first line of the message.
-pub(super) fn kind(parents: u8, message: &[u8]) -> CommitKind {
+pub(super) fn kind(parents: usize, message: &[u8]) -> CommitKind {
     if parents > 1 {
         return CommitKind::Merge;
     }

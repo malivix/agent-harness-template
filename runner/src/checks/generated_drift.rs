@@ -68,26 +68,29 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             },
         })
         .collect();
+    let taken = crate::sync::codeowners::taken_away(ctx.root, &outputs)?;
+    let stale = (!stale.is_empty()).then(|| {
+        let runner = hint.map(|hint| format!("; {hint}"));
+        format!(
+            "{} {} from what `harness sync` writes. This blocks nothing. Run `harness \
+                 sync`, then commit the result{}",
+            stale.join(", "),
+            if stale.len() == 1 {
+                "differs"
+            } else {
+                "differ"
+            },
+            runner.unwrap_or_default()
+        )
+    });
+    let notes: Vec<String> = stale.into_iter().chain(taken).collect();
     Ok(CheckOutput {
         expected: Some(outputs.len() as u64),
         unread: Vec::new(),
         examined: outputs.len() as u64,
         findings,
         skipped: None,
-        note: (!stale.is_empty()).then(|| {
-            let runner = hint.map(|hint| format!("; {hint}"));
-            format!(
-                "{} {} from what `harness sync` writes. This blocks nothing. Run `harness \
-                 sync`, then commit the result{}",
-                stale.join(", "),
-                if stale.len() == 1 {
-                    "differs"
-                } else {
-                    "differ"
-                },
-                runner.unwrap_or_default()
-            )
-        }),
+        note: (!notes.is_empty()).then(|| notes.join("; ")),
     })
 }
 
@@ -380,6 +383,43 @@ mod tests {
             assert_eq!(failed, [""; 0], "{note}");
             assert!(note.contains(DENY), "{note}");
         }
+    }
+
+    /// The last line that fits decides, so a line below the block can undo a line in it.
+    #[test]
+    fn a_line_below_the_owners_that_takes_a_path_away_is_named() {
+        const OWNERS: &str = ".github/CODEOWNERS";
+        let (fixture, base) = synced("generated_drift_owners");
+        let text = std::fs::read_to_string(fixture.root().join(OWNERS)).unwrap();
+        let note = |own: &str| {
+            fixture.write(OWNERS, &format!("{text}{own}"));
+            let (failed, note) = judged(&fixture, Some(&base));
+            assert_eq!(failed, [""; 0], "{note}");
+            note
+        };
+        for quiet in [
+            "",
+            "# a comment\n",
+            "/guide/ @writer\n",
+            "/harness/ @writer @owner\n",
+        ] {
+            assert_eq!(note(quiet), "", "{quiet:?}");
+        }
+        let taken = note("/guide/ @writer\n/harness/policy.toml @writer\n");
+        assert_eq!(
+            taken,
+            "`/harness/policy.toml @writer` in .github/CODEOWNERS takes harness/policy.toml from \
+             @owner: the last line that fits decides. Move it above the block of `harness sync`"
+        );
+        // Without an owner nobody has to agree. A path can be protected before a file is there.
+        let all = note("/harness/\n*.yml @org/team\n");
+        assert!(
+            all.contains("`/harness/` in .github/CODEOWNERS takes harness/"),
+            "{all}"
+        );
+        assert!(all.contains("`*.yml @org/team`"), "{all}");
+        let nobody = note("/CODEOWNERS @writer\n");
+        assert!(nobody.contains("takes CODEOWNERS from @owner"), "{nobody}");
     }
 
     /// Instructions guard nothing that a program holds, so also an edit by hand is only named.

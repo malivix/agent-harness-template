@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::checks::ReadingCell;
+use crate::checks::change_view::View;
 use crate::config::project::DEFAULTS;
 use crate::fixture::Fixture;
 
@@ -61,10 +62,11 @@ fn it_counts_the_source_files_and_keeps_the_judged_rows() {
     // say that it hides nothing for them: no import leads to it, so it closes no circle, and no
     // manifest names a package. `largest-cyclic-group` still has its value, as "at least 0".
     // Unknown are `new-secrets`, 21 rows of the first four parts, the 14 rows about size and shape,
-    // which have no base to compare with, and the four rows of `words`.
+    // which have no base to compare with, the four rows of `words`, and
+    // `fix-without-test`, because this run was given no merge base.
     let note = output.note.unwrap();
     assert!(
-        note.starts_with("rows: 1 found, 1 clear, 2 with nothing new, 40 unknown, "),
+        note.starts_with("rows: 1 found, 1 clear, 2 with nothing new, 41 unknown, "),
         "{note}"
     );
     assert!(note.ends_with(" not built"), "{note}");
@@ -166,4 +168,50 @@ fn a_manifest_that_never_ends_does_not_hold_up_the_run() {
     std::thread::Builder::new().spawn(ask).unwrap();
     let is_runner = receiver.recv_timeout(Duration::from_secs(60));
     assert!(!is_runner.expect("it needs no end of a file"));
+}
+
+/// The row about fixes and the view of the change ask Git once for both, and the view shows it.
+#[test]
+fn a_fix_without_a_test_is_read_once_and_said_once() {
+    let fixture = repository("fix_once");
+    let base = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.write("a.py", "A = 2\n");
+    fixture.commit("fix: count from two");
+    let root = fixture.root().to_path_buf();
+    let target = Some("main".to_owned());
+    let cell = ReadingCell::new(root, target, FactSet::default(), Vec::new());
+    let changed = ["a.py".into()];
+    let context = CheckContext {
+        merge_base: Some(&base),
+        changed_files: &changed,
+        ..context(&fixture, Some(&cell))
+    };
+    run(&context).unwrap();
+    let judged = cell.judged().unwrap();
+    let row = judged.iter().find(|row| row.row.0 == FIXES).unwrap();
+    assert!(matches!(&row.outcome, Outcome::Found { rows, .. } if rows.len() == 1));
+
+    let read = |reading| {
+        let before = crate::git::tests::CALLS.get();
+        let context = CheckContext { reading, ..context };
+        let view = View::read(&context, &base, &[]).unwrap();
+        (view, crate::git::tests::CALLS.get() - before)
+    };
+    let (view, starts) = read(Some(&cell));
+    let (_, alone) = read(None);
+    assert!(
+        starts < alone,
+        "{starts} starts of Git, and {alone} without the row"
+    );
+    let after = judge_after(&context, &[]).unwrap();
+    let folder = fixture.root().join("out");
+    std::fs::create_dir_all(&folder).unwrap();
+    let done = crate::profile::finish(Some(after.results()), &folder, Some(&view.findings()));
+    let said: Vec<&str> = done.found.iter().map(|line| &*line.row).collect();
+    assert_eq!(said, [FIXES], "{:?}", done.found);
+    assert!(
+        done.found[0].hint.contains("Test-change"),
+        "{:?}",
+        done.found
+    );
 }

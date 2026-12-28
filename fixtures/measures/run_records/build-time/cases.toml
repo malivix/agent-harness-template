@@ -1,0 +1,28 @@
+[any.fault]
+found = ["build, warm, rustc 1.99.0 = 25"]
+ways = { build = "build", unit = "alone" }
+
+[[any.fault.runs]]
+step_ms = [["build", 5000], ["unit", 9000]]
+cold = false
+tool = "rustc 1.99.0"
+
+[[any.fault.runs]]
+step_ms = [["build", 25000], ["unit", 9000]]
+cold = false
+tool = "rustc 1.99.0"
+
+# The first build after an update of the compiler stands apart from the usual one.
+[any.lookalike]
+found = ["build, cold, rustc 1.100.0 = 25", "build, warm, rustc 1.99.0 = 5"]
+ways = { build = "build" }
+
+[[any.lookalike.runs]]
+step_ms = [["build", 5000]]
+cold = false
+tool = "rustc 1.99.0"
+
+[[any.lookalike.runs]]
+step_ms = [["build", 25000]]
+cold = true
+tool = "rustc 1.100.0"

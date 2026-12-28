@@ -155,3 +155,10 @@ id = "mutants"
 check = "mutants"
 report_only = true
 timeout_s = 1500
+
+# The measures that look at past runs and past commits. They wait for this run, so the default one
+# computes nothing for them.
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true

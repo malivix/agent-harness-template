@@ -20,6 +20,10 @@ pub struct ViewParts<'a> {
     pub bytes: &'a dyn ByteSource,
     /// Past commits.
     pub history: Result<&'a History, Reason>,
+    /// The commits of 12 months, at most 5,000.
+    pub year: Result<&'a History, Reason>,
+    /// The `fix` commits of the change without a test.
+    pub fixes: Result<&'a [String], Reason>,
     /// Manifests, documents and other formats of the head.
     pub formats: Result<&'a Formats, Reason>,
     /// The same at each merge base.

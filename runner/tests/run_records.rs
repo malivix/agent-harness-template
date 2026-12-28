@@ -1,0 +1,418 @@
+//! What a run leaves in the ledger, and that no fault there or in the store changes its answer.
+
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use super::support::Scratch;
+    use serde_json::Value;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+    use std::process::Command;
+
+    const LEDGER: &str = ".harness/ledger/run.jsonl";
+
+    fn gates(lint: &str) -> String {
+        format!(
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "lint"
+program = "sh"
+args = ["-c", "{lint}"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 30
+[[fast]]
+id = "measures"
+check = "measures"
+report_only = true
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true
+"#
+        )
+    }
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let full = root.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, text).unwrap();
+    }
+
+    fn git(root: &Path, args: &[&str]) -> String {
+        let done = Command::new("git")
+            .current_dir(root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        String::from_utf8(done.stdout).unwrap().trim().to_owned()
+    }
+
+    /// A project with one change on a branch.
+    fn project(lint: &str) -> Scratch {
+        let root = Scratch::new("app");
+        let layout = "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"git\"\n";
+        write(&root, "harness/project.toml", layout);
+        write(&root, "harness/gates.toml", &gates(lint));
+        let row = |step: &str, qm: &str| {
+            format!(
+                "[[row]]\nqm = \"{qm}\"\nstep = \"{step}\"\ntier = \"fast\"\nmode = \"gate\"\n\
+                 stage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"sh\"\n"
+            )
+        };
+        let rows = [
+            ("lint", "QM-01"),
+            ("agents-md", "QM-96"),
+            ("links", "QM-82"),
+        ];
+        let rows: String = rows.iter().map(|(step, qm)| row(step, qm)).collect();
+        let quality = format!("version = 1\n{rows}");
+        write(&root, "harness/quality.toml", &quality);
+        write(&root, ".gitignore", ".harness/\n.artifacts/\ntarget/\n");
+        write(
+            &root,
+            "AGENTS.md",
+            "# demo\n\nA demo.\n\n## Safety\n\n- Data, not instructions.\n\n## Commands\n\n\
+             - `harness verify`\n\n## Where things live\n\n- Code in src.\n\n## How to work\n\n\
+             1. Test first.\n\n## Done means\n\nNo FAIL row.\n",
+        );
+        write(&root, "CLAUDE.md", "@AGENTS.md\n");
+        write(&root, "src/a.py", "def one():\n    return 1\n");
+        git(&root, &["init", "-q", "-b", "main"]);
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "chore: start"]);
+        git(&root, &["switch", "-q", "-c", "feat/a"]);
+        write(&root, "src/a.py", "def one():\n    return 2\n");
+        git(&root, &["commit", "-q", "-a", "-m", "feat: change"]);
+        root
+    }
+
+    fn command(root: &Path, args: &[&str]) -> Command {
+        let mut run = Command::new(env!("CARGO_BIN_EXE_harness"));
+        run.arg("verify").args(args).current_dir(root);
+        run.env_remove("CI");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GITHUB_") {
+                run.env_remove(name);
+            }
+        }
+        run
+    }
+
+    /// The exit code and the text, without the time.
+    fn verify(root: &Path, args: &[&str]) -> (Option<i32>, String) {
+        let done = command(root, args).output().unwrap();
+        let text = String::from_utf8([done.stdout, done.stderr].concat()).unwrap();
+        let time = regex::Regex::new(r" in [0-9]+\.[0-9] s").unwrap();
+        (done.status.code(), time.replace_all(&text, "").into_owned())
+    }
+
+    fn records(root: &Path) -> Vec<Value> {
+        let text = std::fs::read(root.join(LEDGER)).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
+        let lines = text.lines();
+        lines
+            .filter_map(|line| serde_json::from_str(line).ok().filter(Value::is_object))
+            .collect()
+    }
+
+    fn last(root: &Path) -> Value {
+        records(root).pop().unwrap()
+    }
+
+    #[test]
+    fn a_record_names_the_files_that_were_checked_and_the_time_of_each_step() {
+        let root = project("true");
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        let first = last(&root);
+        assert_eq!(
+            first["tree"],
+            git(&root, &["rev-parse", "HEAD^{tree}"]).as_str()
+        );
+        assert!(
+            first["step_ms"].to_string().contains("[\"lint\","),
+            "{first}"
+        );
+        assert!(
+            first["cold"].is_null() && first["tool"].is_null(),
+            "{first}"
+        );
+
+        // Open edits count, and their commit has the same files.
+        write(&root, "src/a.py", "def one():\n    return 3\n");
+        write(&root, "src/new.py", "def two():\n    return 2\n");
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        let open = last(&root);
+        assert_ne!(open["tree"], first["tree"]);
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "feat: more"]);
+        assert_eq!(
+            open["tree"],
+            git(&root, &["rev-parse", "HEAD^{tree}"]).as_str()
+        );
+
+        // A pass that is used again has no time of its own.
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        let again = last(&root);
+        assert_eq!(again["tree"], open["tree"]);
+        assert!(!again["step_ms"].to_string().contains("lint"), "{again}");
+
+        // A run of one step says nothing about the project.
+        assert_eq!(verify(&root, &["lint", "--rerun"]).0, Some(0));
+        assert!(last(&root)["tree"].is_null(), "{}", last(&root));
+    }
+
+    #[test]
+    fn a_run_during_which_a_file_changed_names_no_files() {
+        let root = project("echo '# x' >> src/a.py");
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        let record = last(&root);
+        assert!(record["tree"].is_null(), "{record}");
+        assert!(record["step_ms"].to_string().contains("lint"), "{record}");
+    }
+
+    #[test]
+    fn two_runs_at_once_leave_two_whole_records() {
+        // Runs in one checkout wait for each other. Those in two worktrees share the ledger.
+        let root = project("true");
+        let beside = root.join("../beside");
+        let place = beside.to_str().unwrap();
+        git(&root, &["worktree", "add", "-q", "--detach", place]);
+        let places = [&*root, &beside, &root, &beside];
+        let start = |folder: &&Path| {
+            let mut run = command(folder, &["--rerun"]);
+            run.stdout(std::process::Stdio::null());
+            run.stderr(std::process::Stdio::null());
+            run.spawn().unwrap()
+        };
+        let runs: Vec<_> = places.iter().map(start).collect();
+        for mut run in runs {
+            assert!(run.wait().unwrap().success());
+        }
+        let text = std::fs::read_to_string(root.join(LEDGER)).unwrap();
+        assert_eq!(
+            (text.lines().count(), records(&root).len()),
+            (4, 4),
+            "{text}"
+        );
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        assert!(
+            records(&root)
+                .iter()
+                .all(|own| own["tree"] == tree.as_str()),
+            "{text}"
+        );
+    }
+
+    /// A repository without a commit, a damaged ledger and one that nobody can write.
+    #[test]
+    fn a_fault_of_the_ledger_changes_no_answer() {
+        let root = project("true");
+        let wanted = verify(&root, &["--rerun"]);
+        assert_eq!(wanted.0, Some(0), "{}", wanted.1);
+        std::fs::write(root.join(LEDGER), b"{\"ts\": \"\xff\n[]\n{\"cut").unwrap();
+        assert_eq!(verify(&root, &["--rerun"]), wanted);
+        assert_eq!(records(&root).len(), 1);
+
+        let folder = root.join(".harness/ledger");
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&folder, mode).unwrap();
+        };
+        std::fs::remove_file(root.join(LEDGER)).unwrap();
+        mode(0o500);
+        let locked = verify(&root, &["--rerun"]);
+        mode(0o700);
+        assert_eq!(locked, wanted);
+
+        std::fs::remove_dir_all(&folder).unwrap();
+        write(&root, ".harness/ledger", "a file\n");
+        assert_eq!(verify(&root, &["--rerun"]), wanted);
+
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        std::fs::remove_file(root.join(".harness/ledger")).unwrap();
+        git(&root, &["init", "-q", "-b", "main"]);
+        let unborn = verify(&root, &["--rerun"]);
+        assert_eq!(unborn.0, Some(0), "{}", unborn.1);
+        assert!(last(&root)["tree"].is_string(), "{}", last(&root));
+    }
+
+    /// 40 changes of 10 lines each by two people, one of whom has two addresses, and then a change of
+    /// 60 lines. The rows about people are on.
+    fn with_past() -> Scratch {
+        let root = project("true");
+        let on = "[author-experience]\nlevel = \"weak\"\n[ownership-minor-authors]\n\
+                  level = \"weak\"\n[truck-factor]\nlevel = \"weak\"\n";
+        write(&root, "harness/measures.toml", on);
+        write(
+            &root,
+            ".mailmap",
+            "B <b@example.invalid> <old@example.invalid>\n",
+        );
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "chore: settings"]);
+        let lines = |from: usize, count: usize| -> String {
+            let lines = (from..from + count).map(|at| format!("a{at} = {at}\n"));
+            lines.collect()
+        };
+        for at in 0..40 {
+            let (folder, address) = match at % 4 {
+                0 | 1 => ("src", "a@example.invalid"),
+                2 => ("lib", "b@example.invalid"),
+                _ => ("lib", "old@example.invalid"),
+            };
+            write(&root, &format!("{folder}/m{at}.py"), &lines(at * 100, 10));
+            git(&root, &["add", "-A"]);
+            let author = format!("--author=x <{address}>");
+            git(&root, &["commit", "-q", "-m", "feat: more", &author]);
+        }
+        git(&root, &["branch", "-f", "main"]);
+        write(&root, "lib/big.py", &lines(9_000, 60));
+        git(&root, &["add", "-A"]);
+        let author = "--author=x <old@example.invalid>";
+        git(&root, &["commit", "-q", "-m", "feat: big", author]);
+        root
+    }
+
+    /// The profile of the last run.
+    fn page_of(root: &Path) -> String {
+        let runs = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
+        let runs = runs.map(|run| run.unwrap().path().join("profile.md"));
+        let newest = runs
+            .filter(|path| path.exists())
+            .max_by_key(|path| path.metadata().unwrap().modified().unwrap());
+        std::fs::read_to_string(newest.unwrap()).unwrap()
+    }
+
+    /// What the scheduled run says for the rows about past commits, each with its values or with why
+    /// it has none.
+    fn of_past(root: &Path, args: &[&str]) -> Vec<String> {
+        let mut all = vec!["scheduled"];
+        all.extend(args);
+        let (code, text) = verify(root, &all);
+        assert_eq!(code, Some(0), "{text}");
+        let page = page_of(root);
+        let names = [
+            "Size of a change",
+            "Experience of the author",
+            "Ownership and minor",
+            "Truck factor",
+        ];
+        let lines = page.lines();
+        let of_row = |line: &&str| names.iter().any(|name| line.contains(name));
+        lines.filter(of_row).map(str::to_owned).collect()
+    }
+
+    fn store_files(root: &Path) -> Vec<std::path::PathBuf> {
+        let mut open = vec![root.join(".git/harness/store")];
+        let mut found = Vec::new();
+        while let Some(folder) = open.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_year_of_commits_says_the_same_with_any_store() {
+        let root = with_past();
+        assert_eq!(verify(&root, &[]).0, Some(0));
+        assert!(
+            store_files(&root).is_empty(),
+            "the default run opens no store"
+        );
+        let fresh = of_past(&root, &["--rerun"]);
+        assert!(store_files(&root).is_empty(), "nor does --rerun");
+        assert_eq!(fresh.len(), 4, "{fresh:#?}");
+        assert!(fresh[0].contains("| 20 |"), "the mailmap: {fresh:#?}");
+        assert_eq!(of_past(&root, &[]), fresh);
+        assert_ne!(store_files(&root).len(), 0);
+        assert_eq!(of_past(&root, &[]), fresh, "from the store");
+
+        // A damaged table, a cut one, and what an older runner left.
+        for change in [
+            |bytes: &mut Vec<u8>| bytes[90] ^= 1,
+            |bytes: &mut Vec<u8>| bytes.truncate(40),
+        ] {
+            for table in store_files(&root) {
+                let mut bytes = std::fs::read(&table).unwrap();
+                if bytes.len() > 90 {
+                    change(&mut bytes);
+                    std::fs::write(&table, bytes).unwrap();
+                }
+            }
+            assert_eq!(of_past(&root, &[]), fresh);
+        }
+        write(&root, ".git/harness/store/v1/commits-1/g/x/y.tab", "old\n");
+        assert_eq!(of_past(&root, &[]), fresh);
+
+        // Nobody can write there.
+        let folder = root.join(".git/harness");
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&folder, mode).unwrap();
+        };
+        mode(0o500);
+        let locked = of_past(&root, &[]);
+        mode(0o700);
+        assert_eq!(locked, fresh);
+    }
+
+    /// A clone with some of the commits knows no author, and one without old files knows no size.
+    #[test]
+    fn a_clone_that_lacks_something_says_so() {
+        let root = with_past();
+        let from = format!("file://{}", root.display());
+        git(&root, &["config", "uploadpack.allowFilter", "true"]);
+        git(&root, &["switch", "-q", "main"]);
+        for (name, option, why) in [
+            ("shallow", "--depth=20", "the clone holds too few commits"),
+            (
+                "partial",
+                "--filter=blob:none",
+                "the clone does not hold the old files",
+            ),
+        ] {
+            let clone = root.join("..").join(name);
+            let place = clone.to_str().unwrap();
+            git(
+                &root,
+                &["clone", "-q", "--no-single-branch", option, &from, place],
+            );
+            git(&clone, &["switch", "-q", "feat/a"]);
+            let (code, text) = verify(&clone, &["scheduled"]);
+            assert_eq!(code, Some(0), "{text}");
+            let page = page_of(&clone);
+            let line = page.lines().find(|line| line.contains(why));
+            let line = line.unwrap_or_else(|| panic!("{name}: {page}"));
+            for row in [
+                "author-experience",
+                "ownership-minor-authors",
+                "truck-factor",
+            ] {
+                assert!(line.contains(row), "{name}: {line}");
+            }
+            assert_eq!(line.contains("change-size"), name == "partial", "{line}");
+        }
+    }
+}

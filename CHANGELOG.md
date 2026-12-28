@@ -7,9 +7,17 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 **What is new**
 
 - `harness verify mutants` shows what your tests do not notice. It changes the lines that you changed one by one, for example `<` to `<=`, and names each change after which all tests still pass. It works for Rust, Python with pytest and Go, and for TypeScript when your project has Stryker.
-- It runs only when you ask for it. It only warns, stops after 60 seconds, says what it did not try, and leaves your checkout as it is.
-- `harness verify scheduled` tries a sample of the whole project. A new project has this step. An existing one adds [a short block](docs/guide/README.md#what-no-test-notices).
-- It needs a sandbox of the system. Where there is none, it says so and tries nothing.
+- It runs only when you ask for it. It only warns, stops after 60 seconds, says what it did not try, and leaves your checkout as it is. It needs a sandbox of the system. Where there is none, it says so and tries nothing.
+- `harness verify scheduled` has two new steps that only report. `mutants` [tries a sample](docs/guide/README.md#what-no-test-notices) of the whole project. `measures` looks back: how long you wait, how long a build takes, whether these files had a green run and a review by somebody else, which changed lines no test ran, and how large the change is beside those of the last 12 months.
+- Three measures about who knows the code are off. `harness/measures.toml` turns them on, and they name nobody.
+- If you edited `harness/gates.toml`, `harness upgrade` names both steps, and you copy them.
+
+**What is better**
+
+- When a change leaves a test check in `harness/gates.toml` but gives it a `uses` or `when_changed` that fits nothing, `harness verify` warns and names it. Before, it said only "not set up".
+- `harness upgrade` no longer asks for two pull requests after the first one is merged.
+- `generated-drift` names a line below the block of `harness sync` in `CODEOWNERS` that takes a protected path away from the owner. It is a note and fails nothing.
+- The record of a run in `.harness/ledger/run.jsonl` now says which files it checked and how long each step took.
 
 ## 0.7.0 (2026-12-28)
 

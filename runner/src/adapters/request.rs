@@ -9,7 +9,7 @@ use super::{Adapter, ChangedLines, RequestProbe, Room};
 use crate::exit::HarnessError;
 
 /// What the runner asks an adapter. The path of the JSON file is in `HARNESS_REQUEST`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     /// The version of this form: 1.

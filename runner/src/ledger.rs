@@ -41,7 +41,7 @@ pub const SESSION_VARS: &[&str] = &[
 
 /// The record kinds, each one file. A folder can also hold the `hook`, `owner` and `note` files
 /// of an older version, which nothing reads.
-pub const KINDS: &[&str] = &["verify", "run", "blocked"];
+pub const KINDS: &[&str] = &["verify", "run", "blocked", "value"];
 
 /// One ledger record. A key it does not know is ignored: an older record has a `prev` hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +79,24 @@ pub struct Entry {
     /// The time a `run` record's whole tier took. A run of only some steps has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wall_ms: Option<u64>,
+    /// The Git tree of the files that a `run` record is about, open edits included. It is missing
+    /// when a file changed during the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The time of each step of a `run` record that ran to its end. One that reused an earlier pass
+    /// has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub step_ms: Vec<(String, u64)>,
+    /// Whether a build folder came into being during the run. `None` when the runner knows none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cold: Option<bool>,
+    /// The compiler of that build folder, such as `rustc 1.100.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// For a `value` record: the row, the item and the value of each measure that is compared with
+    /// its own past.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<(String, String, serde_json::Value)>,
 }
 
 impl Entry {
@@ -99,6 +117,11 @@ impl Entry {
             measured: false,
             steps: Vec::new(),
             wall_ms: None,
+            tree: None,
+            step_ms: Vec::new(),
+            cold: None,
+            tool: None,
+            values: Vec::new(),
         }
     }
 }
@@ -273,6 +296,49 @@ pub(crate) fn visit_kind(root: &Path, kind: &str, mut visit: impl FnMut(usize, E
     }
 }
 
+/// The last records of the `kind` file under `root`, oldest first, from at most its last `bytes`,
+/// and how many lines there do not parse. A file that is not there holds no record.
+///
+/// # Errors
+///
+/// When a file is there and cannot be read.
+pub(crate) fn recent(
+    root: &Path,
+    kind: &str,
+    bytes: u64,
+) -> Result<(Vec<Entry>, usize), HarnessError> {
+    let path = kind_path(root, kind)?;
+    let read = || -> io::Result<Vec<u8>> {
+        let mut file = match std::fs::File::open(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            file => file?,
+        };
+        let start = file.metadata()?.len().saturating_sub(bytes);
+        // One byte more tells whether a line starts there.
+        file.seek(SeekFrom::Start(start.saturating_sub(1)))?;
+        let mut text = Vec::new();
+        file.take(bytes.saturating_add(1)).read_to_end(&mut text)?;
+        if start > 0 {
+            let end = text.iter().position(|byte| *byte == b'\n');
+            text.drain(..end.map_or(text.len(), |end| end + 1));
+        }
+        Ok(text)
+    };
+    let text =
+        read().map_err(|error| environment(format!("cannot read {}: {error}", path.display())))?;
+    let (mut entries, mut damaged) = (Vec::new(), 0);
+    for line in text
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        match serde_json::from_slice(line) {
+            Ok(entry) => entries.push(entry),
+            Err(_error) => damaged += 1,
+        }
+    }
+    Ok((entries, damaged))
+}
+
 /// Every record of every kind under `root`, in kind order then file order. A line that does not
 /// parse is skipped.
 #[must_use]
@@ -325,6 +391,39 @@ mod tests {
             std::fs::read_to_string(root.join(".harness/ledger/.gitignore")).unwrap(),
             "*\n"
         );
+    }
+
+    /// Old and newer records, a damaged line and a file longer than what is read.
+    #[test]
+    fn the_last_records_are_read_and_damage_is_counted() {
+        let fixture = Fixture::new("ledger_recent");
+        let root = fixture.root();
+        assert_eq!(recent(root, "verify", 100).unwrap(), (Vec::new(), 0));
+        for check in ["a", "b", "c"] {
+            append(root, &entry(check, Class::Lint)).unwrap();
+        }
+        let path = root.join(".harness/ledger/verify.jsonl");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let checks = |bytes| -> (Vec<String>, usize) {
+            let (all, damaged) = recent(root, "verify", bytes).unwrap();
+            (all.into_iter().map(|own| own.check).collect(), damaged)
+        };
+        let line = u64::try_from(text.len() / 3).unwrap();
+        assert_eq!(
+            checks(1 << 20),
+            (vec!["a".into(), "b".into(), "c".into()], 0)
+        );
+        // Exactly two lines, and one byte less.
+        assert_eq!(checks(2 * line), (vec!["b".into(), "c".into()], 0));
+        assert_eq!(checks(2 * line - 1), (vec!["c".into()], 0));
+        let newer = text
+            .replacen('{', "{\"later\":[1],", 1)
+            .replacen("\"b\"", "\"b", 1);
+        std::fs::write(&path, newer).unwrap();
+        assert_eq!(checks(1 << 20), (vec!["a".into(), "c".into()], 1));
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        recent(root, "verify", 100).unwrap_err();
     }
 
     #[test]

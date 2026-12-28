@@ -1,0 +1,83 @@
+# A fix that comes without a test.
+[python.fault]
+found = ["= 1"]
+own = [{ title = "fix: count the last one", files = { "src/a.py" = [1, 1] } }]
+
+[python.fault.base]
+"src/a.py" = "def last(items):\n    return items[0]\n"
+
+[python.fault.files]
+"src/a.py" = "def last(items):\n    return items[-1]\n"
+
+# The same words on a page.
+[python.lookalike]
+own = [{ title = "fix: typo", files = { "README.md" = [1, 1] } }]
+
+[python.lookalike.base]
+"README.md" = "Teh start.\n"
+
+[python.lookalike.files]
+"README.md" = "The start.\n"
+
+[rust.fault]
+found = ["= 1"]
+own = [{ title = "fix: count the last one", files = { "src/a.rs" = [1, 1] } }]
+
+[rust.fault.base]
+"src/a.rs" = "pub fn last(items: &[u8]) -> u8 {\n    items[0]\n}\n"
+
+[rust.fault.files]
+"src/a.rs" = "pub fn last(items: &[u8]) -> u8 {\n    items[items.len() - 1]\n}\n"
+
+# The same fix with its test.
+[rust.lookalike]
+own = [{ title = "fix: count the last one", files = { "src/a.rs" = [1, 1], "tests/a.rs" = [4, 0] } }]
+
+[rust.lookalike.base]
+"src/a.rs" = "pub fn last(items: &[u8]) -> u8 {\n    items[0]\n}\n"
+
+[rust.lookalike.files]
+"src/a.rs" = "pub fn last(items: &[u8]) -> u8 {\n    items[items.len() - 1]\n}\n"
+"tests/a.rs" = "#[test]\nfn last() {\n    assert_eq!(a::last(&[1, 2]), 2);\n}\n"
+
+[typescript.fault]
+found = ["= 1"]
+own = [{ title = "fix: count the last one", files = { "src/a.ts" = [1, 1] } }]
+
+[typescript.fault.base]
+"src/a.ts" = "export const last = (items: number[]) => items[0];\n"
+
+[typescript.fault.files]
+"src/a.ts" = "export const last = (items: number[]) => items.at(-1);\n"
+
+# The same fix with its test.
+[typescript.lookalike]
+own = [{ title = "fix: count the last one", files = { "src/a.ts" = [1, 1], "src/a.test.ts" = [4, 0] } }]
+
+[typescript.lookalike.base]
+"src/a.ts" = "export const last = (items: number[]) => items[0];\n"
+
+[typescript.lookalike.files]
+"src/a.ts" = "export const last = (items: number[]) => items.at(-1);\n"
+"src/a.test.ts" = "import { last } from \"./a\";\ntest(\"last\", () => expect(last([1, 2])).toBe(2));\n"
+
+[go.fault]
+found = ["= 1"]
+own = [{ title = "fix: count the last one", files = { "src/a.go" = [1, 1] } }]
+
+[go.fault.base]
+"src/a.go" = "package a\n\nfunc Last(items []int) int { return items[0] }\n"
+
+[go.fault.files]
+"src/a.go" = "package a\n\nfunc Last(items []int) int { return items[len(items)-1] }\n"
+
+# The same fix with its test.
+[go.lookalike]
+own = [{ title = "fix: count the last one", files = { "src/a.go" = [1, 1], "src/a_test.go" = [4, 0] } }]
+
+[go.lookalike.base]
+"src/a.go" = "package a\n\nfunc Last(items []int) int { return items[0] }\n"
+
+[go.lookalike.files]
+"src/a.go" = "package a\n\nfunc Last(items []int) int { return items[len(items)-1] }\n"
+"src/a_test.go" = "package a\n\nfunc TestLast(t *testing.T) { if Last([]int{1, 2}) != 2 { t.Fatal() } }\n"

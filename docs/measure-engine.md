@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 73 rows have code; every other row says "not built yet". The store of past commits is built and tested, but no run uses it yet. What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 85 rows have code; every other row says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
 
@@ -14,11 +14,11 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - One reader makes one record per file: names, functions, types, imports, calls, literals. Each measure is a question to these records.
 - The state before the change is the same set of records with the changed files exchanged.
 - One function, `judge`, turns an answer and its coverage into found, clear, unknown or not here.
-- The store holds only commits and dated outside lists. It never holds a verdict. No run uses it yet (section 5).
+- The store holds only commits and dated outside lists. It never holds a verdict. Only a local scheduled run uses it (section 5).
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 73 rows have code today, and only 6 of them stand above weak.
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 85 rows have code today, and only 7 of them stand above weak.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -151,7 +151,11 @@ Fuel does not depend on a clock, so a test can check it. A step that may stop a 
 
 ## 5. The store
 
-**No run uses it yet.** It is built and tested, but `harness verify` opens it switched off, in CI and on your computer. Only its tests and the example `runner/examples/engine_path.rs` switch it on. The rows about a year of history (`history`) will use it once they have code. The owner has not decided whether stored commits stay (experiment X11). The rest of this section says how it works when it is on.
+**One run uses it:** `harness verify scheduled` on your computer, when a due row needs the commits of 12 months. The default run has no such row and opens no store; neither do CI and `--rerun`. A year of this repository, 392 commits, took 0.3 MB [M]. The run took 4.7 s with it and 4.9 s without it [M], because most of its time goes into other rows. The owner has not decided whether stored commits stay (experiment X11).
+
+**Who made a commit** is a hash of the address after the `.mailmap` at the root of the project. A mailmap that only your machine has is not read. The rows about people (`author-experience`, `ownership-minor-authors`, `truck-factor`) are off until `harness/measures.toml` gives them a level. They print numbers and paths, and they have no answer in a shallow clone or when all commits come from one address.
+
+**Runs are not in the store** but in the ledger, because nobody can compute a run again. A record of a run has the Git tree of the files that it checked, the time of each step, whether the build folder was new, and the compiler. A field that an older record lacks makes the row unknown and never 0.
 
 **What it holds.** Reading and computing are faster than a safe cache for source files, names, graphs and copies. A cache that trusts file times hid real failures (finding 62), and the prototype's cache broke in 8 of 150 rounds. So the store holds two things:
 
@@ -316,7 +320,8 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 | **Sum** | **101** | **153** | **525** | **1,755** |
 | **Limit** | **200** | **300** | **1,200** | **4,000** |
 
-- Once the history rows have code, the first run of a project also reads up to 5,000 commits, 1 to 4.5 s. CI will do that each time.
+- The first scheduled run of a project also reads up to 5,000 commits, 1 to 4.5 s. A scheduled run in CI does that each time. The default run does not.
+- **What the records of runs and the row `fix-without-test` add to the default run** [M]: 6 to 12 ms in the median of 40 pairs, old and new program in turn, on this repository with 380 to 430 ms per run. The Git tree of the files is asked for beside the steps, and the row takes the answer that the end of the run needs anyway.
 - **Joins and flow of the built engine** [M], 8 threads, median of 3 runs on a machine with other work, in milliseconds. A step costs the same work with any number of threads.
 
   | Project | Manifests and settings | Imports | Uses | Calls | Copies | 2,000 functions |

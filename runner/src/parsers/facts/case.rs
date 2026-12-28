@@ -1,12 +1,13 @@
 //! The `Case` type.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
 
-use crate::adapters::Evidence;
+use crate::adapters::{Evidence, EvidenceFact, Request};
+use crate::checks::change_view::fixes_of;
 use crate::config::declared::Declared;
 use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
 use crate::engine::facts::{
@@ -18,11 +19,12 @@ use crate::exit::HarnessError;
 use crate::formats::{project_settings, read_side};
 use crate::git::Commit;
 use crate::measures::run::run_units;
-use crate::measures::{Crossing, Judged, Row, Runs, Unit, ViewParts};
+use crate::measures::{Crossing, Judged, PastRuns, Row, Runs, StepWay, Unit, ViewParts};
+use crate::mutants::{Mutant, MutantReport, ReportScope};
 use crate::record::StepRecord;
 use crate::scaffold::lock;
 
-use super::{Beside, Expected};
+use super::{Beside, CaseCommit, CaseRun, Expected, case_commit};
 
 /// A small made project: files in memory, now and at the merge base. The planted faults are
 /// written as such cases, and with no file at all it is what an answer of an adapter is judged
@@ -54,9 +56,37 @@ pub struct Case {
     /// The messages of the commits of the change, newest first.
     #[serde(default)]
     pub commits: Vec<String>,
+    /// The commits before the change, oldest first. The last one is the merge base.
+    #[serde(default)]
+    pub past: Vec<CaseCommit>,
+    /// The commits of the change with their files, oldest first.
+    #[serde(default)]
+    pub own: Vec<CaseCommit>,
     /// The steps that the run had.
     #[serde(default)]
     pub steps: Vec<StepRecord>,
+    /// The runs before, oldest first.
+    #[serde(default)]
+    pub runs: Vec<CaseRun>,
+    /// Lines of the ledger that do not parse.
+    #[serde(default)]
+    pub damaged: usize,
+    /// The Git tree of each state that somebody can hand over, `HEAD` first.
+    #[serde(default)]
+    pub states: Vec<(String, String)>,
+    /// The Git trees that somebody else reviewed, with the session of the reviewer.
+    #[serde(default)]
+    pub reviews: Vec<(String, Option<String>)>,
+    /// How the steps of the plan run beside each other.
+    #[serde(default)]
+    pub ways: BTreeMap<String, StepWay>,
+    /// The tests with random values: the name, how many values and how many of them failed.
+    /// With 0 the report does not say how many.
+    #[serde(default)]
+    pub trials: Vec<(String, u32, u32)>,
+    /// What tests said to changes of the code.
+    #[serde(default)]
+    pub mutants: Vec<Mutant>,
     /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
     /// of the case.
     #[serde(default)]
@@ -99,14 +129,19 @@ impl Case {
         let base_declared = base_declared.unwrap_or_else(|| Ok(Declared::default()));
         let base_declared = base_declared.map(|own| [own]);
         let history = self.history();
+        let year = self.year();
+        let fixes = fixes_of(&case_commit::messages(&self.own, OWN), self.texts());
         let runs = Runs {
             steps: self.steps.clone(),
+            past: Ok(self.past()),
         };
         let evidence: Vec<Evidence> = beside.evidence.into_iter().cloned().collect();
         let parts = ViewParts {
             reading: &reading,
             bytes: &bytes,
             history: Ok(&history),
+            year: Ok(&year),
+            fixes: self.with_base(&fixes),
             formats: Ok(&formats),
             base_formats: self.with_base(&base_formats[..]),
             declared: match &declared {
@@ -198,6 +233,40 @@ impl Case {
         }
     }
 
+    fn past(&self) -> PastRuns {
+        let fact = |(name, tries, failed): &(String, u32, u32)| EvidenceFact {
+            row: String::new(),
+            item: name.clone(),
+            path: None,
+            line: None,
+            value: f64::from(*failed),
+            base: None,
+            unit: None,
+            tries: Some(*tries).filter(|tries| *tries > 0),
+            name: Some(name.clone()),
+            text: None,
+        };
+        let evidence = Evidence {
+            facts: self.trials.iter().map(fact).collect(),
+            ..Evidence::begin(&Request::default(), "", "")
+        };
+        let mut mutants = MutantReport::new(String::new(), ReportScope::Change);
+        mutants.mutants.clone_from(&self.mutants);
+        PastRuns {
+            runs: self.runs.iter().flat_map(CaseRun::entries).collect(),
+            damaged: self.damaged,
+            states: self.states.clone(),
+            reviews: self.reviews.clone(),
+            steps: self.ways.clone(),
+            evidence: vec![evidence],
+            mutants: if self.mutants.is_empty() {
+                Err(Reason::ToolAbsent)
+            } else {
+                Ok(mutants)
+            },
+        }
+    }
+
     fn messages(&self) -> Vec<Commit> {
         let commit = |(at, message): (usize, &String)| Commit {
             sha: format!("{at:040x}"),
@@ -206,14 +275,45 @@ impl Case {
             files: Vec::new(),
             updated: None,
         };
-        self.commits.iter().enumerate().map(commit).collect()
+        let own = case_commit::messages(&self.own, OWN).into_iter().rev();
+        own.chain(self.commits.iter().enumerate().map(commit))
+            .collect()
+    }
+
+    /// The commits of 12 months, newest first.
+    fn year(&self) -> History {
+        let mut commits = case_commit::facts(&self.own, OWN);
+        commits.extend(case_commit::facts(&self.past, 0));
+        History {
+            commits,
+            reaches_back_to: 0,
+            complete: true,
+            origin: Origin::Fresh,
+        }
+    }
+
+    /// The path of each changed file with its text before and now.
+    fn texts(&self) -> Vec<(PathBuf, String, String)> {
+        let nothing = BTreeMap::new();
+        let base = self.base.as_ref().unwrap_or(&nothing);
+        let paths: BTreeSet<&String> = self.files.keys().chain(base.keys()).collect();
+        let texts = paths.into_iter().map(|path| {
+            let text = |side: &BTreeMap<String, String>| side.get(path).cloned();
+            let (old, new) = (text(base), text(&self.files));
+            (
+                path.into(),
+                old.unwrap_or_default(),
+                new.unwrap_or_default(),
+            )
+        });
+        texts.filter(|(_, old, new)| old != new).collect()
     }
 
     fn history(&self) -> History {
         let facts = |commit: Commit| {
             Some(CommitFacts {
                 id: ObjectId::parse(&commit.sha)?,
-                parents: 1,
+                parents: Vec::new(),
                 time: 0,
                 author: [0; 8],
                 kind: CommitKind::Other,
@@ -241,8 +341,7 @@ impl Case {
         let base = self.base.as_ref().unwrap_or(&nothing);
         let mut files = Vec::new();
         let mut changed = Vec::new();
-        let paths: std::collections::BTreeSet<&String> =
-            self.files.keys().chain(base.keys()).collect();
+        let paths: BTreeSet<&String> = self.files.keys().chain(base.keys()).collect();
         // As Git does it: a new file with the text of one that is gone is that file.
         let moved = |path: &String| {
             let text = self.files.get(path).filter(|_| !base.contains_key(path))?;
@@ -381,6 +480,9 @@ fn words(outcome: &Outcome) -> String {
         Outcome::NotHere => "not here".to_owned(),
     }
 }
+
+/// The ID of the newest commit of the change, far from those before it.
+const OWN: usize = 1 << 20;
 
 /// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
 const CASE_STEPS: u64 = 10_000_000;

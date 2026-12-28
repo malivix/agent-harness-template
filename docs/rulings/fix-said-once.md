@@ -1,0 +1,1 @@
+- fix-said-once: **Proposed.** The row `fix-without-test` and the end of `verify` take one answer from one reading of Git. The screen keeps the line that says where a reason goes; the row stands in the profile.

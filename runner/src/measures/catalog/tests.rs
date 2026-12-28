@@ -99,6 +99,7 @@ fn only_a_row_that_replaces_an_older_check_is_above_weak() {
     let wanted = BTreeSet::from([
         ("agent-instruction-length", Level::Medium),
         ("commit-form", Level::Strong),
+        ("fix-without-test", Level::Medium),
         ("generated-equal-source", Level::Strong),
         ("new-secrets", Level::Strong),
         ("suppressed-warnings", Level::Medium),

@@ -14,6 +14,10 @@ use crate::exit::HarnessError;
 use crate::measures::{Catalog, Judged, Level, Row};
 use crate::walk::path_text;
 
+/// The rows whose answer the view of the change gives too, from the same reading. The list has the
+/// line of the view, which says where a reason goes, and what is not known the view says itself.
+const SAID_BY_VIEW: &[&str] = &["fix-without-test"];
+
 /// The most reasons in the line about what is not known.
 const REASONS: usize = 3;
 
@@ -74,12 +78,12 @@ pub(crate) fn made_worse(results: Results<'_>) -> usize {
 }
 
 /// How many findings of the medium and strong rows the change made worse. The weak ones are only in
-/// the profile.
+/// the profile, and those that the view of the change has are its own.
 pub(crate) fn shown_worse(results: Results<'_>) -> usize {
     let rows = rows(results.judged, results.catalog).unwrap_or_default();
     let strong = rows
         .into_iter()
-        .filter(|(_, own)| own.level >= Level::Medium);
+        .filter(|(row, own)| own.level >= Level::Medium && !SAID_BY_VIEW.contains(&row.id.0));
     strong.map(|(row, judged)| worse(row, judged)).sum()
 }
 
@@ -112,6 +116,7 @@ fn older(view: &[Line], answers: &[(&Row, &Judged)], aside: &[Arc<Path>]) -> Vec
         let own = answers.iter().find(|(row, _)| row.id.0 == line.row);
         let is_open = own.is_none_or(|(row, judged)| {
             judged.level < Level::Medium
+                || SAID_BY_VIEW.contains(&row.id.0)
                 || line.source.as_deref().is_some_and(|file| {
                     let is_read =
                         SourceLanguage::of(file).is_some_and(|language| row.reads(language));
@@ -135,6 +140,11 @@ fn findings(view: &[Line], results: Option<Results<'_>>) -> Result<Finished, Har
     let answers = results.map_or(Ok(Vec::new()), |own| rows(own.judged, own.catalog))?;
     let aside = results.map_or(&[][..], |own| own.aside);
     let mut found = older(view, &answers, aside);
+    let is_said = |row: &Row| SAID_BY_VIEW.contains(&row.id.0);
+    let answers: Vec<_> = answers
+        .into_iter()
+        .filter(|(row, _)| !is_said(row))
+        .collect();
     add(&mut found, &answers, Standing::Worse);
     let mut open = Vec::new();
     add(&mut open, &answers, Standing::Open);

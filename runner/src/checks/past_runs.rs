@@ -1,0 +1,138 @@
+//! Reads what the rows about past runs compare: the ledger, the state of the files, the reviews and
+//! the plan of the steps.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use super::{CheckContext, ProjectFacts, ReadingCell};
+use crate::config::gates::{Action, GatesFile, Overlap, Step};
+use crate::engine::answer::Reason;
+use crate::ledger::{self, verdicts::Marker};
+use crate::measures::{PastRuns, StepWay};
+use crate::mutants::MutantReport;
+use crate::{exit::HarnessError, git};
+
+/// So much of the ledger is read: more than a thousand runs.
+const BYTES: u64 = 1 << 20;
+
+/// Git is asked for the tree of so many reviewed commits, the last ones.
+const REVIEWS: usize = 50;
+
+/// Programs that build and do nothing else, with their first words.
+const BUILDS: &[&[&str]] = &[
+    &["cargo", "build"],
+    &["cargo", "check"],
+    &["go", "build"],
+    &["tsc"],
+    &["npm", "run", "build"],
+    &["pnpm", "build"],
+    &["pnpm", "run", "build"],
+    &["yarn", "build"],
+    &["yarn", "run", "build"],
+    &["uv", "build"],
+    &["make", "build"],
+];
+
+/// # Errors
+///
+/// [`Reason::Unreadable`] for a ledger or a gates file that is there and cannot be read.
+pub(super) fn read(
+    ctx: &CheckContext<'_>,
+    cell: &ReadingCell,
+    project: &ProjectFacts,
+) -> Result<PastRuns, Reason> {
+    let unreadable = |_error: HarnessError| Reason::Unreadable;
+    let root = ctx.root;
+    let (ledger_root, repo) = ledger::location_for(root, None);
+    let (mut runs, damaged) = ledger::recent(&ledger_root, "run", BYTES).map_err(unreadable)?;
+    // The repositories of a workspace share one ledger.
+    runs.retain(|run| run.repo == repo);
+    let head = git::tree_id(root, "HEAD");
+    let open = cell.tree().and_then(git::FilesTree::at_start);
+    let open = open.filter(|open| head.as_deref() != Some(open));
+    let states = [
+        ("HEAD", head.clone()),
+        ("open files", open.map(str::to_owned)),
+    ];
+    let states = states
+        .into_iter()
+        .filter_map(|(name, tree)| Some((name.to_owned(), tree?)));
+    let marks = project.marks.as_deref().unwrap_or_default();
+    let marks = marks.iter().filter(|mark| mark.by != Marker::Author);
+    let reviews: BTreeSet<(&str, Option<&str>)> = marks
+        .rev()
+        .map(|mark| (mark.tree.as_str(), mark.session.as_deref()))
+        .take(REVIEWS)
+        .collect();
+    let reviews = reviews.into_iter().map(|(id, session)| {
+        // A mark names a commit or a tree. The commit can be gone after a rebase.
+        let tree = git::tree_id(root, id).unwrap_or_else(|| id.to_owned());
+        (tree, session.map(str::to_owned))
+    });
+    let gates = GatesFile::load(root).map_err(unreadable)?;
+    let mutants = cell.run_dir().ok_or(Reason::ToolAbsent);
+    Ok(PastRuns {
+        runs,
+        damaged,
+        states: states.collect(),
+        reviews: reviews.collect(),
+        steps: ways(&gates),
+        evidence: cell.evidence(),
+        mutants: mutants.and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE))),
+    })
+}
+
+/// How the steps of `harness verify` run beside each other.
+fn ways(gates: &GatesFile) -> BTreeMap<String, StepWay> {
+    let steps = gates.full.iter().chain(&gates.fast);
+    steps.map(|step| (step.id.clone(), way(step))).collect()
+}
+
+fn way(step: &Step) -> StepWay {
+    match &step.action {
+        Action::Check(_) => StepWay::Check,
+        Action::Program { .. } if step.overlap == Overlap::Allowed => StepWay::Beside,
+        Action::Program { program, args } => {
+            let name = Path::new(program).file_name().unwrap_or_default();
+            let words = std::iter::once(name.to_string_lossy());
+            let words: Vec<_> = words.chain(args.iter().map(Into::into)).collect();
+            let is_build = BUILDS
+                .iter()
+                .any(|own| words.iter().zip(*own).filter(|(a, b)| a == *b).count() == own.len());
+            if is_build {
+                StepWay::Build
+            } else {
+                StepWay::Alone
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_that_only_builds_is_told_by_its_first_words() {
+        let gates = |program: &str, args: &str, more: &str| {
+            let text = format!(
+                "version = 1\n[repo]\ndefault_branch = \"main\"\n[[fast]]\nid = \"own\"\n\
+                 program = \"{program}\"\nargs = [{args}]\nparser = \"exit-code\"\n\
+                 measure = \"QM-01\"\ntimeout_s = 30\n{more}"
+            );
+            let gates = GatesFile::from_toml_with(&text, crate::checks::CHECKS).unwrap();
+            ways(&gates).remove("own").unwrap()
+        };
+        assert_eq!(
+            gates("cargo", "\"build\", \"--locked\"", ""),
+            StepWay::Build
+        );
+        assert_eq!(gates("cargo", "\"test\"", ""), StepWay::Alone);
+        assert_eq!(gates("go", "", ""), StepWay::Alone);
+        assert_eq!(gates("tsc", "\"--noEmit\"", ""), StepWay::Build);
+        assert_eq!(
+            gates("cargo", "\"build\"", "parallel = true\n"),
+            StepWay::Beside
+        );
+    }
+}

@@ -105,6 +105,27 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::History], self.parts.history)
     }
 
+    /// The commits of 12 months, at most 5,000. They can come from the store.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn year(&self) -> Result<&'a History, Reason> {
+        self.work.need(FactGroup::History)?;
+        self.work.given(&[FactGroup::History], self.parts.year)
+    }
+
+    /// The `fix` commits of the change without a test, each with the start of its ID and its
+    /// header.
+    ///
+    /// # Errors
+    ///
+    /// As [`View::bases`].
+    pub fn fixes(&self) -> Result<&'a [String], Reason> {
+        self.work.need(FactGroup::Change)?;
+        self.work.given(&[FactGroup::Change], self.parts.fixes)
+    }
+
     /// Manifests, settings, documents and other formats of the head: those that the declared
     /// groups name. The lists for all others are empty.
     ///

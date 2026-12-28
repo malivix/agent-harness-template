@@ -82,7 +82,7 @@ const SETTING_NAMES: &[&str] = &[
 const DOCUMENT_NAMES: &[&str] = &["LICENSE", "NOTICE", "README", "CHANGELOG", "AUTHORS"];
 
 /// The class from the path alone. A change cannot alter it for a file that stays where it is.
-pub(super) fn of_path(path: &Path) -> PathClass {
+pub(crate) fn of_path(path: &Path) -> PathClass {
     let text = path_text(path);
     let (folders, name) = text.rsplit_once('/').unwrap_or(("", &text));
     let in_folder = |names: &[&str]| folders.split('/').any(|part| names.contains(&part));

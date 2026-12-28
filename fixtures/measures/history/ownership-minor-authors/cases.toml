@@ -1,0 +1,50 @@
+# Thirty authors in 500 commits, and 20 of them made one.
+[any.fault]
+found = ["src/a.py commits of the main author = 48 of 500 (9.6 %)", "src/a.py minor authors = 20"]
+past = [
+    { times = 48, author = "a0", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a1", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a2", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a3", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a4", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a5", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a6", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a7", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a8", files = { "src/a.py" = [1, 0] } },
+    { times = 48, author = "a9", files = { "src/a.py" = [1, 0] } },
+    { author = "m0", files = { "src/a.py" = [1, 0] } },
+    { author = "m1", files = { "src/a.py" = [1, 0] } },
+    { author = "m2", files = { "src/a.py" = [1, 0] } },
+    { author = "m3", files = { "src/a.py" = [1, 0] } },
+    { author = "m4", files = { "src/a.py" = [1, 0] } },
+    { author = "m5", files = { "src/a.py" = [1, 0] } },
+    { author = "m6", files = { "src/a.py" = [1, 0] } },
+    { author = "m7", files = { "src/a.py" = [1, 0] } },
+    { author = "m8", files = { "src/a.py" = [1, 0] } },
+    { author = "m9", files = { "src/a.py" = [1, 0] } },
+    { author = "m10", files = { "src/a.py" = [1, 0] } },
+    { author = "m11", files = { "src/a.py" = [1, 0] } },
+    { author = "m12", files = { "src/a.py" = [1, 0] } },
+    { author = "m13", files = { "src/a.py" = [1, 0] } },
+    { author = "m14", files = { "src/a.py" = [1, 0] } },
+    { author = "m15", files = { "src/a.py" = [1, 0] } },
+    { author = "m16", files = { "src/a.py" = [1, 0] } },
+    { author = "m17", files = { "src/a.py" = [1, 0] } },
+    { author = "m18", files = { "src/a.py" = [1, 0] } },
+    { author = "m19", files = { "src/a.py" = [1, 0] } },
+]
+
+[any.fault.both]
+"src/a.py" = "a = 1\n"
+
+# Each file has one author.
+[any.lookalike]
+found = ["src/a.py commits of the main author = 9 of 9 (100 %)", "src/a.py minor authors = 0"]
+past = [
+    { times = 9, author = "one", files = { "src/a.py" = [1, 0] } },
+    { times = 5, author = "two", files = { "src/b.py" = [1, 0] } },
+]
+
+[any.lookalike.both]
+"src/a.py" = "a = 1\n"
+"src/b.py" = "b = 1\n"

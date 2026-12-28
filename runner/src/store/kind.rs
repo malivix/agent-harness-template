@@ -26,7 +26,9 @@ impl Kind {
     #[must_use]
     pub fn version(self) -> u32 {
         match self {
-            Self::Commits | Self::CommitLines | Self::Outside => 1,
+            // 2 names the parents and joins the addresses of one person.
+            Self::Commits => 2,
+            Self::CommitLines | Self::Outside => 1,
         }
     }
 

@@ -266,3 +266,85 @@ fn load(x: usize) -> bool {
         ]
     );
 }
+
+/// Where both sides are equal, each way gives the same value.
+#[test]
+fn the_edge_of_a_plain_choice_is_left_alone() {
+    let none = |language, text: &str| assert_eq!(lines(language, text), [""; 0], "{text}");
+    for body in [
+        "for i := range all {\n\t\titem := all[i]\n\t\tif item < low {\n\t\t\tlow = item\n\t\t}\n\t}\n\treturn low",
+        "if v < low {\n\t\treturn low\n\t} else if v > high {\n\t\treturn high\n\t}\n\treturn v",
+        "if v < low {\n\t\treturn low\n\t}\n\tif v > high {\n\t\treturn high\n\t}\n\treturn v",
+        "if v > all[0] {\n\t\treturn v\n\t}\n\treturn all[0]",
+    ] {
+        none(
+            SourceLanguage::Go,
+            &format!("package a\n\nfunc a(v int) int {{\n\t{body}\n}}\n"),
+        );
+    }
+    none(
+        SourceLanguage::Rust,
+        "fn a(x: u8, y: u8) -> u8 { if x < y { x } else { y } }",
+    );
+    none(
+        SourceLanguage::Rust,
+        "fn a(x: u8, y: u8) -> u8 { if x < y { return x; } y }",
+    );
+    none(
+        SourceLanguage::Rust,
+        "fn a(&mut self, y: u8) { if y > self.top { self.top = y; } }",
+    );
+    none(
+        SourceLanguage::Python,
+        "def a(x, y):\n    if x < y:\n        x = y\n    return x\n",
+    );
+    none(
+        SourceLanguage::Python,
+        "def a(x, y):\n    if x < y:\n        return x\n    else:\n        return y\n",
+    );
+    none(
+        SourceLanguage::Python,
+        "def a(x, y):\n    return x if x < y else y\n",
+    );
+    none(
+        SourceLanguage::TypeScript,
+        "function a(x: number, y: number) {\n  if (x < y) {\n    return y;\n  }\n  return x;\n}\n",
+    );
+}
+
+/// The same forms with one thing more, which a test can see.
+#[test]
+fn a_choice_that_does_more_keeps_its_edge() {
+    let one = |language, text: &str| assert_eq!(lines(language, text).len(), 1, "{text}");
+    for body in [
+        "if item > top {\n\t\ttop = item\n\t\tat = 3\n\t}\n\treturn at",
+        "if v < low {\n\t\treturn low\n\t}\n\treturn 0",
+        "if v < low {\n\t\ttop = low\n\t}\n\treturn top",
+        "if v < low {\n\t\tlow = v\n\t} else {\n\t\tat = 3\n\t}\n\treturn at",
+    ] {
+        one(
+            SourceLanguage::Go,
+            &format!("package a\n\nfunc a(v int) int {{\n\t{body}\n}}\n"),
+        );
+    }
+    one(
+        SourceLanguage::Rust,
+        "fn a(x: A, y: A) -> A { if x.k < y.k { x } else { y } }",
+    );
+    one(
+        SourceLanguage::Rust,
+        "fn a(x: u8, y: u8) -> u8 { if x < y { b.x } else { b.y } }",
+    );
+    one(
+        SourceLanguage::Rust,
+        "fn a(x: u8, y: u8) -> u8 { if x == y { x } else { y } }",
+    );
+    one(
+        SourceLanguage::Python,
+        "def a(x, y):\n    return x if x < y else y + 1\n",
+    );
+    one(
+        SourceLanguage::Python,
+        "def a(x, y):\n    return x if x < y else 0\n",
+    );
+}

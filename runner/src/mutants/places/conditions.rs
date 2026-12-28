@@ -1,6 +1,7 @@
 //! Conditions: turned round, `and` for `or`, and the edges of comparisons.
 
 use super::calls::starts_statement;
+use super::choice::{Comparison, is_only_a_choice};
 use super::view::{Body, View};
 use crate::engine::facts::{Keyword, Operator, TokenKind};
 use crate::mutants::place::{Edit, Shape};
@@ -202,6 +203,10 @@ pub(super) fn edge(view: &View<'_>, at: usize, body: &Body) -> Option<Place> {
     // `>= 0` is always true for a length. The other side of the same edge says more.
     let is_never_below = (own == Operator::Greater && two == "0" && is_length(&one))
         || (own == Operator::Less && one == "0" && is_length(&two));
+    let compared = Comparison { first, at, last };
+    if !is_equal && !is_never_below && is_only_a_choice(view, compared, body.last) {
+        return None;
+    }
     if is_never_below {
         other = Operator::Same.text();
         advice = format!("write one test where `{one} {own_text} {two}` is true and one where not");

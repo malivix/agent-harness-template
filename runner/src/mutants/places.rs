@@ -4,6 +4,7 @@
 //! it leaves alone: a place too few costs an answer, and a wrong one costs a build.
 
 mod calls;
+mod choice;
 mod conditions;
 mod emptied;
 mod view;

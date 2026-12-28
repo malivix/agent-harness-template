@@ -6,6 +6,22 @@ use super::*;
 use crate::engine::{Limits, sources};
 use crate::fixture::Fixture;
 
+#[test]
+fn the_language_with_most_places_comes_last_and_gets_the_time_that_is_left() {
+    let fixture = rust(
+        "mutants_turns",
+        "pub fn a(b: u8) -> bool { b < 7 }\npub fn c(d: u8) -> bool { d < 7 }\n",
+        "",
+    );
+    fixture.write("own.py", "def is_old(age):\n    return age < 7\n");
+    let set = sources(fixture.root(), Some("main"), &Limits::gate()).unwrap();
+    let clock = Clock::new(Instant::now(), None);
+    let found = list(&set, ReportScope::Change, clock);
+    let turns = turns(&found.all).into_iter().map(|(language, _)| language);
+    let turns: Vec<Language> = turns.collect();
+    assert_eq!(turns, [Language::Python, Language::Rust]);
+}
+
 /// The report about the open edits of `fixture`, or `None` where this computer has no sandbox.
 fn tried(fixture: &Fixture, scope: ReportScope) -> Option<MutantReport> {
     let set = sources(fixture.root(), Some("main"), &Limits::gate()).unwrap();
@@ -151,6 +167,30 @@ fn programs_below_tests_are_asked_too_and_their_threads_have_no_name() {
     );
     assert!(
         left.contains(&"8: NotTried size != 1".to_owned()),
+        "{left:?}"
+    );
+}
+
+#[test]
+fn a_package_with_only_a_program_is_tried_beside_a_library() {
+    let code = "pub fn is_old(age: u32) -> bool {\n    age < 7\n}\n";
+    let tests = "    #[test]\n    fn old() {\n        assert!(is_old(6) && !is_old(7));\n    }\n";
+    let fixture = rust("mutants_rust_program_only", code, tests);
+    let manifest = MANIFEST.replace("\"app\"", "\"tool\"");
+    assert_ne!(manifest, MANIFEST);
+    fixture.write("tool/Cargo.toml", &manifest);
+    fixture.write(
+        "tool/src/main.rs",
+        "fn main() {\n    assert!(is_small(1));\n}\nfn is_small(size: u32) -> bool {\n    size < 10\n}\n\
+         #[test]\nfn small() {\n    assert!(is_small(3) && !is_small(30));\n}\n",
+    );
+    let Some(report) = tried(&fixture, ReportScope::Change) else {
+        return;
+    };
+    let left = said(&report);
+    assert!(left.contains(&"2: Noticed age <= 7".to_owned()), "{left:?}");
+    assert!(
+        left.contains(&"5: Survived size <= 10".to_owned()),
         "{left:?}"
     );
 }

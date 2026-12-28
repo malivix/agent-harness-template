@@ -1,5 +1,4 @@
 use super::*;
-use crate::mutants::ReportScope;
 
 fn mutant(id: u32, kind: MutantKind, function: &str, state: MutantState) -> Mutant {
     let (was, now) = match kind {
@@ -108,6 +107,15 @@ fn what_was_not_tried_is_said() {
             "try all: `cargo xtask verify mutants --no-limit`",
         ]
     );
+    // The next sample has other places, and no option tries the whole project.
+    let mut sample = report(vec![mutant(
+        1,
+        MutantKind::Edge,
+        "a",
+        MutantState::NotTried,
+    )]);
+    sample.scope = ReportScope::Sample;
+    assert_eq!(words("mutants", &sample).notes, [""; 0]);
     let none = words("mutants", &report(Vec::new()));
     assert_eq!(none.summary, "no changed line to try");
 }

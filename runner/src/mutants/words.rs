@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{Mutant, MutantKind, MutantReport, MutantState};
+use super::{Mutant, MutantKind, MutantReport, MutantState, ReportScope};
 use crate::message::{Place, Problem, count};
 
 /// The most changes that are named.
@@ -231,7 +231,8 @@ fn notes(report: &MutantReport, changes: &[Change<'_>]) -> Vec<String> {
         notes.push(format!("{language} was not tried: {why}"));
     }
     let time = changes.iter().any(|own| own.state == MutantState::NotTried);
-    if time || report.tests_all > report.tests_asked || report.above_limit > 0 {
+    let is_part = time || report.tests_all > report.tests_asked || report.above_limit > 0;
+    if is_part && report.scope == ReportScope::Change {
         notes.push("try all: `cargo xtask verify mutants --no-limit`".to_owned());
     }
     notes

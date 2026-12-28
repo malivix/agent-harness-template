@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use cargo_metadata::{MetadataCommand, Package, TargetKind};
+use cargo_metadata::{MetadataCommand, Package, Target, TargetKind};
 
 use super::Refusal;
 use super::shop::Shop;
@@ -28,6 +28,9 @@ const NAMES: usize = 4_000;
 /// The note about how long the programs below `tests/` take to build.
 const MORE: &str = "more-seconds";
 
+/// The tests beside the code, those of the library aside: not each package has one.
+const PRODUCT: &[&str] = &["--bins"];
+
 /// A changed package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Crate {
@@ -37,6 +40,8 @@ struct Crate {
     folder: PathBuf,
     /// The first file of its library and of each program, relative to the checkout.
     roots: Vec<PathBuf>,
+    /// Some packages hold only programs.
+    has_library: bool,
 }
 
 /// Packages with one `Cargo.lock`.
@@ -140,6 +145,7 @@ impl<'a> Rust<'a> {
                     .iter()
                     .filter_map(|own| relative(own))
                     .collect(),
+                has_library: package.targets.iter().any(is_library),
             };
             let folders = found.packages.iter();
             let folders = folders.filter_map(|own| relative(own.manifest_path.as_std_path()));
@@ -176,7 +182,7 @@ impl<'a> Rust<'a> {
         Ok(())
     }
 
-    /// Builds the tests that `which` names, and gives their programs.
+    /// Builds the tests of the targets `which`, and gives their programs.
     fn programs(&self, which: &[&str], until: Instant) -> Result<Programs, Refusal> {
         let mut all = Vec::new();
         for own in &self.workspaces {
@@ -205,6 +211,10 @@ impl<'a> Rust<'a> {
             .args(["test", "--no-run", "--offline", "--locked"])
             .arg("--message-format=json")
             .args(which);
+        // Cargo stops when it is asked for a library and no package has one.
+        if which == PRODUCT && own.crates.iter().any(|package| package.has_library) {
+            cargo.arg("--lib");
+        }
         for package in &own.crates {
             cargo.args(["-p", &package.name]);
             for setting in ["opt-level=0", "debug=false"] {
@@ -351,9 +361,8 @@ fn cargo_failed(why: &str) -> Refusal {
     )
 }
 
-/// The first files of the library and the programs of a package.
-fn roots(package: &Package) -> Vec<PathBuf> {
-    let is_product = |kind: &TargetKind| {
+fn is_library(target: &Target) -> bool {
+    target.kind.iter().any(|kind| {
         matches!(
             kind,
             TargetKind::Lib
@@ -362,11 +371,15 @@ fn roots(package: &Package) -> Vec<PathBuf> {
                 | TargetKind::CDyLib
                 | TargetKind::StaticLib
                 | TargetKind::ProcMacro
-                | TargetKind::Bin
         )
-    };
+    })
+}
+
+/// The first files of the library and the programs of a package.
+fn roots(package: &Package) -> Vec<PathBuf> {
+    let is_product = |own: &&Target| is_library(own) || own.kind.contains(&TargetKind::Bin);
     let targets = package.targets.iter();
-    let targets = targets.filter(|own| own.kind.iter().any(is_product));
+    let targets = targets.filter(is_product);
     targets
         .map(|own| own.src_path.as_std_path().to_path_buf())
         .collect()
@@ -417,7 +430,7 @@ impl Suite for Rust<'_> {
             seed::take(&own.built, &self.shop.room.build(), &own.members);
             self.lock(own, until)?;
         }
-        Ok(match self.programs(&["--lib", "--bins"], until)? {
+        Ok(match self.programs(PRODUCT, until)? {
             Ok(programs) => {
                 self.programs = programs;
                 Built::Ready
@@ -615,6 +628,7 @@ mod tests {
             version: "1.0.0".to_owned(),
             folder: PathBuf::new(),
             roots: Vec::new(),
+            has_library: true,
         };
         assert!(own.is_named("path+file:///x/app#1.0.0"));
         assert!(own.is_named("path+file:///x/y#app@1.0.0"));

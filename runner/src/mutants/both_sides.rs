@@ -11,7 +11,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 
 use super::list::{List, Numbered, unchanged};
-use super::run::{Language, Work};
+use super::run::{Work, turns};
 use super::sandbox::Sandbox;
 use super::shop::Shop;
 use super::suite::Stop;
@@ -98,7 +98,7 @@ fn noticed(
     clock: Clock,
 ) -> BTreeMap<u32, Vec<String>> {
     let mut all = BTreeMap::new();
-    let groups = Language::groups(&found.all);
+    let groups = turns(&found.all);
     let count = groups.len();
     for (at, (language, own)) in groups.into_iter().enumerate() {
         let work = Work {

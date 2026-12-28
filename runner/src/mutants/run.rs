@@ -80,7 +80,7 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
         tools: &checkout,
         threads: std::thread::available_parallelism().map_or(2, NonZero::get),
     };
-    let groups = Language::groups(&found.all);
+    let groups = turns(&found.all);
     let files = files_of(set);
     report.is_all_new = found.is_all_new;
     let mut refusals = Vec::new();
@@ -112,15 +112,22 @@ pub fn run(ask: &Ask<'_>) -> Result<MutantReport, Refusal> {
         }
     }
     if refusals.len() == count
-        && let Some(first) = refusals.into_iter().next()
+        && let Some(of_most) = refusals.pop()
     {
-        return Err(first);
+        return Err(of_most);
     }
     report.mutants.sort_by_key(|own| own.id);
     if ask.scope == ReportScope::Sample {
         report.both_sides = both_sides::run(set, &shop, &parent, ask.clock);
     }
     Ok(report)
+}
+
+/// The places of each language, the most last: what the others leave of their time is for them.
+pub(super) fn turns(all: &[Numbered]) -> Vec<(Language, Vec<&Numbered>)> {
+    let mut turns: Vec<_> = Language::groups(all).into_iter().collect();
+    turns.sort_by_key(|(_, own)| own.len());
+    turns
 }
 
 /// The languages that differ in how tests run.
@@ -145,7 +152,7 @@ impl Language {
     }
 
     /// The places of each language.
-    pub(super) fn groups(all: &[Numbered]) -> BTreeMap<Self, Vec<&Numbered>> {
+    fn groups(all: &[Numbered]) -> BTreeMap<Self, Vec<&Numbered>> {
         let mut groups: BTreeMap<Self, Vec<&Numbered>> = BTreeMap::new();
         for own in all {
             groups.entry(Self::of(own.language)).or_default().push(own);

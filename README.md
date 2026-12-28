@@ -19,7 +19,7 @@ flowchart LR
     required --> merge[Merge]
 ```
 
-The agent edits, tests, opens the pull request, gets a review and merges without asking. The owner decides limits, dependencies and releases.
+The agent edits, tests, opens the pull request, gets a review where the risk is high and merges without asking. The owner decides limits, dependencies and releases.
 
 ## Install
 

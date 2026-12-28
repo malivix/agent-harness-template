@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-25
 Recheck: 2027-03-25
 
-This page sums up the experiments E1 to E148 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E149 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
 > **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83, E87 to E94, E96 to E98 and E100 to E115 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E148 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E149 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -155,6 +155,7 @@ Limits:
 | 37 | On easy tasks text only adds cost. The short text took 10.9 s (Claude Code) and 17.5 s (Codex) more than no text. The full setup used 2.6 times the tokens of the ten lines. | E27, `2026-12-13-short-map.md`, `2026-12-13-shared-python.md` |
 | 38 | Baseline of one project before the harness: 3.23 owner messages per merged product pull request (n = 30). Its cost per merged pull request fell from $42 to $26 within days, so a before-and-after comparison cannot credit the harness. | `2026-12-06-phase0.md` |
 | 39 | With the Safety and Commands block, Codex fixed both places of one bug in 5 of 29 answers, and in 57 of 62 without the block. One task, counts pooled after the runs, cause unknown. Five other tasks and Claude Code showed no such loss. *Lead* | E33 to E39 |
+| 97 | **With the light harness 0.7.0, agents took 2.4 times as long as without a harness on small changes, and failed no hidden test.** 54 runs of Opus 5.6: four tasks in two Rust projects, a rule set before the run. Working time without the wait for CI: 2.38 times (95 % interval 2.17 to 3.22), with 0.5.0 2.68 times. With that wait: 1.57 and 1.80 times. Price: 2.41 and 2.39 times. So 0.7.0 failed the rule. Answers that failed a hidden test: 4 of 18 without a harness, 0 of 18 with 0.7.0, 1 of 18 with 0.5.0, all on one case of one task. All 36 runs with a harness started a reviewer. In the middle it took 84 to 112 s per task and the repairs after it 7 to 103 s; harness commands took 30 to 63 s. The reviews found true faults that no hidden test covers. Without the review we expect about 1.2 times, which is an estimate. *Low* for the faults: one task | E149 |
 
 ## Which measures tell a good change from a bad one?
 

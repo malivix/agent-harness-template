@@ -2,7 +2,7 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## 0.8.0 (2026-12-28)
+## 0.8.0 (2026-12-30)
 
 A plain `harness verify` has no new check. What is new runs only when you ask for it, or in a scheduled run if you have one.
 

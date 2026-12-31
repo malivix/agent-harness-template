@@ -6,3 +6,42 @@
 # experiment = "X7"
 # shown = "10 of 10 found, 0 of 20 false"
 # date = "2030-01-31"
+
+# Independent examples on Linux and Apple silicon. Count each form once.
+# See docs/research/unfinished-changes.md for the real-change limitations.
+
+[broken-watch]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"
+
+[dead-document-references]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"
+
+[environment-differences]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"
+
+[stable-error-codes]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"
+
+[stale-flags]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"
+
+[undeclared-config-keys]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"

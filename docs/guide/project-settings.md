@@ -181,7 +181,7 @@ limit = { kind = "percentile", bad = "above", at = 95, least = 80, over = 50, gr
 
 Run `harness verify measures` to check a change for missed updates. This runs the measures once. It creates no job. It leaves out the online link check and mutation tests. The default `harness verify` does not run these extra checks.
 
-Open the latest run in `.artifacts/verify/`. Start with `profile.md` for locations. Use `profile.json` for the full list and the reasons some answers are missing. A pass means the step ran. Findings here are advice and cannot fail the run.
+Open the latest run in `.artifacts/verify/`. Start with `profile.md` for locations. Use `profile.json` for the full list and the reasons some answers are missing. A pass means the step ran. Findings here are advice and cannot fail the run. Six checks earned a place in the summary on [planted examples](../research/unfinished-changes.md). Check a reported path against generated pages and a missing setting against framework defaults. Both checks gave false alarms on real changes.
 
 - When you rename a function, check for old names in guides and calls that still use the old interface.
 - When you extend a type, check whether a default branch hides a missing case.

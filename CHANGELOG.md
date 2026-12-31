@@ -12,7 +12,7 @@ Run [the extra checks](docs/guide/project-settings.md#check-for-unfinished-chang
 - Changed a setting? Compare public examples and look for names with a reader but no writer, or a writer but no reader.
 - Published error codes can be checked against a list so a removal stays visible even when the last use disappears.
 
-Each check has its own result and level. The checks can miss indirect uses and mistake shared names for a connection. They never block a change.
+Each check has its own result and level. The checks can miss indirect uses and mistake shared names for a connection. They never block a change. See [what the checks caught and where they were wrong](docs/research/unfinished-changes.md).
 
 Install the new runner locally and in CI before using the [optional project declarations](docs/guide/project-settings.md#describe-a-project-rule). Older versions can reject the new fields.
 

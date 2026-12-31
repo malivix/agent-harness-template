@@ -18,7 +18,7 @@ These experiments decide what of the [measure engine](../measure-engine.md) is k
 
 Each row has one path, fixed before it is written. A row whose path cannot be walked is weak now, not later.
 
-**One exception**, written down on 2026-12-27: a row that replaces an older check keeps the level of that check without a trial. What the older check did not cover is weak until its trial. So Go has a row of its own for the package `unsafe`, and each row that a new report adapter feeds is weak. The six rows with this exception stand in the [design](../measure-engine.md#6-the-contract-of-a-measure). No other row is above weak: X4 judged rows twice, and none met its rule.
+**One exception**, written down on 2026-12-27: a row that replaces an older check keeps the level of that check without a trial. What the older check did not cover is weak until its trial. So Go has a row of its own for the package `unsafe`, and each row that a new report adapter feeds is weak. The six rows with this exception stand in the [design](../measure-engine.md#6-the-contract-of-a-measure). In the first two X4 trials no other row rose above weak. Six checks later earned medium under X6. See [the results for unfinished changes](unfinished-changes.md).
 
 | Path | Rows | Weak | Medium | Strong |
 | --- | --- | --- | --- | --- |
@@ -63,6 +63,10 @@ A strong row stops a change only after the owner says so for that row.
 | X18 | Is an answer of the reviewer to a question useful? | 60 real changes where a question has evidence | useful answers per question, two judges | a question stays if at least 1 in 3 answers is useful and at most 1 in 10 wrong. Else it is dropped | $60 |
 
 ## Results
+
+The [0.9.0 results](unfinished-changes.md) cover the tool comparison, planted examples and blind review of findings for unfinished changes. The original experiments below predate that work.
+
+### First three waves
 
 Run on 2026-12-26 and 2026-12-27 on one Apple M2 Max with other work beside it. The rules of these experiments were not changed.
 

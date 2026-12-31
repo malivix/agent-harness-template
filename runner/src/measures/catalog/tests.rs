@@ -69,12 +69,32 @@ fn a_row_knows_its_unit_and_its_facts() {
     assert!(catalog.find("no-such-row").is_none());
 }
 
+/// Independent planted faults that met the medium rule in December 2026.
+const PLANTED: [&str; 6] = [
+    "broken-watch",
+    "dead-document-references",
+    "environment-differences",
+    "stable-error-codes",
+    "stale-flags",
+    "undeclared-config-keys",
+];
+
 #[test]
 fn nothing_is_stronger_than_its_proof() {
     for row in catalog().rows() {
         let kept = row.text.starts.unwrap_or(Level::Weak);
-        let wanted = if row.text.off { Level::Off } else { kept };
-        assert_eq!(row.level(), wanted, "{} has no proof yet", row.id);
+        let wanted = if PLANTED.contains(&row.id.0) {
+            let proof = row.proof.as_ref().expect("missing planted result");
+            assert_eq!(proof.experiment, "X6");
+            assert_eq!(proof.level, Level::Medium);
+            assert_eq!(proof.shown, "10 of 10 faults found, 0 of 20 false");
+            assert!(row.is_built());
+            Level::Medium
+        } else {
+            assert!(row.proof.is_none(), "unlisted proof for {}", row.id);
+            if row.text.off { Level::Off } else { kept }
+        };
+        assert_eq!(row.level(), wanted, "{}", row.id);
         assert!(kept <= row.text.level, "{}", row.id);
     }
     let off = catalog()
@@ -85,18 +105,16 @@ fn nothing_is_stronger_than_its_proof() {
     assert_eq!(off, 3, "rows about single people");
 }
 
-/// No row has a proof yet. So these are all built rows above weak: each does what a check before the
-/// engine did, and has the level of that check. A new language or a new source of facts is a row of
-/// its own.
+/// Only inherited checks and rows with independent evidence can speak.
 #[test]
-fn only_a_row_that_replaces_an_older_check_is_above_weak() {
+fn only_inherited_or_proven_rows_are_above_weak() {
     let catalog = catalog();
     let rows = catalog.rows().iter().filter(|row| row.is_built());
     let above: BTreeSet<_> = rows
         .filter(|row| row.level() > Level::Weak)
         .map(|row| (row.id.0, row.level()))
         .collect();
-    let wanted = BTreeSet::from([
+    let mut wanted = BTreeSet::from([
         ("agent-instruction-length", Level::Medium),
         ("commit-form", Level::Strong),
         ("fix-without-test", Level::Medium),
@@ -105,6 +123,7 @@ fn only_a_row_that_replaces_an_older_check_is_above_weak() {
         ("suppressed-warnings", Level::Medium),
         ("unsafe-code", Level::Strong),
     ]);
+    wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.
     assert_eq!(

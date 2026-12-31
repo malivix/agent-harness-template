@@ -148,15 +148,14 @@ impl Handler {
                 notes.add(if kind.is_some() { RAISE } else { OPAQUE }, row, kind, 0)?;
             }
         }
-        if word == "=>" && !self.active {
-            if !self.pending
-                && code.text(i.wrapping_sub(2)) == "::"
+        if matches!(word, "=>" | "|") && !self.active {
+            if code.text(i.wrapping_sub(2)) == "::"
                 && prior.starts_with(char::is_uppercase)
                 && error_type(code.text(i.wrapping_sub(3)))
             {
                 self.pattern(notes, row, Some(prior))?;
             }
-            if self.pending {
+            if word == "=>" && self.pending {
                 let last = (i + 1..i + 65)
                     .find(|&j| matches!(code.text(j), "," | "}"))
                     .unwrap_or(i + 64);
@@ -217,7 +216,9 @@ impl Handler {
             self.begin(notes, row, code.close(brace))?;
         }
         if go_error(word, constants)
-            && (prior == "case" || (matches!(prior, "==" | ",") && self.active))
+            && (prior == "case"
+                || (prior == "," && self.pending)
+                || (matches!(prior, "==" | ",") && self.active))
         {
             if !self.active {
                 notes.add(HANDLER, row, None, 0)?;

@@ -224,3 +224,14 @@ fn an_existing_merge_is_not_a_new_retry_question() {
         Retry::Quiet,
     );
 }
+
+#[test]
+fn rust_or_patterns_combine_plain_error_kinds() {
+    let body = "enum ReadError{Timeout,Denied}\nfn read(x:bool)->ReadError{if x{return ReadError::Timeout;} ReadError::Denied}\npub fn get(x:bool)->u16{match read(x){ReadError::Timeout | ReadError::Denied=>500}}";
+    check(run(&[("lib.rs", body)]), "get", 2, 1, Retry::Ask);
+}
+#[test]
+fn go_switch_groups_plain_error_constants() {
+    let body = "package api\ntype ReadError int\nconst(Timeout ReadError=1;Denied ReadError=2;Invalid ReadError=3)\nfunc read(x int)ReadError{if x==0{return Timeout};if x==1{return Denied};return Invalid}\nfunc Get(x int)int{switch read(x){case Timeout,Denied,Invalid:return 500};panic(\"unknown\")}";
+    check(run(&[("api.go", body)]), "Get", 3, 1, Retry::Ask);
+}

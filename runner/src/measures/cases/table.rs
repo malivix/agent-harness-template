@@ -144,6 +144,31 @@ struct Matrix {
 }
 
 impl Matrix {
+    fn location(&self) -> (&Path, u32, Option<NameId>) {
+        (&self.site.path, self.line, self.site.owner)
+    }
+
+    fn place(&self, project: &Project, shared: bool) -> Place {
+        let place = Place::lines(&self.site.path, LineRange::one(self.line));
+        let name = |id| project.name(id);
+        let owner = self.site.owner.map(name);
+        if !shared {
+            return match owner {
+                Some(owner) => place.named(owner),
+                None => place,
+            };
+        }
+        // Only add the axes and occurrence where the ordinary label collides.
+        let label = format!(
+            "{} ({}, {}) #{}",
+            owner.unwrap_or_default(),
+            name(self.site.state.1),
+            name(self.site.event),
+            self.site.occurrence + 1
+        );
+        place.named(label.trim_start())
+    }
+
     fn missing(&self, state: NameId, event: NameId) -> bool {
         self.states.contains(&state)
             && self.events.contains(&event)
@@ -252,7 +277,13 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         })
         .collect::<Vec<_>>();
     out.looked(ROW, 0);
-    for now in matrices(view.head(), work)? {
+    let current = matrices(view.head(), work)?;
+    work.draw(current.len() as u64)?;
+    let mut locations = HashMap::new();
+    for now in &current {
+        *locations.entry(now.location()).or_insert(0_usize) += 1;
+    }
+    for now in &current {
         let old = index
             .iter()
             .map(|sites| sites.get(&now.site).copied())
@@ -278,18 +309,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             });
         }
         out.looked(ROW, 1);
-        // The limit and the explanation are keyed by place. Two tables can
-        // share a line and owner, so retain the axes and their occurrence.
-        let name = |id| view.head().name(id);
-        let owner = now.site.owner.map_or_default(name);
-        let label = format!(
-            "{owner} ({}, {}) #{}",
-            name(now.site.state.1),
-            name(now.site.event),
-            now.site.occurrence + 1
-        );
-        let place =
-            Place::lines(&now.site.path, LineRange::one(now.line)).named(label.trim_start());
+        let place = now.place(view.head(), locations[&now.location()] > 1);
         out.newly_missing(ROW, &place, count);
         out.explain(
             ROW,

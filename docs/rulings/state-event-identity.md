@@ -1,1 +1,1 @@
-- state-event-identity: **Proposed.** Name each decision by its function, state type, event type and occurrence within that group. Two decisions can start on the same line and still have different missing pairs.
+- state-event-identity: **Proposed.** Keep the function name for one decision. When decisions share a function and line, add the state type, event type and occurrence within that group. Two decisions can start on the same line and still have different missing pairs.

@@ -17,7 +17,9 @@ mod rows;
 mod settings;
 mod side;
 mod sql;
-pub(crate) use sql::{SqlFinding, membership, overlaps, query_patterns, schema_columns};
+pub(crate) use sql::{
+    SqlFinding, declared_query, membership, overlaps, query_patterns, schema_columns,
+};
 mod style;
 pub(crate) use settings::{SettingType, published_texts, setting_types};
 mod yaml;

@@ -168,6 +168,24 @@ fn text(tokens: &[Token<'_>]) -> String {
     text
 }
 
+/// A rule must contain a single readable query against a named relation.
+/// Only inspect the tokens. A project query is never executed.
+pub(crate) fn declared_query(text: &str) -> bool {
+    let Ok(mut tokens) = lexer::tokens(text) else {
+        return false;
+    };
+    if tokens.last().is_some_and(|t| t.text == ";") {
+        tokens.pop();
+    }
+    if !tokens.first().is_some_and(|t| t.is("select")) || tokens.iter().any(|t| t.text == ";") {
+        return false;
+    }
+    match read_one(&tokens) {
+        Ok((SqlKind::Select, names)) => !names.tables.into_list().is_empty(),
+        _ => false,
+    }
+}
+
 /// One list per SQL membership expression. Never join separate predicates.
 /// A subquery gets its values elsewhere. A parameter in a literal list
 /// makes that list uncertain.

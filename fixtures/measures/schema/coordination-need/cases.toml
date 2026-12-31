@@ -1,0 +1,21 @@
+[any.fault]
+found = ["ledger / nonnegative = 1"]
+[any.fault.files]
+"harness/declared.toml" = """
+[[rule]]
+name = "nonnegative"
+store = "ledger"
+query = "SELECT id FROM balance WHERE total < 0"
+kind = "nonnegative-sum"
+guard = "none"
+"""
+
+[any.lookalike.files]
+"harness/declared.toml" = """
+[[rule]]
+name = "only additions"
+store = "stars"
+query = "SELECT id FROM stars WHERE removed IS TRUE"
+kind = "growing-set"
+guard = "none"
+"""

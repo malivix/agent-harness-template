@@ -9,6 +9,9 @@ use crate::engine::answer::{BaseMatch, Finding, Gap, Reason};
 use crate::engine::facts::SideSet;
 use crate::formats::{Formats, SqlFinding, SqlStatement, overlaps};
 
+mod coordination;
+#[cfg(test)]
+mod coordination_tests;
 #[cfg(test)]
 mod pattern_tests;
 mod patterns;
@@ -30,7 +33,10 @@ impl Unit for Schema {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, REDUNDANT | patterns::ROW | privacy::ROW)
+        matches!(
+            row,
+            REDUNDANT | patterns::ROW | privacy::ROW | coordination::ROW
+        )
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -38,6 +44,9 @@ impl Unit for Schema {
             compare(view, rows, REDUNDANT, |_, sql| overlaps(sql, view.work()))
         });
         out.answer_due(&[privacy::ROW], |rows| privacy::answer(view, rows));
+        out.answer_due(&[coordination::ROW], |rows| {
+            coordination::answer(view, rows)
+        });
         out.answer_due(&[patterns::ROW], |rows| patterns::answer(view, rows));
         Ok(())
     }

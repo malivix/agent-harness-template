@@ -271,6 +271,24 @@ Include the schema if the table has one. With more than one database, prefix the
 
 The check looks for explicitly listed fields and these exact column names, ignoring letter case. It recognizes `email`, `email_address`, `phone`, `phone_number`, `birth_date`, `date_of_birth`, `full_name`, `home_address` and `ip_address`. A name alone can be misleading. The check cannot tell whether a project deletes old rows on time.
 
+## Describe how writers protect a data rule
+
+Use `harness verify measures` to review an explicit promise about writers. Give each rule a distinct name within its store. The runner reads the query as text and never executes it.
+
+```toml
+[[rule]]
+store = "ledger"
+name = "nonnegative"
+query = "SELECT id FROM balance WHERE total < 0"
+kind = "nonnegative-sum"
+guard = "transaction-lock"
+evidence = "post_balance"
+```
+
+For `unique`, `nonnegative-sum` and `foreign-key-with-delete`, record a `constraint`, `transaction-lock` or `single-writer` and name it in `evidence`. If writers can update independently, state `guard = "none"` and omit the evidence. That combination draws attention to a rule that concurrent writes could break.
+
+The `growing-set` kind covers adding elements to a set that never removes any. It can omit a guard. A missing kind, a guard without its name, or an unreadable query leaves the result unknown. The runner cannot confirm that a declared lock is held at runtime.
+
 ## Check query patterns
 
 Run `harness verify measures` to see separate counts for wildcard projections such as `SELECT t.*`, a leading `%` or `_` in a literal `LIKE` or `ILIKE` pattern, and `ORDER BY random()`. The profile points to the first matching statement for each pattern in SQL files. No database settings are needed.

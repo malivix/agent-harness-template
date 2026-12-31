@@ -158,10 +158,10 @@ claim = "absence"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["declared", "formats"]
-trust = "heuristic: rule kinds must be declared; anything else is unknown"
+trust = "heuristic: compares declared writer guarantees only, without observing transactions"
 computes = "Look up each declared rule kind (unique, sum not below zero, foreign key with delete, only growing set) in a table and check for a constraint, lock or single writer; O(rules)."
 threshold = "each 'needs' rule has a lock, constraint or single writer"
 unknown_when = "nothing declared; SQL built at run time"

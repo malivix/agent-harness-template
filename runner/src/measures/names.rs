@@ -5,6 +5,7 @@ mod definitions;
 mod documents;
 mod interface;
 mod mentions;
+mod migration;
 mod reach;
 mod removal;
 mod stale;
@@ -29,6 +30,7 @@ const ROWS: &[(MeasureId, Answer)] = &[
     (definitions::ROW, definitions::answer),
     (documents::ROW, documents::answer),
     (interface::ROW, interface::answer),
+    (migration::ROW, migration::answer),
     (removal::ROW, removal::answer),
     (stale::ROW, stale::answer),
 ];
@@ -100,13 +102,43 @@ fn product<'a>(
     row: MeasureId,
     record: &FileRecord,
 ) -> Result<Option<&'a SourceFile>, Reason> {
-    view.work().draw(1)?;
-    let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
-    if !out.reads(row, record.language) || file.class != PathClass::Product {
+    let Some(file) = product_file(view, record)? else {
+        return Ok(None);
+    };
+    if !out.reads(row, record.language) {
         return Ok(None);
     }
     out.looked(row, 1);
     Ok(Some(file))
+}
+
+fn product_file<'a>(
+    view: &View<'a>,
+    record: &FileRecord,
+) -> Result<Option<&'a SourceFile>, Reason> {
+    view.work().draw(1)?;
+    let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
+    Ok((file.class == PathClass::Product).then_some(file))
+}
+
+/// Only facts about items an adapter finished can corroborate a source finding.
+fn completed<'a>(
+    view: &View<'a>,
+    adapter: &str,
+    row: &'static str,
+) -> Result<Vec<&'a crate::adapters::EvidenceFact>, Reason> {
+    let Some(report) = view.optional_evidence(adapter)? else {
+        return Ok(Vec::new());
+    };
+    let Some(done) = report.done.get(row) else {
+        return Ok(Vec::new());
+    };
+    view.work().draw((done.len() + report.facts.len()) as u64)?;
+    let done: std::collections::HashSet<_> = done.iter().collect();
+    Ok(report
+        .facts_of(row)
+        .filter(|fact| done.contains(&fact.item))
+        .collect())
 }
 
 #[cfg(test)]

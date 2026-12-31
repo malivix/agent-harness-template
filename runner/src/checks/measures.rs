@@ -196,6 +196,7 @@ fn parts<'a>(
         reading: &shared.reading,
         bytes: &shared.bytes,
         history: commits.as_ref().map_err(|reason| *reason),
+        patches: None,
         year: past.year,
         fixes: past.fixes,
         formats: Ok(&shared.formats),

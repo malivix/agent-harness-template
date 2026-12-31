@@ -125,3 +125,24 @@ fn a_folder_without_git_and_a_damaged_repository_are_errors() {
     std::fs::rename(fixture.root().join(".git"), fixture.root().join("no-git")).unwrap();
     assert_eq!(read(), Err(Reason::Unreadable));
 }
+
+#[test]
+fn replacements_require_a_complete_clone() {
+    for (flag, reason) in [
+        ("--depth=1", Reason::ShallowHistory),
+        ("--filter=blob:none", Reason::PartialClone),
+    ] {
+        let fixture = Fixture::new("move_clone");
+        fixture.git_init();
+        fixture.write("app.py", "old()\n");
+        fixture.commit("feat: call the library");
+        fixture.write("app.py", "new()\n");
+        let head = fixture.commit("refactor: use the replacement");
+        let root = clone(&fixture, &[flag]);
+        let set = sources(&root, &head, Err(Reason::NoMergeBase));
+        let answer = history(&set, HistoryScope::Year, &off(), &work()).and_then(|past| {
+            super::super::read_patches(&set, &past, &work(), &mut |_, _| panic!())
+        });
+        assert_eq!(answer, Err(reason));
+    }
+}

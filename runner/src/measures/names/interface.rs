@@ -9,8 +9,8 @@ pub(super) use surface::note;
 use super::visibility;
 use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
 use crate::engine::facts::{
-    FileRecord, Function, Item, ItemKind, NameId, PathClass, SourceFile, SourceLanguage, TypeDecl,
-    TypeForm, Visibility,
+    FileRecord, Function, Item, ItemKind, NameId, SourceFile, SourceLanguage, TypeDecl, TypeForm,
+    Visibility,
 };
 use crate::engine::{Project, Work};
 use crate::measures::shape::functions;
@@ -46,11 +46,9 @@ fn index<'a>(
     let work = view.work();
     let mut index = Index::new();
     for record in project.records() {
-        work.draw(1)?;
-        let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
-        if file.class != PathClass::Product {
+        let Some(file) = super::product_file(view, record)? else {
             continue;
-        }
+        };
         out.looked(ROW, record.items.len() as u64);
         let path = if record.language == SourceLanguage::Go {
             file.path.parent().unwrap_or(&file.path)

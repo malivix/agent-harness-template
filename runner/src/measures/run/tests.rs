@@ -98,6 +98,7 @@ fn parts(shared: &SharedReading) -> ViewParts<'_> {
         reading: &shared.reading,
         bytes: &shared.bytes,
         history: Err(none),
+        patches: None,
         year: Err(none),
         fixes: Err(none),
         formats: Err(none),

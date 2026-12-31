@@ -20,6 +20,8 @@ pub struct ViewParts<'a> {
     pub bytes: &'a dyn ByteSource,
     /// Past commits.
     pub history: Result<&'a History, Reason>,
+    /// Patches supplied by an in-memory case instead of Git, oldest first.
+    pub patches: Option<&'a [crate::engine::Patch]>,
     /// The commits of 12 months, at most 5,000.
     pub year: Result<&'a History, Reason>,
     /// The `fix` commits of the change without a test.

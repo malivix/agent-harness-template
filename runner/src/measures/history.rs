@@ -18,6 +18,7 @@ pub(crate) const FIXES: &str = "fix-without-test";
 
 /// The rows that look at the commits of 12 months.
 pub(crate) const OF_YEAR: &[&str] = &[
+    "half-finished-move",
     sizes::ROW.0,
     people::EXPERIENCE.0,
     people::OWNERS.0,

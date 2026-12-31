@@ -187,19 +187,8 @@ type Ran<'a> = HashSet<(&'a str, &'a str)>;
 
 fn reported<'a>(view: &View<'a>) -> Result<Ran<'a>, Reason> {
     let mut ran = HashSet::new();
-    let Some(report) = view.optional_evidence("test_reports")? else {
-        return Ok(ran);
-    };
-    let row = "requirement-test-links";
-    let Some(done) = report.done.get(row) else {
-        return Ok(ran);
-    };
-    view.work().draw((done.len() + report.facts.len()) as u64)?;
-    let done: HashSet<_> = done.iter().collect();
-    for fact in report.facts_of(row) {
-        if done.contains(&fact.item)
-            && let (Some(path), Some(name)) = (fact.path.as_deref(), fact.name.as_deref())
-        {
+    for fact in super::completed(view, "test_reports", "requirement-test-links")? {
+        if let (Some(path), Some(name)) = (fact.path.as_deref(), fact.name.as_deref()) {
             ran.insert((path, name.rsplit("::").next().unwrap_or(name)));
         }
     }

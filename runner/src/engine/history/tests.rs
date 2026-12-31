@@ -161,3 +161,36 @@ fn make_link(path: &Path) {
     std::fs::remove_file(path).unwrap();
     std::os::unix::fs::symlink("c.txt", path).unwrap();
 }
+
+#[test]
+fn patches_keep_separate_hunks_and_skip_non_source_files() {
+    let fixture = Fixture::new("edited_calls");
+    fixture.git_init();
+    let code = "a()\nb()\nc()\nd()\ne()\n";
+    for path in ["lib.py", "example.txt"] {
+        fixture.write(path, code);
+    }
+    fixture.commit("feat: call the helpers");
+    for path in ["lib.py", "example.txt"] {
+        fixture.write(path, &code.replace('a', "alpha").replace('e', "omega"));
+    }
+    let head = fixture.commit("refactor: use the long names");
+    let past = fresh_year(fixture.root(), &head);
+    let set = sources(fixture.root(), &head, Err(Reason::NoMergeBase));
+    let mut patches = Vec::new();
+    super::read_patches(&set, &past, &work(), &mut |at, patch| {
+        patches.push((at, patch.clone()));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        patches,
+        vec![(
+            0,
+            vec![
+                ("lib.py".into(), "a()\n".into(), "alpha()\n".into()),
+                ("lib.py".into(), "e()\n".into(), "omega()\n".into())
+            ]
+        )]
+    );
+}

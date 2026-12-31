@@ -92,12 +92,18 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "repair-by-removal",
         "breaking-interface-change",
         "definitions-to-open",
+        "half-finished-move",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());
         assert_eq!(row.text.run, RunWhen::Schedule);
     }
-    assert!(!catalog.find("half-finished-move").unwrap().is_built());
+    assert!(
+        !catalog
+            .find("catch-all-over-closed-type")
+            .unwrap()
+            .is_built()
+    );
 }
 
 const STALE: &str = "stale-names-in-documents";
@@ -351,6 +357,7 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
 
 mod definitions;
 mod interface;
+mod migration;
 mod reach;
 mod removal;
 mod visibility;

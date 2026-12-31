@@ -1,0 +1,59 @@
+[rust.fault]
+found = ["src/lib.rs:7 send = 1"]
+patches = [[["src/lib.rs", "    send();\n    send();\n    send();\n", "    post();\n    post();\n    post();\n"]]]
+[rust.fault.base]
+"src/lib.rs" = "fn send() {}\nfn post() {}\nfn run() {\n    post();\n    post();\n    post();\n}\n"
+[rust.fault.files]
+"src/lib.rs" = "fn send() {}\nfn post() {}\nfn run() {\n    post();\n    post();\n    post();\n    send();\n}\n"
+
+[rust.lookalike]
+patches = [[["src/lib.rs", "    send();\n", "    post();\n"]]]
+[rust.lookalike.base]
+"src/lib.rs" = "fn send() {}\nfn post() {}\nfn run() {\n    post();\n}\n"
+[rust.lookalike.files]
+"src/lib.rs" = "fn send() {}\nfn post() {}\nfn run() {\n    post();\n    send();\n}\n"
+
+[python.fault]
+found = ["send.py:7 send = 1"]
+patches = [[["send.py", "    send()\n    send()\n    send()\n", "    post()\n    post()\n    post()\n"]]]
+[python.fault.base]
+"send.py" = "def send(): pass\ndef post(): pass\ndef run():\n    post()\n    post()\n    post()\n"
+[python.fault.files]
+"send.py" = "def send(): pass\ndef post(): pass\ndef run():\n    post()\n    post()\n    post()\n    send()\n"
+
+[python.lookalike]
+patches = [[["send.py", "    send()\n", "    post()\n"]]]
+[python.lookalike.base]
+"send.py" = "def send(): pass\ndef post(): pass\ndef run():\n    post()\n"
+[python.lookalike.files]
+"send.py" = "def send(): pass\ndef post(): pass\ndef run():\n    post()\n    send()\n"
+
+[typescript.fault]
+found = ["send.ts:7 send = 1"]
+patches = [[["send.ts", "    send();\n    send();\n    send();\n", "    post();\n    post();\n    post();\n"]]]
+[typescript.fault.base]
+"send.ts" = "function send() {}\nfunction post() {}\nfunction run() {\n    post();\n    post();\n    post();\n}\n"
+[typescript.fault.files]
+"send.ts" = "function send() {}\nfunction post() {}\nfunction run() {\n    post();\n    post();\n    post();\n    send();\n}\n"
+
+[typescript.lookalike]
+patches = [[["send.ts", "    send();\n", "    post();\n"]]]
+[typescript.lookalike.base]
+"send.ts" = "function send() {}\nfunction post() {}\nfunction run() {\n    post();\n}\n"
+[typescript.lookalike.files]
+"send.ts" = "function send() {}\nfunction post() {}\nfunction run() {\n    post();\n    send();\n}\n"
+
+[go.fault]
+found = ["send.go:8 send = 1"]
+patches = [[["send.go", "    send()\n    send()\n    send()\n", "    post()\n    post()\n    post()\n"]]]
+[go.fault.base]
+"send.go" = "package shop\nfunc send() {}\nfunc post() {}\nfunc run() {\n    post()\n    post()\n    post()\n}\n"
+[go.fault.files]
+"send.go" = "package shop\nfunc send() {}\nfunc post() {}\nfunc run() {\n    post()\n    post()\n    post()\n    send()\n}\n"
+
+[go.lookalike]
+patches = [[["send.go", "    send()\n", "    post()\n"]]]
+[go.lookalike.base]
+"send.go" = "package shop\nfunc send() {}\nfunc post() {}\nfunc run() {\n    post()\n}\n"
+[go.lookalike.files]
+"send.go" = "package shop\nfunc send() {}\nfunc post() {}\nfunc run() {\n    post()\n    send()\n}\n"

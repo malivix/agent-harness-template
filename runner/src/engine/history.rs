@@ -12,6 +12,8 @@ mod history_scope;
 mod line_reader;
 mod log;
 mod log_reader;
+mod patches;
+pub use patches::{Patch, VisitPatch, read_patches};
 mod recall;
 mod repository;
 mod title;

@@ -81,6 +81,7 @@ const CASES: &[(&str, Rows)] = &[
         "dead-document-references",
         "definitions-to-open",
         "doors-opened-unused",
+        "half-finished-move",
         "orphans-of-change",
         "repair-by-removal",
         "stale-names-in-documents",

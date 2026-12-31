@@ -56,6 +56,9 @@ pub struct Case {
     /// The messages of the commits of the change, newest first.
     #[serde(default)]
     pub commits: Vec<String>,
+    /// Patches of past commits in order, as path, removed text and added text per hunk.
+    #[serde(default)]
+    pub patches: Vec<crate::engine::Patch>,
     /// The commits before the change, oldest first. The last one is the merge base.
     #[serde(default)]
     pub past: Vec<CaseCommit>,
@@ -141,6 +144,7 @@ impl Case {
             bytes: &bytes,
             history: Ok(&history),
             year: Ok(&year),
+            patches: Some(&self.patches),
             fixes: self.with_base(&fixes),
             formats: Ok(&formats),
             base_formats: self.with_base(&base_formats[..]),

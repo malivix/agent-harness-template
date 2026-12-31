@@ -115,6 +115,18 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::History], self.parts.year)
     }
 
+    /// Visit past edits in any order. The newest commit has position zero.
+    pub(super) fn patches(&self, take: &mut crate::engine::VisitPatch<'_>) -> Result<(), Reason> {
+        let past = self.year()?;
+        if let Some(patches) = self.parts.patches {
+            for (at, patch) in patches.iter().rev().enumerate() {
+                take(at, patch)?;
+            }
+            return Ok(());
+        }
+        crate::engine::read_patches(self.sources(), past, self.work(), take)
+    }
+
     /// The `fix` commits of the change without a test, each with the start of its ID and its
     /// header.
     ///

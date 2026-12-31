@@ -17,20 +17,9 @@ pub(super) struct Reports<'a> {
 impl<'a> Reports<'a> {
     pub(super) fn read(view: &View<'a>) -> Result<Self, Reason> {
         let mut result = Self::default();
-        let Some(evidence) = view.optional_evidence("tool_reports")? else {
-            return Ok(result);
-        };
-        let Some(done) = evidence.done.get(LINT) else {
-            return Ok(result);
-        };
-        let work = view.work();
-        work.draw((done.len() + evidence.facts.len()) as u64)?;
-        let done: HashSet<_> = done.iter().collect();
         let mut unnamed = false;
-        for fact in evidence.facts_of(LINT) {
-            if !done.contains(&fact.item)
-                || crate::measures::tool_reports::whole_number(fact.value) != Some(1)
-            {
+        for fact in super::super::completed(view, "tool_reports", LINT)? {
+            if crate::measures::tool_reports::whole_number(fact.value) != Some(1) {
                 continue;
             }
             let (Some(path), Some(line), Some(rule)) =

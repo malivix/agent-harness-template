@@ -29,7 +29,7 @@ level = "medium"
 limit = { kind = "new" }
 run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
-facts = ["formats", "links", "tree", "base"]
+facts = ["imports", "links", "tree", "base"]
 trust = "heuristic: start path by name"
 computes = "List read sites of keys, mark those reached from the start function through name-based calls or in a settings class, share for new keys; the real-value share needs a rerun of tests and is unknown here; O(V+E)."
 threshold = "CE=1 for new keys; CT no worse"

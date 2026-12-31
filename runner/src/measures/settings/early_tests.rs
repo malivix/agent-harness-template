@@ -169,3 +169,51 @@ fn an_unread_base_is_not_a_first_use() {
         "{out:?}"
     );
 }
+
+#[test]
+fn rust_module_and_function_aliases_keep_their_keys() {
+    for (import, read) in [
+        ("use std::env as system;", "system::var"),
+        ("use std::env::var as option;", "option"),
+    ] {
+        let body = format!("{import}\npub fn serve(){{drop({read}(\"MAX_PAGES\"));}}");
+        late(run(&[("lib.rs", &body)]), "lib.rs", 2, "MAX_PAGES");
+    }
+}
+#[test]
+fn go_renamed_os_import_is_still_the_source() {
+    let body = "package api\nimport host \"os\"\nfunc Handle(){_,_=host.LookupEnv(\"MAX_PAGES\")}";
+    late(run(&[("api.go", body)]), "api.go", 3, "MAX_PAGES");
+}
+#[test]
+fn aliases_of_the_environment_in_typescript() {
+    let body = "import {env as vars} from 'node:process';\nexport function serve(){return vars['MAX_PAGES']}";
+    late(run(&[("api.ts", body)]), "api.ts", 2, "MAX_PAGES");
+}
+#[test]
+fn aliases_of_environment_and_getenv_in_python() {
+    for (import, read) in [
+        ("import os as host", "host.getenv"),
+        ("from os import getenv as lookup", "lookup"),
+        ("from os import environ as fields", "fields.get"),
+    ] {
+        let body = format!("{import}\ndef handle():return {read}('MAX_PAGES')");
+        late(run(&[("app.py", &body)]), "app.py", 2, "MAX_PAGES");
+    }
+}
+#[test]
+fn unrelated_imports_of_similarly_named_objects_are_quiet() {
+    quiet(&run(&[(
+        "api.ts",
+        "import {env} from './values';\nexport function serve(){return env.MAX_PAGES}",
+    )]));
+}
+#[test]
+fn an_old_read_was_examined_even_when_it_is_not_new() {
+    let file = (
+        "run.py",
+        "import os\ndef serve():return os.getenv('MAX_PAGES')",
+    );
+    let out = judged(ROW, &[file], Some(&[file])).outcome;
+    assert!(matches!(out, Outcome::Clear { .. }), "{out:?}");
+}

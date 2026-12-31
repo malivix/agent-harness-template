@@ -136,6 +136,7 @@ enum Access {
 struct NewKeys {
     reads: BTreeMap<NameId, (Access, Place)>,
     incomplete: bool,
+    examined: u64,
 }
 impl NewKeys {
     fn collect(view: &View<'_>, out: &mut Answers<'_>) -> Result<Self, Reason> {
@@ -162,6 +163,7 @@ impl NewKeys {
                 .ok_or(Reason::PartUnread)?;
             work.draw(1 + record.notes.len() as u64)?;
             for n in keys::sites(record) {
+                result.examined += 1;
                 let place = Place::lines(&file.path, LineRange::one(n.line));
                 let Some(name) = n.name else {
                     out.unknown(ROW, place.gap(Reason::UnknownForm));
@@ -222,6 +224,6 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             out.startup(ROW, part, whole);
         }
     }
-    out.looked(ROW, whole);
+    out.looked(ROW, new.examined);
     Ok(())
 }

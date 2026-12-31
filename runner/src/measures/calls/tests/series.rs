@@ -357,3 +357,90 @@ fn conditional_or_expired_checks_do_not_bound_a_path() {
         );
     }
 }
+
+#[test]
+fn label_objects_keep_their_contents() {
+    value(
+        "app.py",
+        "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\ndef record(record):\n    fields={'key':record.id}\n    hits.labels(**fields).inc()",
+        5,
+        Bound::AtLeast,
+        101,
+    );
+    value(
+        "app.ts",
+        "import {Counter} from 'prom-client';\nconst hits=new Counter({name:'h', help:'h',labelNames:['kind']});\nfunction record(b:boolean){ const fields={kind:b}; hits.inc(fields, 1); }",
+        3,
+        Bound::Exact,
+        2,
+    );
+    value(
+        "app.go",
+        "package app\nimport p \"github.com/prometheus/client_golang/prometheus\"\nvar hits=p.NewCounterVec(p.CounterOpts{Name:\"hits\"},[]string{\"page\"})\nfunc record(r *Request){ fields:=p.Labels{\"page\":r.URL.Path}; hits.With(fields).Inc() }",
+        4,
+        Bound::AtLeast,
+        101,
+    );
+}
+#[test]
+fn literal_dictionary_expansion_checks_the_values() {
+    value(
+        "app.py",
+        "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\nhits.labels(**{'key':'guest'}).inc()",
+        3,
+        Bound::Exact,
+        1,
+    );
+}
+#[test]
+fn rust_label_pairs_keep_fixed_and_changing_values_apart() {
+    value(
+        "app.rs",
+        r#"fn record(user:User) {
+        metrics::counter!("items", &[("key",user.id),("route","/item/{key}".to_owned())]).increment(1);
+    }"#,
+        2,
+        Bound::AtLeast,
+        101,
+    );
+    value(
+        "app.rs",
+        r#"enum Kind {New,Old}
+    fn record(k: Kind) {
+        let fields=[("kind",format!("{:?}",k)),("route","/item/{key}".to_owned())];
+        metrics::counter!("items", &fields).increment(1);
+    }"#,
+        4,
+        Bound::Exact,
+        2,
+    );
+}
+#[test]
+fn a_converted_value_keeps_its_domain_when_copied() {
+    value(
+        "app.rs",
+        r#"enum Hue {Red,Blue}
+fn record(h: Hue) {
+    let name = format!("{:?}",h);
+    metrics::counter!("items", "shade" => name).increment(1);
+}"#,
+        4,
+        Bound::Exact,
+        2,
+    );
+}
+#[test]
+fn a_changed_map_does_not_keep_its_old_value() {
+    let report = judged(
+        ROW,
+        &[(
+            "app.py",
+            "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\nfields={'key':'fixed'}\nfields['key']=lookup()\nhits.labels(**fields).inc()",
+        )],
+        Some(&[]),
+    );
+    assert!(
+        matches!(report.outcome, Outcome::Unknown { .. }),
+        "{report:?}"
+    );
+}

@@ -29,6 +29,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         .collect::<HashSet<_>>();
     let mut scope = Vec::new();
     let mut depth = 0u32;
+    let mut left = code.len().saturating_mul(2);
     let mut functions = file.tree.functions.iter().enumerate().peekable();
     for at in 0..code.len() {
         while scope.last().is_some_and(|&(_, last)| last < at) {
@@ -63,8 +64,9 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         if !code.is_name(at) {
             continue;
         }
+        names.invalidate(&code, owner, at);
         if let Some(site) = names.call(&code, owner, at) {
-            labels::record(&code, &names, owner, site, notes)?;
+            labels::record(&code, &names, (owner, site), notes, &mut left)?;
         }
     }
     Ok(())

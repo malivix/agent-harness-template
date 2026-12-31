@@ -17,6 +17,7 @@ pub(super) enum Source<'a> {
     Module,
     Constructor,
     Instrument,
+    Map(u32),
     Macro,
     Choice(&'a str),
     Count(i64),
@@ -78,6 +79,7 @@ fn imported(word: &str) -> Source<'static> {
 
 pub(super) struct Bindings<'a> {
     pub(super) guard: Option<super::guard::Guard<'a>>,
+    pub(super) maps: HashMap<u32, Vec<Source<'a>>>,
     values: HashMap<(Owner, &'a str), Source<'a>>,
 }
 
@@ -118,11 +120,12 @@ impl<'a> Bindings<'a> {
         }
         Self {
             values,
+            maps: HashMap::new(),
             guard: None,
         }
     }
 
-    fn get(&self, owner: Owner, name: &str) -> Option<Source<'a>> {
+    pub(super) fn get(&self, owner: Owner, name: &str) -> Option<Source<'a>> {
         self.values
             .get(&(owner, name))
             .or_else(|| self.values.get(&(None, name)))
@@ -155,6 +158,20 @@ impl<'a> Bindings<'a> {
         }
     }
 
+    pub(super) fn invalidate(&mut self, code: &Code<'a>, owner: Owner, at: u32) {
+        let key = code.text(at);
+        let end = match code.text(at + 1) {
+            "[" => code.close(at + 1),
+            "." => at + 2,
+            _ => return,
+        };
+        if (code.text(end + 1) == "=" || code.text(end + 1) == "(")
+            && matches!(self.get(owner, key), Some(Source::Map(_)))
+        {
+            self.values.insert((owner, key), Source::Count(OPEN));
+        }
+    }
+
     pub(super) fn assign(&mut self, code: &Code<'a>, owner: Owner, at: u32) {
         let key = code.text(at - 1);
         let first = at + 1 + u32::from(code.text(at + 1) == "new");
@@ -164,8 +181,23 @@ impl<'a> Bindings<'a> {
             || source == Some(Source::Module)
                 && matches!(next, "." | "::")
                 && constructor(code.text(first + 2));
+        let map = if matches!(code.text(first), "{" | "[") {
+            Some(first)
+        } else if next == "." && code.text(first + 2) == "Labels" && code.text(first + 3) == "{" {
+            Some(first + 3)
+        } else {
+            None
+        };
         let value = if make {
             Source::Instrument
+        } else if let Some(start) = map {
+            let group = super::labels::contents(code, self, owner, start + 1, code.close(start));
+            self.maps.insert(start, group);
+            Source::Map(start)
+        } else if matches!(code.text(first), "format" | "string") {
+            let open = first + 1 + u32::from(next == "!");
+            let (start, end) = super::labels::source(code, first, code.close(open));
+            self.domain(code, owner, start, end)
         } else if matches!(next, "." | "::") {
             self.domain(code, owner, first, first + 2)
         } else if matches!(code.kind(first + 1), TokenKind::LineEnd | TokenKind::End)
@@ -196,6 +228,17 @@ impl<'a> Bindings<'a> {
             return None;
         }
         let form = match method {
+            "inc" | "dec" | "set" | "observe" | "startTimer"
+                if matches!(
+                    code.file.language,
+                    SourceLanguage::TypeScript
+                        | SourceLanguage::Script
+                        | SourceLanguage::JavaScript
+                ) && (matches!(self.get(owner, code.text(at + 2)), Some(Source::Map(_)))
+                    || code.text(at + 3) == ",") =>
+            {
+                Form::Object
+            }
             "inc" | "Inc" | "dec" | "Dec" | "set" | "Set" | "Observe" | "observe" | "Add"
                 if code.text(at + 2) != "{" =>
             {
@@ -229,6 +272,9 @@ impl<'a> Bindings<'a> {
         }
         if first + 2 <= last && code.text(first + 1) == "." {
             let member = code.text(first + 2);
+            if code.kind(first) == TokenKind::Text && matches!(member, "to_owned" | "to_string") {
+                return Source::Count(1);
+            }
             if let Some(size) = self.guard.as_ref().and_then(|g| g.limit(code, first)) {
                 return Source::Count(METHOD - size);
             }

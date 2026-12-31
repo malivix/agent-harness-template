@@ -1,0 +1,1 @@
+- compare-repeated-builds: **Proposed.** For each output listed at every best merge base, compare the digests of two independent builds per revision under different roots, users and start times. Report a new difference only when both copies matched at every base. Keep missing or incompatible comparisons open.

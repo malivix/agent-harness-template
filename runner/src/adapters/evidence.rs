@@ -147,9 +147,9 @@ impl Evidence {
         self.item_coverage(row, None)
     }
 
-    /// The compiler reader validates one status per expected base, including
+    /// The build reader validates one result per expected base, including
     /// individual gaps and multi-base histories which lack a scalar value.
-    pub(crate) fn target_coverage(&self, row: &Row, count: Result<usize, Reason>) -> Coverage {
+    pub(crate) fn comparison_coverage(&self, row: &Row, count: Result<usize, Reason>) -> Coverage {
         self.item_coverage(row, Some(count))
     }
     fn item_coverage(&self, row: &Row, history: Option<Result<usize, Reason>>) -> Coverage {

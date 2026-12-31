@@ -472,3 +472,36 @@ fn a_rejected_row_cannot_keep_credit_for_its_reported_builds() {
             .any(|g| g.path.ends_with(absent) && g.reason == Reason::ToolAbsent)
     );
 }
+
+#[test]
+fn rejecting_two_build_reports_tracks_their_missing_items_separately() {
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    for name in ["reproducible-build", "shipped-size"] {
+        evidence
+            .done
+            .insert(name.into(), vec!["linux/app.zip".into()]);
+        evidence.left_out.push(crate::adapters::LeftOut::new(
+            name,
+            "linux/demo.zip",
+            Reason::ToolAbsent,
+        ));
+    }
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((output.examined, output.expected), (0, Some(4)));
+    assert_eq!(
+        output
+            .unread
+            .iter()
+            .filter(|g| g.reason == Reason::ToolAbsent)
+            .count(),
+        2
+    );
+}

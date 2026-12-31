@@ -3,7 +3,7 @@ use super::{
     Adapter, Builds, Evidence, EvidenceFact, HarnessError, LeftOut, Path, ROW, Reason, Records,
     Request, Room, Sizes, directory, load, project_root,
 };
-use super::{SCRIPT, TARGETS, scripts, targets};
+use super::{REPEAT, SCRIPT, TARGETS, repeat, scripts, targets};
 use crate::git;
 
 type Reader = fn(&Path, &str, &[String]) -> Result<Records, Reason>;
@@ -57,7 +57,14 @@ fn fact(row: &str, item: &str, name: &str, (now, before): &Sizes) -> Result<Evid
         } else {
             None
         },
-        unit: Some(if row == TARGETS { "failed" } else { "bytes" }.into()),
+        unit: Some(
+            match row {
+                TARGETS => "failed",
+                REPEAT => "identical",
+                _ => "bytes",
+            }
+            .into(),
+        ),
         text,
         tries: None,
         path: None,
@@ -115,6 +122,7 @@ impl Adapter for Builds {
             (ROW, load as Reader),
             (SCRIPT, scripts::load as Reader),
             (TARGETS, targets::load as Reader),
+            (REPEAT, repeat::load as Reader),
         ] {
             respond(request, row, read, &mut answer);
         }

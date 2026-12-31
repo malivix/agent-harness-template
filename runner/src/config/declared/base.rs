@@ -70,6 +70,7 @@ impl Declared {
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
             build_targets: targets(self.build_targets, bases),
+            reproducible: shared_entries(bases, |d| &d.reproducible),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
                 own_limits,
@@ -84,7 +85,7 @@ impl Declared {
                 |one| [&one.store, &one.name],
             ),
             test_systems: in_each(bases, |of| &of.test_systems),
-            inventory_exclude: common_exclusions(bases),
+            inventory_exclude: shared_entries(bases, |d| &d.inventory_exclude),
             partners: in_each(bases, |of| &of.partners),
             licence_allow: shared_policy(bases),
             allowed: in_each(bases, |of| &of.allowed),
@@ -147,19 +148,20 @@ fn in_each<T: Clone + PartialEq>(
 }
 
 /// Keep the order of the first base and index the other lists only once.
-fn common_exclusions(bases: &[Declared]) -> Vec<super::InventoryExclusion> {
+fn shared_entries<T: Clone + Eq + std::hash::Hash>(
+    bases: &[Declared],
+    list: impl Fn(&Declared) -> &[T],
+) -> Vec<T> {
     let Some((first, rest)) = bases.split_first() else {
         return Vec::new();
     };
-    if first.inventory_exclude.is_empty() {
+    let values = list(first);
+    if values.is_empty() {
         return Vec::new();
     }
-    let others: Vec<std::collections::HashSet<_>> = rest
-        .iter()
-        .map(|b| b.inventory_exclude.iter().collect())
-        .collect();
-    first
-        .inventory_exclude
+    let others: Vec<std::collections::HashSet<_>> =
+        rest.iter().map(|b| list(b).iter().collect()).collect();
+    values
         .iter()
         .filter(|item| others.iter().all(|index| index.contains(*item)))
         .cloned()

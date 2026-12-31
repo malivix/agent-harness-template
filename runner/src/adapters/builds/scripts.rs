@@ -45,16 +45,10 @@ struct Page {
     files: Option<Vec<usize>>,
 }
 
-fn version(text: &str, counts: std::ops::RangeInclusive<usize>) -> bool {
-    let mut parts = text.split('.');
-    counts.contains(&parts.clone().count())
-        && parts.all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
 impl Settings {
     fn valid(&self) -> bool {
         self.bundler == "esbuild"
-            && version(&self.version, 3..=3)
+            && super::version(&self.version, 3..=3)
             && component(&self.target)
             && self
                 .options
@@ -64,7 +58,7 @@ impl Settings {
                 .compressor
                 .strip_prefix("gzip ")
                 .or_else(|| self.compressor.strip_prefix("Apple gzip "))
-                .is_some_and(|v| version(v, 2..=4))
+                .is_some_and(|v| super::version(v, 2..=4))
             && self.flags == ["-9", "-n", "-c"]
     }
 }
@@ -76,11 +70,7 @@ impl Output {
             && matches!(self.path.rsplit_once('.'), Some((_, "js" | "mjs" | "cjs")))
             && (1..=128 * 1024 * 1024).contains(&self.raw)
             && (20..=self.raw + self.raw / 100 + 64).contains(&self.gzip)
-            && self.sha256.len() == 64
-            && self
-                .sha256
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            && super::digest(&self.sha256)
     }
 }
 type Totals = BTreeMap<String, Result<u64, Reason>>;

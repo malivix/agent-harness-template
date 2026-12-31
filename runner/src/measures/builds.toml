@@ -28,7 +28,7 @@ level = "medium"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence"]
+facts = ["evidence", "declared", "base"]
 trust = "exact: for the varied conditions"
 computes = "Build twice in different paths, times and users, compare SHA-256; two full builds."
 threshold = "no worse than before; 1 once reached"

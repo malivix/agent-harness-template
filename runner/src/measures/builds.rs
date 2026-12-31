@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub(super) const UNIT: Builds = Builds;
 const NAME: UnitName = UnitName("builds");
 const SCRIPT: MeasureId = MeasureId("script-size");
+const REPEAT: MeasureId = MeasureId("reproducible-build");
 const SIZE: MeasureId = MeasureId("shipped-size");
 #[derive(Debug)]
 pub(super) struct Builds;
@@ -17,11 +18,11 @@ impl Unit for Builds {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, SIZE | SCRIPT | targets::ROW)
+        matches!(row, SIZE | SCRIPT | REPEAT | targets::ROW)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[targets::ROW], |out| targets::measure(view, out));
-        for row in [SIZE, SCRIPT] {
+        for row in [SIZE, SCRIPT, REPEAT] {
             out.answer_due(&[row], |out| measure(row, view, out));
         }
         Ok(())
@@ -66,15 +67,32 @@ fn measure(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<(),
     out.looked(row, 0);
     let bases = view.base_declared()?;
     let limits = budgets(bases, row)?;
-    view.work()
-        .draw(bases.iter().map(|base| base.limits.len() as u64).sum())?;
-    let data = records(view, row, &limits, |_, fact| sizes(fact, bases.len()))?;
-    for (name, limit) in limits {
+    view.work().draw(
+        bases
+            .iter()
+            .map(|base| {
+                if row == REPEAT {
+                    base.reproducible.len() as u64
+                } else {
+                    base.limits.len() as u64
+                }
+            })
+            .sum(),
+    )?;
+    let data = records(view, row, &limits, |_, fact| {
+        numbers(fact, bases.len(), row)
+    })?;
+    for (index, (name, limit)) in limits.into_iter().enumerate() {
         view.work().draw(1)?;
         let limit = match limit {
             Ok(valid) => valid,
             Err(why) => {
-                out.unresolved_item(row, gap(name, why));
+                let missing = if valid_name(name, row) {
+                    gap(name, why)
+                } else {
+                    gap(&format!("invalid output {}", index + 1), why)
+                };
+                out.unresolved_item(row, missing);
                 continue;
             }
         };
@@ -87,25 +105,7 @@ fn measure(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<(),
             Ok(pair) => pair,
         };
         let place = Place::project().named(name);
-        let before = prior
-            .iter()
-            .map(|prev| format!("{prev} ({:+})", i128::from(*now) - i128::from(*prev)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let (label, within) = if row == SCRIPT {
-            (
-                "allowed growth",
-                prior.iter().any(|b| now.saturating_sub(*b) <= limit),
-            )
-        } else {
-            ("budget", *now <= limit)
-        };
-        let text =
-            format!("{now} bytes, {label} {limit} bytes, previous sizes and changes {before}");
-        out.explain(row, &place, text);
-        if within {
-            out.informational(row, &place);
-        }
+        describe(row, &place, (*now, prior), limit, out);
         out.looked(row, 1);
         let values = prior
             .iter()
@@ -123,10 +123,63 @@ fn measure(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<(),
     }
     Ok(())
 }
+
+fn describe(
+    row: MeasureId,
+    place: &Place,
+    (now, prior): (u64, &[u64]),
+    limit: u64,
+    out: &mut Answers<'_>,
+) {
+    if row == REPEAT {
+        let state = |n: u64| if n == 1 { "identical" } else { "different" };
+        let before = prior
+            .iter()
+            .map(|n| state(*n))
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.explain(
+            row,
+            place,
+            format!("two builds were {}, previous results {before}", state(now)),
+        );
+        return;
+    }
+    let before = prior
+        .iter()
+        .map(|prev| format!("{prev} ({:+})", i128::from(now) - i128::from(*prev)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (label, within) = if row == SCRIPT {
+        (
+            "allowed growth",
+            prior.iter().any(|b| now.saturating_sub(*b) <= limit),
+        )
+    } else {
+        ("budget", now <= limit)
+    };
+    let text = format!("{now} bytes, {label} {limit} bytes, previous sizes and changes {before}");
+    out.explain(row, place, text);
+    if within {
+        out.informational(row, place);
+    }
+}
 type Budgets<'a> = BTreeMap<&'a str, Result<u64, Reason>>;
 
 fn one(base: &Declared, row: MeasureId) -> Budgets<'_> {
     let mut limits = BTreeMap::new();
+    if row == REPEAT {
+        for name in &base.reproducible {
+            let valid = valid_name(name, row)
+                .then_some(1)
+                .ok_or(Reason::UnknownForm);
+            limits
+                .entry(name.as_str())
+                .and_modify(|v| *v = Err(Reason::UnknownForm))
+                .or_insert(valid);
+        }
+        return limits;
+    }
     for limit in base.limits.iter().filter(|l| l.row == row.0) {
         let amount = whole_number(limit.value)
             .filter(|_| limit.unit == "bytes" && valid_name(&limit.place, row))
@@ -180,10 +233,11 @@ pub(crate) fn budgets(bases: &[Declared], row: MeasureId) -> Result<Budgets<'_>,
     Ok(limits)
 }
 
-fn sizes(fact: &EvidenceFact, bases: usize) -> Result<(u64, Vec<u64>), Reason> {
+fn numbers(fact: &EvidenceFact, bases: usize, row: MeasureId) -> Result<(u64, Vec<u64>), Reason> {
     let bad = Reason::UnknownForm;
-    check_unit(fact, "bytes")?;
-    let bytes = |n| whole_number(n).filter(|n| *n > 0).ok_or(bad);
+    check_unit(fact, if row == REPEAT { "identical" } else { "bytes" })?;
+    let valid = |n: &u64| if row == REPEAT { *n <= 1 } else { *n > 0 };
+    let scalar = |n| whole_number(n).filter(valid).ok_or(bad);
     // The common adapter protocol clears a scalar base whenever a change
     // has multiple bases. Such comparisons carry a single ordered list.
     let mut previous = Vec::new();
@@ -193,18 +247,18 @@ fn sizes(fact: &EvidenceFact, bases: usize) -> Result<(u64, Vec<u64>), Reason> {
         }
         for n in extra.split(' ') {
             let value = n.parse::<u64>().map_err(|_error| bad)?;
-            if value == 0 || value >= 9_000_000_000_000_000 || value.to_string() != n {
+            if !valid(&value) || value >= 9_000_000_000_000_000 || value.to_string() != n {
                 return Err(bad);
             }
             previous.push(value);
         }
     } else {
-        previous.push(bytes(fact.base.ok_or(Reason::NoBaseReport)?)?);
+        previous.push(scalar(fact.base.ok_or(Reason::NoBaseReport)?)?);
     }
     if previous.len() != bases {
         return Err(Reason::NoBaseReport);
     }
-    Ok((bytes(fact.value)?, previous))
+    Ok((scalar(fact.value)?, previous))
 }
 
 mod targets;

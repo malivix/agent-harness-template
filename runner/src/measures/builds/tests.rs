@@ -280,3 +280,90 @@ fn an_invalid_allowance_names_the_page_even_without_a_report() {
         "{open:?}"
     );
 }
+
+const REPRO: &str = "reproducible-build";
+
+fn rebuild(before: f64, now: f64) -> Judged {
+    let (mut case, mut report) = sample();
+    case.base
+        .as_mut()
+        .unwrap()
+        .insert(RULE.into(), "reproducible=['linux/app.zip']\n".into());
+    case.files.remove(RULE);
+    report.done.remove(ROW);
+    report.done.insert(REPRO.into(), vec![ITEM.into()]);
+    let fact = &mut report.facts[0];
+    fact.row = REPRO.into();
+    fact.unit = Some("identical".into());
+    fact.base = Some(before);
+    fact.value = now;
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(REPRO).unwrap();
+    assert!(row.is_built());
+    case.judge(
+        row,
+        &super::UNIT,
+        Beside {
+            evidence: Some(&report),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_first_byte_difference_after_identical_builds_is_a_regression() {
+    for (before, now, crossing) in [
+        (1., 0., Crossing::Beyond),
+        (1., 1., Crossing::Within),
+        (0., 0., Crossing::Within),
+        (0., 1., Crossing::Within),
+    ] {
+        let judged = rebuild(before, now);
+        assert_eq!(judged.crossings, [crossing], "{judged:?}");
+        let Outcome::Found { rows, open, .. } = judged.outcome else {
+            panic!()
+        };
+        assert!(open.is_empty(), "{open:?}");
+        assert_eq!(rows[0].0.place.name.as_deref(), Some(ITEM));
+        assert_eq!(rows[0].0.sides.head, Value::count(u64::from(now > 0.)));
+    }
+}
+
+#[test]
+fn an_invalid_digest_comparison_cannot_mean_the_outputs_differ() {
+    for (before, now) in [(0., 2.), (0.1, 1.), (1., -1.)] {
+        assert!(matches!(
+            rebuild(before, now).outcome,
+            Outcome::Unknown { .. }
+        ));
+    }
+}
+
+#[test]
+fn invalid_package_names_do_not_reach_the_report() {
+    let (mut case, mut report) = sample();
+    case.base
+        .as_mut()
+        .unwrap()
+        .insert(RULE.into(), "reproducible=['/outside/app.zip']\n".into());
+    report.done.clear();
+    report.facts.clear();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(REPRO).unwrap();
+    let judged = case
+        .judge(
+            row,
+            &super::UNIT,
+            Beside {
+                evidence: Some(&report),
+                ..Beside::NOTHING
+            },
+        )
+        .unwrap();
+    let Outcome::Unknown { open, .. } = judged.outcome else {
+        panic!()
+    };
+    assert_eq!(open.len(), 1);
+    assert!(!open[0].path.to_string_lossy().contains("outside"));
+}

@@ -674,3 +674,43 @@ export(builds, head, bases, check)
 The example assumes the named target is installed. Implement `fresh_source` in the build service. Pass the clean checkout's full commit ID as `head`. Map every best merge base's full ID to the original bytes of its `harness/declared.toml` in `bases`. Use the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds` as `builds`. For other projects use the appropriate compiler name (`rustc`, `go` or `tsc`), its numeric version and the same ordered list of settings on each side. Leave the target and options out of that list. Check the toolchain first and distinguish compiler rejections from missing tools and incomplete runs. The runner relies on this job to report the commands and outcomes truthfully.
 
 Run `harness verify builds measures` in the clean checkout. It reads `targets.json` without executing project commands. The runner calls a failure new only if every base passed. The profile keeps older failures. Missing results, conflicting declarations and different compiler versions or settings leave the comparison open. A conflicting target does not prevent other valid targets from running. An interrupted export leaves `targets.pending` until the next successful export.
+
+## Check whether two builds produce identical files
+
+List the final files you want to compare at the top of `harness/declared.toml`, before the first table. Use a stable target and output name.
+
+```toml
+reproducible = ["linux/app.zip", "mac/app.tar"]
+```
+
+For each commit, build the same package twice from clean sources. Use a different directory, user and start time for the second build. Keep the compiler, version, settings and target fixed. A trusted build job supplies the files for the current commit and each best merge base. Keep a separate regular file for every output until the comparison ends. A missing pair leaves that package open.
+
+Use trusted copies of [the helper](../../tools/repeat_builds.py) and [the writer](../../tools/build_reports.py) together outside the checkout with Python 3.11 or newer. This example assumes the build service supplies a function called `clean_builds`. Each result describes one completed build. The service must verify the revision, input tree, output path and build conditions. Give each run, directory and user a consistent identifier within the pair. Keep credentials and personal information out of those values.
+
+```python
+from repeat_builds import Build, export
+
+def packages():
+    for job in clean_builds([head, *bases]):
+        yield Build(
+            revision=job.commit,
+            item="linux/app.zip",
+            path=job.package_path,
+            run=job.run_id,
+            root=job.directory_id,
+            user=job.builder_id,
+            started_ns=job.started_ns,
+            elapsed_ns=job.elapsed_ns,
+            compiler="rustc",
+            version=job.compiler_version,
+            settings=["--release", "--target", "aarch64-unknown-linux-gnu"],
+        )
+
+export(builds, head, bases, packages)
+```
+
+Use strings for identifiers and an ordered list of settings covering the whole recipe. Include packaging tools and options if they affect the output. Use a numeric version string and positive integer nanoseconds for the start and duration. Pass the current full commit ID as `head`, a list of full best merge base IDs as `bases`, and the checkout's existing `$(git rev-parse --absolute-git-dir)/harness/builds` directory as `builds`. Supply both copies of each completed package. The example supplies only the Linux file, so the Mac file stays open.
+
+The helper hashes each file with SHA-256. It accepts nonempty files up to 4 GiB each. It replaces the run, directory and user identifiers with numbers local to the pair. An interrupted export leaves `repeat.pending` until the next successful export.
+
+Run `harness verify builds measures` in the clean checkout. It compares the two digests for each revision in `repeat.json`. A 1 means the two outputs matched and a 0 means they differed. The check reports a drop from 1 at every base to 0 now. The profile keeps the other values. A change to the recorded settings leaves the comparison open. A new output starts counting once all the best merge bases list it. The check relies on the builder for the actual conditions and covers only the pairs it tested.

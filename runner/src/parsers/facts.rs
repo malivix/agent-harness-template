@@ -120,8 +120,12 @@ fn result_with(
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
         let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
-        done += if name == "builds-per-target" {
-            checked_targets(items, evidence, &mut output.unread, start)
+        done += if evidence.adapter == "builds" {
+            let count = checked_builds(name, items, evidence, &mut output.unread, start);
+            if name == "reproducible-build" {
+                distinguish_repeat_gaps(&mut output.unread[start..]);
+            }
+            count
         } else {
             items.len()
         };
@@ -134,9 +138,21 @@ fn result_with(
     output
 }
 
+// A package can lack both a size and a repeat comparison. Keep the two
+// missing results distinct when gaps are deduplicated across measures.
+fn distinguish_repeat_gaps(gaps: &mut [Gap]) {
+    for gap in gaps {
+        if !gap.path.as_os_str().is_empty() {
+            gap.path =
+                std::path::PathBuf::from(format!("repeat build: {}", gap.path.display())).into();
+        }
+    }
+}
+
 // A receipt can exist for an unreadable manifest. Its item is already a
 // gap. If the entire row was rejected, none of its receipts earn credit.
-fn checked_targets(
+fn checked_builds(
+    row: &str,
     items: &[String],
     evidence: &Evidence,
     gaps: &mut Vec<Gap>,
@@ -147,7 +163,7 @@ fn checked_targets(
         let why = whole.reason;
         let mut keys: std::collections::BTreeMap<_, _> =
             items.iter().map(|name| (name.as_str(), why)).collect();
-        for left in evidence.left_out_of("builds-per-target") {
+        for left in evidence.left_out_of(row) {
             if left.item != crate::adapters::LeftOut::WHOLE_ROW {
                 keys.insert(&left.item, left.reason());
             }

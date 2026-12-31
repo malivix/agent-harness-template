@@ -52,12 +52,12 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if row.id.0 == "builds-per-target" {
+                    if matches!(row.id.0, "builds-per-target" | "reproducible-build") {
                         let count = self
                             .parts
                             .base_declared
                             .map(<[crate::config::declared::Declared]>::len);
-                        own.target_coverage(row, count)
+                        own.comparison_coverage(row, count)
                     } else {
                         own.coverage(row)
                     }

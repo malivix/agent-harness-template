@@ -13,6 +13,7 @@ fn ready(root: &Path, marker: &str) -> Result<(), Reason> {
 }
 
 mod answer;
+mod repeat;
 mod scripts;
 mod targets;
 #[cfg(test)]
@@ -21,6 +22,7 @@ mod tests;
 pub(super) const ADAPTER: Builds = Builds;
 #[derive(Debug)]
 pub(super) struct Builds;
+const REPEAT: &str = "reproducible-build";
 const TARGETS: &str = "builds-per-target";
 const SCRIPT: &str = "script-size";
 const ROW: &str = "shipped-size";
@@ -165,20 +167,48 @@ fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
     if report.format != 1 || !report.complete || !(1..=8192).contains(&report.artifacts.len()) {
         return Err(BAD);
     }
+    grouped(
+        head,
+        &revisions,
+        report.artifacts,
+        |f| (&f.revision, &f.item),
+        |files| compare(root, head, bases, files),
+    )
+}
+
+fn version(text: &str, counts: std::ops::RangeInclusive<usize>) -> bool {
+    let mut parts = text.split('.');
+    counts.contains(&parts.clone().count())
+        && parts.all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+fn grouped<T>(
+    head: &str,
+    prior: &BTreeSet<&str>,
+    files: Vec<T>,
+    key: impl Fn(&T) -> (&str, &str),
+    compare: impl Fn(&BTreeMap<String, T>) -> Result<Sizes, Reason>,
+) -> Result<Records, Reason> {
     let mut items = BTreeMap::new();
-    for artifact in report.artifacts {
-        if artifact.revision != head && !revisions.contains(artifact.revision.as_str()) {
+    for file in files {
+        let (revision, item) = key(&file);
+        if revision != head && !prior.contains(revision) {
             return Err(Reason::OtherTree);
         }
-        let group = items
-            .entry(artifact.item.clone())
-            .or_insert_with(BTreeMap::new);
-        if group.insert(artifact.revision.clone(), artifact).is_some() {
+        let group = items.entry(item.to_owned()).or_insert_with(BTreeMap::new);
+        if group.insert(revision.to_owned(), file).is_some() {
             return Err(BAD);
         }
     }
     Ok(items
         .into_iter()
-        .map(|(item, artifacts)| (item, compare(root, head, bases, &artifacts)))
+        .map(|(item, artifacts)| (item, compare(&artifacts)))
         .collect())
 }

@@ -104,6 +104,8 @@ pub struct Declared {
     /// Compiler targets and the options allowed on each.
     #[serde(rename = "build_target")]
     pub build_targets: Vec<BuildTarget>,
+    /// Outputs to compare across independent builds of the same revision.
+    pub reproducible: Vec<String>,
     /// Numbers that rows must keep.
     #[serde(rename = "limit")]
     pub limits: Vec<DeclaredLimit>,

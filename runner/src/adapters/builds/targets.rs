@@ -39,15 +39,9 @@ impl Check {
             Status::Error => return Err(Reason::ToolFailed),
             Status::Passed | Status::Failed => {}
         }
-        let mut parts = self.version.split('.');
         if self.build.compiler() != Some(self.compiler.as_str())
-            || !(2..=3).contains(&parts.clone().count())
-            || !parts.all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || self.settings_sha256.len() != 64
-            || !self
-                .settings_sha256
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || !super::version(&self.version, 2..=3)
+            || !super::digest(&self.settings_sha256)
         {
             return Err(BAD);
         }

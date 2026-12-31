@@ -76,6 +76,8 @@ fn requested_rows(
         let declares = |d: &crate::config::declared::Declared| {
             if id == "builds-per-target" {
                 !d.build_targets.is_empty()
+            } else if id == "reproducible-build" {
+                !d.reproducible.is_empty()
             } else {
                 d.limits.iter().any(|l| l.row == id)
             }

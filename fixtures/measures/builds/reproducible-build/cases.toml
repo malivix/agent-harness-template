@@ -1,0 +1,31 @@
+[any.fault]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 0"]
+[any.fault.both]
+"harness/declared.toml" = "reproducible=['linux/app.zip']\n"
+[any.fault.files]
+"example/repeat.json" = '{"format":1,"producer":"repeat-builds/1","complete":true,"head":"head","bases":["base"],"artifacts":[{"revision":"head","item":"linux/app.zip","compiler":"rustc","version":"1.100.0","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},{"revision":"base","item":"linux/app.zip","compiler":"rustc","version":"1.100.0","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}]}'
+
+[any.lookalike]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 1"]
+[any.lookalike.both]
+"harness/declared.toml" = "reproducible=['linux/app.zip']\n"
+[any.lookalike.files]
+"example/repeat.json" = '{"format":1,"producer":"repeat-builds/1","complete":true,"head":"head","bases":["base"],"artifacts":[{"revision":"head","item":"linux/app.zip","compiler":"rustc","version":"1.100.0","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]},{"revision":"base","item":"linux/app.zip","compiler":"rustc","version":"1.100.0","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}]}'
+
+[any.beyond]
+items = ["linux/tool.zip"]
+found = ["linux/tool.zip = 0"]
+[any.beyond.both]
+"harness/declared.toml" = "reproducible=['linux/tool.zip']\n"
+[any.beyond.files]
+"example/repeat.json" = '{"format":1,"producer":"repeat-builds/1","complete":true,"head":"head","bases":["base"],"artifacts":[{"revision":"head","item":"linux/tool.zip","compiler":"go","version":"1.27.5","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":5,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},{"revision":"base","item":"linux/tool.zip","compiler":"go","version":"1.27.5","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}]}'
+
+[any.within]
+items = ["linux/tool.zip"]
+found = ["linux/tool.zip = 1"]
+[any.within.both]
+"harness/declared.toml" = "reproducible=['linux/tool.zip']\n"
+[any.within.files]
+"example/repeat.json" = '{"format":1,"producer":"repeat-builds/1","complete":true,"head":"head","bases":["base"],"artifacts":[{"revision":"head","item":"linux/tool.zip","compiler":"go","version":"1.27.5","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]},{"revision":"base","item":"linux/tool.zip","compiler":"go","version":"1.27.5","settings_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","copies":[{"run":1,"root":1,"user":1,"started_ns":1,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"run":2,"root":2,"user":2,"started_ns":2,"elapsed_ns":1,"bytes":4,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}]}'

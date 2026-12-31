@@ -1,5 +1,5 @@
 //! A trusted build has to describe both real files before a size can be compared.
-use super::load;
+use super::{Reason, load};
 use crate::fixture::Fixture;
 use serde_json::{Value, json};
 use std::os::unix::fs::symlink;
@@ -244,4 +244,80 @@ fn an_interrupted_rebuild_invalidates_the_last_export() {
     assert!(page(&dir, &data, "app.ts#raw").is_some());
     dir.write("scripts.pending", "pending");
     assert!(page(&dir, &data, "app.ts#raw").is_none());
+}
+
+fn repeated_pair() -> Value {
+    let pair = |revision: &str, second: &str| {
+        let copy = |id: u64, hash: &str| {
+            json!({"run":id+10,"root":id+20,"user":id+30,"started_ns":id+40,
+            "elapsed_ns":99,"bytes":42,"sha256":hash.repeat(64)})
+        };
+        json!({"revision":revision,"item":ITEM,"compiler":"rustc","version":"1.100.1","settings_sha256":"a".repeat(64),
+            "copies":[copy(1,"c"),copy(2,second)]})
+    };
+    json!({"format":1,"producer":"repeat-builds/1","complete":true,"head":"head","bases":["a","b"],
+        "artifacts":[pair("b","d"),pair("head","e"),pair("a","c")]})
+}
+
+fn repeated_result(dir: &Fixture, doc: &Value) -> Result<(u64, Vec<u64>), Reason> {
+    dir.write("repeat.json", &doc.to_string());
+    super::repeat::load(dir.root(), "head", &["a".into(), "b".into()])?
+        .remove(ITEM)
+        .ok_or(Reason::ItemLeftOut)?
+}
+
+#[test]
+fn matching_lengths_do_not_imply_identical_outputs() {
+    let dir = Fixture::new("same-length");
+    assert_eq!(repeated_result(&dir, &repeated_pair()), Ok((0, vec![1, 0])));
+}
+
+#[test]
+fn an_unvaried_or_incomplete_second_build_is_never_an_answer() {
+    let dir = Fixture::new("same-root");
+    for key in ["run", "root", "user", "started_ns"] {
+        let mut doc = repeated_pair();
+        let pair = &mut doc["artifacts"][1]["copies"];
+        pair[1][key] = pair[0][key].clone();
+        assert!(repeated_result(&dir, &doc).is_err(), "{key}");
+    }
+    for (field, val) in [
+        ("elapsed_ns", json!(0)),
+        ("sha256", json!("unreported")),
+        ("bytes", json!(0)),
+    ] {
+        let mut doc = repeated_pair();
+        doc["artifacts"][1]["copies"][1][field] = val;
+        assert!(repeated_result(&dir, &doc).is_err(), "{field}");
+    }
+    let mut inconsistent = repeated_pair();
+    inconsistent["artifacts"][2]["copies"][0]["bytes"] = json!(70);
+    assert_eq!(
+        repeated_result(&dir, &inconsistent),
+        Err(Reason::UnknownForm)
+    );
+    let mut missing = repeated_pair();
+    missing["artifacts"][0]["copies"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert_eq!(repeated_result(&dir, &missing), Err(Reason::UnknownForm));
+}
+
+#[test]
+fn a_new_build_recipe_is_not_a_reproducibility_regression() {
+    let dir = Fixture::new("new-recipe");
+    let mut doc = repeated_pair();
+    doc["artifacts"][0]["settings_sha256"] = json!("d".repeat(64));
+    assert_eq!(repeated_result(&dir, &doc), Err(Reason::UnclearLink));
+}
+
+#[test]
+fn the_digest_reader_and_writer_share_the_same_maximum() {
+    let dir = Fixture::new("max-output");
+    let mut doc = repeated_pair();
+    doc["artifacts"][1]["copies"][0]["bytes"] = json!(1u64 << 32);
+    assert_eq!(repeated_result(&dir, &doc), Ok((0, vec![1, 0])));
+    doc["artifacts"][1]["copies"][0]["bytes"] = json!((1u64 << 32) + 1);
+    assert_eq!(repeated_result(&dir, &doc), Err(Reason::UnknownForm));
 }

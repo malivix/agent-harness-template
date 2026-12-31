@@ -76,6 +76,7 @@ const CASES: &[(&str, Rows)] = &[
         "self-witness-share",
         "subsuming-mutation-score"),
     cases!("names":
+        "claims-without-change",
         "dead-document-references",
         "stale-names-in-documents"),
     cases!("overlay":

@@ -244,3 +244,98 @@ fn past_names_and_data_labels_are_not_current_calls() {
         );
     }
 }
+
+const CLAIMS: &str = "claims-without-change";
+
+fn claim(message: &str, old: &str, new: &str) -> Outcome {
+    let files = |body: &str| {
+        [
+            ("time.py".to_owned(), body.to_owned()),
+            ("docs/time.md".to_owned(), String::from("Old guide.")),
+        ]
+        .into_iter()
+        .collect()
+    };
+    let case = Case {
+        base: Some(files(old)),
+        files: files(new),
+        commits: vec![message.to_owned()],
+        ..Case::default()
+    };
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(CLAIMS).unwrap();
+    case.judge(row, &super::UNIT, Beside::NOTHING)
+        .unwrap()
+        .outcome
+}
+
+#[test]
+fn the_claim_points_to_a_known_name_once_and_keeps_the_message_private() {
+    let old = "def read_date(): pass\n";
+    let new = "def read_date(): pass\ndef read_date_utc(): pass\n";
+    let outcome = claim(
+        "fix: removed `read_date()` and read_date\n\nRemove unrelated_detail",
+        old,
+        new,
+    );
+    let Outcome::Found { rows, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1, Newness::New);
+    assert_eq!(rows[0].0.place.name.as_deref(), Some("read_date"));
+    assert!(!rows[0].0.text.contains("unrelated_detail"));
+}
+
+#[test]
+fn a_change_inside_the_body_or_either_side_of_a_hunk_backs_the_claim() {
+    let before = "def read_date():\n    trim()\n    return 1\n";
+    let after = "def read_date():\n    return 1\n";
+    let call = "def read_date():\n    return 1\nread_date()\n";
+    for (old, new) in [
+        (before, after),
+        (after, before),
+        (after, call),
+        (call, after),
+        (before, ""),
+    ] {
+        let outcome = claim("fix: update read_date", old, new);
+        assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+    }
+}
+
+#[test]
+fn paths_must_change_but_a_reason_is_not_a_claim() {
+    let old = "def read_date(): pass\n";
+    let new = "def read_date(): pass\nother = 1\n";
+    for message in [
+        "fix: update time.py for read_date",
+        "fix: change time.py used by read_date",
+        "Do not remove read_date",
+        "remove unknown_name",
+    ] {
+        let outcome = claim(message, old, new);
+        assert!(!matches!(outcome, Outcome::Found { .. }), "{outcome:?}");
+    }
+    let outcome = claim("docs: update `docs/time.md`", old, new);
+    let Outcome::Found { rows, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(
+        rows[0].0.place.path.as_deref().unwrap(),
+        std::path::Path::new("docs/time.md")
+    );
+}
+
+#[test]
+fn the_diff_can_name_a_path_inside_another_file() {
+    let outcome = claim("fix: update docs/time.md", "", "source = 'docs/time.md'\n");
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+}
+
+#[test]
+fn a_common_method_name_does_not_identify_which_one_changed() {
+    let both = "class A:\n    def run_job(self): pass\nclass B:\n    def run_job(self): pass\n";
+    let outcome = claim("fix: remove run_job", both, both);
+    assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
+}

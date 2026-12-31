@@ -161,13 +161,13 @@ looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["history", "change", "links", "base"]
+facts = ["change", "items", "files", "base"]
 trust = "heuristic: verbs and names by pattern; says that the name is missing in the diff, not that the claim is false"
 computes = "Code words and paths of the message that exist in base or head; those after a claim verb that occur in no added or removed line and no changed function; O(message + diff)."
 threshold = "0 missing, or a reason"
-unknown_when = "doubtful links; no merge base"
+unknown_when = "ambiguous names, unread changes or no single merge base"
 fault = "Message says removed parse_date and no line of the diff holds it."
 lookalike = "A message that names a function as the reason: used by parse_date."
 proof = "smoke"

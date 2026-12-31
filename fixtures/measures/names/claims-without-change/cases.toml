@@ -1,0 +1,14 @@
+[any.fault]
+commits = ["fix: remove parse_date"]
+found = ["dates.py:1 parse_date = 1"]
+[any.fault.both]
+"dates.py" = "def parse_date(): pass"
+[any.fault.files]
+"notes.md" = "Use UTC."
+
+[any.lookalike]
+commits = ["fix: change notes.md used by parse_date"]
+[any.lookalike.both]
+"dates.py" = "def parse_date(): pass"
+[any.lookalike.files]
+"notes.md" = "Use UTC."

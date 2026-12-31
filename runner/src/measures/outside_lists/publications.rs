@@ -81,30 +81,11 @@ fn show(out: &mut Answers<'_>, report: Publication) {
 fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     out.looked(row, 0);
     let evidence = view.evidence(NAME.0)?;
-    let today = crate::clock::utc_time(crate::clock::now());
-    let live = if evidence.tree.is_empty() {
-        None
-    } else {
-        let change = view.change()?;
-        let bases = change.bases.as_deref().map_err(|why| *why)?;
-        Some((
-            change.head.as_deref().ok_or(Reason::OtherTree)?,
-            bases,
-            &today[..10],
-        ))
-    };
-    let mut records = crate::measures::package_records::read(
-        evidence,
-        row,
-        &["publication".into()],
-        Reason::ItemLeftOut,
-        |_, fact| {
-            view.work()
-                .draw(1 + fact.text.as_ref().map_or(0, |t| t.len() as u64))?;
-            Publication::read(fact, row.0, live)
-        },
-    )?;
-    let publication = records.remove("publication").ok_or(Reason::ItemLeftOut)??;
+    let publication = super::report(view, evidence, row, "publication", |fact, live| {
+        view.work()
+            .draw(1 + fact.text.as_ref().map_or(0, |t| t.len() as u64))?;
+        Publication::read(fact, row.0, live)
+    })?;
     if publication.entries.is_empty() {
         return Err(Reason::TooFewValues);
     }

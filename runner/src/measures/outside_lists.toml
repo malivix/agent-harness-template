@@ -159,7 +159,7 @@ scope = "evidence"
 level = "strong"
 starts = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["formats", "base", "change", "evidence", "declared"]
 trust = "Recorded digest shape and source. Publication needs a current local declaration."
@@ -178,7 +178,7 @@ looks_at = "both"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["formats", "base", "evidence", "declared"]
 trust = "heuristic: honest short names are close"

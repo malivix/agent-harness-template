@@ -48,10 +48,15 @@ impl Unit for ReleaseRows {
             || row == direct::words::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.answer_due(&[LAG], |out| lag(view, out));
-        out.answer_due(&[direct::ROW], |out| direct::answer(view, out));
+        out.answer_due(&[LAG], |out| {
+            // A missing base limits comparison only. Keep that fact on the
+            // shared view, but charge the scan to this row's own work.
+            let bases = view.base_formats().unwrap_or_default();
+            view.remaining(|local| lag(local, out, bases))
+        });
         for (row, read) in [
-            (direct::words::ROW, direct::words::answer as Read),
+            (direct::ROW, direct::answer as Read),
+            (direct::words::ROW, direct::words::answer),
             (admission::ROW, admission::answer),
             (provenance::ROW, provenance::answer),
             (publications::SEVERITY, publications::severity),
@@ -65,14 +70,49 @@ impl Unit for ReleaseRows {
     }
 }
 
+type Revisions<'a> = (&'a str, &'a [String], &'a str);
+
+/// A single report must account for the requested item and the current revisions.
+fn report<T>(
+    view: &View<'_>,
+    evidence: &crate::adapters::Evidence,
+    row: MeasureId,
+    item: &str,
+    parse: impl Fn(&crate::adapters::EvidenceFact, Option<Revisions<'_>>) -> Result<T, Reason>,
+) -> Result<T, Reason> {
+    let today = crate::clock::utc_time(crate::clock::now());
+    let live = if evidence.tree.is_empty() {
+        None
+    } else {
+        let change = view.change()?;
+        let bases = change.bases.as_deref().map_err(|why| *why)?;
+        Some((
+            change.head.as_deref().ok_or(Reason::OtherTree)?,
+            bases,
+            &today[..10],
+        ))
+    };
+    let mut records = crate::measures::package_records::read(
+        evidence,
+        row,
+        &[item.into()],
+        Reason::ItemLeftOut,
+        |_, fact| parse(fact, live),
+    )?;
+    records.remove(item).ok_or(Reason::ItemLeftOut)?
+}
+
 fn days(number: f64) -> Value {
     Value::exact(Amount::Number(number))
 }
 
-fn lag(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+fn lag(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    bases: &[crate::formats::Formats],
+) -> Result<(), Reason> {
     out.looked(LAG, 0);
     let formats = view.formats()?;
-    let bases = view.base_formats().unwrap_or_default();
     let items = release_items(formats, bases);
     let history = Readings::from(view.evidence(NAME.0)?, LAG, &items)?;
     let head = Packages::read(view, out, LAG, SideSet::HEAD, formats)?;

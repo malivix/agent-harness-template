@@ -384,6 +384,61 @@ tool = "harness"
     }
 
     #[test]
+    fn ordinary_verification_leaves_package_reports_out() {
+        let measures = r#"
+[[fast]]
+id = "measures"
+check = "measures"
+report_only = true
+"#;
+        let root = project_of(&format!("{GATES}{measures}"), |quality| quality);
+        name_the_default_branch(&root);
+        locked_sample(&root);
+        write(
+            &root,
+            "package.json",
+            r#"{"dependencies":{"@scope/sample":"1.0.0"}}"#,
+        );
+        git(&root, &["add", "package.json"]);
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|row| row["row"] == "dependency-graph-counts")
+        );
+        for name in ["new-dependency-admission", "look-alike-package"] {
+            assert!(
+                rows.iter().all(|row| row["row"] != name),
+                "{name} ran without a report step"
+            );
+        }
+    }
+
+    #[test]
+    fn a_large_lock_cannot_hide_a_supplied_scorecard() {
+        let root = release_sample();
+        let name = "package-lock.json";
+        let mut data = std::fs::read_to_string(root.join(name)).unwrap();
+        data.push_str(&" ".repeat(160_000));
+        write(&root, name, &data);
+        git(&root, &["add", name]);
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        let score = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(score["found"][0]["item"], "Maintenance", "{score}");
+        assert_eq!(score["open"], serde_json::json!([]));
+        let dates = rows.iter().find(|r| r["row"] == "technical-lag").unwrap();
+        assert_eq!(dates["outcome"], "unknown", "{dates}");
+    }
+
+    #[test]
     fn release_step_and_profile_read_the_same_lock_file() {
         let root = release_sample();
         let (imported, notice, _) = verify(&root, &["fetch-lists"]);

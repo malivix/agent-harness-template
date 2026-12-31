@@ -129,29 +129,12 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     out.looked(ROW, 0);
     let bases = view.base_declared()?;
     let expected = labels(bases)?;
-    let today = crate::clock::utc_time(crate::clock::now());
-    let live = if evidence.tree.is_empty() {
-        None
-    } else {
-        let change = view.change()?;
-        let ids = change.bases.as_deref().map_err(|reason| *reason)?;
-        if ids.len() != bases.len() {
+    let items = super::report(view, evidence, ROW, "release", |fact, live| {
+        if live.is_some_and(|(_, ids, _)| ids.len() != bases.len()) {
             return Err(Reason::NoBaseReport);
         }
-        Some((
-            change.head.as_deref().ok_or(Reason::OtherTree)?,
-            ids,
-            &today[..10],
-        ))
-    };
-    let mut records = crate::measures::package_records::read(
-        evidence,
-        ROW,
-        &["release".into()],
-        Reason::ItemLeftOut,
-        |_, fact| ReleaseProof::read(fact, live),
-    )?;
-    let items = records.remove("release").ok_or(Reason::ItemLeftOut)??;
+        ReleaseProof::read(fact, live)
+    })?;
     if items.keys().map(String::as_str).ne(expected) {
         return Err(Reason::ItemLeftOut);
     }

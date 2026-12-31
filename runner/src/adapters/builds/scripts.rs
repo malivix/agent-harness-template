@@ -1,6 +1,6 @@
 //! Per-page receipts from the trusted esbuild export. No project command runs here.
 use super::{
-    BAD, BTreeMap, BTreeSet, Deserialize, Path, Reason, Records, component, directory, read_plain,
+    BAD, BTreeMap, BTreeSet, Deserialize, Path, Reason, Records, component, receipt, revisions,
 };
 
 #[derive(Deserialize)]
@@ -159,23 +159,13 @@ fn ready(root: &Path) -> Result<(), Reason> {
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    directory(root)?;
     ready(root)?;
-    let path = root.join("scripts.json");
-    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-        return Err(Reason::NotRecorded);
-    }
-    let report: Report = serde_json::from_slice(&read_plain(&path)?).map_err(|_error| BAD)?;
-    if report.format != 1
-        || !report.complete
-        || report.head != head
-        || report.bases != bases
-        || !(1..=4).contains(&bases.len())
-        || bases.iter().collect::<BTreeSet<_>>().len() != bases.len()
-    {
+    let report: Report = receipt(root, "scripts.json")?;
+    ready(root)?;
+    revisions(head, bases, &report.head, &report.bases)?;
+    if report.format != 1 || !report.complete {
         return Err(BAD);
     }
-    ready(root)?;
     check_outputs(&report.builds)?;
     let (current, older) = report.builds.split_first().ok_or(BAD)?;
     if current.revision != head || !current.settings.valid() || older.len() != bases.len() {

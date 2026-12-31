@@ -90,6 +90,16 @@ fn nothing_is_stronger_than_its_proof() {
             assert_eq!(proof.shown, "10 of 10 faults found, 0 of 20 false");
             assert!(row.is_built());
             Level::Medium
+        } else if row.id.0 == "script-size" {
+            let proof = row.proof.as_ref().expect("missing repeated build result");
+            assert_eq!(proof.experiment, "X17");
+            assert_eq!(proof.level, Level::Medium);
+            assert_eq!(
+                proof.shown,
+                "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
+            );
+            assert!(row.is_built());
+            Level::Medium
         } else {
             assert!(row.proof.is_none(), "unlisted proof for {}", row.id);
             if row.text.off { Level::Off } else { kept }
@@ -123,6 +133,7 @@ fn only_inherited_or_proven_rows_are_above_weak() {
         ("suppressed-warnings", Level::Medium),
         ("unsafe-code", Level::Strong),
     ]);
+    wanted.insert(("script-size", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

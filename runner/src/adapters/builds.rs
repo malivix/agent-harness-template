@@ -124,26 +124,36 @@ fn compare(
     Ok((now, previous))
 }
 
-fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
+fn receipt<T: serde::de::DeserializeOwned>(root: &Path, file: &str) -> Result<T, Reason> {
     directory(root)?;
-    let file = root.join("sizes.json");
-    if !file.symlink_metadata().is_ok_and(|m| m.is_file()) {
+    let path = root.join(file);
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
         return Err(Reason::NotRecorded);
     }
-    let report: Manifest = serde_json::from_slice(&read_plain(&file)?).map_err(|_error| BAD)?;
-    if report.format != 1
-        || !report.complete
-        || report.head != head
-        || report.bases != bases
-        || bases.is_empty()
-        || bases.len() > 4
-        || report.artifacts.is_empty()
-        || report.artifacts.len() > 8192
+    serde_json::from_slice(&read_plain(&path)?).map_err(|_error| BAD)
+}
+
+fn revisions<'a>(
+    head: &str,
+    bases: &'a [String],
+    reported: &str,
+    prior: &[String],
+) -> Result<BTreeSet<&'a str>, Reason> {
+    let ids: BTreeSet<_> = bases.iter().map(String::as_str).collect();
+    if head != reported
+        || bases != prior
+        || !(1..=4).contains(&bases.len())
+        || ids.len() != bases.len()
     {
         return Err(BAD);
     }
-    let revisions: BTreeSet<_> = bases.iter().map(String::as_str).collect();
-    if revisions.len() != bases.len() {
+    Ok(ids)
+}
+
+fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
+    let report: Manifest = receipt(root, "sizes.json")?;
+    let revisions = revisions(head, bases, &report.head, &report.bases)?;
+    if report.format != 1 || !report.complete || !(1..=8192).contains(&report.artifacts.len()) {
         return Err(BAD);
     }
     let mut items = BTreeMap::new();

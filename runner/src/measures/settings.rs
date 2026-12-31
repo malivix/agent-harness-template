@@ -50,18 +50,30 @@ fn approved<'a>(
     all
 }
 
+type Answer = fn(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>;
+
+const ROWS: &[(MeasureId, Answer)] = &[
+    (early::ROW, early::answer),
+    (undeclared::ROW, undeclared::answer),
+    (stale::ROW, |view, out| {
+        stale::answer(view, out, crate::clock::now())
+    }),
+    (env::ROW, |view, out| {
+        env::answer(view, out, crate::clock::now())
+    }),
+    (wires::ROW, wires::answer),
+    (codes::ROW, |view, out| {
+        codes::answer(view, out, crate::clock::now())
+    }),
+    (watch::ROW, watch::answer),
+];
+
 impl Unit for Settings {
     fn name(&self) -> UnitName {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == watch::ROW
-            || row == early::ROW
-            || row == undeclared::ROW
-            || row == stale::ROW
-            || row == env::ROW
-            || row == wires::ROW
-            || row == codes::ROW
+        ROWS.iter().any(|&(id, _)| id == row)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         watch::note(file, notes)?;
@@ -71,19 +83,9 @@ impl Unit for Settings {
         codes::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.answer_due(&[early::ROW], |rows| early::answer(view, rows));
-        out.answer_due(&[undeclared::ROW], |rows| undeclared::answer(view, rows));
-        out.answer_due(&[stale::ROW], |rows| {
-            stale::answer(view, rows, crate::clock::now())
-        });
-        out.answer_due(&[env::ROW], |rows| {
-            env::answer(view, rows, crate::clock::now())
-        });
-        out.answer_due(&[wires::ROW], |rows| wires::answer(view, rows));
-        out.answer_due(&[codes::ROW], |rows| {
-            codes::answer(view, rows, crate::clock::now())
-        });
-        out.answer_due(&[watch::ROW], |rows| watch::answer(view, rows));
+        for &(row, answer) in ROWS {
+            out.answer_due(&[row], |rows| answer(view, rows));
+        }
         Ok(())
     }
 }

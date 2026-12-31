@@ -73,7 +73,7 @@ fn patch(
 /// Receives the position and the edited hunks of one commit.
 pub type VisitPatch<'a> = dyn FnMut(usize, &Patch) -> Result<(), Reason> + 'a;
 
-/// Visit edits of non-merge commits in any order, with their position (newest is zero).
+/// Visit non-merge edits before the change, with their position in the year (newest is zero).
 /// Only commits that change both sides of a source file can have replacements.
 ///
 /// # Errors
@@ -104,6 +104,12 @@ pub fn read_patches(
         {
             positions.insert(commit.id, at);
         }
+    }
+    // A replacement in the patch being checked is no evidence of an earlier move.
+    for own in &set.change.commits {
+        work.draw(1)?;
+        let id = ObjectId::parse(&own.sha).ok_or(Reason::Unreadable)?;
+        positions.remove(&id);
     }
     let ids: Vec<_> = positions.keys().copied().collect();
     let make = || repository.log(CommitLines::OPTIONS);

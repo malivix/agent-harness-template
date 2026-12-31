@@ -1,5 +1,5 @@
 //! A convention shared across folders, with one reference site for each value or target.
-mod modules;
+pub(super) mod modules;
 mod syntax;
 use super::{
     Answers, Arc, BaseMatch, FileText, Finding, Gap, HashMap, Link, MeasureId, NAME, NameId, Notes,
@@ -137,18 +137,12 @@ impl Index {
             ..Self::default()
         };
         let mut modules = None;
-        for record in project.records() {
-            let file = project
-                .sources()
-                .file(record.file)
-                .ok_or(Reason::PartUnread)?;
-            if file.class != PathClass::Product {
-                continue;
-            }
+        for product in super::products(project) {
+            let (path, record) = product?;
             index.complete &= record.gaps.is_empty();
             index.examined += 1;
             work.draw(record.notes.len() as u64 + 1)?;
-            let path = rename(&file.path, moves);
+            let path = rename(path, moves);
             for note in record.notes_of(NAME) {
                 match note.kind {
                     syntax::ORDER => {

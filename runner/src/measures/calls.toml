@@ -65,9 +65,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "types", "links", "items", "base"]
+facts = ["tree", "types", "links", "items", "imports", "base"]
 trust = "heuristic: common coupling by a shared changeable global is found well; content, control and stamp need types"
 computes = "Classify each import edge by rules: assignment to a global of another module = common; write to a foreign private-by-convention field = content; literal flag that reaches a branch = control; else stamp or data; keep the worst; O(uses)."
 threshold = "no new edge of kind common or content"

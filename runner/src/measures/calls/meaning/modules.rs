@@ -7,14 +7,17 @@ use crate::engine::facts::{
 
 type Imported = Option<(NameId, NameId)>;
 #[derive(Default)]
-pub(super) struct Modules {
+pub(in crate::measures::calls) struct Modules {
     // Ambiguous ownership (for example a shared module of a library and program) stays open.
-    owners: HashMap<FileId, Option<(FileId, String)>>,
+    pub(in crate::measures::calls) owners: HashMap<FileId, Option<(FileId, String)>>,
     imports: HashMap<(FileId, NameId), Imported>,
 }
 
 impl Modules {
-    fn build(project: &Project, work: &Work) -> Result<Self, Reason> {
+    pub(in crate::measures::calls) fn build(
+        project: &Project,
+        work: &Work,
+    ) -> Result<Self, Reason> {
         let mut files = HashMap::new();
         let mut stack = Vec::new();
         let mut index = Self::default();

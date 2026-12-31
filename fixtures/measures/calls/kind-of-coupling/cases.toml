@@ -1,0 +1,73 @@
+# Cross-module writes and the same imports used only to read.
+
+[rust.fault]
+found = ["src/screen.rs:2 = 1"]
+[rust.fault.base]
+"src/lib.rs" = "pub mod settings;\npub mod screen;"
+"src/settings.rs" = "pub static mut MODE:i32=0;\npub const MAX:i32=2;"
+[rust.fault.files]
+"src/lib.rs" = "pub mod settings;\npub mod screen;"
+"src/settings.rs" = "pub static mut MODE:i32=0;\npub const MAX:i32=2;"
+"src/screen.rs" = "use crate::settings::{MODE,MAX};\npub fn set(){unsafe{MODE=MAX;}}"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"src/lib.rs" = "pub mod settings;\npub mod screen;"
+"src/settings.rs" = "pub static mut MODE:i32=0;\npub const MAX:i32=2;"
+[rust.lookalike.files]
+"src/lib.rs" = "pub mod settings;\npub mod screen;"
+"src/settings.rs" = "pub static mut MODE:i32=0;\npub const MAX:i32=2;"
+"src/screen.rs" = "use crate::settings::{MODE,MAX};\npub fn get()->i32{MAX}"
+
+[python.fault]
+found = ["screen.py:2 = 1"]
+[python.fault.base]
+"settings.py" = "mode=0\nMAX=2"
+[python.fault.files]
+"settings.py" = "mode=0\nMAX=2"
+"screen.py" = "import settings\ndef set_mode(): settings.mode=settings.MAX"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"settings.py" = "mode=0\nMAX=2"
+[python.lookalike.files]
+"settings.py" = "mode=0\nMAX=2"
+"screen.py" = "import settings\ndef get(): return settings.MAX"
+
+[typescript.fault]
+found = ["screen.ts:2 = 1"]
+[typescript.fault.base]
+"settings.ts" = "export class Mode { _active=false; }"
+[typescript.fault.files]
+"settings.ts" = "export class Mode { _active=false; }"
+"screen.ts" = "import {Mode} from './settings';\nfunction set(m:Mode){m._active=true;}"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"settings.ts" = "export class Mode { _active=false; }"
+[typescript.lookalike.files]
+"settings.ts" = "export class Mode { _active=false; }"
+"screen.ts" = "import {Mode} from './settings';\nfunction get(m:Mode){return m._active;}"
+
+[go.fault]
+found = ["screen.go:3 = 1"]
+[go.fault.base]
+"go.mod" = "module example.org/app\n\ngo 1.24\n"
+"settings/state.go" = "package settings\nvar Mode int\nconst Max=2"
+[go.fault.files]
+"go.mod" = "module example.org/app\n\ngo 1.24\n"
+"settings/state.go" = "package settings\nvar Mode int\nconst Max=2"
+"screen.go" = "package app\nimport \"example.org/app/settings\"\nfunc Set(){settings.Mode=settings.Max}"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"go.mod" = "module example.org/app\n\ngo 1.24\n"
+"settings/state.go" = "package settings\nvar Mode int\nconst Max=2"
+[go.lookalike.files]
+"go.mod" = "module example.org/app\n\ngo 1.24\n"
+"settings/state.go" = "package settings\nvar Mode int\nconst Max=2"
+"screen.go" = "package app\nimport \"example.org/app/settings\"\nfunc Get()int{return settings.Max}"

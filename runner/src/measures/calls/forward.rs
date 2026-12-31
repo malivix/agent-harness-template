@@ -159,16 +159,10 @@ fn inspect(project: &Project, work: &Work) -> Result<Found, Reason> {
     };
     let mut index = Index::default();
     let mut records = Vec::new();
-    for record in project.records() {
-        let file = project
-            .sources()
-            .file(record.file)
-            .ok_or(Reason::PartUnread)?;
-        if file.class != PathClass::Product {
-            continue;
-        }
+    for product in super::products(project) {
+        let (path, record) = product?;
         found.complete &= record.gaps.is_empty();
-        index.add(project, &file.path, record, work)?;
+        index.add(project, path, record, work)?;
         records.push(record);
     }
     for record in records {

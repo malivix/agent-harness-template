@@ -2,6 +2,7 @@
 mod again;
 mod arguments;
 mod complexity;
+mod coupling;
 mod density;
 mod flow;
 mod forward;
@@ -44,6 +45,7 @@ impl Unit for Calls {
             || row == series::ROW
             || row == forward::ROW
             || row == meaning::ROW
+            || row == coupling::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)?;
@@ -52,7 +54,8 @@ impl Unit for Calls {
         density::note(file, notes)?;
         series::note(file, notes)?;
         forward::note(file, notes)?;
-        meaning::note(file, notes)
+        meaning::note(file, notes)?;
+        coupling::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
@@ -67,6 +70,7 @@ impl Unit for Calls {
         out.answer_due(&[series::ROW], |rows| series::answer(view, rows));
         out.answer_due(&[forward::ROW], |rows| forward::answer(view, rows));
         out.answer_due(&[meaning::ROW], |rows| meaning::answer(view, rows));
+        out.answer_due(&[coupling::ROW], |rows| coupling::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }
@@ -171,6 +175,17 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         }
     }
     Ok(())
+}
+
+fn products(project: &Project) -> impl Iterator<Item = Result<(&Arc<Path>, &FileRecord), Reason>> {
+    project
+        .records()
+        .iter()
+        .filter_map(|record| match project.sources().file(record.file) {
+            Some(file) if file.class == PathClass::Product => Some(Ok((&file.path, &**record))),
+            None => Some(Err(Reason::PartUnread)),
+            Some(_) => None,
+        })
 }
 
 /// A known match wins. A missing match needs complete evidence about the target.

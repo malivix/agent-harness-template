@@ -278,9 +278,32 @@ timeout_s = 30
         assert_whole("real-stopped", stopped, &reason);
     }
 
+    fn locked_sample(root: &Path) {
+        use harness_runner::clock;
+        let date = clock::utc_time(clock::now());
+        let list = serde_json::json!({
+            "format":1,"date":&date[..10],"complete":true,
+            "packages":[{"registry":"npm","name":"@scope/sample","releases":[
+                {"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false},
+                {"version":"2.0.0","date":"2024-03-01","stable":true,"withdrawn":false}
+            ]}]
+        });
+        write(root, ".git/harness/releases.json", &list.to_string());
+        let decision = serde_json::json!({
+            "format":1,"date":&date[..10],"complete":true,
+            "records":[{"package":"npm/@scope/sample@1.0.0","source":"registry","published":"2024-02-29","state":"available"}]
+        });
+        write(root, ".git/harness/admission.json", &decision.to_string());
+        write(
+            root,
+            "package-lock.json",
+            r#"{"lockfileVersion":3,"packages":{"node_modules/@scope/sample":{"version":"1.0.0","resolved":"https://registry.npmjs.org/@scope/sample/-/sample-1.0.0.tgz","integrity":"sha256-YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}}}"#,
+        );
+        git(root, &["add", "package-lock.json"]);
+    }
+
     #[test]
     fn release_step_and_profile_read_the_same_lock_file() {
-        use harness_runner::clock;
         let gate = r#"
 [[scheduled]]
 id = "release-dates"
@@ -312,21 +335,7 @@ tool = "harness"
             quality
         });
         name_the_default_branch(&root);
-        let date = clock::utc_time(clock::now());
-        let list = serde_json::json!({
-            "format":1,"date":&date[..10],"complete":true,
-            "packages":[{"registry":"npm","name":"@scope/sample","releases":[
-                {"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false},
-                {"version":"2.0.0","date":"2024-03-01","stable":true,"withdrawn":false}
-            ]}]
-        });
-        write(&root, ".git/harness/releases.json", &list.to_string());
-        write(
-            &root,
-            "package-lock.json",
-            r#"{"lockfileVersion":3,"packages":{"node_modules/@scope/sample":{"version":"1.0.0","resolved":"https://registry.npmjs.org/@scope/sample/-/sample-1.0.0.tgz"}}}"#,
-        );
-        git(&root, &["add", "package-lock.json"]);
+        locked_sample(&root);
         let (imported, notice, _) = verify(&root, &["fetch-lists"]);
         assert_eq!(imported, Some(0), "{notice}");
         let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
@@ -350,6 +359,20 @@ tool = "harness"
             .unwrap();
         assert_eq!(sample["value"]["text"], "1");
         assert_eq!(sample["path"], "package-lock.json");
+        let admission = rows
+            .iter()
+            .find(|r| r["row"] == "new-dependency-admission")
+            .unwrap();
+        assert_eq!(admission["outcome"], "clear");
+        std::fs::remove_file(root.join(".git/harness/admission.json")).unwrap();
+        let (again, missing, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(again, Some(0), "{missing}");
+        assert!(missing.contains("warning[release-dates]"), "{missing}");
+        assert!(
+            missing.contains("admission: npm/@scope/sample@1.0.0"),
+            "{missing}"
+        );
     }
 
     #[test]

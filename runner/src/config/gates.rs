@@ -339,6 +339,11 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
                     "step `{id}`: a check step takes no `args`, `env`, `ci_env`, `shard_args`, `env_passthrough` or `tool`"
                 ));
             }
+            if check == checks::FETCH_LISTS {
+                return Err(format!(
+                    "step `{id}`: use `harness verify fetch-lists` outside the tiers"
+                ));
+            }
             if registry.is_some_and(|known| checks::find(known, &check).is_none()) {
                 return Err(format!(
                     "step `{id}`: `{check}` is not an xtask check; name an entry of CHECKS"

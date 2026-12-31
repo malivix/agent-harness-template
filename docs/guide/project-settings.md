@@ -321,3 +321,37 @@ Use the runner version that knows `reports`, because an older one refuses the ke
 - `.harness/task.md` holds the task of the change. In a pull request its title and text count when the file is missing.
 
 A row without an entry says that nothing is declared. That is no fault.
+
+### Import package release dates
+
+Use this optional step in a Git repository when you have a complete local export of release dates. It reads a file and makes no network requests. Each checkout on a separate machine needs its own import. Linked worktrees share the same data.
+
+1. Find the shared Git directory with `git rev-parse --path-format=absolute --git-common-dir`.
+2. In that directory, put the export in `harness/releases.json`. Use a regular file of at most 8 MiB. Keep this input outside the checkout.
+3. Run `harness verify fetch-lists` on its own, including in CI. Omit `--ci` from this command. Ordinary verification leaves the list alone. If a project already uses this step name, rename the step first.
+
+Here is an example for a single package. Use today's UTC date for the export and the real UTC publication dates for its releases.
+
+```json
+{
+  "format": 1,
+  "date": "2026-12-31",
+  "complete": true,
+  "packages": [
+    {
+      "registry": "cargo",
+      "name": "example",
+      "releases": [
+        {"version": "1.0.0", "date": "2025-03-29", "stable": true, "withdrawn": false},
+        {"version": "1.1.0", "date": "2026-12-30", "stable": true, "withdrawn": false}
+      ]
+    }
+  ]
+}
+```
+
+Include one entry per package with its full release history. The supported public registry names are `cargo`, `golang`, `npm` and `pypi`. Keep the full Go module path and version prefix. Use the exact version spelling from the lock file. The runner relies on the exporter for completeness, release dates, stability and withdrawals.
+
+The import keeps the publication date of each version and two comparison dates. One is the latest stable publication still available. The other is the latest such publication more than seven calendar days old. In the example, these are December 30 and March 29 respectively. The latest publication can be a maintenance update on an older release line.
+
+Use a single export covering the packages you need in all linked worktrees. Repeating an identical import is safe. Changes to dates, stability or withdrawal status for the same day are refused. A malformed export leaves the preceding list intact. An older list cannot establish today's release dates.

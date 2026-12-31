@@ -90,6 +90,9 @@ pub struct CheckContext<'a> {
 /// An in-process check.
 pub type CheckFn = fn(&CheckContext<'_>, &mut CheckRun) -> Result<CheckOutput, HarnessError>;
 
+/// Only an explicit verify step can publish outside data.
+pub(crate) const FETCH_LISTS: &str = "fetch-lists";
+
 /// Every in-process check. Each check task adds its row.
 pub const CHECKS: &[CheckEntry] = &[
     CheckEntry {
@@ -155,6 +158,12 @@ pub const CHECKS: &[CheckEntry] = &[
     CheckEntry {
         id: "measures",
         run: |ctx, _| measures::run(ctx),
+        harness: false,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: FETCH_LISTS,
+        run: crate::adapters::fetch_lists,
         harness: false,
         needs_merge_base: false,
     },

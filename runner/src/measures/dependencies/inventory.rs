@@ -8,6 +8,7 @@ use crate::engine::answer::{Amount, Gap};
 use crate::engine::facts::{FileId, SideSet, SourceFile};
 use crate::formats::{FormatKind, Formats, LockFile, Manifest};
 use identity::Package;
+pub(crate) use identity::registry_name;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;

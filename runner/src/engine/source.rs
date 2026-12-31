@@ -47,6 +47,17 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::git::{self, Commit, partial};
 
+/// Read one plain file under the same change and size checks as a source file.
+pub(crate) fn read_plain(path: &Path) -> Result<Vec<u8>, Reason> {
+    let mut bytes = Vec::new();
+    let before = disk::look(path);
+    if before == FileLook::Absent {
+        return Err(Reason::Unreadable);
+    }
+    disk::read(&path.to_owned(), before, &mut bytes)?;
+    Ok(bytes)
+}
+
 /// Lists all files at `root` and the old versions of the changed ones. `target` is the branch or
 /// commit that the change goes to; without one it is found as `verify` finds it.
 ///

@@ -34,6 +34,7 @@ pub use key::{Context, Key};
 pub use kind::Kind;
 pub use mode::StoreMode;
 pub use report::StoreReport;
+pub(crate) use snapshot::newest_since;
 pub use snapshot::{Snapshot, newest, publish_snapshot};
 pub use stored_rows::StoredRows;
 pub use stored_table::StoredTable;

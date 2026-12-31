@@ -26,28 +26,46 @@ fn decode(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// The package identity used by both local inventories and public release histories.
+pub(crate) fn registry_name(registry: &str, name: &str) -> Result<String, Reason> {
+    if !matches!(registry, "cargo" | "npm" | "pypi" | "golang") {
+        return Err(Reason::UnknownForm);
+    }
+    let name = normalized(registry, name)?;
+    Ok(format!("{registry}/{name}"))
+}
+
+fn plain(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.+~".contains(&b))
+}
+
+fn normalized(kind: &str, name: &str) -> Result<String, Reason> {
+    let valid = match kind {
+        "npm" if name.starts_with('@') => name[1..]
+            .split_once('/')
+            .is_some_and(|(a, b)| plain(a) && plain(b)),
+        "golang" => name.split('/').all(plain),
+        _ => plain(name),
+    };
+    if !valid || name.split('/').any(|s| matches!(s, "." | "..")) {
+        return Err(Reason::UnknownForm);
+    }
+    let name = match kind {
+        "pypi" => names::plain(name),
+        "npm" => name.to_ascii_lowercase(),
+        _ => name.to_owned(),
+    };
+    Ok(name)
+}
+
 impl Package {
     pub(super) fn new(kind: &'static str, name: &str, version: &str) -> Result<Self, Reason> {
-        let plain = |s: &str| {
-            !s.is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_.+~".contains(&b))
-        };
-        let valid = match kind {
-            "npm" if name.starts_with('@') => name[1..]
-                .split_once('/')
-                .is_some_and(|(a, b)| plain(a) && plain(b)),
-            "golang" => name.split('/').all(plain),
-            _ => plain(name),
-        };
-        if !valid || !plain(version) || name.split('/').any(|s| matches!(s, "." | "..")) {
+        let name = normalized(kind, name)?;
+        if !plain(version) {
             return Err(Reason::UnknownForm);
         }
-        let name = match kind {
-            "pypi" => names::plain(name),
-            "npm" => name.to_ascii_lowercase(),
-            _ => name.to_owned(),
-        };
         Ok(Self {
             kind,
             name,

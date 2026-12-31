@@ -175,6 +175,25 @@ fn limited(
     source: &str,
     budget: u64,
 ) -> Result<Option<Snapshot>, StoreFault> {
+    since(folder, source, "", budget)
+}
+
+/// An import needs to check conflicts only from its date on. Two earlier
+/// writers can disagree without preventing a later day from superseding both.
+pub(crate) fn newest_since(
+    folder: &StoreFolder,
+    source: &str,
+    date: &str,
+) -> Result<Option<Snapshot>, StoreFault> {
+    since(folder, source, date, table::ALL_TABLES)
+}
+
+fn since(
+    folder: &StoreFolder,
+    source: &str,
+    date: &str,
+    budget: u64,
+) -> Result<Option<Snapshot>, StoreFault> {
     let generation = generation::newest(folder, KIND)?;
     let Some(place) = folder.find(&[&KIND.folder(), &generation, &index(source)])? else {
         return Ok(None);
@@ -184,6 +203,9 @@ fn limited(
     for entry in disk::list(&place)?.into_iter().rev() {
         if !entry.is_file || !is_manifest(&entry.name) {
             continue;
+        }
+        if entry.name.as_str() < date {
+            break;
         }
         if latest
             .as_ref()

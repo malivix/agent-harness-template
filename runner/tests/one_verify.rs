@@ -279,6 +279,123 @@ timeout_s = 30
     }
 
     #[test]
+    fn only_a_named_import_updates_release_dates() {
+        use harness_runner::{clock, store};
+        let root = project();
+        name_the_default_branch(&root);
+        let git_dir = root.join(".git");
+        let store = store::StoreFolder::below(&git_dir);
+        let latest = || store::newest(&store, "registry-releases-v1").unwrap();
+        let export = |date: &str| {
+            serde_json::json!({
+                "format": 1, "date": date, "complete": true,
+                "packages": [{"registry":"npm", "name":"@scope/sample",
+                    "releases":[{"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false}]}]
+            })
+        };
+        let date = clock::utc_time(clock::now());
+        let list = export(&date[..10]);
+        let file = "harness/releases.json";
+        write(&root, file, &list.to_string());
+        assert_ne!(verify(&root, &["fetch-lists"]).0, Some(0));
+        write(&git_dir, file, &list.to_string());
+        for args in [&[][..], &["fast"], &["scheduled"], &["--ci"]] {
+            let (code, text, _) = verify(&root, args);
+            assert_eq!(code, Some(0), "{args:?} {text}");
+            assert!(latest().is_none());
+        }
+        let (mixed, why, started) = verify(&root, &["fetch-lists", "lint"]);
+        assert_eq!((mixed, started.len()), (Some(2), 0), "{why}");
+        assert!(latest().is_none());
+        let publish = |stamp: &str| {
+            write(&git_dir, file, &export(&stamp[..10]).to_string());
+            verify(&root, &["fetch-lists"])
+        };
+        // One call can straddle midnight. Retry only if the UTC date actually changed.
+        let first = publish(&date);
+        let after = clock::utc_time(clock::now());
+        let ((code, text, ran), expected) = if first.0 != Some(0) && date[..10] != after[..10] {
+            (publish(&after), &after[..10])
+        } else {
+            (first, &date[..10])
+        };
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        let snapshot = latest().unwrap();
+        assert_eq!(snapshot.date, expected);
+        assert_eq!(snapshot.rows.len(), 1);
+        write(&git_dir, file, "{");
+        assert_ne!(verify(&root, &["fetch-lists"]).0, Some(0));
+        assert_eq!(snapshot.rows.context(), latest().unwrap().rows.context());
+    }
+
+    #[test]
+    fn a_project_step_cannot_stand_in_for_the_release_import() {
+        let root = project_of(&GATES.replace("lint", "fetch-lists"), |q| {
+            q.replace("lint", "fetch-lists")
+        });
+        let (code, text, ran) = verify(&root, &["fetch-lists"]);
+        assert!(ran.is_empty(), "{text}");
+        assert_ne!(code, Some(0), "{text}");
+        assert!(text.contains("fetch-lists"), "{text}");
+    }
+
+    #[test]
+    fn a_core_step_from_the_base_cannot_stand_in_for_the_release_import() {
+        let gates = format!("{GATES}\n[[fast]]\nid='fetch-lists'\ncheck='secrets'\n");
+        let root = project_of(&gates, |quality| quality);
+        name_the_default_branch(&root);
+        write(&root, "harness/gates.toml", GATES);
+        let (code, text, _) = verify(&root, &["fetch-lists"]);
+        assert_eq!(code, Some(2), "{text}");
+        assert!(text.contains("fetch-lists"), "{text}");
+    }
+
+    #[test]
+    fn a_project_step_cannot_stand_in_for_the_release_import_in_ci() {
+        let root = project_of(&GATES.replace("lint", "fetch-lists"), |q| {
+            q.replace("lint", "fetch-lists")
+        });
+        name_the_default_branch(&root);
+        let (code, text, ran) = verify(&root, &["fetch-lists", "--ci"]);
+        assert!(ran.is_empty(), "{text}");
+        assert_eq!(code, Some(2), "{text}");
+    }
+
+    #[test]
+    fn an_ignored_project_cannot_publish_into_its_parent() {
+        use harness_runner::{clock, store};
+        let root = project();
+        let nested = root.join("target/nested");
+        for name in ["harness/gates.toml", "harness/quality.toml"] {
+            write(
+                &nested,
+                name,
+                &std::fs::read_to_string(root.join(name)).unwrap(),
+            );
+        }
+        write(
+            &nested,
+            "harness/project.toml",
+            "version=1\n[workspace]\nlayout='folder'\nvcs='none'\n",
+        );
+        let time = clock::utc_time(clock::now());
+        let list = serde_json::json!({"format":1, "date":&time[..10], "complete":true,
+            "packages":[{"registry":"cargo", "name":"demo", "releases":[
+                {"version":"1","date":"2026-01-01","stable":true,"withdrawn":false}]}]});
+        write(&root, ".git/harness/releases.json", &list.to_string());
+        let (code, text, _) = verify(&nested, &["fetch-lists"]);
+        let folder = store::StoreFolder::below(&root.join(".git"));
+        assert!(
+            store::newest(&folder, "registry-releases-v1")
+                .unwrap()
+                .is_none(),
+            "{text}"
+        );
+        assert_ne!(code, Some(0), "{text}");
+        assert!(text.contains("Git checkout"), "{text}");
+    }
+
+    #[test]
     fn named_steps_come_from_any_tier() {
         let root = project();
         let (code, text, ran) = verify(&root, &["heavy", "lint", "weekly"]);

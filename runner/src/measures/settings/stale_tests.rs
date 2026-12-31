@@ -193,3 +193,65 @@ fn the_age_requires_this_files_branch_line() {
         assert_eq!(rows[0].0.text.contains("age unknown"), unknown);
     }
 }
+
+#[test]
+fn a_named_boolean_can_be_the_switch() {
+    for (file, line, src) in [
+        (
+            "lib.rs",
+            2,
+            "pub fn read(wide_page: bool)->i32{\n if !wide_page {return 1;} 2}",
+        ),
+        (
+            "app.py",
+            2,
+            "def size(wide_page: bool):\n    if wide_page and ready: return 2\n    return 1",
+        ),
+        (
+            "page.go",
+            2,
+            "package app\nfunc size(wide_page bool) int {if wide_page {return 2};return 1}",
+        ),
+        (
+            "app.ts",
+            1,
+            "export function size(wide_page: boolean){return wide_page ? 2 : 1;}",
+        ),
+    ] {
+        problem(run((file, src), EXPIRED), file, line, "2000-01-02", 1);
+    }
+}
+#[test]
+fn a_name_used_as_an_argument_or_field_is_not_a_flag() {
+    for body in [
+        "lookup(wide_page)",
+        "job.wide_page",
+        "wide_page > 0",
+        "queue.enabled('wide_page')",
+    ] {
+        let src = format!("def size():\n    if {body}: return 2\n    return 1");
+        quiet(&run(("app.py", &src), EXPIRED));
+    }
+}
+#[test]
+fn an_option_with_scalar_values_is_not_a_named_switch() {
+    let options = "[[option]]\nname='width'\nvalues=['large','small']";
+    quiet(
+        &judged(
+            ROW,
+            &[
+                (
+                    "app.py",
+                    "def row(width):\n    if width:return 2\n    return 1",
+                ),
+                (FILE, options),
+            ],
+            Some(&[]),
+        )
+        .outcome,
+    );
+}
+#[test]
+fn a_flag_can_ask_for_its_year_of_history_alone() {
+    assert!(crate::measures::history::OF_YEAR.contains(&ROW));
+}

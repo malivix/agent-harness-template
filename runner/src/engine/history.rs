@@ -13,6 +13,7 @@ mod line_reader;
 mod log;
 mod log_reader;
 mod patches;
+pub(crate) use patches::branch_lines;
 pub use patches::{Patch, VisitPatch, read_patches};
 mod recall;
 mod repository;

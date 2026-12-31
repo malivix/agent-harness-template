@@ -145,6 +145,18 @@ impl<'a> View<'a> {
         crate::engine::read_patches(self.sources(), past, self.work(), take)
     }
 
+    /// For dating branch lines, include first additions and the change itself.
+    pub(super) fn branch_lines(
+        &self,
+        paths: &std::collections::BTreeSet<&std::path::Path>,
+        take: &mut crate::engine::VisitPatch<'_>,
+    ) -> Result<(), Reason> {
+        if self.parts.patches.is_some() {
+            return self.patches(take);
+        }
+        crate::engine::branch_lines(self.sources(), self.year()?, self.work(), paths, take)
+    }
+
     /// The `fix` commits of the change without a test, each with the start of its ID and its
     /// header.
     ///

@@ -1,6 +1,6 @@
 //! Transient hunks of edits. No source text goes into the store.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -62,9 +62,7 @@ fn patch(
     let mut edits = Vec::new();
     for (file, hunks) in files {
         for (old, new) in hunks.sides {
-            if !old.is_empty() && !new.is_empty() {
-                edits.push((file.path.clone(), old, new));
-            }
+            edits.push((file.path.clone(), old, new));
         }
     }
     Ok((header.id, edits))
@@ -85,6 +83,27 @@ pub fn read_patches(
     work: &Work,
     take: &mut VisitPatch<'_>,
 ) -> Result<(), Reason> {
+    visit(set, past, work, None, take)
+}
+
+/// All non-merge edits to the selected files, including additions in this change.
+pub(crate) fn branch_lines(
+    set: &SourceSet,
+    past: &History,
+    work: &Work,
+    paths: &BTreeSet<&Path>,
+    take: &mut VisitPatch<'_>,
+) -> Result<(), Reason> {
+    visit(set, past, work, Some(paths), take)
+}
+
+fn visit(
+    set: &SourceSet,
+    past: &History,
+    work: &Work,
+    paths: Option<&BTreeSet<&Path>>,
+    take: &mut VisitPatch<'_>,
+) -> Result<(), Reason> {
     past.is_whole()?;
     let Some(head) = past.commits.first() else {
         return Ok(());
@@ -96,27 +115,44 @@ pub fn read_patches(
     let mut positions = BTreeMap::new();
     for (at, commit) in past.commits.iter().enumerate() {
         work.draw(1 + commit.files.len() as u64)?;
-        if commit.parents.len() == 1
-            && commit
-                .files
-                .iter()
-                .any(|file| matches!(file.lines, Some((1.., 1..))) && source(&file.path))
-        {
+        let wanted = match paths {
+            Some(only) => {
+                commit.parents.len() <= 1
+                    && commit
+                        .files
+                        .iter()
+                        .any(|file| only.contains(file.path.as_path()))
+            }
+            None => {
+                commit.parents.len() == 1
+                    && commit
+                        .files
+                        .iter()
+                        .any(|file| matches!(file.lines, Some((1.., 1..))) && source(&file.path))
+            }
+        };
+        if wanted {
             positions.insert(commit.id, at);
         }
     }
     // A replacement in the patch being checked is no evidence of an earlier move.
-    for own in &set.change.commits {
-        work.draw(1)?;
-        let id = ObjectId::parse(&own.sha).ok_or(Reason::Unreadable)?;
-        positions.remove(&id);
+    if paths.is_none() {
+        for own in &set.change.commits {
+            work.draw(1)?;
+            let id = ObjectId::parse(&own.sha).ok_or(Reason::Unreadable)?;
+            positions.remove(&id);
+        }
     }
     let ids: Vec<_> = positions.keys().copied().collect();
     let make = || repository.log(CommitLines::OPTIONS);
     let clock = Clock::for_year(work);
-    let mut visit = |((id, edits), _): ((ObjectId, Patch), i64)| {
+    let mut visit = |((id, mut edits), _): ((ObjectId, Patch), i64)| {
         let at = positions.remove(&id).ok_or(Reason::Unreadable)?;
         clock.draw(1 + edits.len() as u64)?;
+        edits.retain(|(file, old, new)| match paths {
+            Some(only) => only.contains(file.as_path()),
+            None => !old.is_empty() && !new.is_empty(),
+        });
         take(at, &edits)
     };
     log::read_commits(&ids, &make, patch, &clock, &mut visit)?;

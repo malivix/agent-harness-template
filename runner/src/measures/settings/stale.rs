@@ -15,6 +15,18 @@ use std::collections::{BTreeMap, HashMap};
 
 pub(super) const ROW: MeasureId = MeasureId("stale-flags");
 const BRANCH: u16 = 32;
+const DIRECT: u16 = 33;
+
+fn switch(flag: &ProjectOption) -> bool {
+    flag.owner.is_some()
+        || flag.until.is_some()
+        || flag.values.is_empty()
+        || (flag.values.len() == 2
+            && flag
+                .values
+                .iter()
+                .all(|v| matches!(v.as_str(), "on" | "off" | "true" | "false" | "0" | "1")))
+}
 
 pub(super) fn problem(flag: &ProjectOption, today: &str) -> Option<String> {
     if flag.permanent {
@@ -55,12 +67,16 @@ impl Active {
             if let Some(why) = problem(flag, today)
                 && let Some(id) = project.find(&flag.name)
             {
-                due.entry(id).or_insert(why);
+                due.entry(id).or_insert((why, switch(flag)));
             }
         }
         for record in project.records() {
             work.draw(1 + record.notes.len() as u64)?;
-            for note in record.notes_of(NAME).iter().filter(|n| n.kind == BRANCH) {
+            for note in record
+                .notes_of(NAME)
+                .iter()
+                .filter(|n| matches!(n.kind, BRANCH | DIRECT))
+            {
                 let Some(id) = note.name else {
                     let file = project
                         .sources()
@@ -72,7 +88,9 @@ impl Active {
                     );
                     continue;
                 };
-                if let Some(why) = due.get(&id) {
+                if let Some((why, boolean)) = due.get(&id)
+                    && (note.kind == BRANCH || *boolean)
+                {
                     let site = active.sites.entry(id).or_insert_with(|| Site {
                         file: record.file,
                         line: note.line,

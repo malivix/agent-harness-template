@@ -1,5 +1,5 @@
 //! Locate flag reads in the tested part of each branch.
-use super::{BRANCH, FileText, Notes, Reason};
+use super::{BRANCH, DIRECT, FileText, Notes, Reason};
 use crate::engine::facts::{Node, NodeKind, PathClass, TokenKind};
 use crate::measures::marks::code::Code;
 
@@ -96,7 +96,38 @@ fn lookup(code: &Code<'_>, at: u32) -> Option<u32> {
                 | "has"
                 | "Has"
         );
-    (method || explicit).then_some(at + 2)
+    let member = matches!(code.text(at.wrapping_sub(1)), "." | "::" | "?.");
+    (method || (explicit && (!member || flag_group(group)))).then_some(at + 2)
+}
+// Only count the name itself when it is a boolean term of the test.
+// A function argument, field, or operand of a comparison is not such a term.
+fn direct(code: &Code<'_>, at: u32) -> bool {
+    let prev = code.text(at.wrapping_sub(1));
+    let next = code.text(at + 1);
+    if !matches!(
+        next,
+        ")" | "{" | ":" | "?" | "&&" | "||" | "and" | "or" | "else"
+    ) {
+        return false;
+    }
+    if prev == "(" && code.is_name(at.wrapping_sub(2)) {
+        return false;
+    }
+    matches!(
+        prev,
+        "if" | "elif"
+            | "while"
+            | "return"
+            | "!"
+            | "not"
+            | "("
+            | "and"
+            | "or"
+            | "||"
+            | "&&"
+            | "="
+            | "=>"
+    ) || next == "?" && !matches!(prev, "." | "?.")
 }
 pub(in crate::measures::settings) fn note(
     file: &FileText<'_>,
@@ -126,6 +157,9 @@ pub(in crate::measures::settings) fn note(
             && code.text(at + 1) != "("
         {
             Some(code.text(at))
+        } else if direct(&code, at) {
+            notes.add(DIRECT, code.line(at), Some(code.text(at)), 0)?;
+            continue;
         } else {
             continue;
         };

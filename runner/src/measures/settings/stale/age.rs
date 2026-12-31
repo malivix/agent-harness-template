@@ -75,7 +75,8 @@ pub(super) fn ages(
         return Ok(ages);
     }
     let mut lines = wanted(view, sites)?;
-    view.patches(&mut |index, patch| {
+    let paths = lines.keys().copied().collect();
+    view.branch_lines(&paths, &mut |index, patch| {
         let commit = history.commits.get(index).ok_or(Reason::PartUnread)?;
         for (path, old, new) in patch {
             view.work().draw(1 + (old.len() + new.len()) as u64)?;

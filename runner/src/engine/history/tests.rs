@@ -216,3 +216,54 @@ fn the_change_cannot_establish_its_own_migration() {
     .unwrap();
     assert_eq!(changes, [1]);
 }
+
+#[test]
+fn branch_dates_include_added_lines_in_the_change() {
+    let fixture = Fixture::new("dated_switches");
+    fixture.git_init();
+    fixture.write("app.py", "def page():\n    return 1\n");
+    let base = fixture.commit("feat: start with a short page");
+    fixture.write(
+        "app.py",
+        "def page():\n    if wide_page: return 2\n    return 1\n",
+    );
+    fixture.write("other.py", "run()\n");
+    let head = fixture.commit("feat: support wide pages");
+    let past = fresh_year(fixture.root(), &head);
+    let mut set = sources(fixture.root(), &head, Ok(vec![base.clone()]));
+    set.change.commits = crate::git::commits_to(fixture.root(), &base, &head).unwrap();
+    let mut changes = Vec::new();
+    super::branch_lines(
+        &set,
+        &past,
+        &work(),
+        &[Path::new("app.py")].into(),
+        &mut |at, patch| {
+            changes.push((at, patch.clone()));
+            Ok(())
+        },
+    )
+    .unwrap();
+    changes.sort();
+    assert_eq!(
+        changes,
+        vec![
+            (
+                0,
+                vec![(
+                    "app.py".into(),
+                    String::new(),
+                    "    if wide_page: return 2\n".into()
+                )]
+            ),
+            (
+                1,
+                vec![(
+                    "app.py".into(),
+                    String::new(),
+                    "def page():\n    return 1\n".into()
+                )]
+            )
+        ]
+    );
+}

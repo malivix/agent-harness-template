@@ -17,10 +17,6 @@ use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
 use crate::store::{Store, StoreMode};
 use crate::verify::plan::Tier;
 
-/// The size of the store above which old tables are dropped. A year of 5,000 commits takes about
-/// 5 MB.
-const STORE_BYTES: u64 = 64 << 20;
-
 /// The reading of the engine, for all checks of a run. It is made when the first check asks.
 ///
 /// All callers of a run name the same due rows, so the answer does not depend on which check asks
@@ -139,7 +135,7 @@ impl ReadingCell {
             let set = self.sources().map_err(|_error| Reason::Unreadable)?;
             let mode = if self.uses_store {
                 StoreMode::On {
-                    max_bytes: STORE_BYTES,
+                    max_bytes: crate::store::STORE_BYTES,
                 }
             } else {
                 StoreMode::Off

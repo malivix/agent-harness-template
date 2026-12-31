@@ -1,0 +1,1 @@
+- dated-package-lists: **Proposed.** Keep complete local package lists separate by source and date under the existing store limit. Publish the table list last. If a table is missing, use the latest complete date and show that date. Treat conflicting complete lists for that date or a read error as unknown.

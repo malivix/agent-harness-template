@@ -197,3 +197,25 @@ fn a_store_without_permission_to_write_is_still_read() {
     allow(&folder, 0o755);
     assert_eq!(read(root).len(), 5);
 }
+
+#[test]
+fn an_io_failure_cannot_resolve_a_conflict_between_dated_lists() {
+    use crate::store::{Key, StoreFolder, newest, publish_snapshot};
+    let fixture = Fixture::new("lists_io");
+    let store = StoreFolder::below(fixture.root());
+    for i in [1, 2] {
+        let rows = std::collections::BTreeMap::from([(Key::of_name("p"), vec![i])]);
+        publish_snapshot(&store, "packages", "2026-03-03", &rows).unwrap();
+    }
+    for at in 0..500 {
+        let mut selected = false;
+        let injected = with(Plan::FailOnce(at, ErrorKind::PermissionDenied), || {
+            selected = matches!(newest(&store, "packages"), Ok(Some(_)));
+        });
+        assert!(!selected, "one side disappeared at step {at}");
+        if !injected {
+            return;
+        }
+    }
+    panic!("never reached a full read");
+}

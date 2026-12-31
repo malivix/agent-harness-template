@@ -4,6 +4,10 @@
 //! rows and a note, and then the facts are computed again. A row that may stop a change never
 //! sees the store.
 
+/// The size of the store above which old tables are dropped. A year of 5,000 commits takes about
+/// 5 MB.
+pub(crate) const STORE_BYTES: u64 = 64 << 20;
+
 pub mod codec;
 mod evict;
 mod fault;

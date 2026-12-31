@@ -85,13 +85,8 @@ fn read(view: &View<'_>, out: &mut Answers<'_>, side: SideSet) -> Read<Snapshot>
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Read<()> {
     let head = read(view, out, SideSet::HEAD)?;
-    let mut bases = Vec::new();
-    for (i, d) in view.base_declared()?.iter().enumerate() {
-        let old = if d.services.is_empty() {
-            Snapshot::default()
-        } else {
-            read(view, out, SideSet::base(i))?
-        };
+    let bases = super::snapshots(view, out, read)?;
+    for old in &bases {
         view.work()
             .draw((old.starts.len() + old.zones.len() + head.hits.len()) as u64)?;
         let lost_zones = old
@@ -101,7 +96,6 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Read<()> {
         if lost_zones || !old.starts.is_subset(&head.starts) {
             out.unknown(ROW, Gap::whole(Reason::PartUnread));
         }
-        bases.push(old);
     }
     for (name, mut hit) in head.hits {
         hit.at_base = bases

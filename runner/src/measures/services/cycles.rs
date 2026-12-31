@@ -48,17 +48,11 @@ fn read(view: &View<'_>, out: &mut Answers<'_>, side: SideSet) -> Read<Snapshot>
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Read<()> {
-    let mut before = Vec::new();
-    for (i, d) in view.base_declared()?.iter().enumerate() {
-        let old = if d.services.is_empty() {
-            Snapshot::default()
-        } else {
-            read(view, out, SideSet::base(i))?
-        };
+    let before = super::snapshots(view, out, read)?;
+    for old in &before {
         if let Some(gap) = &old.sql_gap {
             out.unknown_before(ROW, gap.clone());
         }
-        before.push(old);
     }
     let head = read(view, out, SideSet::HEAD)?;
     if before.iter().any(|old| {

@@ -24,39 +24,49 @@ pub(super) const UNIT: Services = Services;
 #[derive(Debug)]
 pub(super) struct Services;
 
+type Answer = fn(&View<'_>, &mut Answers<'_>) -> Read<()>;
+const OTHER_ROWS: &[(MeasureId, Answer)] = &[
+    (cycles::ROW, cycles::answer),
+    (slack::ROW, slack::answer),
+    (retries::ROW, retries::answer),
+    (availability::ROW, availability::answer),
+    (cuts::ROW, cuts::answer),
+    (price::ROW, price::answer),
+];
+
 impl Unit for Services {
     fn name(&self) -> UnitName {
         UnitName("services")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(
-            row,
-            neighbors::ROW
-                | cycles::ROW
-                | slack::ROW
-                | retries::ROW
-                | availability::ROW
-                | cuts::ROW
-                | price::ROW
-        )
+        row == neighbors::ROW || OTHER_ROWS.iter().any(|&(id, _)| id == row)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[neighbors::ROW], |a| neighbors::answer(view, a));
-        out.answer_due(&[cycles::ROW], |a| view.remaining(|v| cycles::answer(v, a)));
-        out.answer_due(&[slack::ROW], |a| view.remaining(|v| slack::answer(v, a)));
-        out.answer_due(&[retries::ROW], |a| {
-            view.remaining(|v| retries::answer(v, a))
-        });
-        out.answer_due(&[availability::ROW], |a| {
-            view.remaining(|v| availability::answer(v, a))
-        });
-        out.answer_due(&[cuts::ROW], |a| view.remaining(|v| cuts::answer(v, a)));
-        out.answer_due(&[price::ROW], |a| view.remaining(|v| price::answer(v, a)));
+        for &(row, answer) in OTHER_ROWS {
+            out.answer_due(&[row], |a| view.remaining(|v| answer(v, a)));
+        }
         Ok(())
     }
 }
 
 type Read<T> = Result<T, Reason>;
+
+fn snapshots<T: Default>(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    read: fn(&View<'_>, &mut Answers<'_>, SideSet) -> Read<T>,
+) -> Read<Vec<T>> {
+    let mut before = Vec::new();
+    for (i, d) in view.base_declared()?.iter().enumerate() {
+        before.push(if d.services.is_empty() {
+            T::default()
+        } else {
+            read(view, out, SideSet::base(i))?
+        });
+    }
+    Ok(before)
+}
 
 #[derive(Clone, Copy)]
 enum Edges {

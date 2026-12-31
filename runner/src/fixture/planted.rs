@@ -106,6 +106,7 @@ const CASES: &[(&str, Rows)] = &[
         "local-wait",
         "unknown-share"),
     cases!("setup_files": "ci-smells","pinned-actions-images","contrast-ratio"),
+    cases!("security": "split-effect"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",

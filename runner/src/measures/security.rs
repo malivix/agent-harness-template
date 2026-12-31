@@ -1,6 +1,28 @@
-//! The unit `security`. Its rows stand in `measures/security.toml`.
+//! Optional checks of message delivery and data preparation.
+mod delivery;
+#[cfg(test)]
+mod tests;
 
-use super::{NotBuiltUnit, UnitName};
+use super::{Answers, MeasureId, Unit, UnitName, View};
+use crate::engine::{Notes, answer::Reason, facts::FileText};
 
-/// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("security"));
+pub(super) const UNIT: Checks = Checks;
+const NAME: UnitName = UnitName("security");
+
+#[derive(Debug)]
+pub(super) struct Checks;
+impl Unit for Checks {
+    fn name(&self) -> UnitName {
+        NAME
+    }
+    fn builds(&self, row: MeasureId) -> bool {
+        row == delivery::ROW
+    }
+    fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+        delivery::note(file, notes)
+    }
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[delivery::ROW], |out| delivery::answer(view, out));
+        Ok(())
+    }
+}

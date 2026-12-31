@@ -570,6 +570,22 @@ The verified share must reach one even if the previous release also fell short. 
 
 Supply an independently assessed `Checklist`. Level 1 needs an appropriate platform, a consistent process, distributed provenance, platform security practices and the required provenance fields. Level 2 also needs authentic provenance and hosted builds. Level 3 additionally requires unforgeable generation and isolation. Pass a boolean for each field using the names in the helper. If evidence for a field is unavailable, stop the export. A signature alone cannot establish the platform guarantees. See [the verification trial](../research/release-evidence.md).
 
+### Check message delivery after a database change
+
+Run `harness verify measures` with the scheduled measures step. The optional `split-effect` check asks whether a changed function can commit a transaction and send a message. If one operation succeeds and the other fails, a retry could deliver a duplicate or miss a delivery.
+
+For example, the following function combines both operations.
+
+```python
+def confirm():
+    db.commit()
+    queue.publish(event)
+```
+
+Consider writing an outbox record in the transaction and sending it from a separate worker. If the receiver prevents duplicate deliveries, pass the idempotency key with the message. A key on one message does not cover a second message.
+
+The runner follows calls it can resolve in Python, Go, Rust and TypeScript. It uses operation names and cannot establish transaction boundaries, execution order, whether a key is unique or whether a receiver honors it. Implicit framework commits can go unseen. Use this weak signal as a question for the maintainer. See [the comparison](../research/message-delivery.md).
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

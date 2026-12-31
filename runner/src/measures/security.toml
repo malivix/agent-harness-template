@@ -103,7 +103,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
 facts = ["links", "tree", "def-use", "formats", "base"]
 trust = "heuristic: name-based calls and unknown transaction borders; frameworks that commit by themselves are missed"

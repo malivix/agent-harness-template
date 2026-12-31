@@ -6,7 +6,7 @@ use crate::engine::Project;
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Sides, Value};
 use crate::engine::facts::{NameId, SideSet};
 use crate::measures::shape::functions;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 pub(super) const ROW: MeasureId = MeasureId("undeclared-config-keys");
 
@@ -19,12 +19,14 @@ struct Reads {
 impl Reads {
     fn missing(view: &View<'_>, project: &Project, side: SideSet) -> Result<Self, Reason> {
         let mut reads = Self::default();
+        let mut config = HashSet::new();
         for record in project.records() {
             view.work().draw(1 + record.notes.len() as u64)?;
             let file = project
                 .sources()
                 .file(record.file)
                 .ok_or(Reason::PartUnread)?;
+            reads.examined += keys::system_reads(record);
             for note in keys::sites(record) {
                 reads.examined += 1;
                 let place = Place::lines(&file.path, LineRange::one(note.line));
@@ -32,16 +34,32 @@ impl Reads {
                     reads.gaps.push(place.gap(Reason::UnknownForm));
                     continue;
                 };
+                if keys::config(note) {
+                    config.insert(id);
+                }
                 let hit = reads.sites.entry(id).or_insert((place, 0));
                 hit.1 += u64::from(!keys::has_default(note));
             }
         }
         if !reads.sites.is_empty() {
-            declarations::visit(view, side, |word| {
-                if let Some(id) = project.find(word) {
-                    reads.sites.remove(&id);
-                }
-            })?;
+            let mut listed = HashSet::new();
+            declarations::visit(
+                view,
+                side,
+                |word| {
+                    if let Some(id) = project.find(word) {
+                        reads.sites.remove(&id);
+                    }
+                },
+                |field| {
+                    if let Some(id) = project.find(field) {
+                        listed.insert(id);
+                    }
+                },
+            )?;
+            for id in listed.difference(&config) {
+                reads.sites.remove(id);
+            }
         }
         Ok(reads)
     }

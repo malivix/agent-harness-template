@@ -9,11 +9,26 @@ const KEY: u16 = 4;
 const DEFAULT: u16 = 5;
 const DEFERRED: u16 = 6;
 const DEFERRED_DEFAULT: u16 = 7;
-pub(super) fn sites(record: &FileRecord) -> impl Iterator<Item = &Note> {
+const SYSTEM: u16 = 8;
+// Keep the distinction between an application path and a literal environment name.
+const CONFIG: u16 = 16;
+pub(super) fn config(n: &Note) -> bool {
+    n.kind & CONFIG != 0
+}
+pub(super) fn system_reads(record: &FileRecord) -> u64 {
     record
         .notes_of(NAME)
         .iter()
-        .filter(|n| matches!(n.kind, KEY | DEFAULT | DEFERRED | DEFERRED_DEFAULT))
+        .filter(|n| n.kind == SYSTEM)
+        .count() as u64
+}
+pub(super) fn sites(record: &FileRecord) -> impl Iterator<Item = &Note> {
+    record.notes_of(NAME).iter().filter(|n| {
+        matches!(
+            n.kind & !CONFIG,
+            KEY | DEFAULT | DEFERRED | DEFERRED_DEFAULT
+        )
+    })
 }
 pub(super) fn owner(record: &FileRecord, n: &Note) -> Result<RowRef, Reason> {
     Ok(RowRef {
@@ -22,10 +37,10 @@ pub(super) fn owner(record: &FileRecord, n: &Note) -> Result<RowRef, Reason> {
     })
 }
 pub(super) fn deferred(n: &Note) -> bool {
-    matches!(n.kind, DEFERRED | DEFERRED_DEFAULT)
+    matches!(n.kind & !CONFIG, DEFERRED | DEFERRED_DEFAULT)
 }
 pub(super) fn has_default(n: &Note) -> bool {
-    matches!(n.kind, DEFAULT | DEFERRED_DEFAULT)
+    matches!(n.kind & !CONFIG, DEFAULT | DEFERRED_DEFAULT)
 }
 
 fn system(key: &str) -> bool {
@@ -70,6 +85,7 @@ fn key_at<'a>(code: &Code<'a>, at: u32) -> Option<&'a str> {
 }
 
 struct Read<'a> {
+    config: bool,
     name: Option<&'a str>,
     kind: u16,
 }
@@ -205,6 +221,7 @@ fn read<'a>(code: &Code<'a>, i: u32, imports: &Imports<'_>, row: u32) -> Option<
             return None;
         }
         return Some(Read {
+            config: false,
             name: Some(code.text(i + 2)),
             kind: if matches!(code.text(i + 3), "||" | "??") {
                 DEFAULT
@@ -236,6 +253,7 @@ fn read<'a>(code: &Code<'a>, i: u32, imports: &Imports<'_>, row: u32) -> Option<
         return None;
     };
     Some(Read {
+        config: !environment && next != "(",
         name: key_at(code, at),
         kind: read_kind(code, at),
     })
@@ -256,7 +274,11 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         let Some(site) = read(&code, i, &imports, owner.unwrap_or(u32::MAX)) else {
             continue;
         };
-        if code.is_test(i) || site.name.is_some_and(system) {
+        if code.is_test(i) {
+            continue;
+        }
+        if !site.config && site.name.is_some_and(system) {
+            notes.add(SYSTEM, code.line(i), None, 0)?;
             continue;
         }
         let row = owner.unwrap_or(u32::MAX);
@@ -269,6 +291,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         } else {
             site.kind
         };
+        let kind = if site.config { kind | CONFIG } else { kind };
         notes.add(kind, code.line(i), site.name, i64::from(row))?;
     }
     Ok(())

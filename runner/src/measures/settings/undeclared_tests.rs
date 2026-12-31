@@ -243,3 +243,56 @@ fn yaml_example_uses_a_full_config_path() {
         1,
     );
 }
+
+#[test]
+fn a_system_read_alone_is_checked() {
+    clear(&run(&[("read.py", "import os\nprint(os.environ['HOME'])")]));
+}
+#[test]
+fn an_environment_key_can_be_listed_in_a_named_section() {
+    let example = ("app.example.toml", "[layout]\nPAGE_SIZE = 2");
+    clear(&run(&[READ, example]));
+    missing(
+        judged(ROW, &[READ], Some(&[READ, example])).outcome,
+        "app.py",
+        2,
+        1,
+    );
+}
+#[test]
+fn a_group_is_part_of_a_config_path() {
+    missing(
+        run(&[
+            ("app.py", "size=config.get('PAGE_SIZE')"),
+            ("app.example.toml", "[layout]\nPAGE_SIZE = 2"),
+        ]),
+        "app.py",
+        1,
+        1,
+    );
+}
+#[test]
+fn a_literal_dot_in_a_field_name_is_not_a_section() {
+    missing(
+        run(&[READ, ("settings.example.toml", "'other.PAGE_SIZE' = 1")]),
+        "app.py",
+        2,
+        1,
+    );
+}
+
+#[test]
+fn an_assignment_in_a_multiline_value_does_not_declare_a_key() {
+    missing(
+        run(&[
+            READ,
+            (
+                "settings.example.toml",
+                "[layout]\nmessage = '''\nPAGE_SIZE=1\n'''\n",
+            ),
+        ]),
+        "app.py",
+        2,
+        1,
+    );
+}

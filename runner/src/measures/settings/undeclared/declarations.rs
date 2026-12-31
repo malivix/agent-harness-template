@@ -118,10 +118,37 @@ fn yaml(tree: &crate::formats::YamlTree, emit: &mut impl FnMut(&str)) {
     }
 }
 
+// A TOML section can group several distinct environment variables.
+// Keep the full path for config.get and preserve dots inside quoted names.
+fn fields(text: &str, settings: &[crate::formats::SettingFile], env: &mut impl FnMut(&str)) {
+    let names: std::collections::HashSet<_> = settings
+        .iter()
+        .flat_map(|file| &file.entries)
+        .filter_map(|entry| {
+            let (_, key) = entry.name.rsplit_once('.')?;
+            Some((entry.line, key))
+        })
+        .collect();
+    for (number, line) in (1u32..).zip(text.lines()) {
+        if let Some((field, _)) = line.split_once('=') {
+            let field = field.trim().trim_matches(['\'', '"']);
+            if names.contains(&(number, field))
+                && !field.is_empty()
+                && field
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            {
+                env(field);
+            }
+        }
+    }
+}
+
 pub(super) fn visit(
     view: &View<'_>,
     side: SideSet,
     mut emit: impl FnMut(&str),
+    mut env: impl FnMut(&str),
 ) -> Result<(), Reason> {
     for file in &view.sources().files {
         view.work().draw(1)?;
@@ -157,6 +184,12 @@ pub(super) fn visit(
                 parsed.read(&FormatFile { path, text: &text }, view.work());
                 if let Some(gap) = parsed.gaps.first() {
                     return Err(gap.reason);
+                }
+                if path
+                    .extension()
+                    .is_some_and(|ext| ext == "toml" || ext == "ini")
+                {
+                    fields(&text, &parsed.settings, &mut env);
                 }
                 for settings in parsed.settings {
                     for entry in settings.entries {

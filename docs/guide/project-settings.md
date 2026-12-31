@@ -1193,3 +1193,15 @@ A separate level describes each document. One path starts at 0. More than one pa
 The level carries no pass or fail mark. With twenty earlier recorded levels for the same file, the report shows the difference from their mean. Only full scheduled runs save readings to this history. A missing earlier document or an unread reference can leave a comparison open.
 
 The reader treats ambiguous link targets as unknown. Even quoted IDs such as `"7"` or `"true"` may be indistinguishable from numbers or Boolean values after parsing.
+
+## Check whether existing clients can still use an interface
+
+Run `harness verify measures` and look for breaking contract changes in the profile. The runner compares OpenAPI 3, GraphQL and Protocol Buffers files against the common history of the change. It reads local files only.
+
+- For OpenAPI, the check compares methods and paths as written. Earlier requests should still fit. For example, adding a required request field can break a caller. On the way back, a new response should still fit the earlier client. A removed field, even an optional one, can matter to code that reads it. Simple limits, lists, allowed values and local schema references are supported.
+- For GraphQL, the check compares named types, fields, arguments and their list and null rules. A new required argument with a default can still be omitted.
+- For Protocol Buffers, it checks for removed names, changed field numbers and types, reused reserved message numbers and changed methods. A generated client can lose a name even if the data can still be decoded.
+
+These are estimates. The check cannot establish what clients actually send or use. External references, alternative schemas such as `oneOf`, changed GraphQL roots, incomplete documents and missing history can leave the result open. Each finding points to a line in the current file. A short identifier keeps decisions about different fields separate without copying their contents.
+
+A current [tool report](#bring-a-report-into-the-measures) can confirm a finding. For Buf, supply a file such as `changes.buf.txt` with the JSON lines from `buf breaking --error-format json`. The reader recognizes field deletions and simple type changes. For Rust, place `changes.semver.txt` beside the crate manifest. The separate public interface check reads the plain standard output of cargo-semver-checks 0.52 for removed public functions in `src/lib.rs`. A Go listing such as `changes.apidiff.txt` belongs beside the Go files for its package. The runner does not launch these tools.

@@ -4,6 +4,7 @@ use crate::engine::answer::{Gap, Reason};
 use crate::engine::facts::SideSet;
 use crate::formats::{Contract, ContractKind, Formats};
 
+mod changes;
 mod style;
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,10 @@ impl Unit for Contracts {
         UnitName("contracts")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, style::RULES | style::LEVEL)
+        matches!(row, style::RULES | style::LEVEL | changes::ROW)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[changes::ROW], |a| changes::answer(view, a));
         out.answer_due(&[style::RULES], |a| style::conventions(view, a));
         out.answer_due(&[style::LEVEL], |a| style::levels(view, a));
         Ok(())

@@ -1,0 +1,11 @@
+[any.fault]
+found = ["item.proto:2 contract-0130652e83b297bd = 1"]
+[any.fault.base]
+"item.proto" = "syntax = \"proto3\";\nmessage Item { int32 id = 1; string label = 2; }"
+[any.fault.files]
+"item.proto" = "syntax = \"proto3\";\nmessage Item { int32 id = 1; }"
+
+[any.lookalike.base]
+"item.proto" = "syntax = \"proto3\";\nmessage Item { int32 id = 1; }"
+[any.lookalike.files]
+"item.proto" = "syntax = \"proto3\";\nmessage Item { int32 id = 1; string label = 2; }"

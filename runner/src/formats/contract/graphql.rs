@@ -11,16 +11,7 @@ use crate::engine::answer::Reason;
 type Rows = (Vec<ContractOperation>, Vec<ContractType>);
 
 pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
-    let mut reader = Reader {
-        words: Words::new(text, Idl::GraphQl)?,
-        work,
-        roots: Vec::new(),
-        operations: Vec::new(),
-        types: Vec::new(),
-    };
-    while !reader.words.is_end() {
-        reader.definition()?;
-    }
+    let reader = parse(text, work, None)?;
     let mut named: HashSet<&str> = reader.roots.iter().map(String::as_str).collect();
     if named.is_empty() {
         named.extend(["Query", "Mutation", "Subscription"]);
@@ -33,8 +24,36 @@ pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
     Ok((operations, reader.types))
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Roles {
+    pub(crate) types: std::collections::BTreeMap<String, String>,
+    pub(crate) roots: std::collections::BTreeMap<String, String>,
+}
+
+pub(crate) fn graphql_roles(text: &str, work: &Work) -> Result<Roles, Reason> {
+    parse(text, work, Some(Roles::default()))?
+        .roles
+        .ok_or(Reason::UnknownForm)
+}
+
+fn parse<'a>(text: &'a str, work: &'a Work, roles: Option<Roles>) -> Result<Reader<'a>, Reason> {
+    let mut reader = Reader {
+        roles,
+        words: Words::new(text, Idl::GraphQl)?,
+        work,
+        roots: Vec::new(),
+        operations: Vec::new(),
+        types: Vec::new(),
+    };
+    while !reader.words.is_end() {
+        reader.definition()?;
+    }
+    Ok(reader)
+}
+
 #[derive(Debug)]
 struct Reader<'a> {
+    roles: Option<Roles>,
     words: Words<'a>,
     work: &'a Work,
     /// The types that `schema` names.
@@ -64,9 +83,18 @@ impl Reader<'_> {
         if self.words.eat("{") {
             while !self.words.eat("}") {
                 self.note();
-                self.words.name()?;
+                let operation = self.words.name()?;
                 self.words.expect(":")?;
-                self.roots.push(self.words.name()?.text.to_owned());
+                let name = self.words.name()?;
+                if let Some(roles) = &mut self.roles
+                    && roles
+                        .roots
+                        .insert(operation.text.to_owned(), name.text.to_owned())
+                        .is_some()
+                {
+                    return Err(Reason::UnknownForm);
+                }
+                self.roots.push(name.text.to_owned());
             }
         }
         Ok(())
@@ -75,6 +103,14 @@ impl Reader<'_> {
     fn type_row(&mut self) -> Result<(), Reason> {
         let form = self.words.next().text;
         let name = self.words.name()?;
+        if let Some(roles) = &mut self.roles
+            && roles
+                .types
+                .insert(name.text.to_owned(), form.to_owned())
+                .is_some()
+        {
+            return Err(Reason::UnknownForm);
+        }
         if self.words.eat("implements") {
             self.words.eat("&");
             self.words.name()?;

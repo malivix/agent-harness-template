@@ -1,0 +1,1 @@
+- client-compatibility: **Proposed.** Check the inputs earlier callers can send and the outputs they can read. Include missing optional response fields and generated client names. Keep uncertain comparisons open and use a current tool report only to confirm a matching source change.

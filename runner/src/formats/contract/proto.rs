@@ -6,9 +6,25 @@ use crate::engine::answer::Reason;
 use crate::engine::{Limits, Work};
 
 type Rows = (Vec<ContractOperation>, Vec<ContractType>);
+type Reserved = std::collections::BTreeMap<String, Vec<(u32, u32)>>;
 
 pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
+    Ok(parse(text, work, None)?.rows)
+}
+
+pub(crate) fn reservations(text: &str, work: &Work) -> Result<Reserved, Reason> {
+    parse(text, work, Some(Reserved::new()))?
+        .reserved
+        .ok_or(Reason::UnknownForm)
+}
+
+fn parse<'a>(
+    text: &'a str,
+    work: &'a Work,
+    reserved: Option<Reserved>,
+) -> Result<Reader<'a>, Reason> {
     let mut reader = Reader {
+        reserved,
         words: Words::new(text, Idl::Protobuf)?,
         work,
         rows: Rows::default(),
@@ -26,11 +42,12 @@ pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
             _ => reader.definition(&package, 0)?,
         }
     }
-    Ok(reader.rows)
+    Ok(reader)
 }
 
 #[derive(Debug)]
 struct Reader<'a> {
+    reserved: Option<Reserved>,
     words: Words<'a>,
     work: &'a Work,
     rows: Rows,
@@ -93,6 +110,7 @@ impl Reader<'_> {
                     choice.clear();
                 }
                 "message" | "enum" | "extend" => self.definition(scope, depth)?,
+                "reserved" if self.reserved.is_some() => self.keep_numbers(&name)?,
                 "option" | "extensions" | "reserved" => self.words.statement()?,
                 "oneof" if choice.is_empty() => {
                     self.words.next();
@@ -110,6 +128,36 @@ impl Reader<'_> {
         }
         self.rows.1.push(ContractType { name, fields, line });
         Ok(())
+    }
+
+    fn keep_numbers(&mut self, owner: &str) -> Result<(), Reason> {
+        self.words.expect("reserved")?;
+        if self.words.peek().text.starts_with(['\'', '"']) {
+            return self.words.statement();
+        }
+        self.work.draw(owner.len() as u64)?;
+        let all = self.reserved.as_mut().ok_or(Reason::UnknownForm)?;
+        let ranges = all.entry(owner.to_owned()).or_default();
+        loop {
+            let first = number(self.words.next().text).ok_or(Reason::UnknownForm)?;
+            let last = if self.words.eat("to") {
+                if self.words.eat("max") {
+                    536_870_911
+                } else {
+                    number(self.words.next().text).ok_or(Reason::UnknownForm)?
+                }
+            } else {
+                first
+            };
+            if first == 0 || first > last || last > 536_870_911 {
+                return Err(Reason::UnknownForm);
+            }
+            ranges.push((first, last));
+            if self.words.eat(";") {
+                return Ok(());
+            }
+            self.words.expect(",")?;
+        }
     }
 
     fn field(&mut self, choice: &str, scope: &str, depth: u32) -> Result<ContractField, Reason> {

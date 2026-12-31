@@ -122,6 +122,13 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Record the share even when every key was read at startup.
+    pub(super) fn startup(&mut self, row: MeasureId, part: u64, whole: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.startup = Some((part, whole));
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

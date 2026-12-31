@@ -63,6 +63,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         test_only: Vec::new(),
         declared_breaks: Vec::new(),
         covered_by_default: Vec::new(),
+        startup: None,
     }
 }
 
@@ -909,4 +910,48 @@ fn one_new_pair_still_matters_when_another_is_repaired() {
     super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
     let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
     assert_eq!(data["rows"][0]["found"][0]["worse"], "yes");
+}
+
+#[test]
+fn the_profile_separates_startup_from_evidence_of_real_values() {
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("config-checked-early").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let profile = |code: &str| {
+        let case = Case {
+            files: [("run.py".to_owned(), code.to_owned())]
+                .into_iter()
+                .collect(),
+            base: Some(std::collections::BTreeMap::new()),
+            ..Case::default()
+        };
+        let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+        let mut buffer = Vec::new();
+        super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+        data["rows"][0].clone()
+    };
+    let code = "import os\nsize = os.getenv('QUEUE_SIZE','sample-default')\n";
+    let safe = profile(code);
+    assert_eq!(safe["outcome"], "clear");
+    assert_eq!(
+        safe["startup"],
+        serde_json::json!({"part":1,"whole":1,"real_values":"unknown"})
+    );
+    let mixed = profile(&format!(
+        "{code}def request():return os.getenv('OTHER_SIZE','sample-default')"
+    ));
+    assert_eq!(mixed["outcome"], "found");
+    assert_eq!(
+        mixed["startup"],
+        serde_json::json!({"part":1,"whole":2,"real_values":"unknown"})
+    );
+    assert!(!mixed.to_string().contains("sample-default"));
+    let unknown = profile("import os\ndef request(key):return os.getenv(key)");
+    assert!(unknown.get("startup").is_none());
 }

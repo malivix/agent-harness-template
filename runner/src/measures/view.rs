@@ -80,6 +80,17 @@ impl<'a> View<'a> {
         self.parts.bytes
     }
 
+    /// Read one source once and charge for the bytes inspected.
+    pub(super) fn read_text(
+        &self,
+        file: &crate::engine::facts::SourceFile,
+    ) -> Result<String, Reason> {
+        let mut bytes = Vec::new();
+        self.bytes().read(file, &mut bytes)?;
+        self.work().draw(bytes.len() as u64)?;
+        String::from_utf8(bytes).map_err(|_encoding| Reason::NotText)
+    }
+
     /// The project at each merge base, usually one.
     ///
     /// # Errors

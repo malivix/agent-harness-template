@@ -18,6 +18,8 @@ pub struct Judged {
     pub declared_breaks: Vec<Place>,
     /// Existing decisions whose fallback can handle a new member.
     pub covered_by_default: Vec<Place>,
+    /// Number of new keys read at startup and total new keys, when known.
+    pub startup: Option<(u64, u64)>,
     /// For each entry of `Outcome::Found` whether it is beyond the limit. Empty otherwise.
     pub crossings: Vec<Crossing>,
 }

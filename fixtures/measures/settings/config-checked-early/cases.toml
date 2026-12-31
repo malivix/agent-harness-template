@@ -1,0 +1,41 @@
+# A request is too late. A read in a helper called by main counts.
+
+[python.fault]
+found = ["app.py:3 = 1"]
+[python.fault.base]
+[python.fault.files]
+"app.py" = "import os\ndef serve():\n    return os.environ['JOB_SIZE']"
+[python.lookalike]
+[python.lookalike.base]
+[python.lookalike.files]
+"app.py" = "import os\ndef prepare():return os.getenv('JOB_SIZE')\ndef main():prepare()"
+
+[rust.fault]
+found = ["app.rs:1 = 1"]
+[rust.fault.base]
+[rust.fault.files]
+"app.rs" = "pub fn serve()->String{std::env::var(\"JOB_SIZE\").unwrap()}"
+[rust.lookalike]
+[rust.lookalike.base]
+[rust.lookalike.files]
+"app.rs" = "fn prepare(){drop(std::env::var(\"JOB_SIZE\"));}\nfn main(){prepare();}"
+
+[go.fault]
+found = ["app.go:3 = 1"]
+[go.fault.base]
+[go.fault.files]
+"app.go" = "package app\nimport \"os\"\nfunc Serve()string{return os.Getenv(\"JOB_SIZE\")}"
+[go.lookalike]
+[go.lookalike.base]
+[go.lookalike.files]
+"app.go" = "package main\nimport \"os\"\nfunc prepare(){_ = os.Getenv(\"JOB_SIZE\")}\nfunc main(){prepare()}"
+
+[typescript.fault]
+found = ["app.ts:1 = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"app.ts" = "export function serve(){return process.env.JOB_SIZE;}"
+[typescript.lookalike]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"app.ts" = "function prepare(){return process.env.JOB_SIZE;}\nfunction main(){prepare();}"

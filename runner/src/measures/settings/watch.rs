@@ -104,9 +104,7 @@ impl<'a> Lost<'a> {
         };
         let mut finding = Finding::new(
             place,
-            format!(
-                "This reference still uses {family} \x60{word}\x60. The code no longer emits it."
-            ),
+            format!("This reference still uses {family} `{word}`. The code no longer emits it."),
         );
         for base in &self.previous {
             let prior = if base.names.contains(&(kind, word)) {

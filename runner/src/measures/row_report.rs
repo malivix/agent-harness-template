@@ -23,6 +23,8 @@ pub struct RowReport {
     pub declared_breaks: Vec<Place>,
     /// Existing decisions whose fallback can handle a new member.
     pub covered_by_default: Vec<Place>,
+    /// Number of new keys read at startup and total new keys, when known.
+    pub startup: Option<(u64, u64)>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
     /// Members missing for the first time, when the totals alone cannot say.
@@ -42,6 +44,7 @@ impl RowReport {
             test_only: Vec::new(),
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
+            startup: None,
         }
     }
 }

@@ -95,6 +95,20 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
         Outcome::NotHere => (json!({"outcome": "not here"}), None),
     };
     join(&mut all, more);
+    details(&mut all, judged);
+    if let Some(Origin::Stored { oldest }) = origin {
+        join(&mut all, json!({"stored_since": oldest}));
+    }
+    all
+}
+
+fn details(all: &mut Json, judged: &Judged) {
+    if let Some((part, whole)) = judged.startup {
+        join(
+            all,
+            json!({"startup":{"part":part,"whole":whole,"real_values":"unknown"}}),
+        );
+    }
     for (field, places) in [
         ("test_only", &judged.test_only),
         ("declared_breaks", &judged.declared_breaks),
@@ -113,12 +127,8 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
                 })
             })
             .collect();
-        join(&mut all, json!({(field):entries}));
+        join(all, json!({(field):entries}));
     }
-    if let Some(Origin::Stored { oldest }) = origin {
-        join(&mut all, json!({"stored_since": oldest}));
-    }
-    all
 }
 
 /// Puts the fields of `more` into `all`.

@@ -27,7 +27,7 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
 facts = ["formats", "links", "tree", "base"]
 trust = "heuristic: start path by name"

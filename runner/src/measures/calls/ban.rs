@@ -182,12 +182,9 @@ fn headers(view: &View<'_>) -> Result<HashMap<Ban, u32>, Reason> {
     else {
         return Ok(HashMap::new());
     };
-    let mut bytes = Vec::new();
-    view.bytes().read(file, &mut bytes)?;
-    view.work().draw(bytes.len() as u64)?;
-    let text = std::str::from_utf8(&bytes).map_err(|_encoding| Reason::NotText)?;
+    let text = view.read_text(file)?;
     let parsed: crate::config::declared::Declared =
-        toml::from_str(text).map_err(|_syntax| Reason::UnknownForm)?;
+        toml::from_str(&text).map_err(|_syntax| Reason::UnknownForm)?;
     let lines = (1u32..).zip(text.lines()).filter_map(|(line, s)| {
         let header = s
             .split('#')

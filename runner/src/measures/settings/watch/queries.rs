@@ -55,10 +55,7 @@ impl Lost<'_> {
         file: &SourceFile,
         out: &mut Answers<'_>,
     ) -> Result<(), Reason> {
-        let mut bytes = Vec::new();
-        view.bytes().read(file, &mut bytes)?;
-        view.work().draw(bytes.len() as u64)?;
-        let text = std::str::from_utf8(&bytes).map_err(|_encoding| Reason::NotText)?;
+        let text = view.read_text(file)?;
         for (line, body) in (1u32..).zip(text.lines()) {
             self.terms(&Place::lines(&file.path, LineRange::one(line)), body, out);
         }
@@ -74,10 +71,7 @@ impl Lost<'_> {
         tree: &crate::formats::YamlTree,
         out: &mut Answers<'_>,
     ) -> Result<(), Reason> {
-        let mut bytes = Vec::new();
-        view.bytes().read(file, &mut bytes)?;
-        view.work().draw(bytes.len() as u64)?;
-        let text = std::str::from_utf8(&bytes).map_err(|_encoding| Reason::NotText)?;
+        let text = view.read_text(file)?;
         let lines: Vec<_> = text.lines().collect();
         for node in &tree.nodes {
             view.work().draw(1)?;

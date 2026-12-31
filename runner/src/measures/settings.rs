@@ -1,4 +1,6 @@
 //! Settings and operational names that connect product files.
+mod early;
+mod keys;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -18,13 +20,17 @@ impl Unit for Settings {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == watch::ROW
+        row == watch::ROW || row == early::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-        watch::note(file, notes)
+        watch::note(file, notes)?;
+        keys::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[early::ROW], |rows| early::answer(view, rows));
         out.answer_due(&[watch::ROW], |rows| watch::answer(view, rows));
         Ok(())
     }
 }
+#[cfg(test)]
+mod early_tests;

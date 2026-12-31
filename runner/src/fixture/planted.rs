@@ -100,7 +100,7 @@ const CASES: &[(&str, Rows)] = &[
         "independent-review",
         "local-wait",
         "unknown-share"),
-    cases!("settings": "broken-watch"),
+    cases!("settings": "config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",

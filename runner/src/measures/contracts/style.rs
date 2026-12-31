@@ -47,13 +47,7 @@ fn operations<'a>(
 
 pub(super) fn conventions(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let bases = view.base_formats()?;
-    let change = view.change()?;
-    view.work().draw(change.files.len() as u64)?;
-    let moves: BTreeMap<_, _> = change
-        .files
-        .iter()
-        .filter_map(|file| Some((file.path.as_ref(), file.old_path.as_deref()?)))
-        .collect();
+    let moves = super::moves(view)?;
     let mut earlier = Vec::new();
     for (i, input) in bases.iter().enumerate() {
         let side = SideSet::base(i);

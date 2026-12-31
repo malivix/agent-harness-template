@@ -37,13 +37,7 @@ struct Scan {
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let change = view.change()?;
-    view.work().draw(change.files.len() as u64)?;
-    let moves: BTreeMap<_, _> = change
-        .files
-        .iter()
-        .filter_map(|file| Some((file.path.as_ref(), file.old_path.as_deref()?)))
-        .collect();
+    let moves = super::moves(view)?;
     let mut previous = Vec::new();
     for (i, input) in view.base_formats()?.iter().enumerate() {
         let mut counts = BTreeMap::new();

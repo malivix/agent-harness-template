@@ -1,0 +1,1 @@
+- public-operation-records: **Proposed.** Compare a build’s public operation list with a local OpenAPI document. Check recorded metrics, logs and traces separately. Count a shared installation only when explicitly declared. Leave missing evidence open.

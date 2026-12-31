@@ -6,6 +6,7 @@ use crate::formats::{Contract, ContractKind, Formats};
 
 mod changes;
 mod fakes;
+mod manifest;
 mod messages;
 mod style;
 #[cfg(test)]
@@ -22,7 +23,13 @@ impl Unit for Contracts {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            style::RULES | style::LEVEL | changes::ROW | messages::ROW | fakes::ROW
+            style::RULES
+                | style::LEVEL
+                | changes::ROW
+                | messages::ROW
+                | fakes::ROW
+                | manifest::DRIFT
+                | manifest::SIGNALS
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -33,6 +40,9 @@ impl Unit for Contracts {
             view.remaining(|v| messages::answer(v, a))
         });
         out.answer_due(&[fakes::ROW], |a| view.remaining(|v| fakes::answer(v, a)));
+        for row in [manifest::DRIFT, manifest::SIGNALS] {
+            out.answer_due(&[row], |a| view.remaining(|v| manifest::answer(v, a, row)));
+        }
         Ok(())
     }
 }
@@ -93,4 +103,16 @@ fn documents<'a>(
         result.push(spec);
     }
     Ok(result)
+}
+
+fn moves<'a>(
+    view: &View<'a>,
+) -> Result<std::collections::BTreeMap<&'a std::path::Path, &'a std::path::Path>, Reason> {
+    let change = view.change()?;
+    view.work().draw(change.files.len() as u64)?;
+    Ok(change
+        .files
+        .iter()
+        .filter_map(|file| Some((file.path.as_ref(), file.old_path.as_deref()?)))
+        .collect())
 }

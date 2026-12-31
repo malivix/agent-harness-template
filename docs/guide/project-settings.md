@@ -1248,3 +1248,27 @@ Run `harness verify measures` with an OpenAPI 3 document and test files in the p
 The check reads selected JSON replies in Python (responses, requests_mock and respx), TypeScript (nock and MSW) and Go (gock and httpmock). It matches the method and path, then chooses the exact response status before a status class or default. A documented error response uses its own schema. Hosts, server prefixes and query strings do not decide which operation to use.
 
 Use this as a prompt to review the test. The reader recognizes specific call spellings and simple types, required fields, string choices, closed objects, integer bounds and array lengths. It cannot verify runtime bindings. Aliases and wrappers can go unnoticed. An ambiguous operation or an expression in a recognized reply leaves a gap. The check runs no test code and makes no service requests.
+
+### Compare two public API descriptions
+
+A trusted build can write a tracked `*.operations.json` file for each public interface. Regenerate it with each relevant change. Use a project-relative path to an OpenAPI 3 document from the same revision. The language can be `rust`, `python`, `typescript` or `go`.
+
+```json
+{
+  "language": "python",
+  "contract": "openapi.json",
+  "prefix": "/v1",
+  "common": {"metrics": true, "logs": true},
+  "operations": [
+    {"method": "GET", "path": "/books/:id", "signals": {"traces": true}}
+  ]
+}
+```
+
+With `harness verify measures` the first check compares the list with the document in both directions. The example matches a declared GET on `/v1/books/{number}`. The prefix applies once to each listed path. Literal segments, method and trailing slash matter. Duplicate normalized paths for the same method leave a gap.
+
+The second check uses the same public operations. A true value under `common` covers the whole application. Otherwise record each signal on the operation. Use false for a known omission. Leave out an uncertain value so it stays unknown. The example covers all three signals.
+
+Use one list per language and contract. Keep its file name stable across revisions. Removing a list, changing the paired document or changing the language leaves a gap in the comparison. Use whole path segments for parameters. A segment such as `:id.json` needs a manual comparison.
+
+These comparisons describe only the supplied files. The runner cannot tell if a build regenerated the list, which operations the running program serves or whether monitoring events arrive. It does not start the build or contact a service.

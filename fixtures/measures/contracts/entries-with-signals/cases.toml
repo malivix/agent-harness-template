@@ -1,0 +1,135 @@
+[rust.fault]
+found = ["public.operations.json:1 187f51a474220aac-trace-7af8391f4b3d75c6 = 0"]
+[rust.fault.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[rust.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[rust.lookalike]
+[rust.lookalike.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[rust.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number"}],"common":{"logs":true,"metrics":true,"traces":true}}'
+
+[rust.beyond]
+found = ["public.operations.json:1 187f51a474220aac-trace-7af8391f4b3d75c6 = 0"]
+[rust.beyond.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[rust.beyond.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[rust.within]
+[rust.within.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[rust.within.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"rust","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+
+[python.fault]
+found = ["public.operations.json:1 41db1072e0564290-trace-7af8391f4b3d75c6 = 0"]
+[python.fault.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[python.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[python.lookalike]
+[python.lookalike.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[python.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number"}],"common":{"logs":true,"metrics":true,"traces":true}}'
+
+[python.beyond]
+found = ["public.operations.json:1 41db1072e0564290-trace-7af8391f4b3d75c6 = 0"]
+[python.beyond.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[python.beyond.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[python.within]
+[python.within.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[python.within.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"python","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+
+[go.fault]
+found = ["public.operations.json:1 ca902b681cc92958-trace-7af8391f4b3d75c6 = 0"]
+[go.fault.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[go.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[go.lookalike]
+[go.lookalike.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[go.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number"}],"common":{"logs":true,"metrics":true,"traces":true}}'
+
+[go.beyond]
+found = ["public.operations.json:1 ca902b681cc92958-trace-7af8391f4b3d75c6 = 0"]
+[go.beyond.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[go.beyond.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[go.within]
+[go.within.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[go.within.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"go","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+
+[typescript.fault]
+found = ["public.operations.json:1 adc969fc47b9ca39-trace-7af8391f4b3d75c6 = 0"]
+[typescript.fault.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[typescript.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[typescript.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number"}],"common":{"logs":true,"metrics":true,"traces":true}}'
+
+[typescript.beyond]
+found = ["public.operations.json:1 adc969fc47b9ca39-trace-7af8391f4b3d75c6 = 0"]
+[typescript.beyond.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[typescript.beyond.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":false}}]}'
+
+[typescript.within]
+[typescript.within.base]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'
+[typescript.within.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Books","version":"1"},"paths":{"/v1/books/{id}":{"get":{"responses":{"200":{"description":"ok"}}}}}}'
+"public.operations.json" = '{"contract":"openapi.json","prefix":"/v1","language":"typescript","operations":[{"method":"GET","path":"/books/:number","signals":{"logs":true,"metrics":true,"traces":true}}]}'

@@ -39,21 +39,21 @@ lookalike = "/orders/{id}/checkout as a noun; an old path unchanged"
 proof = "smoke"
 
 [code-spec-drift]
-name = "Code and specification drift"
+name = "Public build description and API specification disagree"
 area = "Services and API"
 claim = "absence"
 looks_at = "head"
 scope = "project"
-level = "medium"
+level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["formats", "base"]
-trust = "approximate: prefixes set at run time and generated routes are missed; unknown framework says unknown"
-computes = "Extract (method, normalised path) with a rule for each framework and joined router prefixes, set differences with the specification; O(files)."
+trust = "approximate: compares two supplied public descriptions, without inferring which operations the program serves"
+computes = "Compare a public operation list from the build with its OpenAPI document by method and normalized path, including any declared prefix."
 threshold = "no worse than merge base"
 unknown_when = "input unread"
-fault = "Route DELETE /users/{id} in code, not in the file"
+fault = "The public build describes an operation missing from the specification."
 lookalike = "/users/:id against /users/{userId}"
 proof = "judged"
 limit_test = "one case just beyond the limit and one just inside it"
@@ -98,7 +98,7 @@ proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [entries-with-signals]
-name = "Entry points with signals"
+name = "Public operations with recorded metrics, logs and traces"
 area = "Resilience, observability and operations"
 claim = "absence"
 looks_at = "head"
@@ -107,12 +107,12 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "links", "base"]
-trust = "heuristic: instrumentation from outside the code is unseen"
-computes = "For each route check in handler and middleware chain for a metric, a log and a trace call or a known auto-instrumentation; O(routes)."
+facts = ["formats", "base"]
+trust = "approximate: uses explicit build records, without checking runtime delivery"
+computes = "Check that each declared public operation has a metric, log and trace recorded locally or for the whole application."
 threshold = "no worse than merge base"
-unknown_when = "doubtful links"
-fault = "A route outside the instrumented router"
+unknown_when = "incomplete build records or a mismatch with the public specification"
+fault = "A public operation lost its recorded trace."
 lookalike = "A framework-wide middleware covers all"
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"

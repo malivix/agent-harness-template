@@ -4,15 +4,15 @@
 name = "Retry amplification"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
-limit = { kind = "declared" }
-run = "verify"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "literals", "links", "declared"]
-trust = "heuristic: links and retry defaults come from name tables; unseen layers such as a proxy lower it"
-computes = "Extract links with attempts=retries+1 from a client table and config, condense cycles, multiply loads in topological order; O(V+E)."
-threshold = "no worse than merge base; ask when RA>3 without a retry budget (our start value)"
+facts = ["declared", "base"]
+trust = "heuristic: counts all declared calls including optional ones and cannot see retries outside this model"
+computes = "For each entry, divide calls to each destination with retries by calls without retries. Sum all incoming paths and cap direct retries using the destination budget."
+threshold = "no worse than the merge base. Ask about more than three times the load without a destination budget"
 unknown_when = "nothing declared; doubtful links"
 fault = "Three layers with 3 retries each: 64"
 lookalike = "retries=0, or a retry budget"

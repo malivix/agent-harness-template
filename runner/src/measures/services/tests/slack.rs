@@ -99,3 +99,24 @@ fn a_new_waiting_pair_can_already_exceed_the_allowance() {
         Crossing::Beyond,
     );
 }
+
+#[test]
+fn retry_counts_exclude_the_initial_attempt() {
+    compare(
+        EXACT,
+        "timeout_ms=3000,retries=2,wait_ms=0",
+        -4000,
+        Crossing::Beyond,
+    );
+    for call in [
+        "timeout_ms=3000,tries=3,retries=1,wait_ms=0",
+        "timeout_ms=3000,tries=3,wait_ms=0,multiplicity=2",
+    ] {
+        let got = judged(
+            ROW,
+            &[(PATH, &source(call))],
+            Some(&[(PATH, &source(EXACT))]),
+        );
+        assert!(matches!(got.outcome, Outcome::Unknown { .. }), "{got:?}");
+    }
+}

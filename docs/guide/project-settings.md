@@ -1307,3 +1307,13 @@ The check reads static `.sql` files. Overlapping directories, missing files, uns
 The optional report shows the time left in milliseconds for each declared call that waits. Set `deadline_ms` on the calling service. A call such as `{ to = "stock", timeout_ms = 3000, tries = 3, wait_ms = 200 }` allows three attempts including the first and 200 milliseconds of total delay. A caller with 5,000 milliseconds has 4,200 milliseconds too little. The report marks a new call with a shortfall or an existing call whose time left went from zero or positive to negative. If all calls send messages without waiting, this check does not apply.
 
 Use `shared_deadline = true` only if the caller's deadline stops all attempts and delays. The time left then bottoms out at zero. For one attempt the wait defaults to zero. Missing waits for repeated attempts, duplicate synchronous calls to the same destination and unknown destinations leave the comparison open. These values describe settings. They do not measure actual response times.
+
+### How retries multiply calls
+
+Add `entry = true` to each service that can start a request. The optional report compares each starting service and destination separately. For example, on a chain of three calls, `retries = 3` on each link allows four attempts per call. The last service can receive 64 calls for each one it would receive without retries.
+
+Use `tries` for the total attempts or `retries` for additional attempts. If both appear they must agree. Set `multiplicity` for repeated invocations before retries. It defaults to one. The deadline check also accepts `retries`. It leaves repeated invocations open because their order is unknown.
+
+A destination may set `retry_budget` to cap additional attempts across all its callers for one starting request. This cap leaves the first attempt for every invocation intact, including invocations caused by earlier retries. When several paths reach one service, the report adds their calls before dividing by the total without retries. It compares the ratio with the same pair at each earlier revision.
+
+The calculation assumes every listed call happens, including optional calls and messages. A reachable cycle, unknown attempt count or excessive product leaves that part of the result open. The numbers describe a possible load under the declared settings. They do not measure traffic.

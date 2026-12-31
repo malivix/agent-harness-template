@@ -1,18 +1,18 @@
 //! Signed milliseconds per synchronous pair. No deployment assumptions.
-use super::{Answers, MeasureId, Model, Read, Reason, SideSet, View, Work};
+use super::pairs::{Capacity, Pairs, Reading};
+use super::{Answers, MeasureId, Model, Read, Reason, View, Work};
 use crate::config::declared::{DeadlineMode, Service, ServiceCall};
-use crate::engine::answer::{Amount, BaseValue, Place, Rests, Sides, Value};
-use std::collections::BTreeMap;
+use crate::engine::answer::{Amount, Place, Value};
 
 pub(super) const ROW: MeasureId = MeasureId("time-budget-inversion");
 
 fn slack(service: &Service, call: &ServiceCall) -> Read<Value> {
     let (Some(deadline), Some(timeout), Some(tries)) =
-        (service.deadline_ms, call.timeout_ms, call.tries)
+        (service.deadline_ms, call.timeout_ms, call.attempts())
     else {
         return Err(Reason::NothingDeclared);
     };
-    if deadline == 0 || timeout == 0 || tries == 0 {
+    if deadline == 0 || timeout == 0 || call.multiplicity.unwrap_or(1) != 1 {
         return Err(Reason::UnknownForm);
     }
     let wait = match (tries, call.wait_ms) {
@@ -36,64 +36,36 @@ fn slack(service: &Service, call: &ServiceCall) -> Read<Value> {
     Ok(Value::exact(Amount::Number(if ms < 0 { -n } else { n })))
 }
 
-type Links = BTreeMap<(String, String), (Place, Read<Value>)>;
-
-fn links(model: &Model, work: &Work) -> Read<Links> {
-    let mut links = Links::new();
+fn links(model: &Model, work: &Work, capacity: &mut Capacity) -> Read<Pairs> {
+    let mut links = Pairs::new();
     for (id, caller) in (0u32..).zip(&model.services) {
         work.draw(1 + caller.calls.len() as u64)?;
         for call in &caller.calls {
             if call.asynchronous {
                 continue;
             }
+            capacity.take()?;
             let key = (caller.name.clone(), call.to.clone());
             let result = if model.by_name.contains_key(&call.to) {
                 slack(caller, call)
             } else {
                 Err(Reason::UnclearLink)
             };
-            let place = Place::lines(&model.path, super::LineRange::one(model.lines[id as usize]));
+            let place = Place::lines(&model.path, super::LineRange::one(model.lines[id as usize]))
+                .named(&format!("{}->{} slack ms", caller.name, call.to));
             links
                 .entry(key)
-                .and_modify(|pair| pair.1 = Err(Reason::UnclearLink))
-                .or_insert((place, result));
+                .and_modify(|pair| pair.result = Err(Reason::UnclearLink))
+                .or_insert(Reading {
+                    place,
+                    result,
+                    note: None,
+                });
         }
     }
     Ok(links)
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Read<()> {
-    let mut bases = Vec::new();
-    for (i, d) in view.base_declared()?.iter().enumerate() {
-        if d.services.is_empty() {
-            bases.push(Links::new());
-            continue;
-        }
-        let old = Model::read(view, out, ROW, SideSet::base(i))?;
-        bases.push(links(&old, view.work())?);
-    }
-    let head = Model::read(view, out, ROW, SideSet::HEAD)?;
-    let now = links(&head, view.work())?;
-    out.looked(ROW, now.len() as u64);
-    for (key, (place, result)) in now {
-        view.work().draw(1 + bases.len() as u64)?;
-        let value = match result {
-            Ok(value) => value,
-            Err(reason) => {
-                out.unresolved_item(ROW, place.gap(reason));
-                continue;
-            }
-        };
-        let mut sides = Sides::head(value);
-        for older in &bases {
-            sides.bases.push(match older.get(&key) {
-                Some((_, Ok(previous))) => BaseValue::same(*previous),
-                Some((_, Err(reason))) => BaseValue::Unknown(*reason),
-                None => BaseValue::Absent,
-            });
-        }
-        let label = format!("{}->{} slack ms", key.0, key.1);
-        out.value(ROW, place.named(&label), sides, Rests::OnPlace);
-    }
-    Ok(())
+    super::pairs::answer(view, out, ROW, links)
 }

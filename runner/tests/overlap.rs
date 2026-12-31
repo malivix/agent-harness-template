@@ -258,13 +258,23 @@ mod tests {
 
     #[test]
     fn at_most_four_programs_run_at_once() {
-        let count = "mkdir -p .harness/on/$0; ls .harness/on | wc -l >> .harness/counts; \
-                     sleep 0.4; rmdir .harness/on/$0";
+        // A busy machine can start the fourth program after the first would
+        // have left. Record the count that releases the first four, then keep
+        // the observation window open for any fifth or sixth program.
+        let count = concat!(
+            "set -e; mkdir -p .harness/on/$0; tries=0; ",
+            "while :; do set -- .harness/on/*; ",
+            "if [ \"$#\" -ge 4 ]; then mkdir -p .harness/ready; break; fi; ",
+            "[ ! -d .harness/ready ] || break; tries=$((tries+1)); ",
+            "[ \"$tries\" -le 200 ] || exit 1; sleep 0.05; done; ",
+            "echo \"$#\" >> .harness/counts; sleep 0.4; rmdir .harness/on/$0",
+        );
         let ids = ["a", "b", "c", "d", "e", "f"];
         let root = project(&ids.map(|id| (id, count, PARALLEL)));
         let text = verify(&root, &ids);
         assert!(text.contains("verify passed: 6 checks in "), "{text}");
         let counts = read(&root, ".harness/counts");
+        assert_eq!(counts.lines().count(), ids.len(), "{counts}");
         let most = counts
             .lines()
             .map(|line| line.trim().parse::<usize>().unwrap())

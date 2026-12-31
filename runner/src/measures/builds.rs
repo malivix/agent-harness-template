@@ -17,9 +17,10 @@ impl Unit for Builds {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, SIZE | SCRIPT)
+        matches!(row, SIZE | SCRIPT | targets::ROW)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[targets::ROW], |out| targets::measure(view, out));
         for row in [SIZE, SCRIPT] {
             out.answer_due(&[row], |out| measure(row, view, out));
         }
@@ -193,5 +194,7 @@ fn sizes(fact: &EvidenceFact, bases: usize) -> Result<(u64, Vec<u64>), Reason> {
     Ok((bytes(fact.value)?, previous))
 }
 
+mod targets;
 #[cfg(test)]
 mod tests;
+pub(crate) use targets::target_items;

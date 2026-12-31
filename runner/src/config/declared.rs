@@ -3,6 +3,7 @@
 mod allowed;
 mod ban;
 mod base;
+mod build_target;
 mod contrast;
 mod critical_function;
 mod data_rule;
@@ -22,6 +23,7 @@ mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
+pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
@@ -99,6 +101,9 @@ pub struct Declared {
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,
+    /// Compiler targets and the options allowed on each.
+    #[serde(rename = "build_target")]
+    pub build_targets: Vec<BuildTarget>,
     /// Numbers that rows must keep.
     #[serde(rename = "limit")]
     pub limits: Vec<DeclaredLimit>,

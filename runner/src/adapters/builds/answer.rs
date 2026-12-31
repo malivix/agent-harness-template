@@ -1,9 +1,9 @@
-//! Answer one item for each declared budget. Only the runner sees the limit.
+//! Answer each requested build comparison. The runner decides which changes matter.
 use super::{
     Adapter, Builds, Evidence, EvidenceFact, HarnessError, LeftOut, Path, ROW, Reason, Records,
     Request, Room, Sizes, directory, load, project_root,
 };
-use super::{SCRIPT, scripts};
+use super::{SCRIPT, TARGETS, scripts, targets};
 use crate::git;
 
 type Reader = fn(&Path, &str, &[String]) -> Result<Records, Reason>;
@@ -57,7 +57,7 @@ fn fact(row: &str, item: &str, name: &str, (now, before): &Sizes) -> Result<Evid
         } else {
             None
         },
-        unit: Some("bytes".into()),
+        unit: Some(if row == TARGETS { "failed" } else { "bytes" }.into()),
         text,
         tries: None,
         path: None,
@@ -111,7 +111,11 @@ impl Adapter for Builds {
     }
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
         let mut answer = Evidence::begin(request, "artifacts", "1");
-        for (row, read) in [(ROW, load as Reader), (SCRIPT, scripts::load as Reader)] {
+        for (row, read) in [
+            (ROW, load as Reader),
+            (SCRIPT, scripts::load as Reader),
+            (TARGETS, targets::load as Reader),
+        ] {
             respond(request, row, read, &mut answer);
         }
         Ok(answer)

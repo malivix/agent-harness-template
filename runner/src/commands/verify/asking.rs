@@ -50,6 +50,22 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
     }
 }
 
+fn build_items(bases: &[crate::config::declared::Declared], row: MeasureId) -> Vec<String> {
+    if row.0 == "builds-per-target" {
+        return crate::measures::target_items(bases);
+    }
+    crate::measures::budgets(bases, row).map_or_else(
+        |_reason| Vec::new(),
+        |limits| {
+            limits
+                .into_iter()
+                .filter(|(_, l)| l.is_ok())
+                .map(|(name, _)| name.to_owned())
+                .collect()
+        },
+    )
+}
+
 fn requested_rows(
     project: &crate::checks::ProjectFacts,
     adapter: &str,
@@ -57,14 +73,23 @@ fn requested_rows(
 ) -> Vec<MeasureId> {
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
-        let declares = |d: &crate::config::declared::Declared| d.limits.iter().any(|l| l.row == id);
+        let declares = |d: &crate::config::declared::Declared| {
+            if id == "builds-per-target" {
+                !d.build_targets.is_empty()
+            } else {
+                d.limits.iter().any(|l| l.row == id)
+            }
+        };
         project
             .base_declared
             .as_ref()
             .is_ok_and(|bases| bases.iter().any(declares))
             || project.declared.as_ref().is_ok_and(declares)
     };
-    let specific = adapter == "builds" && (selected("shipped-size") || selected("script-size"));
+    let specific = adapter == "builds"
+        && rows
+            .clone()
+            .any(|row| row.unit.0 == adapter && row.is_built() && selected(row.id.0));
     let is_asked = |row: &&Row| {
         row.unit.0 == adapter
             && run::is_due(row, when)
@@ -107,21 +132,8 @@ pub(super) fn ask<'a>(
     };
     let items = |row: &MeasureId| {
         if adapter == "builds" {
-            let keys = project
-                .base_declared
-                .as_deref()
-                .map_err(|why| *why)
-                .and_then(|bases| crate::measures::budgets(bases, *row))
-                .map_or_else(
-                    |_reason| Vec::new(),
-                    |limits| {
-                        limits
-                            .into_iter()
-                            .filter(|(_, l)| l.is_ok())
-                            .map(|(name, _)| name.to_owned())
-                            .collect()
-                    },
-                );
+            let bases = project.base_declared.as_deref().unwrap_or_default();
+            let keys = build_items(bases, *row);
             return (row.0.to_owned(), keys);
         }
         if let Some(read) = packages {

@@ -630,3 +630,47 @@ uv run --offline --no-project --python 3.13 python -I /trusted/tools/script_size
 The exporter follows static JavaScript imports. Shared files count once per page. Each file is compressed separately with `gzip -9 -n -c`. Dynamic imports, CSS and images are outside this comparison. An unsupported static reference, missing output or ambiguous entry leaves the page open. An interrupted export leaves a marker that blocks reuse of the previous report. Rerun the exporter after fixing the build.
 
 The local `scripts.json` records file names, digests, lengths and page membership. The runner compares those receipts for matching settings. It does not rebuild or run the scripts. The check cannot establish what a browser loaded at runtime.
+
+## Check the builds for each target
+
+Add one entry per project and target to `harness/declared.toml`. List only the options that belong on that target.
+
+```toml
+[[build_target]]
+manifest = "Cargo.toml"
+target = "aarch64-apple-darwin"
+options = ["fast", "trace"]
+```
+
+This checks four builds. The helper tries no features, each feature alone and both together. With more features the last build includes all of them. It skips duplicates. Use `go.mod` for Go build tags or `package.json` for TypeScript compiler options. Each project must have a readable manifest on both sides. A target first counts when it appears in the common history of the two branches. If the best merge bases disagree, only their shared combinations run. The others stay open.
+
+Use a trusted copy of [the Python helper](../../tools/target_builds.py) with Python 3.11 or newer in a separate build job. Supply a function that knows the project and builds exactly the requested revision. Keep projects isolated from credentials and the report directory. For example, this function checks a single Rust library with no dependencies. The build job supplies a fresh working directory containing the requested revision's `lib.rs` and a pinned compiler on its path.
+
+```python
+import re
+import subprocess
+from target_builds import Result, export
+
+def check(job):
+    if (job.manifest != "Cargo.toml" or job.target != "aarch64-apple-darwin"
+            or not set(job.options) <= {"fast", "trace"}):
+        return Result("rustc", "", [], "unavailable")
+    settings = ["--edition=2024", "--crate-type=lib", "--emit=metadata"]
+    flags = [part for name in job.options for part in ("--cfg", f'feature="{name}"')]
+    with fresh_source(job.revision) as folder:
+        version = subprocess.check_output(["rustc", "--version"], text=True).split()[1]
+        run = subprocess.run(
+            ["rustc", *settings, "--target", job.target, *flags, "lib.rs"],
+            cwd=folder, capture_output=True, timeout=60,
+        )
+    outcome = "passed" if run.returncode == 0 else "error"
+    if run.returncode == 1 and re.search(rb"error\[E\d+\]", run.stderr):
+        outcome = "failed"
+    return Result("rustc", version, settings, outcome)
+
+export(builds, head, bases, check)
+```
+
+The example assumes the named target is installed. Implement `fresh_source` in the build service. Pass the clean checkout's full commit ID as `head`. Map every best merge base's full ID to the original bytes of its `harness/declared.toml` in `bases`. Use the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds` as `builds`. For other projects use the appropriate compiler name (`rustc`, `go` or `tsc`), its numeric version and the same ordered list of settings on each side. Leave the target and options out of that list. Check the toolchain first and distinguish compiler rejections from missing tools and incomplete runs. The runner relies on this job to report the commands and outcomes truthfully.
+
+Run `harness verify builds measures` in the clean checkout. It reads `targets.json` without executing project commands. The runner calls a failure new only if every base passed. The profile keeps older failures. Missing results, conflicting declarations and different compiler versions or settings leave the comparison open. A conflicting target does not prevent other valid targets from running. An interrupted export leaves `targets.pending` until the next successful export.

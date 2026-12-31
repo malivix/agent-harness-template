@@ -151,17 +151,10 @@ fn check_outputs(builds: &[Build]) -> Result<(), Reason> {
     Ok(())
 }
 
-fn ready(root: &Path) -> Result<(), Reason> {
-    match root.join("scripts.pending").symlink_metadata() {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        _ => Err(Reason::NotRecorded),
-    }
-}
-
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    ready(root)?;
+    super::ready(root, "scripts.pending")?;
     let report: Report = receipt(root, "scripts.json")?;
-    ready(root)?;
+    super::ready(root, "scripts.pending")?;
     revisions(head, bases, &report.head, &report.bases)?;
     if report.format != 1 || !report.complete {
         return Err(BAD);

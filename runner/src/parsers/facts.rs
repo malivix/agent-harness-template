@@ -107,7 +107,9 @@ fn result_with(
     names.extend(evidence.left_out.iter().map(|item| &*item.row));
     names.sort_unstable();
     names.dedup();
+    let mut done = 0;
     for name in names {
+        let start = output.unread.len();
         let row = catalog.find(name);
         let judged = row.ok_or(Reason::NotBuilt).and_then(&judge);
         match judged {
@@ -117,14 +119,52 @@ fn result_with(
             }
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
+        let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
+        done += if name == "builds-per-target" {
+            checked_targets(items, evidence, &mut output.unread, start)
+        } else {
+            items.len()
+        };
     }
     // Several rows can wait for one report.
     let mut seen = BTreeSet::new();
     output.unread.retain(|gap| seen.insert(gap.clone()));
-    let done: usize = evidence.done.values().map(Vec::len).sum();
     output.examined = done as u64;
     output.expected = Some((done + output.unread.len()) as u64);
     output
+}
+
+// A receipt can exist for an unreadable manifest. Its item is already a
+// gap. If the entire row was rejected, none of its receipts earn credit.
+fn checked_targets(
+    items: &[String],
+    evidence: &Evidence,
+    gaps: &mut Vec<Gap>,
+    start: usize,
+) -> usize {
+    let missing = &gaps[start..];
+    if let Some(whole) = missing.iter().find(|g| g.path.as_os_str().is_empty()) {
+        let why = whole.reason;
+        let mut keys: std::collections::BTreeMap<_, _> =
+            items.iter().map(|name| (name.as_str(), why)).collect();
+        for left in evidence.left_out_of("builds-per-target") {
+            if left.item != crate::adapters::LeftOut::WHOLE_ROW {
+                keys.insert(&left.item, left.reason());
+            }
+        }
+        if !keys.is_empty() {
+            gaps.truncate(start);
+            gaps.extend(keys.into_iter().map(|(name, reason)| {
+                Gap::file(&std::sync::Arc::from(std::path::Path::new(name)), reason)
+            }));
+        }
+        return 0;
+    }
+    let open: BTreeSet<_> = missing.iter().filter_map(|gap| gap.path.to_str()).collect();
+    items
+        .iter()
+        .filter(|name| !open.contains(name.as_str()))
+        .count()
 }
 
 /// Why nobody can compare a value.

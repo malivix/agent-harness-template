@@ -5,14 +5,23 @@ use crate::exit::HarnessError;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+fn ready(root: &Path, marker: &str) -> Result<(), Reason> {
+    match root.join(marker).symlink_metadata() {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(Reason::NotRecorded),
+    }
+}
+
 mod answer;
 mod scripts;
+mod targets;
 #[cfg(test)]
 mod tests;
 
 pub(super) const ADAPTER: Builds = Builds;
 #[derive(Debug)]
 pub(super) struct Builds;
+const TARGETS: &str = "builds-per-target";
 const SCRIPT: &str = "script-size";
 const ROW: &str = "shipped-size";
 const BAD: Reason = Reason::UnknownForm;

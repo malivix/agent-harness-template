@@ -60,12 +60,13 @@ proof = "rig"
 name = "Builds for each target and option"
 area = "Build and CI"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "go", "typescript"]
-facts = ["formats", "declared"]
+facts = ["formats", "declared", "base", "evidence"]
 trust = "exact: for the pairs run; missing toolchain is unknown"
 computes = "Compiler check for each declared (target, options) pair, options each alone, none and all; one check each."
 threshold = "0"

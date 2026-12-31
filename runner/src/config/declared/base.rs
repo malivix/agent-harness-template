@@ -69,6 +69,7 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            build_targets: targets(self.build_targets, bases),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
                 own_limits,
@@ -89,6 +90,15 @@ impl Declared {
             allowed: in_each(bases, |of| &of.allowed),
         }
     }
+}
+
+fn targets(head: Vec<super::BuildTarget>, bases: &[Declared]) -> Vec<super::BuildTarget> {
+    counted(
+        head,
+        bases,
+        |d| &d.build_targets,
+        |v| [&v.manifest, &v.target],
+    )
 }
 
 fn shared_policy(bases: &[Declared]) -> Vec<String> {

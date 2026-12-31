@@ -395,3 +395,80 @@ fn licence_conflicts_with_uncertain_history_remain_named_gaps() {
     );
     assert_eq!(output.unread[0].reason, Reason::UnclearLink);
 }
+
+#[test]
+fn an_unreadable_target_is_one_gap_and_no_completed_build() {
+    let name = "builds-per-target";
+    let key = "lib/go.mod@linux-arm64[]";
+    let catalog = Catalog::load().unwrap();
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    evidence.done.insert(name.into(), vec![key.into()]);
+    let gap = crate::engine::answer::Gap::file(
+        &std::sync::Arc::from(std::path::Path::new(key)),
+        Reason::Unreadable,
+    );
+    let output = super::result_with(&evidence, &catalog, "quality", |row| {
+        let unit = UNITS.iter().find(|e| e.unit.name() == row.unit).unwrap();
+        let mut result = Case::default().judge(
+            row,
+            unit.unit,
+            Beside {
+                evidence: Some(&evidence),
+                ..Beside::NOTHING
+            },
+        )?;
+        result.outcome = Outcome::Unknown {
+            why: vec![Reason::Unreadable],
+            open: vec![gap.clone()],
+            origin: crate::engine::answer::Origin::Fresh,
+        };
+        Ok(result)
+    });
+    assert_eq!((output.examined, output.expected), (0, Some(1)));
+    assert_eq!(output.unread, [gap]);
+}
+
+#[test]
+fn a_rejected_row_cannot_keep_credit_for_its_reported_builds() {
+    let name = "builds-per-target";
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    evidence.done.insert(
+        name.into(),
+        vec![
+            "lib/go.mod@linux-arm64[]".into(),
+            "lib/go.mod@linux-arm64[fast]".into(),
+        ],
+    );
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    assert_eq!(output.unread.len(), 2);
+    let absent = "lib/go.mod@linux-arm64[trace]";
+    evidence.left_out.push(crate::adapters::LeftOut::new(
+        name,
+        absent,
+        Reason::ToolAbsent,
+    ));
+    let mixed = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((mixed.examined, mixed.expected), (0, Some(3)));
+    assert!(
+        mixed
+            .unread
+            .iter()
+            .any(|g| g.path.ends_with(absent) && g.reason == Reason::ToolAbsent)
+    );
+}

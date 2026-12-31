@@ -53,3 +53,11 @@ level = "medium"
 experiment = "X17"
 shown = "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
 date = "2026-12-31"
+
+# Independent Rust, Go and TypeScript combinations on Apple silicon and Linux.
+# See docs/research/target-builds.md for the scope of the comparison.
+[builds-per-target]
+level = "medium"
+experiment = "X17"
+shown = "15 of 15 faults found in every repetition, 0 of 60 false across 12 controls per system"
+date = "2026-12-31"

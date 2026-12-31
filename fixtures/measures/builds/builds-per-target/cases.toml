@@ -1,0 +1,16 @@
+[any.fault]
+items = ["lib/go.mod@linux-arm64[]", "lib/go.mod@linux-arm64[trace]"]
+found = ["lib/go.mod@linux-arm64[trace] = 1"]
+[any.fault.both]
+"lib/go.mod" = "module example.org/app\n\ngo 1.24\n"
+"harness/declared.toml" = "[[build_target]]\nmanifest='lib/go.mod'\ntarget='linux-arm64'\noptions=['trace']\n"
+[any.fault.files]
+"example/targets.json" = '{"format":1,"producer":"target-builds/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":[]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"},{"revision":"head","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":["trace"]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"failed"},{"revision":"base","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":[]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"},{"revision":"base","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":["trace"]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"}]}'
+
+[any.lookalike]
+items = ["lib/go.mod@linux-arm64[]", "lib/go.mod@linux-arm64[trace]"]
+[any.lookalike.both]
+"lib/go.mod" = "module example.org/app\n\ngo 1.24\n"
+"harness/declared.toml" = "[[build_target]]\nmanifest='lib/go.mod'\ntarget='linux-arm64'\noptions=['trace']\n"
+[any.lookalike.files]
+"example/targets.json" = '{"format":1,"producer":"target-builds/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":[]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"},{"revision":"head","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":["trace"]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"},{"revision":"base","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":[]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"},{"revision":"base","build":{"manifest":"lib/go.mod","target":"linux-arm64","options":["trace"]},"compiler":"go","version":"1.27.5","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"passed"}]}'

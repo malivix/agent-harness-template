@@ -84,7 +84,7 @@ looks_at = "head"
 scope = "users"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["literals", "links", "tree", "imports", "base"]
 trust = "heuristic: equal literals need not mean the same thing; order, timing, value and identity are not computable here"

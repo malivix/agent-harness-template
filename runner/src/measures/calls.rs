@@ -6,6 +6,7 @@ mod density;
 mod flow;
 mod forward;
 mod glass;
+mod meaning;
 mod options;
 mod parameters;
 mod series;
@@ -42,6 +43,7 @@ impl Unit for Calls {
             || row == density::ROW
             || row == series::ROW
             || row == forward::ROW
+            || row == meaning::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)?;
@@ -49,7 +51,8 @@ impl Unit for Calls {
         flow::note(file, notes)?;
         density::note(file, notes)?;
         series::note(file, notes)?;
-        forward::note(file, notes)
+        forward::note(file, notes)?;
+        meaning::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
@@ -63,6 +66,7 @@ impl Unit for Calls {
         out.answer_due(&[density::ROW], |rows| density::answer(view, rows));
         out.answer_due(&[series::ROW], |rows| series::answer(view, rows));
         out.answer_due(&[forward::ROW], |rows| forward::answer(view, rows));
+        out.answer_due(&[meaning::ROW], |rows| meaning::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }
@@ -167,6 +171,14 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         }
     }
     Ok(())
+}
+
+/// A known match wins. A missing match needs complete evidence about the target.
+fn at_base(known: BaseMatch, open: Option<&Gap>) -> BaseMatch {
+    match (known, open) {
+        (BaseMatch::NotThere, Some(gap)) => BaseMatch::NotKnown(gap.clone()),
+        (other, _) => other,
+    }
 }
 
 fn touches(view: &View<'_>, key: &Key, lines: Option<LineRange>) -> bool {

@@ -1,0 +1,1 @@
+- connascence: **Proposed.** Ask whether two folders rely on the same value, format, constant table or argument order. Show the locations and keep literal contents private. Use a single reference folder per convention so a widely repeated value does not create every possible pair.

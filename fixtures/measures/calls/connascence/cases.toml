@@ -1,0 +1,65 @@
+# A repeated comparison across folders and a common percentage.
+
+[rust.fault]
+found = ["two/check.rs:1 = 1"]
+[rust.fault.base]
+"one/read.rs" = "fn ok(code:i32)->bool { code == 7421 }"
+[rust.fault.files]
+"one/read.rs" = "fn ok(code:i32)->bool { code == 7421 }"
+"two/check.rs" = "fn ok(code:i32)->bool { code == 7421 }"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"one/read.rs" = "fn ok(code:i32)->bool { code == 100 }"
+[rust.lookalike.files]
+"one/read.rs" = "fn ok(code:i32)->bool { code == 100 }"
+"two/check.rs" = "fn ok(code:i32)->bool { code == 100 }"
+
+[python.fault]
+found = ["two/check.py:1 = 1"]
+[python.fault.base]
+"one/read.py" = "def ok(code): return code == 7421"
+[python.fault.files]
+"one/read.py" = "def ok(code): return code == 7421"
+"two/check.py" = "def ok(code): return code == 7421"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"one/read.py" = "def ok(code): return code == 100"
+[python.lookalike.files]
+"one/read.py" = "def ok(code): return code == 100"
+"two/check.py" = "def ok(code): return code == 100"
+
+[typescript.fault]
+found = ["two/check.ts:1 = 1"]
+[typescript.fault.base]
+"one/read.ts" = "export function ok(code:number) { return code === 7421; }"
+[typescript.fault.files]
+"one/read.ts" = "export function ok(code:number) { return code === 7421; }"
+"two/check.ts" = "export function ok(code:number) { return code === 7421; }"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"one/read.ts" = "export function ok(code:number) { return code === 100; }"
+[typescript.lookalike.files]
+"one/read.ts" = "export function ok(code:number) { return code === 100; }"
+"two/check.ts" = "export function ok(code:number) { return code === 100; }"
+
+[go.fault]
+found = ["two/check.go:2 = 1"]
+[go.fault.base]
+"one/read.go" = "package app\nfunc Ok(code int)bool{return code == 7421}"
+[go.fault.files]
+"one/read.go" = "package app\nfunc Ok(code int)bool{return code == 7421}"
+"two/check.go" = "package app\nfunc Ok(code int)bool{return code == 7421}"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"one/read.go" = "package app\nfunc Ok(code int)bool{return code == 100}"
+[go.lookalike.files]
+"one/read.go" = "package app\nfunc Ok(code int)bool{return code == 100}"
+"two/check.go" = "package app\nfunc Ok(code int)bool{return code == 100}"

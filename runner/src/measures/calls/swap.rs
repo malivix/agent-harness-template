@@ -1,8 +1,7 @@
 //! Compare positional names with the signature at the other end of the call.
 use super::{
-    Answers, Arc, BaseMatch, FileRecord, Finding, Function, FunctionFlags, Gap, HashMap, HashSet,
-    LineRange, Link, MeasureId, NameId, Path, PathClass, Place, Project, Reason, RowRef, View,
-    Work, changed,
+    Answers, Arc, FileRecord, Finding, Function, FunctionFlags, Gap, HashMap, HashSet, LineRange,
+    Link, MeasureId, NameId, Path, PathClass, Place, Project, Reason, RowRef, View, Work, changed,
 };
 use crate::engine::facts::{Argument, ParameterKind, ValueForm};
 use crate::measures::word_list::words_of;
@@ -293,12 +292,8 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     for (key, mut hit) in now.hits {
         for (pool, open) in &mut previous {
-            let known = pool.take(&key);
-            let result = match (known, open.get(&key.target)) {
-                (BaseMatch::NotThere, Some(gap)) => BaseMatch::NotKnown(gap.clone()),
-                (other, _) => other,
-            };
-            hit.at_base.push(result);
+            hit.at_base
+                .push(super::at_base(pool.take(&key), open.get(&key.target)));
         }
         out.finding(ROW, hit);
     }

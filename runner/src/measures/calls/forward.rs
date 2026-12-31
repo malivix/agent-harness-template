@@ -2,9 +2,9 @@
 mod index;
 mod syntax;
 use super::{
-    Answers, Arc, BaseMatch, FileRecord, FileText, Finding, FunctionFlags, Gap, HashMap, HashSet,
-    Link, MeasureId, NAME, NameId, Notes, Path, PathClass, Place, Project, Reason, RowRef, View,
-    Work, changed,
+    Answers, Arc, FileRecord, FileText, Finding, FunctionFlags, Gap, HashMap, HashSet, Link,
+    MeasureId, NAME, NameId, Notes, Path, PathClass, Place, Project, Reason, RowRef, View, Work,
+    changed,
 };
 use crate::engine::facts::{ItemKind, SourceLanguage, TypeForm};
 use crate::measures::shape::functions;
@@ -216,11 +216,8 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     for (key, mut hit) in now.hits {
         for (pool, open) in &mut previous {
-            let result = match (pool.take(&key), open.get(&key)) {
-                (BaseMatch::NotThere, Some(gap)) => BaseMatch::NotKnown(gap.clone()),
-                (matched, _) => matched,
-            };
-            hit.at_base.push(result);
+            hit.at_base
+                .push(super::at_base(pool.take(&key), open.get(&key)));
         }
         out.finding(ROW, hit);
     }

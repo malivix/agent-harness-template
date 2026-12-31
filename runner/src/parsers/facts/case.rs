@@ -263,8 +263,14 @@ impl Case {
         };
         let mut mutants = MutantReport::new(String::new(), ReportScope::Change);
         mutants.mutants.clone_from(&self.mutants);
+        let (values, runs) = self
+            .runs
+            .iter()
+            .flat_map(CaseRun::entries)
+            .partition(|entry| entry.kind == "value");
         PastRuns {
-            runs: self.runs.iter().flat_map(CaseRun::entries).collect(),
+            runs,
+            values: Ok(values),
             damaged: self.damaged,
             states: self.states.clone(),
             reviews: self.reviews.clone(),

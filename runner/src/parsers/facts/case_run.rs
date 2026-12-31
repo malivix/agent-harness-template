@@ -19,6 +19,9 @@ pub struct CaseRun {
     /// The time of each step that ran.
     #[serde(default)]
     pub step_ms: Vec<(String, u64)>,
+    /// Saved scheduled values to compare with the current measurement.
+    #[serde(default)]
+    pub values: Vec<(String, String, serde_json::Value)>,
     /// The Git tree of the files.
     pub tree: Option<String>,
     /// The session that started it.
@@ -35,7 +38,12 @@ fn one() -> usize {
 
 impl CaseRun {
     pub(super) fn entries(&self) -> impl Iterator<Item = Entry> {
-        let mut entry = Entry::new("run", "fast", Class::Run, 0);
+        let mut entry = if self.values.is_empty() {
+            Entry::new("run", "fast", Class::Run, 0)
+        } else {
+            Entry::new("value", "scheduled", Class::Run, 0)
+        };
+        entry.values.clone_from(&self.values);
         entry.wall_ms = self.wall_ms;
         entry.steps.clone_from(&self.steps);
         entry.step_ms.clone_from(&self.step_ms);

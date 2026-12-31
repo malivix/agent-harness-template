@@ -27,9 +27,9 @@ looks_at = "head"
 scope = "users"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "base"]
+facts = ["formats", "base", "change"]
 trust = "heuristic: word lists for verbs in English"
 computes = "Rule table over each new operation (verb in path, GET with body, missing 4xx); O(operations)."
 threshold = "no new violation on new endpoints; old ones stay, since a repair is a breaking change"

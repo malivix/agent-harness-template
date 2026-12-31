@@ -1181,3 +1181,15 @@ An `Inventory` is an authenticated comparison from the same observation. It must
 Supply an empty tuple of tickets unless a separate service authenticates a current ticket. Each `Ticket` names the revision, step, `source_digest(sample)` and the exact change string from `observe(sample)`. Never treat an annotation in the proposed configuration as a ticket. The runner reports one finding per unticketed resource. Use `identity` from the saved plan helper in the trusted service to locate it.
 
 See [the local trial and its limits](../research/refresh.md).
+
+## Review an OpenAPI document
+
+Run `harness verify measures` to check an OpenAPI 3 document such as `openapi.yaml`. The runner reads the file locally. It makes no requests to the described service.
+
+For a new operation, the report points out a GET with a request body, a missing 4xx response, or a path segment that starts with a familiar action such as `createOrder`. A status such as `404` or the range `4XX` documents a client error. The word list can miss a verb or mistake a noun for a verb. The check compares methods and paths with the earlier document. Renaming a parameter from `{code}` to `{id}` leaves the operation unchanged.
+
+A separate level describes each document. One path starts at 0. More than one path gives level 1. More than one of GET, POST, PUT, PATCH and DELETE gives level 2 when the preceding condition holds. A GET with a body does not count towards this step. Adding a declared response link gives level 3. This checklist cannot establish whether the methods or links do what a client expects.
+
+The level carries no pass or fail mark. With twenty earlier recorded levels for the same file, the report shows the difference from their mean. Only full scheduled runs save readings to this history. A missing earlier document or an unread reference can leave a comparison open.
+
+The reader treats ambiguous link targets as unknown. Even quoted IDs such as `"7"` or `"true"` may be indistinguishable from numbers or Boolean values after parsing.

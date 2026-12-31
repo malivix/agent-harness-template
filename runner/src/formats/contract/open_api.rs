@@ -42,6 +42,11 @@ pub(super) fn read(
     }
     for (key, before) in [("paths", ""), ("webhooks", "webhook ")] {
         let paths = view.child(0, key).into_iter();
+        if let Some(node) = view.child(0, key)
+            && view.text(node).is_some()
+        {
+            reader.schemas.unknown.push(node);
+        }
         for path in paths.flat_map(|paths| view.children(paths)) {
             if !view.key(path).starts_with("x-") {
                 reader.path(path, before)?;
@@ -74,6 +79,9 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn path(&mut self, path: usize, before: &str) -> Result<(), Reason> {
         let view = self.view;
+        if view.text(path).is_some() {
+            self.schemas.unknown.push(path);
+        }
         let shared = view.child(path, "parameters");
         for child in view.children(path) {
             let key = view.key(child);
@@ -100,6 +108,13 @@ impl Reader<'_> {
             outputs: Vec::new(),
             line: view.line(node),
         };
+        if view.text(node).is_some()
+            || view
+                .child(node, "responses")
+                .is_none_or(|n| view.text(n).is_some())
+        {
+            self.schemas.unknown.push(node);
+        }
         // Those of the operation come first and win over those of the path.
         let own = view.child(node, "parameters");
         let mut known = HashSet::new();
@@ -167,6 +182,12 @@ impl Reader<'_> {
             return Ok(());
         };
         let is_needed = view.text_of(target, "required") == Some("true");
+        if view
+            .child(target, "content")
+            .is_none_or(|n| view.children(n).next().is_none())
+        {
+            self.schemas.unknown.push(node);
+        }
         let content = view.child(target, "content").into_iter();
         for media in content.flat_map(|content| view.children(content)) {
             let name = format!("body {}", view.key(media));
@@ -193,12 +214,19 @@ impl Reader<'_> {
             return Ok(());
         };
         let before = operation.outputs.len();
+        if view.text(target).is_some() || view.children(target).next().is_none() {
+            self.schemas.unknown.push(node);
+        }
         for (key, word) in [("content", ""), ("headers", "header "), ("links", "link ")] {
             let parts = view.child(target, key).into_iter();
             for part in parts.flat_map(|parts| view.children(parts)) {
                 let name = format!("{status} {word}{}", view.key(part));
                 let place = format!("{} {name}", operation.name);
                 let written = match (key, self.resolve(part)?) {
+                    ("links", Some(holder)) if !valid_link(view, holder) => {
+                        self.schemas.unknown.push(part);
+                        None
+                    }
                     ("links", _) | (_, None) => None,
                     (_, Some(holder)) => self.type_in(holder, &place)?,
                 };
@@ -233,5 +261,20 @@ impl Reader<'_> {
             None => self.schemas.unknown.push(node),
         }
         Ok(target)
+    }
+}
+
+fn valid_link(view: &View<'_>, node: usize) -> bool {
+    let id = view.child(node, "operationId");
+    let reference = view.child(node, "operationRef");
+    match (id, reference) {
+        (Some(child), None) | (None, Some(child)) => view.text(child).is_some_and(|s| {
+            let word = s.trim();
+            !matches!(
+                word.to_ascii_lowercase().as_str(),
+                "" | "null" | "true" | "false" | "~"
+            ) && word.parse::<f64>().is_err()
+        }),
+        _ => false,
     }
 }

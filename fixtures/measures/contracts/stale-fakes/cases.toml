@@ -1,0 +1,33 @@
+[python.fault]
+found = ["tests/test_pet.py:1 test-reply-22a4a8c57ae02eff-1 = 1"]
+[python.fault.base]
+[python.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"tests/test_pet.py" = "responses.add(responses.GET, '/pets/1', json={'name':'Milo'}, status=200)"
+[python.lookalike]
+[python.lookalike.base]
+[python.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"tests/test_pet.py" = "responses.add(responses.GET, '/pets/1', json={'error':'Milo'}, status=404)"
+[go.fault]
+found = ["pet_test.go:2 test-reply-8e63aed30ad96bcf-1 = 1"]
+[go.fault.base]
+[go.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"pet_test.go" = "package pets\nfunc TestPet() { gock.New(\"https://unit.invalid\").Get(\"/pets/1\").Reply(200).JSON(map[string]string{\"name\":\"Milo\"}) }"
+[go.lookalike]
+[go.lookalike.base]
+[go.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"pet_test.go" = "package pets\nfunc TestPet() { gock.New(\"https://unit.invalid\").Get(\"/pets/1\").Reply(404).JSON(map[string]string{\"error\":\"Milo\"}) }"
+[typescript.fault]
+found = ["pet.test.ts:1 test-reply-8e63aed30ad96bcf-1 = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"pet.test.ts" = "nock('https://unit.invalid').get('/pets/1').reply(200,{name:'Milo'});"
+[typescript.lookalike]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"openapi.json" = '{"openapi":"3.0.3","info":{"title":"Pets","version":"1"},"paths":{"/pets/{id}":{"get":{"responses":{"200":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["full_name"],"properties":{"full_name":{"type":"string"}}}}}},"404":{"description":"result","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"}}}}}}}}}}}'
+"pet.test.ts" = "nock('https://unit.invalid').get('/pets/1').reply(404,{error:'Milo'});"

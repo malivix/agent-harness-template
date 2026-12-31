@@ -1240,3 +1240,11 @@ with open("changes.messages.txt", "w", encoding="utf-8") as report:
 ```
 
 The same helper offers `rejected(writer, reader, example)` with jsonschema 4.25.1 for a JSON Schema 2020-12 counterexample. It produces a line only if the writer permits the example and the reader rejects it. Only use synthetic data. Reports contain version identifiers, input hashes and outcomes. Supply the completed `.messages.txt` file through [tool reports](#bring-a-report-into-the-measures) in the same verification run. Missing, duplicate or unmatched Avro evidence cannot confirm a passing comparison.
+
+### Check test responses against a local API description
+
+Run `harness verify measures` with an OpenAPI 3 document and test files in the project. A change to a required field can leave a test returning the old field even when the test file stays the same. The report points to the test call. It leaves out the response body and address.
+
+The check reads selected JSON replies in Python (responses, requests_mock and respx), TypeScript (nock and MSW) and Go (gock and httpmock). It matches the method and path, then chooses the exact response status before a status class or default. A documented error response uses its own schema. Hosts, server prefixes and query strings do not decide which operation to use.
+
+Use this as a prompt to review the test. The reader recognizes specific call spellings and simple types, required fields, string choices, closed objects, integer bounds and array lengths. It cannot verify runtime bindings. Aliases and wrappers can go unnoticed. An ambiguous operation or an expression in a recognized reply leaves a gap. The check runs no test code and makes no service requests.

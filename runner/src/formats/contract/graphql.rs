@@ -135,6 +135,7 @@ impl Reader<'_> {
             }
         }
         self.types.push(ContractType {
+            requires_object: false,
             name: name.text.to_owned(),
             fields,
             line: name.line,

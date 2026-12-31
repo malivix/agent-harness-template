@@ -155,18 +155,18 @@ lookalike = "A route under a router with a guard; /health marked public"
 proof = "smoke"
 
 [stale-fakes]
-name = "Stale fakes **(variant)**"
+name = "Test responses that no longer match the API"
 area = "Services and API"
 claim = "presence"
 looks_at = "head"
 scope = "users"
-level = "medium"
+level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript", "go"]
-facts = ["tests", "literals", "formats", "base"]
-trust = "approximate: only literal answers; built or loaded ones are counted as untied"
-computes = "Take literal answers of known mock libraries, match method and path to an operation, validate with a schema checker of our own; O(fakes x schema)."
+facts = ["tests", "literals", "formats", "base", "change"]
+trust = "approximate: selected JSON literals in named test files only. Dynamic replies are unknown."
+computes = "Match method and path to an OpenAPI operation. Check the declared status and simple JSON fields at each test response."
 threshold = "0 new; none may become stale through a contract change"
 unknown_when = "input unread"
 fault = 'Mock returns "name", schema has renamed it to "full_name"'

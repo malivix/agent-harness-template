@@ -5,6 +5,7 @@ use crate::engine::facts::SideSet;
 use crate::formats::{Contract, ContractKind, Formats};
 
 mod changes;
+mod fakes;
 mod messages;
 mod style;
 #[cfg(test)]
@@ -21,7 +22,7 @@ impl Unit for Contracts {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            style::RULES | style::LEVEL | changes::ROW | messages::ROW
+            style::RULES | style::LEVEL | changes::ROW | messages::ROW | fakes::ROW
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -31,6 +32,7 @@ impl Unit for Contracts {
         out.answer_due(&[messages::ROW], |a| {
             view.remaining(|v| messages::answer(v, a))
         });
+        out.answer_due(&[fakes::ROW], |a| view.remaining(|v| fakes::answer(v, a)));
         Ok(())
     }
 }

@@ -135,7 +135,12 @@ impl Reader<'_> {
                 }
             }
         }
-        self.rows.1.push(ContractType { name, fields, line });
+        self.rows.1.push(ContractType {
+            name,
+            fields,
+            line,
+            requires_object: false,
+        });
         Ok(())
     }
 
@@ -248,6 +253,7 @@ impl Reader<'_> {
         }
         self.work.draw(scope.len() as u64)?;
         self.rows.1.push(ContractType {
+            requires_object: false,
             name: format!("{scope}{}", name.text),
             fields,
             line: name.line,

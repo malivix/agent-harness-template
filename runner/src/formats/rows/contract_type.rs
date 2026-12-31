@@ -9,6 +9,8 @@ pub struct ContractType {
     pub name: String,
     /// Its fields. For a choice, its values.
     pub fields: Vec<ContractField>,
+    /// An explicit object type omitted from the fields, even with no properties.
+    pub requires_object: bool,
     /// Its line.
     pub line: u32,
 }

@@ -1,0 +1,1 @@
+- literal-test-responses: **Proposed.** Compare literal test replies with local OpenAPI operations on request. Leave computed replies and ambiguous matches open. Identify the test call without quoting its address or body.

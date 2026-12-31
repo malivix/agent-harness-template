@@ -241,4 +241,5 @@ fn an_enum_of_strings_does_not_close_a_text_parameter() {
 }
 
 mod probe;
+mod table;
 mod value;

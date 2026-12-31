@@ -112,7 +112,7 @@ fn go_constants(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
 }
 
 /// Direct children only. Nested decisions have patterns of their own.
-fn children(nodes: &[Node], at: usize) -> impl Iterator<Item = (usize, &Node)> {
+pub(super) fn children(nodes: &[Node], at: usize) -> impl Iterator<Item = (usize, &Node)> {
     let end = at + 1 + nodes[at].size as usize;
     let mut next = at + 1;
     std::iter::from_fn(move || {
@@ -126,7 +126,7 @@ fn children(nodes: &[Node], at: usize) -> impl Iterator<Item = (usize, &Node)> {
     })
 }
 
-fn empty(code: &Code<'_>, block: &Node) -> bool {
+pub(super) fn empty(code: &Code<'_>, block: &Node) -> bool {
     if block.size == 0 {
         return true;
     }
@@ -314,6 +314,15 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         while stack.last().is_some_and(|(end, _, _)| *end < node.token) {
             stack.pop();
         }
+        if node.kind == NodeKind::Switch {
+            super::table::read(
+                &code,
+                notes,
+                i,
+                stack.last().map(|(_, name, _)| *name),
+                &types,
+            )?;
+        }
         notes.add(
             DECISION,
             code.line(node.token),
@@ -344,26 +353,32 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
             chain(&code, notes, i)?;
             continue;
         }
-        for (arm, branch) in children(nodes, i) {
-            if !matches!(branch.kind, NodeKind::Arm | NodeKind::DefaultArm) {
-                continue;
-            }
-            let Some((_, block)) =
-                children(nodes, arm).find(|(_, child)| child.kind == NodeKind::Block)
-            else {
-                notes.add(UNSURE, code.line(branch.token), None, 0)?;
-                continue;
-            };
-            if branch.kind == NodeKind::DefaultArm {
-                notes.add(
-                    DEFAULT,
-                    code.line(branch.token),
-                    None,
-                    fallback(&code, block, subject),
-                )?;
-            } else {
-                pattern(&code, notes, branch.token, block.token)?;
-            }
+        branches(&code, notes, i, subject)?;
+    }
+    Ok(())
+}
+
+fn branches(code: &Code<'_>, notes: &mut Notes<'_>, i: usize, subject: u32) -> Result<(), Reason> {
+    let nodes = &code.file.tree.nodes;
+    for (arm, branch) in children(nodes, i) {
+        if !matches!(branch.kind, NodeKind::Arm | NodeKind::DefaultArm) {
+            continue;
+        }
+        let Some((_, block)) =
+            children(nodes, arm).find(|(_, child)| child.kind == NodeKind::Block)
+        else {
+            notes.add(UNSURE, code.line(branch.token), None, 0)?;
+            continue;
+        };
+        if branch.kind == NodeKind::DefaultArm {
+            notes.add(
+                DEFAULT,
+                code.line(branch.token),
+                None,
+                fallback(code, block, subject),
+            )?;
+        } else {
+            pattern(code, notes, branch.token, block.token)?;
         }
     }
     Ok(())

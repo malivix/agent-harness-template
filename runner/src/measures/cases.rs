@@ -1,6 +1,7 @@
 //! Decisions over finite types defined by the project.
 mod probe;
 mod syntax;
+mod table;
 mod value;
 
 use super::{Answers, MeasureId, Unit, UnitName, View, changed};
@@ -17,7 +18,7 @@ pub(super) struct Cases;
 const UNIT_NAME: UnitName = UnitName("cases");
 const WILD: MeasureId = MeasureId("catch-all-over-closed-type");
 const SILENT: MeasureId = MeasureId("silent-paths");
-const ROWS: [MeasureId; 4] = [WILD, SILENT, probe::ROW, value::ROW];
+const ROWS: [MeasureId; 5] = [WILD, SILENT, probe::ROW, value::ROW, table::ROW];
 
 impl Unit for Cases {
     fn name(&self) -> UnitName {
@@ -44,6 +45,11 @@ impl Unit for Cases {
                     out.unknown(row, Gap::whole(why));
                 }
             }
+        }
+        if out.is_due(table::ROW)
+            && let Err(why) = table::answer(view, out)
+        {
+            out.unknown(table::ROW, Gap::whole(why));
         }
         Ok(())
     }

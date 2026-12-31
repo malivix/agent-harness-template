@@ -1,0 +1,55 @@
+[rust.fault]
+found = ["lib.rs:4 react = 1"]
+[rust.fault.base]
+"lib.rs" = "enum Gate { Open, Shut }\nenum Action { Unlock, Lock }\nfn react(g: Gate, a: Action) {\n    match (g,a) {\n        (Gate::Open, Action::Lock) => close(),\n        (Gate::Open, Action::Unlock) => (),\n        (Gate::Shut, Action::Lock) => refuse(),\n        (Gate::Shut, Action::Unlock) => lift(),\n        _ => (),\n    }\n}\n"
+[rust.fault.files]
+"lib.rs" = "enum Gate { Open, Shut }\nenum Action { Unlock, Lock, Ring }\nfn react(g: Gate, a: Action) {\n    match (g,a) {\n        (Gate::Open, Action::Lock) => close(),\n        (Gate::Open, Action::Unlock) => (),\n        (Gate::Shut, Action::Lock) => refuse(),\n        (Gate::Shut, Action::Unlock) => lift(),\n        (Gate::Open, Action::Ring) => ring(),\n        _ => (),\n    }\n}\n"
+
+[rust.lookalike]
+found = ["lib.rs:4 react = 0"]
+[rust.lookalike.base]
+"lib.rs" = "enum Gate { Open, Shut }\nenum Action { Unlock, Lock }\nfn react(g: Gate, a: Action) {\n    match (g,a) {\n        (Gate::Open, Action::Lock) => close(),\n        (Gate::Open, Action::Unlock) => (),\n        (Gate::Shut, Action::Lock) => refuse(),\n        (Gate::Shut, Action::Unlock) => lift(),\n        _ => (),\n    }\n}\n"
+[rust.lookalike.files]
+"lib.rs" = "enum Gate { Open, Shut }\nenum Action { Unlock, Lock, Ring }\nfn react(g: Gate, a: Action) {\n    match (g,a) {\n        (Gate::Open, Action::Lock) => close(),\n        (Gate::Open, Action::Unlock) => (),\n        (Gate::Shut, Action::Lock) => refuse(),\n        (Gate::Shut, Action::Unlock) => lift(),\n        (Gate::Open, Action::Ring) => ring(),\n        (Gate::Shut, Action::Ring) => (),\n        _ => (),\n    }\n}\n"
+
+[python.fault]
+found = ["gate.py:10 react = 1"]
+[python.fault.base]
+"gate.py" = "from enum import Enum\nclass Gate(Enum):\n    OPEN = 1\n    SHUT = 2\nclass Action(Enum):\n    LOCK = 1\n    UNLOCK = 2\ndef react(g: Gate, a: Action):\n    match (g,a):\n        case (Gate.OPEN, Action.LOCK): close()\n        case (Gate.OPEN, Action.UNLOCK): pass\n        case (Gate.SHUT, Action.LOCK): refuse()\n        case (Gate.SHUT, Action.UNLOCK): lift()\n        case _: pass\n"
+[python.fault.files]
+"gate.py" = "from enum import Enum\nclass Gate(Enum):\n    OPEN = 1\n    SHUT = 2\nclass Action(Enum):\n    LOCK = 1\n    UNLOCK = 2\n    RING = 3\ndef react(g: Gate, a: Action):\n    match (g,a):\n        case (Gate.OPEN, Action.LOCK): close()\n        case (Gate.OPEN, Action.UNLOCK): pass\n        case (Gate.SHUT, Action.LOCK): refuse()\n        case (Gate.SHUT, Action.UNLOCK): lift()\n        case (Gate.OPEN, Action.RING): ring()\n        case _: pass\n"
+
+[python.lookalike]
+found = ["gate.py:10 react = 0"]
+[python.lookalike.base]
+"gate.py" = "from enum import Enum\nclass Gate(Enum):\n    OPEN = 1\n    SHUT = 2\nclass Action(Enum):\n    LOCK = 1\n    UNLOCK = 2\ndef react(g: Gate, a: Action):\n    match (g,a):\n        case (Gate.OPEN, Action.LOCK): close()\n        case (Gate.OPEN, Action.UNLOCK): pass\n        case (Gate.SHUT, Action.LOCK): refuse()\n        case (Gate.SHUT, Action.UNLOCK): lift()\n        case _: pass\n"
+[python.lookalike.files]
+"gate.py" = "from enum import Enum\nclass Gate(Enum):\n    OPEN = 1\n    SHUT = 2\nclass Action(Enum):\n    LOCK = 1\n    UNLOCK = 2\n    RING = 3\ndef react(g: Gate, a: Action):\n    match (g,a):\n        case (Gate.OPEN, Action.LOCK): close()\n        case (Gate.OPEN, Action.UNLOCK): pass\n        case (Gate.SHUT, Action.LOCK): refuse()\n        case (Gate.SHUT, Action.UNLOCK): lift()\n        case (Gate.OPEN, Action.RING): ring()\n        case (Gate.SHUT, Action.RING): pass\n        case _: pass\n"
+
+[go.fault]
+found = ["gate.go:14 react = 1"]
+[go.fault.base]
+"gate.go" = "package example\ntype Gate int\nconst (\n    Open Gate = iota\n    Shut\n)\ntype Action int\nconst (\n    Lock Action = iota\n    Unlock\n)\nfunc react(g Gate, a Action) {\n    switch g {\n    case Open:\n        switch a {\n        case Lock: closeGate()\n        case Unlock: return\n        default: return\n        }\n    case Shut:\n        switch a {\n        case Lock: refuse()\n        case Unlock: lift()\n        default: return\n        }\n    }\n}"
+[go.fault.files]
+"gate.go" = "package example\ntype Gate int\nconst (\n    Open Gate = iota\n    Shut\n)\ntype Action int\nconst (\n    Lock Action = iota\n    Unlock\n    Ring\n)\nfunc react(g Gate, a Action) {\n    switch g {\n    case Open:\n        switch a {\n        case Lock: closeGate()\n        case Unlock: return\n        case Ring: ring()\n        }\n    case Shut:\n        switch a {\n        case Lock: refuse()\n        case Unlock: lift()\n        default: return\n        }\n    }\n}"
+
+[go.lookalike]
+found = ["gate.go:14 react = 0"]
+[go.lookalike.base]
+"gate.go" = "package example\ntype Gate int\nconst (\n    Open Gate = iota\n    Shut\n)\ntype Action int\nconst (\n    Lock Action = iota\n    Unlock\n)\nfunc react(g Gate, a Action) {\n    switch g {\n    case Open:\n        switch a {\n        case Lock: closeGate()\n        case Unlock: return\n        default: return\n        }\n    case Shut:\n        switch a {\n        case Lock: refuse()\n        case Unlock: lift()\n        default: return\n        }\n    }\n}"
+[go.lookalike.files]
+"gate.go" = "package example\ntype Gate int\nconst (\n    Open Gate = iota\n    Shut\n)\ntype Action int\nconst (\n    Lock Action = iota\n    Unlock\n    Ring\n)\nfunc react(g Gate, a Action) {\n    switch g {\n    case Open:\n        switch a {\n        case Lock: closeGate()\n        case Unlock: return\n        case Ring: ring()\n        }\n    case Shut:\n        switch a {\n        case Lock: refuse()\n        case Unlock: lift()\n        case Ring: return\n        }\n    }\n}"
+
+[typescript.fault]
+found = ["gate.ts:4 next = 1"]
+[typescript.fault.base]
+"gate.ts" = "type Door = 'open' | 'shut';\ntype Signal = 'unlock' | 'lock';\nfunction next(d: Door, s: Signal) {\n    switch (d) {\n      case 'open':\n        switch (s) { case 'unlock': return 0; case 'lock': return 1; default: return null; }\n      case 'shut':\n        switch (s) { case 'unlock': return 1; case 'lock': return 0; default: return null; }\n    }\n}"
+[typescript.fault.files]
+"gate.ts" = "type Door = 'open' | 'shut';\ntype Signal = 'unlock' | 'lock' | 'ring';\nfunction next(d: Door, s: Signal) {\n    switch (d) {\n      case 'open':\n        switch (s) { case 'unlock': return 0; case 'lock': return 1; case 'ring': return 2; default: return null; }\n      case 'shut':\n        switch (s) { case 'unlock': return 1; case 'lock': return 0; default: return null; }\n    }\n}"
+
+[typescript.lookalike]
+found = ["gate.ts:4 next = 0"]
+[typescript.lookalike.base]
+"gate.ts" = "type Door = 'open' | 'shut';\ntype Signal = 'unlock' | 'lock';\nfunction next(d: Door, s: Signal) {\n    switch (d) {\n      case 'open':\n        switch (s) { case 'unlock': return 0; case 'lock': return 1; default: return null; }\n      case 'shut':\n        switch (s) { case 'unlock': return 1; case 'lock': return 0; default: return null; }\n    }\n}"
+[typescript.lookalike.files]
+"gate.ts" = "type Door = 'open' | 'shut';\ntype Signal = 'unlock' | 'lock' | 'ring';\nfunction next(d: Door, s: Signal) {\n    switch (d) {\n      case 'open':\n        switch (s) { case 'unlock': return 0; case 'lock': return 1; case 'ring': return 2; default: return null; }\n      case 'shut':\n        switch (s) { case 'unlock': return 1; case 'lock': return 0; case 'ring': return null; default: return null; }\n    }\n}"

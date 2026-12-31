@@ -98,7 +98,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         assert!(row.is_built());
         assert_eq!(row.text.run, RunWhen::Schedule);
     }
-    assert!(!catalog.find("state-event-table").unwrap().is_built());
+    assert!(!catalog.find("used-share-of-options").unwrap().is_built());
 }
 
 const STALE: &str = "stale-names-in-documents";

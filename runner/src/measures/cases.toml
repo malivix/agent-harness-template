@@ -84,7 +84,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "new", over = 0 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]
 trust = "heuristic: works only where a nested match or match on a pair over two own enums is written; other forms are not found and are unknown"

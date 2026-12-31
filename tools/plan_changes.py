@@ -45,10 +45,15 @@ def _invalid(_value):
     raise ValueError("invalid plan")
 
 
-def _parse(raw):
+def _document(raw, *, parse_float=float):
     require(isinstance(raw, bytes) and 0 < len(raw) <= 8388608)
     try:
-        data = json.loads(raw, object_pairs_hook=_unique, parse_constant=_invalid)
+        data = json.loads(
+            raw,
+            object_pairs_hook=_unique,
+            parse_float=parse_float,
+            parse_constant=_invalid,
+        )
     except (ValueError, RecursionError):
         raise ValueError("invalid plan") from None
     require(isinstance(data, dict) and data.get("format_version") == "1.2")
@@ -58,6 +63,11 @@ def _parse(raw):
     )
     require(data.get("complete") is True and data.get("errored") is False)
     require(data.get("deferred_changes", []) == [])
+    return data
+
+
+def _parse(raw):
+    data = _document(raw)
     if "resource_changes" not in data:
         require(
             "prior_state" not in data

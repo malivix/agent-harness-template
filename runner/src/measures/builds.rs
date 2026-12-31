@@ -20,7 +20,13 @@ impl Unit for Builds {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            SIZE | SCRIPT | REPEAT | plans::ROW | inputs::SETUP | inputs::ROW | targets::ROW
+            SIZE | SCRIPT
+                | REPEAT
+                | drift::ROW
+                | plans::ROW
+                | inputs::SETUP
+                | inputs::ROW
+                | targets::ROW
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -28,7 +34,7 @@ impl Unit for Builds {
         for row in [SIZE, SCRIPT, REPEAT] {
             out.answer_due(&[row], |out| measure(row, view, out));
         }
-        for row in [inputs::ROW, inputs::SETUP, plans::ROW] {
+        for row in [inputs::ROW, inputs::SETUP, plans::ROW, drift::ROW] {
             out.answer_due(&[row], |out| inputs::measure(row, view, out));
         }
         Ok(())
@@ -267,6 +273,7 @@ fn numbers(fact: &EvidenceFact, bases: usize, row: MeasureId) -> Result<(u64, Ve
     Ok((scalar(fact.value)?, previous))
 }
 
+mod drift;
 mod inputs;
 mod plans;
 pub(crate) use inputs::input_items;
@@ -274,6 +281,8 @@ mod targets;
 #[cfg(test)]
 mod tests;
 pub(crate) use targets::target_items;
+#[cfg(test)]
+mod drift_tests;
 #[cfg(test)]
 mod inputs_tests;
 #[cfg(test)]

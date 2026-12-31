@@ -89,3 +89,30 @@ fn plans_require_a_consistent_producer_and_a_known_action() {
     report["producer"] = json!("setup-runs/1");
     assert_eq!(read_plan(&report), Err(Reason::UnknownForm));
 }
+
+#[test]
+fn drift_reports_need_matching_scopes_and_a_current_window() {
+    let temp = Fixture::new("drift");
+    let mut report = record();
+    report["producer"] = json!("refresh/1");
+    for item in report["checks"].as_array_mut().unwrap() {
+        item["observation"] = json!({"kind":"drift","observed":1,"until":4_102_444_800_u64,"context_sha256":"b".repeat(64),"listed":true,"changes":[]});
+    }
+    let read_drift = |doc: &Value| {
+        temp.write("drift.json", &doc.to_string());
+        super::inputs::drift(temp.root(), "head", &["a".into(), "b".into()])?
+            .remove("pack")
+            .unwrap()
+    };
+    read_drift(&report).unwrap();
+    for (field, val) in [
+        ("until", json!(2)),
+        ("observed", json!(4_102_444_801_u64)),
+        ("context_sha256", json!("c".repeat(64))),
+        ("changes", json!(["bad"])),
+    ] {
+        let mut bad = report.clone();
+        bad["checks"][0]["observation"][field] = val;
+        assert!(read_drift(&bad).is_err(), "{field}");
+    }
+}

@@ -1,6 +1,7 @@
 //! Match each build or setup observation to a previously declared step.
 use super::{
-    Answers, Declared, EvidenceFact, MeasureId, Place, Reason, View, gap, plans, whole_number,
+    Answers, Declared, EvidenceFact, MeasureId, Place, Reason, View, drift, gap, plans,
+    whole_number,
 };
 use crate::adapters::Observation;
 use crate::config::declared::BuildInput;
@@ -34,7 +35,16 @@ fn declared(base: &Declared, row: MeasureId) -> impl Iterator<Item = (&str, &[St
             0
         })
         .map(|s| (s.step.as_str(), s.kinds.as_slice()));
-    inputs.chain(jobs).chain(saved)
+    let checks = base
+        .drift
+        .iter()
+        .take(if row == drift::ROW {
+            base.drift.len()
+        } else {
+            0
+        })
+        .map(|s| (s.step.as_str(), s.ignore.as_slice()));
+    inputs.chain(jobs).chain(saved).chain(checks)
 }
 
 type Steps<'a> = BTreeMap<&'a str, Result<std::borrow::Cow<'a, [String]>, Reason>>;
@@ -50,6 +60,7 @@ fn steps(bases: &[Declared], row: MeasureId) -> Result<Steps<'_>, Reason> {
             let paths = (BuildInput::valid_step(step)
                 && BuildInput::paths(items)
                 && (row != SETUP || items.iter().all(|s| BuildInput::valid_step(s)))
+                && (row != drift::ROW || drift::valid(items))
                 && (row != plans::ROW || plans::valid(items)))
             .then_some(std::borrow::Cow::Borrowed(items))
             .ok_or(Reason::UnknownForm);
@@ -67,9 +78,9 @@ fn steps(bases: &[Declared], row: MeasureId) -> Result<Steps<'_>, Reason> {
                 if here.get(key) == Some(value) {
                     continue;
                 }
-                // A disagreement about one kind cannot change the
-                // classification of another kind in this plan.
-                if let (plans::ROW, Ok(earlier), Some(Ok(list))) = (row, &mut *value, here.get(key))
+                // Use only agreed classifications and exceptions.
+                if let (plans::ROW | drift::ROW, Ok(earlier), Some(Ok(list))) =
+                    (row, &mut *value, here.get(key))
                 {
                     earlier
                         .to_mut()
@@ -103,6 +114,7 @@ fn parse(row: MeasureId, fact: &EvidenceFact, bases: usize) -> Result<Vec<Observ
     let unit = match row {
         SETUP => "setup",
         plans::ROW => "plans",
+        drift::ROW => "drift",
         _ => "inputs",
     };
     super::check_unit(fact, unit)?;
@@ -158,6 +170,17 @@ fn report(out: &mut Answers<'_>, step: &str, path: &String, issue: Issue, old: &
     out.finding(ROW, finding);
 }
 
+pub(super) fn matches_at_bases(old: &[Observation], key: &String) -> Vec<BaseMatch> {
+    old.iter()
+        .map(|obs| {
+            if obs.items().binary_search(key).is_ok() {
+                BaseMatch::There
+            } else {
+                BaseMatch::NotThere
+            }
+        })
+        .collect()
+}
 fn setup(
     out: &mut Answers<'_>,
     step: &str,
@@ -177,16 +200,7 @@ fn setup(
     for key in due {
         let place = Place::project().named(&format!("{step}:{key}"));
         let mut finding = Finding::new(place, format!("{n} {noun} on the second setup run"));
-        finding.at_base = old
-            .iter()
-            .map(|obs| {
-                if obs.items().binary_search(key).is_ok() {
-                    BaseMatch::There
-                } else {
-                    BaseMatch::NotThere
-                }
-            })
-            .collect();
+        finding.at_base = matches_at_bases(old, key);
         out.finding(SETUP, finding);
     }
 }
@@ -196,6 +210,9 @@ fn compare(out: &mut Answers<'_>, step: &str, declared: &[String], records: &[Ob
         out.unresolved_item(ROW, gap(step, Reason::NotReported));
         return;
     };
+    if let Observation::Drift { .. } = head {
+        return drift::compare(out, step, declared, head, old);
+    }
     if let Observation::Plan { changes, .. } = head {
         return plans::compare(out, step, declared, changes, old);
     }
@@ -254,6 +271,12 @@ pub(super) fn measure(
         .filter_map(|result| result.as_ref().ok())
         .flatten();
     let cost = observations.map(|r| match r {
+        Observation::Drift { changes, .. } => {
+            1 + changes
+                .iter()
+                .map(|key| 1 + key.len() as u64 / 64)
+                .sum::<u64>()
+        }
         Observation::Reads { used }
         | Observation::Plan { changes: used, .. }
         | Observation::Setup { changes: used, .. } => 1 + used.len() as u64,

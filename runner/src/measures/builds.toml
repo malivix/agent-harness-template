@@ -116,6 +116,7 @@ proof = "rig"
 
 [infrastructure-drift]
 name = "Drift from declared infrastructure"
+looks_at = "head"
 area = "Configuration and infrastructure as code"
 claim = "presence"
 scope = "evidence"
@@ -123,7 +124,7 @@ level = "medium"
 limit = { kind = "new" }
 run = "schedule"
 languages = ["any"]
-facts = ["formats", "evidence"]
+facts = ["declared", "base", "evidence"]
 trust = "approximate: unmanaged ones only where the provider lists them"
 computes = "Run plan with refresh in read-only mode, count changed and unmanaged resources; network."
 threshold = "0, or a ticket"

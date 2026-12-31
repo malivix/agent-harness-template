@@ -126,6 +126,7 @@ fn result_with(
                 "reproducible-build" => Some("repeat build"),
                 "setup-idempotence" => Some("setup"),
                 "destroyed-stateful-parts" => Some("plan"),
+                "infrastructure-drift" => Some("drift"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);

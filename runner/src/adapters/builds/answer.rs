@@ -155,6 +155,13 @@ impl Adapter for Builds {
             super::inputs::encode,
             &mut answer,
         );
+        respond(
+            request,
+            "infrastructure-drift",
+            super::inputs::drift,
+            super::inputs::encode,
+            &mut answer,
+        );
         Ok(answer)
     }
 }

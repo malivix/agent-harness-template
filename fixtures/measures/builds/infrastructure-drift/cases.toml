@@ -1,0 +1,15 @@
+[any.fault]
+items = ["sample"]
+found = ["sample:removed:registry.terraform.io/hashicorp/local/local_file:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[drift]]\nstep='sample'\n"
+[any.fault.files]
+"example/drift.json" = '{"format":1,"producer":"refresh/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"sample","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"drift","context_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","observed":1,"until":4102444800,"listed":true,"changes":["removed:registry.terraform.io/hashicorp/local/local_file:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"]}},{"revision":"base","step":"sample","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"drift","context_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","observed":1,"until":4102444800,"listed":true,"changes":[]}}]}'
+
+[any.lookalike]
+items = ["sample"]
+found = []
+[any.lookalike.both]
+"harness/declared.toml" = "[[drift]]\nstep='sample'\n"
+[any.lookalike.files]
+"example/drift.json" = '{"format":1,"producer":"refresh/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"sample","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"drift","context_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","observed":1,"until":4102444800,"listed":true,"changes":[]}},{"revision":"base","step":"sample","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"drift","context_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","observed":1,"until":4102444800,"listed":true,"changes":[]}}]}'

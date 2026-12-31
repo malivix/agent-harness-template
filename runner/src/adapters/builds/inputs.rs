@@ -14,6 +14,13 @@ struct Check {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Observation {
+    Drift {
+        context_sha256: String,
+        observed: u64,
+        until: u64,
+        listed: bool,
+        changes: Vec<String>,
+    },
     Plan {
         context_sha256: String,
         changes: Vec<String>,
@@ -35,13 +42,23 @@ pub(crate) enum Observation {
 impl Observation {
     pub(crate) fn items(&self) -> &[String] {
         match self {
-            Self::Setup { changes, .. } | Self::Plan { changes, .. } => changes,
+            Self::Drift { changes, .. }
+            | Self::Setup { changes, .. }
+            | Self::Plan { changes, .. } => changes,
             Self::Reads { used } | Self::Omission { used, .. } => used,
         }
     }
     pub(crate) fn compatible(&self, other: &Self) -> bool {
         match (self, other) {
             (
+                Self::Drift {
+                    context_sha256: a, ..
+                },
+                Self::Drift {
+                    context_sha256: b, ..
+                },
+            )
+            | (
                 Self::Plan {
                     context_sha256: a, ..
                 },
@@ -61,6 +78,18 @@ impl Observation {
         }
     }
     pub(crate) fn valid(&self, unit: &str) -> bool {
+        if let Self::Drift {
+            context_sha256,
+            observed,
+            until,
+            ..
+        } = self
+        {
+            return unit == "drift"
+                && digest(context_sha256)
+                && current(*observed, *until)
+                && valid_drift(self);
+        }
         if let Self::Plan {
             context_sha256,
             changes,
@@ -80,7 +109,7 @@ impl Observation {
             return false;
         }
         match self {
-            Self::Setup { .. } | Self::Plan { .. } => false,
+            Self::Drift { .. } | Self::Setup { .. } | Self::Plan { .. } => false,
             Self::Reads { .. } => true,
             Self::Omission { used, unchanged } => {
                 (1..=8192).contains(&(used.len() + unchanged.len()))
@@ -227,6 +256,7 @@ pub(super) fn encode<T: AsRef<str>>(
             match row {
                 "setup-idempotence" => "setup",
                 "destroyed-stateful-parts" => "plans",
+                "infrastructure-drift" => "drift",
                 _ => "inputs",
             }
             .into(),
@@ -237,4 +267,63 @@ pub(super) fn encode<T: AsRef<str>>(
         line: None,
         tries: None,
     })
+}
+
+pub(super) fn drift(root: &Path, head: &str, bases: &[String]) -> Result<Records<String>, Reason> {
+    read(root, head, bases, "drift", "refresh/1")
+}
+
+fn current(observed: u64, until: u64) -> bool {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    observed > 0
+        && until <= 253_402_300_799
+        && SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .is_ok_and(|now| (observed..until).contains(&now.as_secs()))
+}
+fn valid_drift(obs: &Observation) -> bool {
+    let Observation::Drift {
+        listed, changes, ..
+    } = obs
+    else {
+        return false;
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    if changes.len() > 8192 || changes.windows(2).any(|p| p[0] >= p[1]) {
+        return false;
+    }
+    for change in changes {
+        let mut parts = change
+            .strip_prefix("ticketed-")
+            .unwrap_or(change)
+            .split(':');
+        let (Some(action), Some(kind), Some(item)) = (parts.next(), parts.next(), parts.next())
+        else {
+            return false;
+        };
+        if !crate::config::declared::Plan::valid_kind(kind) || !digest(item) || !seen.insert(item) {
+            return false;
+        }
+        match action {
+            "unmanaged" if *listed => {}
+            "removed" => {}
+            "changed" => {
+                let Some(fields) = parts.next() else {
+                    return false;
+                };
+                let mut last = "";
+                for (n, field) in fields.split(',').enumerate() {
+                    if n >= 8192 || !digest(field) || field <= last {
+                        return false;
+                    }
+                    last = field;
+                }
+            }
+            _ => return false,
+        }
+        if parts.next().is_some() {
+            return false;
+        }
+    }
+    true
 }

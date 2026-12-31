@@ -72,3 +72,14 @@ impl Plan {
             && parts.all(name)
     }
 }
+
+/// One inventory and refresh, with exceptional top-level fields.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Drift {
+    /// Stable service identifier for the comparison.
+    pub step: String,
+    /// Sorted provider/type/field entries. Never excludes a removal.
+    #[serde(default)]
+    pub ignore: Vec<String>,
+}

@@ -821,3 +821,41 @@ The reader supports complete, successful Terraform 1.x plans in JSON format 1.2.
 By default supply an empty tuple of decisions. Only the owner can authorize a destructive action. If an owner decision service is available, authenticate its records separately. Supply an `Approval` only for the exact revision, step, SHA-256 of the JSON bytes, item digest and action (`delete` or `replace`). The helper checks these fields. The service must verify who made the decision. An approval field in the proposed plan itself has no effect.
 
 Run `harness verify builds measures` in the clean checkout to read `plans.json`. New unapproved deletions and replacements of stateful resources appear separately. Existing problems remain in the profile. No command in this check applies a plan. An interrupted export leaves `plans.pending` until the next successful export.
+
+## Changes outside the project
+
+Run `harness verify builds measures` with the scheduled builds step to read an existing [read-only refresh report](../../tools/refresh.py) and a separate inventory. This check is optional. It never contacts a provider. The project needs a trusted service that can supply this evidence.
+
+Declare the scope in `harness/declared.toml` before the change.
+
+```toml
+[[drift]]
+step = "archive"
+ignore = ["registry.example.org/core/data/demo_row/counter"]
+```
+
+Each entry in the sorted `ignore` list names a provider, type and top-level field that changes routinely. Only exceptions present at every best merge base count. An exception cannot hide a missing resource or an extra item.
+
+The service must match the checkout, workspace, complete read-only refresh and inventory before supplying results. Use the same ordered settings, including workspace, provider versions and scope, across revisions. Use Python 3.11 or newer. Keep all raw reports private. Never pass provider credentials to the runner.
+
+```python
+from refresh import Sample, export
+
+def samples():
+    for revision in dict.fromkeys([head, *bases]):
+        job = full_refresh_for(revision)
+        yield Sample(
+            revision, "archive", settings, job.json_bytes,
+            "full-refresh", job.valid_until, job.inventory, job.tickets,
+        )
+
+export(builds, head, bases, samples)
+```
+
+As for saved plans, `builds` is the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds`. The service implements `full_refresh_for`. Supply full commit IDs. Use only a complete Terraform 1.x refresh-only report in JSON format 1.2. The helper uses the report timestamp and an exclusive expiry in Unix seconds set by the source. It reads reported changes and removals, never proposed configuration changes. An update without a comparable field leaves the report pending.
+
+An `Inventory` is an authenticated comparison from the same observation. It must carry the revision, step, settings tuple, SHA-256 of the refresh bytes, observation and expiry seconds, completeness flag and tuple of extra resources. Each extra uses the same identity fields as a managed Terraform resource, without a change block. If the provider cannot list everything in scope, pass `None`. A missing or mismatched inventory leaves that part open. Confirmed changes to managed resources still appear.
+
+Supply an empty tuple of tickets unless a separate service authenticates a current ticket. Each `Ticket` names the revision, step, `source_digest(sample)` and the exact change string from `observe(sample)`. Never treat an annotation in the proposed configuration as a ticket. The runner reports one finding per unticketed resource. Use `identity` from the saved plan helper in the trusted service to locate it.
+
+See [the local trial and its limits](../research/refresh.md).

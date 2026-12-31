@@ -2,7 +2,7 @@
 use super::{Answers, MeasureId, Place, Reason, gap};
 use crate::adapters::Observation;
 use crate::config::declared::Plan;
-use crate::engine::answer::{BaseMatch, Finding};
+use crate::engine::answer::Finding;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const ROW: MeasureId = MeasureId("destroyed-stateful-parts");
@@ -53,16 +53,7 @@ pub(super) fn compare(
             place,
             format!("plan would {action} a stateful resource without recorded approval"),
         );
-        finding.at_base = old
-            .iter()
-            .map(|obs| {
-                if obs.items().binary_search(key).is_ok() {
-                    BaseMatch::There
-                } else {
-                    BaseMatch::NotThere
-                }
-            })
-            .collect();
+        finding.at_base = super::inputs::matches_at_bases(old, key);
         out.finding(ROW, finding);
     }
     for kind in unknown {

@@ -33,7 +33,11 @@ Six checks earned medium under the planted rule. Each found at least 10 distinct
 - **Temporary flags** check whether a live branch still uses an expired or incomplete declaration.
 - **Undeclared settings** compare reads with declarations. Two of four rated warnings were wrong. Check how a framework supplies configuration before adding an entry.
 
-An independent review found a mismatch in the flag experiment. The example runner used edited declarations where a real project kept the merge base’s declaration. After the repair, 60 previous controls still had an expired flag and 32 previous faults still had a valid flag. We retained the original results and excluded these cases from proof. A fresh set with consistent declarations passed in each of the four languages.
+An independent review found a mismatch in the flag experiment. The example runner used edited declarations where a real project kept the merge base’s declaration. After the repair, the base declarations showed that 48 supposed controls had expired flags and 12 lacked an owner or deadline. Another 32 supposed faults still had valid flags. We retained the original results and excluded these cases from proof. A fresh set with consistent declarations passed in each of the four languages.
+
+## Work in a plain verification
+
+We compared 0.8.0 with the 0.9.0 candidate on Apple silicon and Linux arm64. For a clean tree, a source edit, a guide edit, a move and a broad edit, the two releases started Git 29, 40, 38, 40 and 41 times respectively on each system. They read the same files, bytes and tokens and requested the same checks. Counts of work per check matched. Internal probes in the randomly seeded name table varied even in repeated runs of 0.8.0. These counts describe the work done. Elapsed time needs a separate comparison.
 
 ## Findings from real changes
 

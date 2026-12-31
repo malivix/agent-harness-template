@@ -46,6 +46,7 @@ mod data_rows;
 mod database_rig;
 mod declared_tables;
 mod dependencies;
+pub(crate) use dependencies::valid_exclusion;
 mod existing;
 mod fixtures;
 mod formal;

@@ -31,6 +31,7 @@ const CASES: &[(&str, Rows)] = &[
         "line-coverage"),
     cases!("dependencies":
         "dependency-graph-counts",
+        "sbom-completeness",
         "invented-packages",
         "undeclared-dependencies",
         "unused-dependencies"),

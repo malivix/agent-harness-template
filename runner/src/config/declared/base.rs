@@ -83,6 +83,7 @@ impl Declared {
                 |one| [&one.store, &one.name],
             ),
             test_systems: in_each(bases, |of| &of.test_systems),
+            inventory_exclude: common_exclusions(bases),
             partners: in_each(bases, |of| &of.partners),
             allowed: in_each(bases, |of| &of.allowed),
         }
@@ -118,4 +119,24 @@ fn in_each<T: Clone + PartialEq>(
     };
     let is_in_all = |one: &&T| others.iter().all(|base| list(base).contains(one));
     list(first).iter().filter(is_in_all).cloned().collect()
+}
+
+/// Keep the order of the first base and index the other lists only once.
+fn common_exclusions(bases: &[Declared]) -> Vec<super::InventoryExclusion> {
+    let Some((first, rest)) = bases.split_first() else {
+        return Vec::new();
+    };
+    if first.inventory_exclude.is_empty() {
+        return Vec::new();
+    }
+    let others: Vec<std::collections::HashSet<_>> = rest
+        .iter()
+        .map(|b| b.inventory_exclude.iter().collect())
+        .collect();
+    first
+        .inventory_exclude
+        .iter()
+        .filter(|item| others.iter().all(|index| index.contains(*item)))
+        .cloned()
+        .collect()
 }

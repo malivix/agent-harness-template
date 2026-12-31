@@ -4,6 +4,8 @@
 mod behind;
 mod counts;
 mod imported;
+mod inventory;
+pub(crate) use inventory::valid_exclusion;
 mod known;
 mod names;
 mod optional;
@@ -31,6 +33,7 @@ const ROWS: &[RowAnswer] = &[
         imported::answer,
     ),
     (&[unused::ROW], unused::answer),
+    (&[inventory::ROW], inventory::answer),
     (&[counts::ROW], counts::answer),
 ];
 
@@ -53,5 +56,7 @@ impl Unit for Dependencies {
     }
 }
 
+#[cfg(test)]
+mod inventory_tests;
 #[cfg(test)]
 mod tests;

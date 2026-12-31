@@ -79,13 +79,13 @@ proof = "smoke"
 [sbom-completeness]
 name = "SBOM completeness"
 area = "Supply chain and dependencies"
-claim = "absence"
+claim = "value"
 scope = "project"
 level = "medium"
-limit = { kind = "fixed" }
-run = "ci"
+limit = { kind = "fixed", under = 1.0 }
+run = "schedule"
 languages = ["any"]
-facts = ["formats"]
+facts = ["formats", "declared", "base"]
 trust = "approximate: development or platform-only packages must be left out on both sides"
 computes = "Parse CycloneDX or SPDX JSON and the lock file, normalise package URLs, two set shares; O(n)."
 threshold = "1 and 1"

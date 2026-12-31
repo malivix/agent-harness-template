@@ -6,7 +6,7 @@ use super::keys::Keys;
 use super::once;
 use crate::engine::answer::Reason;
 
-pub(super) fn read(root: &Node<'_>) -> Result<Vec<LockedPackage>, Reason> {
+pub(super) fn read<const WITH_DEV: bool>(root: &Node<'_>) -> Result<Vec<LockedPackage>, Reason> {
     let form = root.at(&["version"]).map(|node| &node.value);
     if form != Some(&Value::Plain("1".into())) {
         return Err(Reason::UnknownForm);
@@ -32,7 +32,10 @@ pub(super) fn read(root: &Node<'_>) -> Result<Vec<LockedPackage>, Reason> {
     let keys = Keys::new(&packages);
     for (package, node) in packages.iter_mut().zip(rows) {
         let groups = [&["optional-dependencies"], &["dev-dependencies"]];
-        let groups = groups.into_iter().flat_map(|group| node.fields_at(group));
+        let groups = groups
+            .into_iter()
+            .take(1 + usize::from(WITH_DEV))
+            .flat_map(|group| node.fields_at(group));
         let groups = groups.flat_map(|(_, list)| list.items_at(&[]));
         let needs = node.items_at(&["dependencies"]).iter().chain(groups);
         let needs = needs.map(|need| {

@@ -14,13 +14,28 @@ use super::{REGISTRY, next, once};
 use crate::engine::answer::Reason;
 
 pub(super) fn read(tree: &YamlTree) -> Result<Vec<LockedPackage>, Reason> {
+    packages::<true>(tree)
+}
+
+pub(super) fn packages<const WITH_DEV: bool>(
+    tree: &YamlTree,
+) -> Result<Vec<LockedPackage>, Reason> {
     let mut packages = Vec::new();
     // A first document can lock pnpm itself.
     for root in documents(tree) {
         if root.at(&["lockfileVersion"]).and_then(Node::text) != Some("9.0") {
             return Err(Reason::UnknownForm);
         }
-        add(&root, &mut packages)?;
+        if !WITH_DEV {
+            for name in ["packages", "importers", "snapshots"] {
+                if let Some(group) = root.at(&[name])
+                    && !matches!(group.value, Value::Table(_))
+                {
+                    return Err(Reason::UnknownForm);
+                }
+            }
+        }
+        add::<WITH_DEV>(&root, &mut packages)?;
     }
     // A package gets needs from each of its snapshots, so they are sorted only at the end.
     for package in &mut packages {
@@ -29,7 +44,10 @@ pub(super) fn read(tree: &YamlTree) -> Result<Vec<LockedPackage>, Reason> {
     Ok(packages)
 }
 
-fn add(root: &Node<'_>, packages: &mut Vec<LockedPackage>) -> Result<(), Reason> {
+fn add<const WITH_DEV: bool>(
+    root: &Node<'_>,
+    packages: &mut Vec<LockedPackage>,
+) -> Result<(), Reason> {
     let mut places: HashMap<Cow<'_, str>, u32> = HashMap::new();
     let importers = root.fields_at(&["importers"]);
     for (folder, node) in importers {
@@ -50,10 +68,9 @@ fn add(root: &Node<'_>, packages: &mut Vec<LockedPackage>) -> Result<(), Reason>
         });
     }
     for (folder, node) in importers {
-        let lists = node
-            .fields()
-            .iter()
-            .filter(|(key, _)| key.ends_with("ependencies"));
+        let lists = node.fields().iter().filter(|(key, _)| {
+            key.ends_with("ependencies") && (WITH_DEV || key != "devDependencies")
+        });
         let needs = lists.flat_map(|(_, list)| list.fields());
         // `configDependencies` can have the version without more.
         let needs = needs.map(|(name, own)| {

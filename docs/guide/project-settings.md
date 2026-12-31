@@ -256,6 +256,29 @@ background = "--paper"
 
 Define the variables in `:root` in the same sheet. A dark or light color scheme can give a second result. For a JSON token file, use dotted names such as `day.ink` and `day.paper` for the two color strings. Add `large = true` for large text or `aaa = true` for enhanced contrast. A project limit in `harness/measures.toml` takes precedence.
 
+## Compare a software bill of materials with the lock files
+
+Put the JSON inventory beside the lock files for the build. Name it `bom.json`, `sbom.json`, `cyclonedx.json`, `spdx.json` or use a name ending in `.cdx.json`, `.spdx.json` or `.sbom.json`. Run `harness verify measures` and open the latest `profile.md`. The comparison reads the files locally. It does not install packages or generate the inventory.
+
+- **Lock covered** gives the share of distinct locked dependencies present in this inventory.
+- **Inventory matched** gives the share of distinct inventory packages present in those locks.
+
+For example, if the lock contains two versions of a library and the inventory contains only the newer one, the first share is 50% and the second is 100%. A share with no packages to count is unknown. A complete match says the lists agree for this scope. It cannot establish which files went into a binary.
+
+Each inventory covers the combined locks in its folder. Use CycloneDX 1.2–1.7 components with package URLs or SPDX 2.2–2.3 packages with a `purl` external reference. Put each version in its own entry. The check reads Cargo, uv, pnpm 9 and npm lock formats 2 and 3. For Go it uses direct and indirect requirements from `go.mod`. Old hashes in `go.sum` do not identify selected versions. Go replacements and exclusions, unrecognized origins, unsupported package URLs and unreadable inputs can leave the result unknown.
+
+The comparison leaves out project packages and dependencies it can identify as development-only. Include the Cargo manifests so the check can tell which dependencies are test tools. A library also reached by the program stays in scope. An excluded CycloneDX component cannot satisfy a lock entry.
+
+If a package belongs only to another build target, install the new runner before adding its exact package URL to `harness/declared.toml`.
+
+```toml
+[[inventory_exclude]]
+file = "linux.cdx.json"
+package = "pkg:cargo/mac-window@1.2.0"
+```
+
+The check leaves that version out of both sets for the named inventory only. The entry must already exist at every merge base. A change cannot grant itself an exclusion.
+
 ## Bring a report into the measures
 
 A linter or a test run that writes a report can feed the rows about it. No language pack has such a step, so without your own step these rows are not set up. Write the report in one step and read it in the next:

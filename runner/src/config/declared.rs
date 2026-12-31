@@ -48,6 +48,16 @@ use crate::git;
 /// Its place.
 const FILE: &str = "harness/declared.toml";
 
+/// One exact dependency outside the target described by the named inventory.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InventoryExclusion {
+    /// Inventory path relative to the project.
+    pub file: String,
+    /// Package URL with an exact version.
+    pub package: String,
+}
+
 /// The declarations that count for a change. An empty one is what a project without the file has.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -76,6 +86,8 @@ pub struct Declared {
     pub personal: Vec<PersonalData>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
+    /// Only exclusions present at every merge base count.
+    pub inventory_exclude: Vec<InventoryExclusion>,
     /// Foreground and background token pairs.
     pub contrast: Vec<Contrast>,
     /// Environments whose public examples should agree.

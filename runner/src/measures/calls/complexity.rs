@@ -54,7 +54,8 @@ impl Score {
                 incoming,
                 outgoing,
             } => format!(
-                "{incoming} in, {outgoing} out over {lines} code lines. Information flow {number}"
+                "{incoming} in, {outgoing} out over {lines} code line{}. Information flow {number}",
+                if lines == 1 { "" } else { "s" }
             ),
         };
         out.explain(row, &location, text);

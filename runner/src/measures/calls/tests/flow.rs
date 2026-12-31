@@ -243,3 +243,12 @@ fn a_rust_static_has_one_shared_location_but_a_constant_does_not() {
         1,
     );
 }
+
+#[test]
+fn a_singular_code_line() {
+    let report = judged(ROW, &[("job.py", "def run(): pass\n")], Some(&[]));
+    let Outcome::Found { rows, .. } = report.outcome else {
+        panic!("{report:?}")
+    };
+    assert!(rows[0].0.text.contains("1 code line."), "{rows:?}");
+}

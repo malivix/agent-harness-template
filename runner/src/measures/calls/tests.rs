@@ -231,6 +231,7 @@ fn go_boolean_names_can_be_shadowed() {
 }
 
 mod again;
+mod density;
 mod flow;
 mod glass;
 mod swap;

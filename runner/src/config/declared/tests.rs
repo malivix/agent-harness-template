@@ -174,3 +174,12 @@ fn a_file_with_a_fault_is_an_error_at_both_places() {
         assert!(at_base.contains("at the merge base"), "{at_base}");
     }
 }
+
+#[test]
+fn a_log_wrapper_names_both_a_file_and_a_function() {
+    let text = "[[log_wrapper]]\npath='src/log.rs'\nfunction='record'\n";
+    let expected = toml::from_str::<Declared>(text).unwrap();
+    toml::from_str::<Declared>("[[log_wrapper]]\nfunction='record'").unwrap_err();
+    let beside = counted(text, "");
+    assert_eq!(beside, expected);
+}

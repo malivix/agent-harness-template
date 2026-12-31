@@ -167,6 +167,15 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::Base], self.parts.base_formats)
     }
 
+    /// Some rows recognize built-in names even when the project adds none.
+    pub(super) fn optional_declarations(&self) -> Result<Option<&'a Declared>, Reason> {
+        self.work.need(FactGroup::Declared)?;
+        match self.parts.declared {
+            Err(Reason::NothingDeclared) => Ok(None),
+            _ => self.declared().map(Some),
+        }
+    }
+
     /// What the project declares.
     ///
     /// # Errors

@@ -252,6 +252,16 @@ Nearly all new rows are weak today. These stay weak for a known reason: all stat
 
 **Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules, also not with a new entry for one place beside a limit for all places. Without an entry the row says that nothing is declared.
 
+The optional logging check counts calls to known logging libraries per thousand lines of code in each module. It skips ordinary console output. A module with code and no log calls has a rate of zero. The check marks a rate only if it rose above the project's 95th percentile and at least 30 modules have code. A high rate alone does not mean there is a fault.
+
+To count calls to a project's own logging function, add its definition to `harness/declared.toml`. Calls must resolve to that function in that file. Built-in logging names work without an entry.
+
+```toml
+[[log_wrapper]]
+path = "src/events.py"
+function = "record_event"
+```
+
 ## 7. Adapters
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.

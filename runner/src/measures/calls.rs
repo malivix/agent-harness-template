@@ -2,6 +2,7 @@
 mod again;
 mod arguments;
 mod complexity;
+mod density;
 mod flow;
 mod glass;
 mod options;
@@ -36,11 +37,13 @@ impl Unit for Calls {
             || row == again::ROW
             || row == glass::ROW
             || row == flow::ROW
+            || row == density::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)?;
         glass::note(file, notes)?;
-        flow::note(file, notes)
+        flow::note(file, notes)?;
+        density::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
@@ -51,6 +54,7 @@ impl Unit for Calls {
         out.answer_due(&[flow::ROW], |rows| {
             complexity::answer::<flow::Flows>(view, rows)
         });
+        out.answer_due(&[density::ROW], |rows| density::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }

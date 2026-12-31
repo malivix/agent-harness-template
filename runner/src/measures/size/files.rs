@@ -68,7 +68,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
 }
 
 /// The versions that stand at the merge base `at` and not in the head, by path.
-pub(super) fn old_files(set: &SourceSet, at: usize) -> HashMap<&Path, FileId> {
+pub(in crate::measures) fn old_files(set: &SourceSet, at: usize) -> HashMap<&Path, FileId> {
     let is_old = |side: SideSet| side.has(SideSet::base(at)) && !side.has(SideSet::HEAD);
     let old = set.numbered().filter(|(_, file)| is_old(file.side));
     old.map(|(id, file)| (&*file.path, id)).collect()

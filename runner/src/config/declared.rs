@@ -47,6 +47,9 @@ pub struct Declared {
     /// Functions that must be tested harder.
     #[serde(rename = "critical")]
     pub criticals: Vec<CriticalFunction>,
+    /// Functions the project uses to write log messages.
+    #[serde(rename = "log_wrapper")]
+    pub log_wrappers: Vec<CriticalFunction>,
     /// Services.
     #[serde(rename = "service")]
     pub services: Vec<Service>,

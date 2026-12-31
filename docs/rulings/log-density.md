@@ -1,0 +1,1 @@
+- log-density: **Proposed.** Count calls to known logging libraries and project functions declared by file and name. Exclude ordinary console output. Keep zero visible and leave uncertain logging targets open. Compare rates only when the project has enough modules.

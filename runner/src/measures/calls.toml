@@ -236,7 +236,7 @@ level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "text", "base"]
+facts = ["links", "text", "base", "declared", "imports"]
 trust = "approximate: own log wrappers must be declared"
 computes = "Log calls by name table / code lines x 1000; O(bytes)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"

@@ -26,6 +26,12 @@ impl Declared {
                 |of| &of.criticals,
                 |one| [&one.path, &one.function],
             ),
+            log_wrappers: counted(
+                self.log_wrappers,
+                bases,
+                |of| &of.log_wrappers,
+                |one| [&one.path, &one.function],
+            ),
             services: counted(
                 self.services,
                 bases,

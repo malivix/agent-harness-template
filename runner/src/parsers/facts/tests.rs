@@ -526,3 +526,31 @@ fn spelling_cannot_credit_a_rejected_dictionary() {
     assert_eq!((output.examined, output.expected), (0, Some(2)));
     assert_eq!(output.unread.len(), 2);
 }
+
+#[test]
+fn two_missing_score_publications_leave_two_named_gaps() {
+    let mut report = Evidence::begin(
+        &Request {
+            adapter: "outside_lists".into(),
+            ..Request::default()
+        },
+        "registry-releases",
+        "1",
+    );
+    for name in ["cvss", "epss"] {
+        report.left_out.push(crate::adapters::LeftOut::new(
+            name,
+            "publication",
+            Reason::NotRecorded,
+        ));
+    }
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&report, &catalog, "quality", |_| Err(Reason::NotRecorded));
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    let gaps = output
+        .unread
+        .iter()
+        .map(|g| g.path.to_string_lossy())
+        .collect::<Vec<_>>();
+    assert_eq!(gaps, ["cvss", "epss"]);
+}

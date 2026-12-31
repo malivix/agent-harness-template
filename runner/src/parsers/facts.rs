@@ -130,10 +130,12 @@ fn result_with(
                 "look-alike-package"
                     | "new-dependency-admission"
                     | "ossf-criticality"
+                    | "cvss"
+                    | "epss"
                     | "scorecard"
                     | "slsa-level"
             ) {
-            let count = if name == "scorecard" {
+            let count = if matches!(name, "cvss" | "epss" | "scorecard") {
                 // The request names one report. Each check contributes a value or a gap.
                 values
             } else {
@@ -147,7 +149,7 @@ fn result_with(
                 "look-alike-package" => Some("spelling"),
                 "new-dependency-admission" => Some("admission"),
                 "ossf-criticality" => Some("criticality"),
-                "scorecard" => Some("scorecard"),
+                "cvss" | "epss" | "scorecard" => Some(name),
                 "slsa-level" => Some("provenance"),
                 _ => None,
             } {
@@ -170,7 +172,11 @@ fn result_with(
 // missing results distinct when gaps are deduplicated across measures.
 fn distinguish_build_gaps(label: &str, gaps: &mut [Gap]) {
     for gap in gaps {
-        if !gap.path.as_os_str().is_empty() {
+        if gap.path.as_os_str().is_empty() {
+            if matches!(label, "cvss" | "epss") {
+                gap.path = std::path::PathBuf::from(label).into();
+            }
+        } else {
             gap.path = std::path::PathBuf::from(format!("{label}: {}", gap.path.display())).into();
         }
     }

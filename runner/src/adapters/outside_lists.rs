@@ -7,6 +7,8 @@ pub(crate) use cards::History as CheckHistory;
 pub(crate) use criticality::criticality_stamp;
 mod fetch;
 mod provenance;
+mod publication;
+pub(crate) use publication::{Publication, Reading as PublishedReading};
 mod spelling;
 pub(crate) use provenance::{ReleaseProof, Status as ProofStatus};
 pub(crate) use spelling::Spelling;
@@ -183,6 +185,9 @@ fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>,
     Ok(data)
 }
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    if matches!(row, "cvss" | "epss") {
+        return publication::example(root, row, id).map(|f| vec![f]);
+    }
     if row == provenance::ROW {
         return provenance::example(root, id).map(|f| vec![f]);
     }
@@ -231,7 +236,9 @@ fn answer(request: &Request, today: &str) -> Evidence {
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = if row == provenance::ROW {
+            let result = if matches!(row.as_str(), "cvss" | "epss") {
+                publication::load(request, row, item, today)
+            } else if row == provenance::ROW {
                 provenance::load(request, item, today)
             } else if row == cards::ROW {
                 if item == "project" {

@@ -83,7 +83,9 @@ fn requested_rows(
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
         let declares = |d: &crate::config::declared::Declared| {
-            if id == "slsa-level" {
+            if matches!(id, "cvss" | "epss") {
+                d.maintenance_reports.iter().any(|entry| entry.row() == id)
+            } else if id == "slsa-level" {
                 !d.release_artifacts.is_empty()
             } else if id == "infrastructure-drift" {
                 !d.drift.is_empty()
@@ -114,7 +116,8 @@ fn requested_rows(
     let is_asked = |row: &&Row| {
         row.unit.0 == adapter
             && run::is_due(row, when)
-            && (!(specific || row.id.0 == "slsa-level") || selected(row.id.0))
+            && (!(specific || matches!(row.id.0, "slsa-level" | "cvss" | "epss"))
+                || selected(row.id.0))
             && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
     };
     rows.filter(is_asked).map(|row| row.id).collect()
@@ -159,6 +162,9 @@ pub(super) fn ask<'a>(
         }
         if row.0 == "slsa-level" {
             return (row.0.to_owned(), vec!["release".into()]);
+        }
+        if matches!(row.0, "cvss" | "epss") {
+            return (row.0.to_owned(), vec!["publication".into()]);
         }
         if row.0 == "scorecard" {
             return (row.0.to_owned(), vec!["project".into()]);

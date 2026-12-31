@@ -3,11 +3,14 @@ mod admission;
 mod cards;
 mod criticality;
 mod provenance;
+mod publications;
 pub(crate) use admission::admission_items;
 mod direct;
 pub(crate) use direct::new_items;
 pub(super) mod packages;
 mod readings;
+#[cfg(test)]
+mod reports_tests;
 #[cfg(test)]
 mod tests;
 
@@ -34,7 +37,9 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == provenance::ROW
+        row == publications::SEVERITY
+            || row == publications::PROBABILITY
+            || row == provenance::ROW
             || row == cards::ROW
             || row == criticality::ROW
             || row == admission::ROW
@@ -49,6 +54,8 @@ impl Unit for ReleaseRows {
             (direct::words::ROW, direct::words::answer as Read),
             (admission::ROW, admission::answer),
             (provenance::ROW, provenance::answer),
+            (publications::SEVERITY, publications::severity),
+            (publications::PROBABILITY, publications::probability),
             (cards::ROW, cards::answer),
             (criticality::ROW, criticality::answer),
         ] {

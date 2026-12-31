@@ -62,6 +62,24 @@ pub struct InventoryExclusion {
     pub package: String,
 }
 
+/// A previously issued report to read during an explicit release comparison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaintenanceReport {
+    /// Supplied scores on each declared version and scale.
+    Cvss,
+    /// Published probability and separate percentile rank.
+    Epss,
+}
+impl MaintenanceReport {
+    pub(crate) const fn row(self) -> &'static str {
+        match self {
+            Self::Cvss => "cvss",
+            Self::Epss => "epss",
+        }
+    }
+}
+
 /// The declarations that count for a change. An empty one is what a project without the file has.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -122,6 +140,8 @@ pub struct Declared {
     pub reproducible: Vec<String>,
     /// Stable labels for the artifacts that require signed release evidence.
     pub release_artifacts: Vec<String>,
+    /// Read these existing local publications only when requested.
+    pub maintenance_reports: Vec<MaintenanceReport>,
     /// Numbers that rows must keep.
     #[serde(rename = "limit")]
     pub limits: Vec<DeclaredLimit>,

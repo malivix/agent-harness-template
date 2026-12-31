@@ -45,7 +45,7 @@ impl<'a> Scopes<'a> {
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
         // The runner pairs manifests and compiler targets at each best base.
         if row.text.scope == Scope::Evidence
-            && (matches!(row.id.0, "scorecard" | "slsa-level")
+            && (matches!(row.id.0, "scorecard" | "slsa-level" | "cvss" | "epss")
                 || !matches!(row.unit.0, "outside_lists" | "licences"))
         {
             // The unit asks the adapter that has its name.
@@ -57,6 +57,7 @@ impl<'a> Scopes<'a> {
                     if matches!(
                         row.id.0,
                         "slsa-level"
+                            | "cvss"
                             | "builds-per-target"
                             | "reproducible-build"
                             | "undeclared-build-inputs"

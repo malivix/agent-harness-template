@@ -603,6 +603,46 @@ The check follows simple assignments, aliases and transformed values in a change
 
 Treat the result as a prompt to inspect the split. Custom methods, branches and pipelines across files can hide how data moves. The runner cannot yet compare the actual training and test rows for duplicates. That question stays open even when the code shows a fit before the split. See [the examples and limits](../research/training-split.md).
 
+## Read published maintenance scores
+
+Use the optional [release comparison](#compare-package-release-dates) to read existing, anonymized reports in a clean checkout. Select either report or both at the top of `harness/declared.toml`, before any table. The choice must already appear at every best merge base. Leaving out the setting keeps both off.
+
+```toml
+maintenance_reports = ["cvss", "epss"]
+```
+
+Have a trusted service write `cvss.json` and `epss.json` for the selected reports in the `harness` folder below `git rev-parse --absolute-git-dir`. Write a matching `.pending` file such as `epss.pending` before updating a report. Replace the report atomically and remove the marker after success. Keep the mapping from positive record numbers to original records private and stable across revisions.
+
+Here is an invented example for `epss.json`. Use today's UTC date. Replace the revision labels with full commit IDs. Give the current commit first, then a complete set for each best merge base in the order the runner requests. An empty set means the issuer checked and found no records for that revision.
+
+```json
+{
+  "format": 1,
+  "producer": "maintenance/1",
+  "complete": true,
+  "date": "2026-01-03",
+  "row": "epss",
+  "sides": [
+    {"revision": "HEAD_ID", "records": [
+      {"record": 1, "model": "v4.0", "probability": 0.1, "percentile": 0.95}
+    ]},
+    {"revision": "BASE_ID", "records": []}
+  ]
+}
+```
+
+Use one model per revision. Both fractions must be between zero and one with at most twelve decimal places. The [EPSS probability and percentile](https://www.first.org/epss/faq) answer different questions. This example reports a 10% probability and a rank at the 95th percentile. The runner marks a probability of at least 0.10 only for a record absent at every base.
+
+For `cvss.json`, use the same outer fields with `"row": "cvss"`. Supply records like this one.
+
+```json
+{"record": 2, "version": "3.1", "kind": "base", "vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:N/A:N", "score": 0.0}
+```
+
+Use a [published CVSS vector](https://www.first.org/cvss/data-representations) and a score from zero to ten in tenths. Versions 2.0, 3.0 and 3.1 accept `base`, `temporal` and `environmental`. Version 4.0 accepts `base`, `threat`, `environmental` and `threat-environmental`. The reader checks the vector's fields and relies on the issuer for the score. It compares the highest value separately for each version and kind. It marks all records tied for that high when it exceeds the high at every base. A scale missing at a base gets no mark.
+
+Run `harness verify release-dates measures`. Look in the profile for the supplied numbers and any missing answers. A stale report, a partial update or an empty current set leaves the result unknown. The runner makes no database requests, identifies no software and computes no scores. The issuer is responsible for matching records, completeness and accuracy. See [what the tests cover](../research/maintenance-scores.md).
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

@@ -344,3 +344,77 @@ fn the_pnpm_package_map_and_its_links_must_be_maps() {
         );
     }
 }
+
+#[test]
+fn the_profile_can_distinguish_a_new_mismatch_from_an_inherited_one() {
+    use crate::engine::answer::{Comparison, Direction};
+    let short = cdx(&[FIRST]);
+    let full = cdx(&[FIRST, SECOND]);
+    let no_base: [(&str, &str); 0] = [];
+    for (before, expected) in [
+        (no_base.as_slice(), Comparison::NoBase),
+        (
+            &[(CARGO, LOCK), (BOM, full.as_str())][..],
+            Comparison::Worse,
+        ),
+        (
+            &[(CARGO, LOCK), (BOM, short.as_str())][..],
+            Comparison::NotWorse,
+        ),
+        (&[(CARGO, LOCK), (BOM, "{")][..], Comparison::NotComparable),
+    ] {
+        let j = judged(ROW, &[(CARGO, LOCK), (BOM, &short)], Some(before));
+        let Outcome::Found { rows, .. } = &j.outcome else {
+            panic!("{:?}", j.outcome)
+        };
+        let locked = rows
+            .iter()
+            .find(|(f, _)| f.place.name.as_deref() == Some("lock covered"))
+            .unwrap();
+        assert_eq!(
+            locked.0.sides.compare(Direction::Below),
+            expected,
+            "{before:?}"
+        );
+    }
+}
+#[test]
+fn an_unchanged_report_can_stop_matching_after_a_lock_update() {
+    use crate::engine::answer::{Comparison, Direction};
+    let old = cdx(&[FIRST, SECOND]);
+    let current = LOCK.replace("2.0.0", "2.1.0");
+    let j = judged(
+        ROW,
+        &[(CARGO, &current), (BOM, &old)],
+        Some(&[(CARGO, LOCK), (BOM, &old)]),
+    );
+    let Outcome::Found { rows, .. } = &j.outcome else {
+        panic!("{:?}", j.outcome)
+    };
+    assert_eq!(rows.len(), 2);
+    for (f, _) in rows {
+        assert_eq!(f.sides.compare(Direction::Below), Comparison::Worse);
+    }
+}
+
+#[test]
+fn a_renamed_inventory_is_not_new_and_a_copy_is_not_a_rename() {
+    use crate::engine::answer::{Comparison, Direction};
+    let short = cdx(&[FIRST]);
+    let before = [(CARGO, LOCK), (BOM, short.as_str())];
+    let new = ("later.cdx.json", short.as_str());
+    for (files, expected) in [
+        (vec![before[0], new], Comparison::NotComparable),
+        (vec![before[0], new, before[1]], Comparison::NoBase),
+    ] {
+        let j = judged(ROW, &files, Some(&before));
+        let Outcome::Found { rows, .. } = &j.outcome else {
+            panic!("{:?}", j.outcome)
+        };
+        let value = rows
+            .iter()
+            .find(|(f, _)| f.place.path.as_deref() == Some(std::path::Path::new(new.0)))
+            .unwrap();
+        assert_eq!(value.0.sides.compare(Direction::Below), expected);
+    }
+}

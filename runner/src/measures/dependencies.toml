@@ -85,7 +85,7 @@ level = "medium"
 limit = { kind = "fixed", under = 1.0 }
 run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
+facts = ["formats", "declared", "base", "change"]
 trust = "approximate: development or platform-only packages must be left out on both sides"
 computes = "Parse CycloneDX or SPDX JSON and the lock file, normalise package URLs, two set shares; O(n)."
 threshold = "1 and 1"

@@ -3,9 +3,9 @@ mod identity;
 mod scope;
 
 use super::{Answers, MeasureId, Reason, View};
-use crate::engine::answer::{Amount, Gap, Place, Rests, Sides, Value};
-use crate::engine::facts::{FileId, SideSet, SourceFile};
-use crate::formats::{FormatKind, LockFile, Manifest};
+use crate::engine::answer::{Amount, BaseValue, Gap, Place, Rests, Sides, Value};
+use crate::engine::facts::{ChangeStatus, FileId, SideSet, SourceFile};
+use crate::formats::{FormatKind, Formats, LockFile, Manifest};
 use identity::Package;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -149,38 +149,27 @@ impl Inventory {
         Ok(inventory)
     }
 
-    fn show(&self, out: &mut Answers<'_>, path: &Arc<Path>, mut report: Set, omit: &Set) {
+    fn shares(&self, mut report: Set, omit: &Set) -> [Amount; 2] {
         report.retain(|p| !self.excluded.contains(p) && !omit.contains(p));
         let part = report.intersection(&self.included).count() as u64;
         let covered = self.included.len() - self.included.intersection(omit).count();
-        let place = Place {
-            path: Some(Arc::clone(path)),
-            ..Place::project()
-        };
-        for (name, total) in [
-            ("lock covered", covered),
-            ("inventory matched", report.len()),
-        ] {
-            let item = place.clone().named(name);
-            if total == 0 {
-                out.unresolved_item(ROW, item.gap(Reason::Undefined));
-            } else {
-                let share = Amount::Share {
-                    part,
-                    whole: total as u64,
-                };
-                out.value(ROW, item, Sides::head(Value::exact(share)), Rests::OnPlace);
-            }
-        }
+        [covered, report.len()].map(|whole| Amount::Share {
+            part,
+            whole: whole as u64,
+        })
     }
 }
 
-fn folders<'a>(view: &'a View<'_>) -> Result<BTreeMap<&'a Path, Folder<'a>>, Reason> {
+fn folders<'a>(
+    view: &'a View<'_>,
+    data: &'a Formats,
+    side: SideSet,
+) -> Result<BTreeMap<&'a Path, Folder<'a>>, Reason> {
     let mut groups = BTreeMap::<&Path, Folder<'_>>::new();
     let mut cargo = HashSet::new();
     for (id, file) in view.sources().numbered() {
         view.work().draw(1)?;
-        if !file.side.has(SideSet::HEAD) {
+        if !file.side.has(side) {
             continue;
         }
         let Some(folder) = file.path.parent() else {
@@ -200,7 +189,7 @@ fn folders<'a>(view: &'a View<'_>) -> Result<BTreeMap<&'a Path, Folder<'a>>, Rea
             groups.entry(folder).or_default().locks.push((id, file));
         }
     }
-    let data = view.formats()?;
+
     for m in &data.manifests {
         if m.path.ends_with("go.mod")
             && let Some(group) = groups.get_mut(m.folder())
@@ -230,9 +219,16 @@ fn folders<'a>(view: &'a View<'_>) -> Result<BTreeMap<&'a Path, Folder<'a>>, Rea
     Ok(groups)
 }
 
-pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
-    let folders = folders(view).map_err(Gap::whole)?;
-    let formats = view.formats().map_err(Gap::whole)?;
+type Readings = BTreeMap<Arc<Path>, Result<[Amount; 2], Reason>>;
+
+fn read_side(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    side: SideSet,
+    formats: &Formats,
+) -> Result<Readings, Gap> {
+    let folders = folders(view, formats, side).map_err(Gap::whole)?;
+    let mut readings = Readings::new();
     let locks = formats.locks.iter().map(|l| (l.path.as_ref(), l)).collect();
     let mut exclusions = HashMap::<&Path, Vec<&str>>::new();
     if let Some(d) = view.optional_declarations().map_err(Gap::whole)? {
@@ -246,7 +242,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
                 .push(&item.package);
         }
     }
-    out.looked(ROW, 0);
+
     for folder in folders.values() {
         if folder.reports.is_empty() {
             continue;
@@ -254,7 +250,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
         let inventory = Inventory::load(view, folder, &locks);
         if inventory.is_ok() {
             for &(id, _) in &folder.locks {
-                out.inspected(ROW, SideSet::HEAD, id);
+                out.inspected(ROW, side, id);
             }
         }
         for &(id, file) in &folder.reports {
@@ -271,13 +267,86 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
                     .map(Package::parse)
                     .collect::<Result<Set, _>>()?;
                 view.work().draw((report.len() + omit.len()) as u64)?;
-                scope.show(out, &file.path, report, &omit);
-                out.inspected(ROW, SideSet::HEAD, id);
-                Ok(())
+                out.inspected(ROW, side, id);
+                Ok(scope.shares(report, &omit))
             };
-            if let Err(why) = check() {
-                out.unknown(ROW, Gap::file(&file.path, why));
+            readings.insert(Arc::clone(&file.path), check());
+        }
+    }
+    Ok(readings)
+}
+
+fn previous(base: &Readings, path: &Path, index: usize) -> BaseValue {
+    match base.get(path) {
+        None => BaseValue::Absent,
+        Some(Err(why)) => BaseValue::Unknown(*why),
+        Some(Ok(shares)) => BaseValue::same(Value::exact(shares[index])),
+    }
+}
+
+pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
+    out.looked(ROW, 0);
+    let head = read_side(
+        view,
+        out,
+        SideSet::HEAD,
+        view.formats().map_err(Gap::whole)?,
+    )?;
+    if head.is_empty() {
+        return Ok(());
+    }
+    let mut prior = Vec::new();
+    for (i, formats) in view.base_formats().unwrap_or_default().iter().enumerate() {
+        prior.push(read_side(view, out, SideSet::base(i), formats)?);
+    }
+    let changes = view.change().map_err(Gap::whole)?;
+    let moved: HashSet<_> = changes
+        .files
+        .iter()
+        .filter(|f| f.status == ChangeStatus::Renamed)
+        .map(|f| f.path.as_ref())
+        .collect();
+    for (path, result) in head {
+        let shares = match result {
+            Ok(values) => values,
+            Err(why) => {
+                out.unknown(ROW, Gap::file(&path, why));
+                continue;
             }
+        };
+        let guessed = moved.contains(path.as_ref());
+        let place = Place {
+            path: Some(Arc::clone(&path)),
+            ..Place::project()
+        };
+        for (index, name) in ["lock covered", "inventory matched"]
+            .into_iter()
+            .enumerate()
+        {
+            let item = place.clone().named(name);
+            let amount = shares[index];
+            if !amount.is_defined() {
+                out.unresolved_item(ROW, item.gap(Reason::Undefined));
+                continue;
+            }
+            // Git reports renames against only the first base. Do not silently
+            // turn an uncertain pairing into a newly introduced mismatch.
+            let bases = prior
+                .iter()
+                .enumerate()
+                .map(|(i, base)| {
+                    if i == 0 && guessed {
+                        BaseValue::Unknown(Reason::UnclearLink)
+                    } else {
+                        previous(base, &path, index)
+                    }
+                })
+                .collect();
+            let sides = Sides {
+                head: Value::exact(amount),
+                bases,
+            };
+            out.value(ROW, item, sides, Rests::OnPlace);
         }
     }
     Ok(())

@@ -51,12 +51,20 @@ impl Names {
         for name in &s.tables {
             self.add(Kind::Table, side, Some(name), at.clone());
         }
-        if let [table] = s.tables.as_slice() {
+        if s.columns.is_empty() {
+            return;
+        }
+        // Reject an unusable qualifier once, before copying it into every column.
+        if let [table] = s.tables.as_slice()
+            && identifier(table)
+            && table.len() + 1 < super::KEY_BYTES
+        {
+            let room = super::KEY_BYTES - table.len() - 1;
             for name in &s.columns {
-                let key = format!("{table}.{name}");
-                self.add(Kind::Column, side, Some(&key), at.clone());
+                let key = (name.len() <= room).then(|| format!("{table}.{name}"));
+                self.add(Kind::Column, side, key.as_deref(), at.clone());
             }
-        } else if !s.columns.is_empty() {
+        } else {
             self.add(Kind::Column, side, None, at);
         }
     }
@@ -217,5 +225,45 @@ impl Names {
             out.inspected(ROW, side, id);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn columns(table: &str, fields: &[&str]) -> Names {
+        let mut names = Names::default();
+        let statement = SqlStatement {
+            path: Arc::from(Path::new("schema.sql")),
+            lines: LineRange::one(1),
+            kind: SqlKind::Select,
+            tables: vec![table.to_owned()],
+            columns: fields.iter().map(|name| (*name).to_owned()).collect(),
+            text: String::new(),
+        };
+        names.statement(&statement, Place::project());
+        names
+    }
+
+    #[test]
+    fn one_invalid_table_leaves_one_gap_for_all_its_columns() {
+        let names = columns(&"a".repeat(257), &["first", "second", "third"]);
+        assert_eq!(names.examined, 2);
+        assert!(names.pairs.is_empty());
+        assert!(names.gaps.contains_key(&(Kind::Table, Side::Read)));
+        assert!(names.gaps.contains_key(&(Kind::Column, Side::Read)));
+    }
+
+    #[test]
+    fn a_long_column_does_not_hide_a_name_that_fits_exactly() {
+        let table = "a".repeat(254);
+        let names = columns(&table, &["xy", "x"]);
+        assert!(
+            names
+                .pairs
+                .contains_key(&(Kind::Column, format!("{table}.x")))
+        );
+        assert!(names.gaps.contains_key(&(Kind::Column, Side::Read)));
     }
 }

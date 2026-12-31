@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const ROW: MeasureId = MeasureId("half-wired-names");
 const START: u16 = 64;
 const QUERY: u16 = 100;
+const KEY_BYTES: usize = 256;
 
 pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     reader::read(file, notes)
@@ -19,7 +20,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
 
 fn identifier(key: &str) -> bool {
     !key.is_empty()
-        && key.len() <= 256
+        && key.len() <= KEY_BYTES
         && key
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"_.:/-".contains(&c))

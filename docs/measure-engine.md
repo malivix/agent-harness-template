@@ -262,6 +262,20 @@ path = "src/events.py"
 function = "record_event"
 ```
 
+To ask about a particular call or type, put its qualified name in `harness/declared.toml`. The optional check follows imports and aliases. For example, a project that passes working directories explicitly might flag calls that read the current directory.
+
+```toml
+[[ban]]
+path = "os.getcwd"
+kind = "call"
+
+[[ban]]
+path = "std::path::PathBuf"
+kind = "type"
+```
+
+Use the module path before any local rename. A ban already in the merge base still counts while the change that removes it is being checked. A new entry with no known target gets a separate finding. The check can miss indirect calls and inferred types. Keep language-specific linters for those cases.
+
 The optional metric label check estimates how many combinations of labels a call could send. A fixed route such as `/items/{id}` has one value. A user ID or a raw request path can create an unbounded number. The check reports at least 101 possible combinations for such a source because the limit is 100. This says nothing about the number of users or requests seen so far.
 
 The estimate multiplies the sizes of recognized label domains. It treats the usual HTTP methods as a set of nine. Custom methods, related labels and indirect assignments can make that estimate wrong. A source the check cannot classify stays unknown.

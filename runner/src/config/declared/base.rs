@@ -26,6 +26,12 @@ impl Declared {
                 |of| &of.criticals,
                 |one| [&one.path, &one.function],
             ),
+            bans: counted(
+                self.bans,
+                bases,
+                |of| &of.bans,
+                |one| [&one.path, one.kind.word()],
+            ),
             log_wrappers: counted(
                 self.log_wrappers,
                 bases,

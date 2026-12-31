@@ -183,3 +183,41 @@ fn a_log_wrapper_names_both_a_file_and_a_function() {
     let beside = counted(text, "");
     assert_eq!(beside, expected);
 }
+#[test]
+fn a_ban_requires_a_qualified_name_and_a_known_kind() {
+    for path in [
+        "os.getcwd",
+        "std::path::PathBuf",
+        "@pkg/name.Client",
+        "example.org/app/pkg.Do",
+    ] {
+        let text = format!("[[ban]]\nkind='call'\npath='{path}'");
+        Declared::parse(Some(&text), std::path::Path::new("declared.toml")).unwrap();
+    }
+    for rule in [
+        "[[ban]]\npath='os.getcwd'",
+        "[[ban]]\nkind='type'",
+        "[[ban]]\nkind='module'\npath='os.getcwd'",
+    ] {
+        assert!(toml::from_str::<Declared>(rule).is_err(), "{rule}");
+    }
+    for path in ["", "  ", "stray", "os.", "foo..bar", "::", "a::", "a b.c"] {
+        let text = format!("[[ban]]\nkind='call'\npath='{path}'");
+        assert!(
+            Declared::parse(Some(&text), std::path::Path::new("declared.toml")).is_err(),
+            "{text}"
+        );
+    }
+}
+#[test]
+fn a_ban_at_either_base_still_applies_and_keeps_its_kind() {
+    let read = |kind: &str| {
+        toml::from_str::<Declared>(&format!("[[ban]]\npath='lib.Handle'\nkind='{kind}'")).unwrap()
+    };
+    let first = read("call");
+    let second = read("type");
+    let old = Declared::default().beside(&[first.clone(), second.clone()]);
+    assert_ne!(old, first);
+    assert_ne!(old, second);
+    assert_eq!(first.clone().beside(&[first, second]), old);
+}

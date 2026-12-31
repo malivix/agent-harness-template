@@ -1,6 +1,7 @@
 //! Comparisons between declared parameters and the product calls of a function.
 mod again;
 mod arguments;
+mod ban;
 mod complexity;
 mod coupling;
 mod density;
@@ -46,6 +47,7 @@ impl Unit for Calls {
             || row == forward::ROW
             || row == meaning::ROW
             || row == coupling::ROW
+            || row == ban::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)?;
@@ -55,7 +57,8 @@ impl Unit for Calls {
         series::note(file, notes)?;
         forward::note(file, notes)?;
         meaning::note(file, notes)?;
-        coupling::note(file, notes)
+        coupling::note(file, notes)?;
+        ban::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
@@ -71,6 +74,7 @@ impl Unit for Calls {
         out.answer_due(&[forward::ROW], |rows| forward::answer(view, rows));
         out.answer_due(&[meaning::ROW], |rows| meaning::answer(view, rows));
         out.answer_due(&[coupling::ROW], |rows| coupling::answer(view, rows));
+        out.answer_due(&[ban::ROW], |rows| ban::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }

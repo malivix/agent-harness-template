@@ -179,9 +179,9 @@ looks_at = "head"
 scope = "users"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "links", "settings", "base"]
+facts = ["imports", "links", "settings", "tree", "declared", "base"]
 trust = "approximate: resolved through imports and renames in a file; method calls on a value of a banned type need types, so Rust keeps its linter"
 computes = "Expand each called path by the imports of the file and look it up in the banned list; a list entry that names nothing known is itself a finding; O(references)."
 threshold = "0"

@@ -231,6 +231,7 @@ fn go_boolean_names_can_be_shadowed() {
 }
 
 mod again;
+mod ban;
 mod coupling;
 mod density;
 mod flow;

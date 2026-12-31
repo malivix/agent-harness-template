@@ -203,3 +203,32 @@ fn a_change_needs_a_base_for_comparison() {
         "{out:?}"
     );
 }
+#[test]
+fn a_python_package_can_import_a_sibling_module_under_an_alias() {
+    let init = ("tools/__init__.py", "");
+    let data = ("tools/state.py", "LIMIT = 8\ntotal = 0");
+    let caller = (
+        "tools/ui.py",
+        "from . import state as st\ndef update():\n    st.total += 1",
+    );
+    check(
+        &[init, data],
+        &[init, data, caller],
+        Some((caller.0, 3, "common")),
+    );
+}
+
+#[test]
+fn rust_can_import_the_module_instead_of_the_static() {
+    let root = ("src/lib.rs", "pub mod prefs;\npub mod worker;");
+    let prefs = ("src/prefs.rs", "pub static mut TOTAL:i32=0;");
+    let caller = (
+        "src/worker.rs",
+        "use crate::prefs as p;\npub fn run(){unsafe {p::TOTAL=4;}}",
+    );
+    check(
+        &[root, prefs],
+        &[root, prefs, caller],
+        Some((caller.0, 2, "common")),
+    );
+}

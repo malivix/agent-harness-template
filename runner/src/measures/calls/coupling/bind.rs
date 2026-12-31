@@ -19,6 +19,14 @@ pub(super) struct Imports {
     declared: HashMap<(FileId, String), FileId>,
     roots: HashMap<FileId, FileId>,
 }
+// Both Python and Rust can import a module as a name in its parent.
+fn module_name(project: &Project, file: FileId) -> Option<&str> {
+    let path = &project.sources().file(file)?.path;
+    match path.file_stem()?.to_str()? {
+        "__init__" | "mod" => path.parent()?.file_name()?.to_str(),
+        stem => Some(stem),
+    }
+}
 impl Imports {
     pub(super) fn new(project: &Project, work: &Work) -> Result<Self, Reason> {
         let mut state = Self::default();
@@ -82,8 +90,8 @@ impl Imports {
             if to.is_none() && !self.unresolved.contains(&(record.file, row)) && import.level == 0 {
                 continue;
             }
-            let mut add = |name: &'a str, item| {
-                let binding = to.flatten().map(|file| Target { file, item });
+            let mut add = |name: &'a str, file: Option<FileId>, item| {
+                let binding = file.map(|file| Target { file, item });
                 result
                     .names
                     .entry(name)
@@ -93,12 +101,29 @@ impl Imports {
             let names = import.names.of(&record.import_names);
             if names.is_empty() {
                 let default = path.rsplit(['/', ':', '.']).next().unwrap_or(path);
-                add(import.here.map_or(default, |id| project.name(id)), None);
+                add(
+                    import.here.map_or(default, |id| project.name(id)),
+                    to.flatten(),
+                    None,
+                );
             }
             for n in names {
                 let original = project.name(n.name);
-                let module = original == "*" || record.language == SourceLanguage::Go;
-                add(project.name(n.here), (!module).then_some(n.name));
+                let child = self
+                    .roots
+                    .get(&record.file)
+                    .and_then(|root| self.declared.get(&(*root, format!("{path}::{original}"))))
+                    .copied();
+                let file = child.or(to.flatten());
+                let module = child.is_some()
+                    || original == "*"
+                    || record.language == SourceLanguage::Go
+                    || matches!(
+                        record.language,
+                        SourceLanguage::Python | SourceLanguage::Rust
+                    ) && file.and_then(|id| module_name(project, id)) == Some(original)
+                        && path.rsplit(['.', ':']).next() != Some(original);
+                add(project.name(n.here), file, (!module).then_some(n.name));
             }
         }
         Ok(result)

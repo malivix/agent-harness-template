@@ -134,7 +134,7 @@ impl<'a> Answers<'a> {
         }
     }
 
-    /// Show a companion value without testing it against a limit in other units.
+    /// Keep a companion value or an answered question visible without a mark.
     pub(super) fn informational(&mut self, row: MeasureId, place: &Place) {
         if let Some((_, report)) = self.find(row) {
             report.informational.insert(place.clone());

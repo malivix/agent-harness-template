@@ -27,11 +27,14 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == LAG || row == direct::ROW
+        row == LAG || row == direct::ROW || row == direct::words::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[LAG], |out| lag(view, out));
         out.answer_due(&[direct::ROW], |out| direct::answer(view, out));
+        out.answer_due(&[direct::words::ROW], |out| {
+            view.remaining(|local| direct::words::answer(local, out))
+        });
         Ok(())
     }
 }

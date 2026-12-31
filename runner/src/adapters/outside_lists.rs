@@ -1,5 +1,7 @@
 //! Offline lookups of the release dates in one complete local list.
 mod fetch;
+mod spelling;
+pub(crate) use spelling::Spelling;
 #[cfg(test)]
 mod tests;
 mod versions;
@@ -118,6 +120,15 @@ impl Dates {
     }
 }
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    if row == spelling::ROW {
+        let mut words = spelling::Dictionary::open(root, None)?;
+        let names = read_plain(&root.join("release/items"))?;
+        return std::str::from_utf8(&names)
+            .map_err(|_utf| Reason::NotText)?
+            .lines()
+            .map(|name| words.lookup(id, name))
+            .collect();
+    }
     let list = Dates::example(root)?;
     let names = read_plain(&root.join("release/items"))?;
     std::str::from_utf8(&names)
@@ -129,19 +140,34 @@ fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> 
 
 fn answer(request: &Request, today: &str) -> Evidence {
     let root = project_root(request);
-    let list = if request.tree.is_empty() && root == Path::new(&request.folder) {
-        Dates::example(root)
-    } else {
-        Dates::open(root, today)
+    let example = request.tree.is_empty() && root == Path::new(&request.folder);
+    let list = std::cell::OnceCell::new();
+    let load_dates = || {
+        if example {
+            Dates::example(root)
+        } else {
+            Dates::open(root, today)
+        }
     };
+    let mut words = None;
     let mut evidence = Evidence::begin(request, "registry-releases", "1");
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = list
-                .as_ref()
-                .map_err(|r| *r)
-                .and_then(|dates| dates.lookup(row, item, item));
+            let result = if row == spelling::ROW {
+                words
+                    .get_or_insert_with(|| {
+                        spelling::Dictionary::open(root, (!example).then_some(today))
+                    })
+                    .as_mut()
+                    .map_err(|reason| *reason)
+                    .and_then(|dict| dict.lookup(item, item))
+            } else {
+                list.get_or_init(load_dates)
+                    .as_ref()
+                    .map_err(|r| *r)
+                    .and_then(|dates| dates.lookup(row, item, item))
+            };
             match result {
                 Ok(fact) => {
                     evidence.facts.push(fact);

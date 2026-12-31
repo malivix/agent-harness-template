@@ -196,7 +196,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         } => {
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
-                Claim::Value if report.informational.contains(&finding.place) => Crossing::NoMark,
+                _ if report.informational.contains(&finding.place) => Crossing::NoMark,
                 Claim::Value => {
                     if limit.kind == super::LimitKind::New
                         && let Some(&count) = report.newly_missing.get(&finding.place)

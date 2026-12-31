@@ -608,6 +608,33 @@ snapshots:
     case.files.insert("pnpm-lock.yaml".into(), valid);
     let measured = memory(&case, &report);
     assert_eq!(measured.crossings, [Crossing::Beyond], "{measured:?}");
+    let id = "look-alike-package";
+    case.files.insert("pnpm-lock.yaml".into(), lock.into());
+    report.done = [(id.into(), vec![key.into()])].into();
+    let fact = &mut report.facts[0];
+    fact.row = id.into();
+    fact.unit = Some("name".into());
+    fact.value = 1.;
+    fact.text = Some(r#"{"date":"2025-07-09","source":"sample","long_from":16,"near":""}"#.into());
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(id).unwrap();
+    let judged = case
+        .judge(
+            row,
+            &super::UNIT,
+            Beside {
+                evidence: Some(&report),
+                ..Beside::NOTHING
+            },
+        )
+        .unwrap();
+    let Outcome::Unknown { open, .. } = judged.outcome else {
+        panic!("{judged:?}")
+    };
+    assert!(
+        open.iter().any(|g| g.path.to_str() == Some(key)),
+        "{open:?}"
+    );
 }
 
 #[test]
@@ -626,4 +653,70 @@ fn the_npm_workspace_member_cannot_speak_for_the_lock_root() {
         matches!(result.outcome, Outcome::Unknown { .. }),
         "{result:?}"
     );
+}
+
+#[test]
+fn spelling_questions_are_for_new_direct_names_only() {
+    let id = "look-alike-package";
+    let (mut case, mut report) = new_direct(180);
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(id).unwrap();
+    report.done = [(id.into(), vec![OLD.into()])].into();
+    let fact = &mut report.facts[0];
+    fact.row = id.into();
+    fact.unit = Some("name".into());
+    fact.value = 1.;
+    fact.text = Some(
+        r#"{"date":"2025-07-09","source":"sample","long_from":16,"near":"golang/example.org/b"}"#
+            .into(),
+    );
+    let check = |files: &Case, doc: &Evidence| {
+        files
+            .judge(
+                row,
+                &super::UNIT,
+                Beside {
+                    evidence: Some(doc),
+                    ..Beside::NOTHING
+                },
+            )
+            .unwrap()
+    };
+    let result = check(&case, &report);
+    assert_eq!(result.crossings, [Crossing::Beyond]);
+    for wrong in [
+        "golang/example.org/distant",
+        "npm/abc",
+        "golang/example.org/a",
+    ] {
+        let mut bad = report.clone();
+        let data = bad.facts[0].text.as_mut().unwrap();
+        *data = data.replace("golang/example.org/b", wrong);
+        let invalid = check(&case, &bad);
+        assert!(invalid.crossings.is_empty() && !matches!(invalid.outcome, Outcome::Clear { .. }));
+    }
+    for (key, day, expected) in [
+        (OLD, "2025-07-09", vec![Crossing::NoMark]),
+        (OLD, "2025-07-08", vec![Crossing::Beyond]),
+        (NEW, "2025-07-10", vec![Crossing::Beyond]),
+    ] {
+        let mut declared_case = case.clone();
+        declared_case.files.insert(
+            "harness/declared.toml".into(),
+            format!(
+                "[[allow]]\nrow='{id}'\nplace='{key}'\nreason='confirmed spelling'\nuntil='{day}'\n"
+            ),
+        );
+        assert_eq!(check(&declared_case, &report).crossings, [Crossing::Beyond]);
+        let policy = "harness/declared.toml";
+        declared_case
+            .base
+            .as_mut()
+            .unwrap()
+            .insert(policy.into(), declared_case.files[policy].clone());
+        assert_eq!(check(&declared_case, &report).crossings, expected);
+    }
+    case.base = sample().0.base;
+    let moved = check(&case, &report);
+    assert_eq!(moved.crossings, []);
 }

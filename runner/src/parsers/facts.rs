@@ -120,13 +120,14 @@ fn result_with(
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
         let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
-        done += if evidence.adapter == "builds" {
-            let count = checked_builds(name, items, evidence, &mut output.unread, start);
+        done += if evidence.adapter == "builds" || name == "look-alike-package" {
+            let count = checked_items(name, items, evidence, &mut output.unread, start);
             if let Some(label) = match name {
                 "reproducible-build" => Some("repeat build"),
                 "setup-idempotence" => Some("setup"),
                 "destroyed-stateful-parts" => Some("plan"),
                 "infrastructure-drift" => Some("drift"),
+                "look-alike-package" => Some("spelling"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);
@@ -156,7 +157,7 @@ fn distinguish_build_gaps(label: &str, gaps: &mut [Gap]) {
 
 // A receipt can exist for an unreadable manifest. Its item is already a
 // gap. If the entire row was rejected, none of its receipts earn credit.
-fn checked_builds(
+fn checked_items(
     row: &str,
     items: &[String],
     evidence: &Evidence,

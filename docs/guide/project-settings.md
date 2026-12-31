@@ -390,6 +390,7 @@ Run `harness verify release-dates measures`. Open the profile for each version a
 The number is the latest available stable publication date minus the selected version's date, in calendar days. Zero means the two dates match. A newer prerelease can give a negative value. The comparison uses today's list for both versions, so a new upstream release alone cannot make a change look worse. An increase for the same package in the same file is marked. New packages get a value only. A missing base, a renamed file or several possible previous versions can prevent a comparison.
 
 The check reads `Cargo.lock`, `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` and direct and indirect requirements in `go.mod`. It includes development packages. It ignores historical entries in `go.sum`. Go replacements and exclusions prevent a reliable comparison. For npm and pnpm, the lock must give an explicit public registry URL. A local registry choice alone cannot identify a public package. Missing dates leave gaps. If a date for a current version is missing, there is no maximum.
+
 ### Check a newly declared package
 
 The same command checks the version chosen for a new direct dependency. A package that was previously only indirect counts as new. Moving a declaration or updating an existing direct dependency does not. The comparison needs the declarations at every best merge base. If the bases disagree, the runner leaves the item open.
@@ -409,6 +410,31 @@ until = "2027-03-31"
 ```
 
 The same entry must already exist at every best merge base. A branch cannot excuse its own choice. The optional last day counts through that date.
+
+### Review the spelling of a new dependency
+
+The optional `release-dates` step can flag a new direct requirement whose spelling is close to an entry in a trusted list of common package names. A warning asks you to check the name. The runner never installs a package or suggests a replacement.
+
+Have a trusted source write `popular.json` in the `harness` folder below `git rev-parse --absolute-git-dir` for this checkout. Use the current UTC date, a short source identifier and a complete list for each included registry. This example uses a fictional list. The source chooses when a name is long.
+
+```json
+{
+  "format": 1,
+  "date": "2026-12-31",
+  "source": "example",
+  "complete": true,
+  "long_from": 16,
+  "names": ["cargo/demo-linen", "golang/example.org/demo-linen", "npm/demo-linen", "pypi/demo-linen"]
+}
+```
+
+Run `harness verify release-dates measures`. Spelling and release dates use separate data. A missing list leaves the corresponding question open. The runner reads the spelling list directly. The `fetch-lists` command still imports only release dates.
+
+An exact registry match stays quiet. Otherwise the check looks for an insertion, deletion, substitution or adjacent transposition. It allows two edits if both names reach `long_from` characters, including the module path or scope but excluding the registry prefix. It also checks changes confined to dots, underscores and hyphens. Python names use their normalized spelling. Only names from the same registry are compared.
+
+The same manifest and lock restrictions apply as for the version comparison. Unrecognized names, names longer than 256 ASCII characters and a registry absent from the list leave a gap. Very large comparisons can run out of work. The runner keeps completed date comparisons.
+
+To record an intentional spelling use a prior `[[allow]]` entry for `look-alike-package` with the full package and version as `place`, a reason and an optional expiry date. An answer added in the same change cannot clear its own warning. The profile keeps the observation. See [the spelling tests](../research/package-spelling.md).
 
 ## Check new package licences
 

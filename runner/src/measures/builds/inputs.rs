@@ -12,38 +12,17 @@ pub(super) const ROW: MeasureId = MeasureId("undeclared-build-inputs");
 pub(super) const SETUP: MeasureId = MeasureId("setup-idempotence");
 
 fn declared(base: &Declared, row: MeasureId) -> impl Iterator<Item = (&str, &[String])> {
-    let inputs = base
-        .build_inputs
-        .iter()
-        .take(if row == ROW {
-            base.build_inputs.len()
-        } else {
-            0
-        })
-        .map(|s| (s.step.as_str(), s.inputs.as_slice()));
-    let jobs = base
-        .setups
-        .iter()
-        .take(if row == SETUP { base.setups.len() } else { 0 })
-        .map(|s| (s.step.as_str(), s.allow_restarts.as_slice()));
-    let saved = base
-        .plans
-        .iter()
-        .take(if row == plans::ROW {
-            base.plans.len()
-        } else {
-            0
-        })
-        .map(|s| (s.step.as_str(), s.kinds.as_slice()));
-    let checks = base
-        .drift
-        .iter()
-        .take(if row == drift::ROW {
-            base.drift.len()
-        } else {
-            0
-        })
-        .map(|s| (s.step.as_str(), s.ignore.as_slice()));
+    fn entries<T>(row: MeasureId, which: MeasureId, all: &[T]) -> std::slice::Iter<'_, T> {
+        if row == which { all.iter() } else { [].iter() }
+    }
+    let inputs =
+        entries(row, ROW, &base.build_inputs).map(|s| (s.step.as_str(), s.inputs.as_slice()));
+    let jobs =
+        entries(row, SETUP, &base.setups).map(|s| (s.step.as_str(), s.allow_restarts.as_slice()));
+    let saved =
+        entries(row, plans::ROW, &base.plans).map(|s| (s.step.as_str(), s.kinds.as_slice()));
+    let checks =
+        entries(row, drift::ROW, &base.drift).map(|s| (s.step.as_str(), s.ignore.as_slice()));
     inputs.chain(jobs).chain(saved).chain(checks)
 }
 

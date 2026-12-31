@@ -505,3 +505,24 @@ fn rejecting_two_build_reports_tracks_their_missing_items_separately() {
         2
     );
 }
+
+#[test]
+fn spelling_cannot_credit_a_rejected_dictionary() {
+    let mut report = Evidence::begin(
+        &Request {
+            adapter: "outside_lists".into(),
+            ..Request::default()
+        },
+        "registry-releases",
+        "1",
+    );
+    report.done.insert(
+        "look-alike-package".into(),
+        vec!["npm/example@1".into(), "cargo/example@2".into()],
+    );
+    let output = super::result_with(&report, &Catalog::load().unwrap(), "quality", |_| {
+        Err(Reason::ListTooOld)
+    });
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    assert_eq!(output.unread.len(), 2);
+}

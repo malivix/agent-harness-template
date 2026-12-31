@@ -49,6 +49,7 @@ fn matches(kind: ManifestKind, wanted: &str, version: &str) -> bool {
 
 mod declarations;
 mod locks;
+pub(super) mod words;
 use crate::engine::Work;
 use locks::Index;
 
@@ -134,6 +135,7 @@ pub(crate) fn new_items(head: &Formats, bases: &[Formats], tokens: u64) -> Vec<S
 }
 
 fn inspect(
+    row: MeasureId,
     view: &View<'_>,
     out: &mut Answers<'_>,
     side: SideSet,
@@ -151,13 +153,14 @@ fn inspect(
             } else {
                 declarations::validate(&file.path, &text)?;
             }
-            out.inspected(ROW, side, id);
+            out.inspected(row, side, id);
         }
     }
     Ok(())
 }
 
 fn check_locks(
+    row: MeasureId,
     view: &View<'_>,
     out: &mut Answers<'_>,
     head: &Formats,
@@ -187,7 +190,7 @@ fn check_locks(
                 let input = crate::formats::FormatFile { path, text: &text };
                 crate::formats::check_install_names(&input, view.work())?;
             }
-            out.inspected(ROW, SideSet::HEAD, id);
+            out.inspected(row, SideSet::HEAD, id);
             Ok::<_, Reason>(())
         };
         checked.insert(Arc::clone(path), check());
@@ -195,22 +198,27 @@ fn check_locks(
     checked
 }
 
-pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    out.looked(ROW, 0);
+fn checked(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<Choices, Reason> {
+    out.looked(row, 0);
     let head = view.formats()?;
     let bases = view.base_formats()?;
-    inspect(view, out, SideSet::HEAD, head)?;
+    inspect(row, view, out, SideSet::HEAD, head)?;
     for (i, base) in bases.iter().enumerate() {
-        inspect(view, out, SideSet::base(i), base)?;
+        inspect(row, view, out, SideSet::base(i), base)?;
     }
     let choices = selected(head, bases, view.work())?;
     for gap in &choices.gaps {
-        out.unresolved_item(ROW, gap.clone());
+        out.unresolved_item(row, gap.clone());
     }
+    Ok(choices)
+}
+pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let choices = checked(ROW, view, out)?;
     if choices.selected.is_empty() {
         return Ok(());
     }
-    let checked = check_locks(view, out, head, &choices);
+    let bases = view.base_formats()?;
+    let checked = check_locks(ROW, view, out, view.formats()?, &choices);
     let history = Readings::from(view.evidence(NAME.0)?, ROW, &choices.keys())?;
     let mut reasons = BTreeSet::new();
     if let Some(declared) = view.optional_declarations()? {

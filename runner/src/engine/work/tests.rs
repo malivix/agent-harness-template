@@ -91,3 +91,31 @@ fn the_budget_is_never_exceeded() {
     assert!(most.into_inner() <= 100);
     assert_eq!(budget.reserve(100).bytes(), 100, "all of it came back");
 }
+
+#[test]
+fn one_optional_comparison_cannot_invalidate_completed_rows() {
+    let shared = Work::new(900, None, IMPORTS);
+    shared.draw(200).unwrap();
+    let local = shared.part(shared.left());
+    local.draw(500).unwrap();
+    assert_eq!(local.draw(201), Err(Reason::WorkLimit));
+    assert_eq!(shared.settle(&local), Err(Reason::WorkLimit));
+    assert_eq!(shared.stopped(), None);
+    assert_eq!(shared.spent(), 700);
+    assert_eq!(shared.left(), 200);
+    shared.draw(200).unwrap();
+}
+
+#[test]
+fn an_expired_optional_comparison_keeps_completed_rows() {
+    let shared = Work::new(
+        200_000,
+        Some(Instant::now().checked_sub(Duration::from_secs(1)).unwrap()),
+        IMPORTS,
+    );
+    let local = shared.part(shared.left());
+    assert_eq!(local.draw(100_000), Err(Reason::Deadline));
+    assert_eq!(shared.settle(&local), Err(Reason::Deadline));
+    assert_eq!(shared.stopped(), None);
+    assert_eq!(shared.left(), 100_000);
+}

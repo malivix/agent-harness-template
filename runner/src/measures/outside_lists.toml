@@ -180,7 +180,7 @@ level = "weak"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence"]
+facts = ["formats", "base", "evidence", "declared"]
 trust = "heuristic: honest short names are close"
 computes = "Damerau-Levenshtein distance at most 1 (2 for long names) and swapped separators against a stored popular list, new name itself not on it; O(new x list) with length filter."
 threshold = "0 without an answer"

@@ -43,6 +43,18 @@ impl<'a> View<'a> {
         &self.work
     }
 
+    /// Run one optional row within the remaining allowance. A failed
+    /// lookup or exhausted balance leaves that row open.
+    pub(super) fn remaining(
+        &self,
+        run: impl FnOnce(&Self) -> Result<(), Reason>,
+    ) -> Result<(), Reason> {
+        let local = Self::new(self.parts, self.work.part(self.work.left()));
+        let result = run(&local);
+        self.work.settle(&local.work)?;
+        result
+    }
+
     /// The faults of the list of files. With one nobody knows what else belongs to a side. A
     /// submodule that the change left alone is none.
     pub(super) fn list_gaps(&self) -> impl Iterator<Item = &'a Gap> {

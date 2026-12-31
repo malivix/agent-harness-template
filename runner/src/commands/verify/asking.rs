@@ -159,7 +159,7 @@ pub(super) fn ask<'a>(
             let bases = read.base_formats.as_deref().unwrap_or_default();
             let keys = if adapter == "licences" {
                 crate::measures::release_items(&read.formats, &[])
-            } else if row.0 == "version-from-memory" {
+            } else if matches!(row.0, "version-from-memory" | "look-alike-package") {
                 crate::measures::new_items(&read.formats, bases, read.reading.counts.tokens)
             } else {
                 crate::measures::release_items(&read.formats, bases)

@@ -153,3 +153,75 @@ fn a_missing_target_explains_the_release_rule() {
         "no stable release qualifies under the date rule"
     );
 }
+
+const SPELL: &str = "look-alike-package";
+#[test]
+fn spelling_uses_a_current_dictionary_from_the_matching_registry() {
+    let f = Fixture::new("package_words");
+    f.write(".git/HEAD", "ref: refs/heads/main\n");
+    let room = Room::open(&f.root().join(".artifacts/adapters")).unwrap();
+    let request = Request {
+        format: 1,
+        id: "words".into(),
+        adapter: "outside_lists".into(),
+        tree: "tree".into(),
+        rows: vec![SPELL.into()],
+        items: [(SPELL.into(), vec![OLD.into()])].into(),
+        folder: room.folder().to_string_lossy().into_owned(),
+        ..Request::default()
+    };
+    let run = |names: &[&str], day: &str| {
+        let doc = serde_json::json!({"format":1,"complete":true,"date":day,"source":"example","long_from":16,"names":names});
+        f.write(".git/harness/popular.json", &doc.to_string());
+        answer(&request, DAY).checked(&request, &[])
+    };
+    let hit = run(&["npm/sampl"], DAY);
+    assert_eq!(hit.facts.len(), 1);
+    assert!(hit.facts[0].text.as_ref().unwrap().contains("npm/sampl"));
+    let quiet = run(&["npm/sampl", "npm/sample"], DAY);
+    assert_eq!(quiet.facts.len(), 1);
+    assert!(!quiet.facts[0].text.as_ref().unwrap().contains("npm/sampl"));
+    for result in [
+        run(&["npm/sampl"], "2026-12-29"),
+        run(&["pypi/sampl"], DAY),
+        run(&["npm/sampl", "npm/SAMPL"], DAY),
+        run(&[], DAY),
+    ] {
+        assert_eq!(result.facts, []);
+        assert_eq!(result.left_out_of(SPELL).count(), 1);
+    }
+}
+#[test]
+fn the_dictionary_boundary_and_separator_rule_are_independent() {
+    let mut words = super::spelling::Budget::default();
+    let mut near =
+        |a: &str, b: &str, n: usize| super::spelling::close(a, b, n, &mut words).unwrap();
+    assert!(near("aabb", "abab", 10));
+    assert!(near("ca", "abc", 2));
+    assert!(!near("ca", "abc", 3));
+    assert!(!near("ab", "ab", 1));
+    assert!(near("a-b.c_d", "a.b_c-d", 40));
+    assert!(!near("a-b.c_d", "a.b_c-e", 40));
+    assert!(!near("abcdef", "ghijk", 1));
+}
+
+#[test]
+fn spelling_requires_an_actual_package_in_a_covered_registry() {
+    let f = Fixture::new("bad_words");
+    for key in [
+        "pypi/foo+bar",
+        "cargo/foo.bar",
+        "pypi/___",
+        "npm/-",
+        "cargo/.item",
+        "pypi/.other",
+        "npm/@bad/___",
+    ] {
+        let doc = serde_json::json!({"format":1,"complete":true,"date":DAY,"source":"example","long_from":16,"names":[key]});
+        f.write("release/popular.json", &doc.to_string());
+        assert!(
+            super::spelling::Dictionary::open(f.root(), None).is_err(),
+            "{key}"
+        );
+    }
+}

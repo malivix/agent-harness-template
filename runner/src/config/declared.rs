@@ -41,8 +41,8 @@ pub use message::{Compatibility, Message};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
-pub use service::{Service, ServiceRole};
-pub use service_call::{DeadlineMode, ServiceCall};
+pub use service::{Service, ServicePrice, ServiceRole};
+pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
 pub use test_system::TestSystem;
 

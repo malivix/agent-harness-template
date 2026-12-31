@@ -5,11 +5,28 @@ use std::collections::BTreeMap;
 
 pub(super) struct Reading {
     pub(super) place: Place,
+    /// An absent pair has no recorded occurrences of an event. Amounts
+    /// and ratios have no comparable base when the pair did not exist.
+    pub(super) absent_is_zero: bool,
     pub(super) result: Read<Value>,
     pub(super) note: Option<&'static str>,
 }
 
 pub(super) type Pairs = BTreeMap<(String, String), Reading>;
+
+/// A missing destination may be any otherwise unmatched target of the
+/// same entry. Ordinary service names and labels are never empty.
+pub(super) fn unknown_target(pairs: &mut Pairs, entry: &str, place: Place) {
+    pairs.insert(
+        (entry.to_owned(), String::new()),
+        Reading {
+            place,
+            absent_is_zero: false,
+            result: Err(Reason::UnknownForm),
+            note: None,
+        },
+    );
+}
 
 /// Bound retained pair records across revisions. Budget about 32 MiB for labels, values and
 /// report entries together, allowing 1 KiB per pair of bounded service names.
@@ -30,7 +47,7 @@ pub(super) fn answer(
     view: &View<'_>,
     out: &mut Answers<'_>,
     row: MeasureId,
-    measure: fn(&Model, &Work, &mut Capacity) -> Read<Pairs>,
+    measure: impl Fn(&Model, &Work, &mut Capacity) -> Read<Pairs>,
 ) -> Read<()> {
     let head = Model::read(view, out, row, SideSet::HEAD)?;
     let mut capacity = Capacity::new();
@@ -49,6 +66,7 @@ pub(super) fn answer(
         key,
         Reading {
             place,
+            absent_is_zero,
             result,
             note,
         },
@@ -63,12 +81,20 @@ pub(super) fn answer(
             }
         };
         let mut sides = Sides::head(value);
+        let unknown = (key.0.clone(), String::new());
         for older in &bases {
-            sides.bases.push(match older.get(&key).map(|p| p.result) {
-                Some(Ok(previous)) => BaseValue::same(previous),
-                Some(Err(reason)) => BaseValue::Unknown(reason),
-                None => BaseValue::Absent,
-            });
+            sides.bases.push(
+                match older
+                    .get(&key)
+                    .or_else(|| older.get(&unknown))
+                    .map(|p| p.result)
+                {
+                    Some(Ok(previous)) => BaseValue::same(previous),
+                    Some(Err(reason)) => BaseValue::Unknown(reason),
+                    None if absent_is_zero => BaseValue::same(Value::count(0)),
+                    None => BaseValue::Absent,
+                },
+            );
         }
         if let Some(text) = note {
             out.explain(row, &place, text.to_owned());

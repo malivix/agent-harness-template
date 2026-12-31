@@ -14,6 +14,7 @@ mod cycles;
 mod neighbors;
 mod ownership;
 mod pairs;
+mod price;
 mod retries;
 mod slack;
 #[cfg(test)]
@@ -36,6 +37,7 @@ impl Unit for Services {
                 | retries::ROW
                 | availability::ROW
                 | cuts::ROW
+                | price::ROW
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -49,6 +51,7 @@ impl Unit for Services {
             view.remaining(|v| availability::answer(v, a))
         });
         out.answer_due(&[cuts::ROW], |a| view.remaining(|v| cuts::answer(v, a)));
+        out.answer_due(&[price::ROW], |a| view.remaining(|v| price::answer(v, a)));
         Ok(())
     }
 }

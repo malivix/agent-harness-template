@@ -1,7 +1,7 @@
 //! Signed milliseconds per synchronous pair. No deployment assumptions.
 use super::pairs::{Capacity, Pairs, Reading};
 use super::{Answers, MeasureId, Model, Read, Reason, View, Work};
-use crate::config::declared::{DeadlineMode, Service, ServiceCall};
+use crate::config::declared::{DeadlineMode, Multiplicity, Service, ServiceCall};
 use crate::engine::answer::{Amount, Place, Value};
 
 pub(super) const ROW: MeasureId = MeasureId("time-budget-inversion");
@@ -12,7 +12,10 @@ fn slack(service: &Service, call: &ServiceCall) -> Read<Value> {
     else {
         return Err(Reason::NothingDeclared);
     };
-    if deadline == 0 || timeout == 0 || call.multiplicity.unwrap_or(1) != 1 {
+    if deadline == 0
+        || timeout == 0
+        || !matches!(call.multiplicity, None | Some(Multiplicity::Count(1)))
+    {
         return Err(Reason::UnknownForm);
     }
     let wait = match (tries, call.wait_ms) {
@@ -58,6 +61,7 @@ fn links(model: &Model, work: &Work, capacity: &mut Capacity) -> Read<Pairs> {
                 .and_modify(|pair| pair.result = Err(Reason::UnclearLink))
                 .or_insert(Reading {
                     place,
+                    absent_is_zero: false,
                     result,
                     note: None,
                 });

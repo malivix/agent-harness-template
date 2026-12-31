@@ -99,5 +99,6 @@ fn an_invalid_current_declaration_is_not_a_complete_graph() {
 mod availability;
 mod cuts;
 mod cycles;
+mod price;
 mod retries;
 mod slack;

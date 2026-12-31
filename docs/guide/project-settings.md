@@ -1343,3 +1343,24 @@ Use `role = "critical"` to start a critical path. The optional report follows re
 The report names a service if removing it would split the remaining graph, ignoring the direction of calls. Replicas of the same logical service do not add another path. A service marked `stateful = true` also appears if it has one replica or if its replicas occupy one declared zone. A missing replica count means one. Set `zones` to the number of zones its replicas occupy. With multiple replicas and no zone count, only the replica count is checked. Removing a known zone count leaves the comparison open.
 
 These are properties of a declared model. They do not prove that the deployed system would fail.
+
+### Costs per request
+
+Use `entry = true` for the starting service. Set a price on each service that charges per call, including the entry if appropriate. This example uses a fictional currency.
+
+```toml
+[[service]]
+name = "orders"
+entry = true
+calls = [{ to = "quote", multiplicity = 3, tries = 2 }]
+
+[[service]]
+name = "quote"
+price = { currency = "XYZ", unit = "call", micros = 7 }
+```
+
+The optional report gives a maximum of 42 millionths of XYZ per request. Each of three invocations can make two attempts at seven millionths each. The same retry budgets apply as above. The calculation counts every listed path, including optional calls. It includes a priced entry once.
+
+Use three uppercase letters for a currency. Each entry and currency gets its own total. A new finite total has no earlier amount to compare. Set `multiplicity = "unbounded"` only for an explicitly unlimited loop. The report shows `unbounded` as one where such a loop reaches a positive price and zero for a finite total. A new unbounded charge is flagged even on a newly declared path.
+
+Specify a positive `multiplicity` and an attempt count on every paid path. A missing bound, a cycle with uncertain cost, an unknown unit or overflow can leave a total open. A removed price on a reachable service also leaves a gap unless another path already proves the total unbounded. The report uses only the supplied model. It neither looks up prices nor makes calls.

@@ -17,6 +17,18 @@ pub enum ServiceRole {
     Development,
 }
 
+/// A price given by the project, in millionths of the named currency.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServicePrice {
+    /// Three uppercase letters. No exchange rate is inferred.
+    pub currency: String,
+    /// Only a price per call is supported.
+    pub unit: Option<String>,
+    /// Millionths of a currency unit per invocation.
+    pub micros: u64,
+}
+
 /// A service and what it promises.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +44,8 @@ pub struct Service {
     pub entry: bool,
     /// Maximum direct additional attempts to this service per entry invocation.
     pub retry_budget: Option<u64>,
+    /// Optional per-call price in the model.
+    pub price: Option<ServicePrice>,
     /// The promised share of answered calls, below 1.
     pub availability: Option<f64>,
     /// Number of replicas of this dependency. One when absent.

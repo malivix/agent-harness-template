@@ -23,6 +23,17 @@ impl From<bool> for DeadlineMode {
     }
 }
 
+/// Number of invocations before retries. Only an explicit unbounded
+/// declaration establishes that there is no finite loop bound.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Multiplicity {
+    /// A finite number of calls.
+    Count(u32),
+    /// The word unbounded. Other words are unknown.
+    Label(String),
+}
+
 /// A call from one service to another.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,8 +49,8 @@ pub struct ServiceCall {
     pub tries: Option<u32>,
     /// Additional attempts after the first. An alternative to tries.
     pub retries: Option<u32>,
-    /// Number of invocations before retries. Defaults to one.
-    pub multiplicity: Option<u32>,
+    /// Defaults to one for retry ratios. Charges require an explicit bound.
+    pub multiplicity: Option<Multiplicity>,
     /// Total delay between attempts, in milliseconds.
     pub wait_ms: Option<u64>,
     /// The caller's deadline caps all attempts and delays together.

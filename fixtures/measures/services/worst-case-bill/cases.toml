@@ -1,0 +1,111 @@
+[rust.fault]
+found = ["harness/declared.toml:1 a XYZ unbounded = 1"]
+[rust.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[rust.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity='unbounded'}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[rust.lookalike]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[rust.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[rust.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[rust.beyond]
+found = ["harness/declared.toml:1 a XYZ micros = 21", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[rust.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[rust.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=3}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[rust.within]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[rust.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[rust.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[python.fault]
+found = ["harness/declared.toml:1 a XYZ unbounded = 1"]
+[python.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[python.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity='unbounded'}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[python.lookalike]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[python.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[python.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[python.beyond]
+found = ["harness/declared.toml:1 a XYZ micros = 21", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[python.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[python.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=3}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[python.within]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[python.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[python.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[go.fault]
+found = ["harness/declared.toml:1 a XYZ unbounded = 1"]
+[go.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[go.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity='unbounded'}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[go.lookalike]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[go.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[go.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[go.beyond]
+found = ["harness/declared.toml:1 a XYZ micros = 21", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[go.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[go.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=3}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[go.within]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[go.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[go.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[typescript.fault]
+found = ["harness/declared.toml:1 a XYZ unbounded = 1"]
+[typescript.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[typescript.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity='unbounded'}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[typescript.lookalike]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[typescript.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[typescript.beyond]
+found = ["harness/declared.toml:1 a XYZ micros = 21", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[typescript.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[typescript.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=3}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+
+[typescript.within]
+found = ["harness/declared.toml:1 a XYZ micros = 7", "harness/declared.toml:1 a XYZ unbounded = 0"]
+[typescript.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"
+[typescript.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',tries=1,multiplicity=1}]\n[[service]]\nname='b'\nprice={currency='XYZ',unit='call',micros=7}\n"

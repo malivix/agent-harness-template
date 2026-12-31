@@ -1,28 +1,53 @@
 //! An entry generates one call. Downstream, compare totals with and without retries.
 use super::pairs::{Capacity, Pairs, Reading};
 use super::{Answers, Edges, MeasureId, Model, Read, Reason, View, Work};
-use crate::config::declared::ServiceCall;
+use crate::config::declared::{Multiplicity, ServiceCall};
 use crate::engine::answer::{Amount, Place, Value};
 
 pub(super) const ROW: MeasureId = MeasureId("retry-amplification");
 
 #[derive(Clone, Copy, Default)]
-struct Load {
+pub(super) struct Load {
+    pub(super) unbounded: bool,
     plain: u64,
     initial: u64,
     extra: u64,
 }
 
 impl Load {
-    fn total(self) -> Read<u64> {
+    pub(super) fn empty(self) -> bool {
+        self.plain == 0 && !self.unbounded
+    }
+    pub(super) fn total(self) -> Read<u64> {
+        if self.unbounded {
+            return Err(Reason::UnknownForm);
+        }
         self.initial.checked_add(self.extra).ok_or(Reason::TooLarge)
     }
-    fn add(mut self, parent: Self, call: &ServiceCall, budget: Option<u64>) -> Read<Self> {
-        let n = u64::from(call.multiplicity.unwrap_or(1));
+    fn add(
+        mut self,
+        parent: Self,
+        call: &ServiceCall,
+        budget: Option<u64>,
+        default: Option<u32>,
+    ) -> Read<Self> {
+        let tries = call.attempts().ok_or(Reason::UnknownForm)?;
+        let n = match &call.multiplicity {
+            None => u64::from(default.ok_or(Reason::NothingDeclared)?),
+            Some(Multiplicity::Count(count)) => u64::from(*count),
+            Some(Multiplicity::Label(label)) if label == "unbounded" => {
+                self.unbounded = true;
+                return Ok(self);
+            }
+            Some(Multiplicity::Label(_)) => return Err(Reason::UnknownForm),
+        };
         if n == 0 {
             return Err(Reason::UnknownForm);
         }
-        let tries = call.attempts().ok_or(Reason::UnknownForm)?;
+        if parent.unbounded || self.unbounded {
+            self.unbounded = true;
+            return Ok(self);
+        }
         let plain = parent.plain.checked_mul(n).ok_or(Reason::TooLarge)?;
         let first = parent.total()?.checked_mul(n).ok_or(Reason::TooLarge)?;
         self.plain = self.plain.checked_add(plain).ok_or(Reason::TooLarge)?;
@@ -47,25 +72,24 @@ impl Load {
     }
 }
 
-fn propagate(
+pub(super) fn propagate(
     model: &Model,
     groups: &[Vec<usize>],
     entry: usize,
     work: &Work,
+    default: Option<u32>,
 ) -> Read<Vec<Read<Load>>> {
     work.draw(model.services.len() as u64)?;
     let mut loads = vec![Ok(Load::default()); model.services.len()];
     loads[entry] = Ok(Load {
+        unbounded: false,
         plain: 1,
         initial: 1,
         extra: 0,
     });
     for group in groups.iter().rev() {
         work.draw(group.len() as u64)?;
-        if group
-            .iter()
-            .all(|&id| loads[id].is_ok_and(|l| l.plain == 0))
-        {
+        if group.iter().all(|&id| loads[id].is_ok_and(Load::empty)) {
             continue;
         }
         for &id in group {
@@ -78,11 +102,31 @@ fn propagate(
             for call in &service.calls {
                 let dest = model.by_name[&call.to] as usize;
                 let cap = model.services[dest].retry_budget;
-                loads[dest] = loads[dest].and_then(|current| current.add(parent?, call, cap));
+                let current = loads[dest];
+                // One proven unbounded path suffices even if another path
+                // cannot be counted. The retry ratio remains unknown.
+                if current.is_ok_and(|l| l.unbounded) {
+                    continue;
+                }
+                let next =
+                    parent.and_then(|p| current.unwrap_or_default().add(p, call, cap, default));
+                if current.is_ok() || next.is_ok_and(|l| l.unbounded) {
+                    loads[dest] = next;
+                }
             }
         }
     }
     Ok(loads)
+}
+
+pub(super) fn groups(model: &Model, work: &Work) -> Read<Vec<Vec<usize>>> {
+    let graph = model.graph(work, Edges::All)?;
+    let components = graph.components(work)?;
+    let mut groups = vec![Vec::new(); components.count as usize];
+    for (id, &group) in components.of.iter().enumerate() {
+        groups[group as usize].push(id);
+    }
+    Ok(groups)
 }
 
 fn totals(model: &Model, work: &Work, capacity: &mut Capacity) -> Read<Pairs> {
@@ -93,17 +137,12 @@ fn totals(model: &Model, work: &Work, capacity: &mut Capacity) -> Read<Pairs> {
             Ok(Pairs::new())
         };
     }
-    let graph = model.graph(work, Edges::All)?;
-    let components = graph.components(work)?;
-    let mut groups = vec![Vec::new(); components.count as usize];
-    for (id, &group) in components.of.iter().enumerate() {
-        groups[group as usize].push(id);
-    }
+    let groups = groups(model, work)?;
     let mut result = Pairs::new();
     for (entry, service) in model.services.iter().enumerate().filter(|(_, s)| s.entry) {
-        let loads = propagate(model, &groups, entry, work)?;
+        let loads = propagate(model, &groups, entry, work, Some(1))?;
         for (id, load) in (0u32..).zip(loads) {
-            if load.is_ok_and(|l| l.plain == 0 || id as usize == entry) {
+            if load.is_ok_and(|l| l.empty() || id as usize == entry) {
                 continue;
             }
             capacity.take()?;
@@ -122,6 +161,7 @@ fn totals(model: &Model, work: &Work, capacity: &mut Capacity) -> Read<Pairs> {
                 key,
                 Reading {
                     place,
+                    absent_is_zero: false,
                     result: ratio,
                     note,
                 },

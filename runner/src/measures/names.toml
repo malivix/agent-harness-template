@@ -183,7 +183,7 @@ limit = { kind = "new" }
 run = "schedule"
 languages = ["any"]
 facts = ["documents", "files", "base"]
-trust = "exact: for relative links and paths; names are the row stale-names-in-documents"
+trust = "exact case for local Markdown targets, heuristic for relative paths written in prose"
 computes = "Relative paths and links in documents, tested against the file list of each side; O(document words)."
 threshold = "0 new"
 unknown_when = "file unread; no merge base"

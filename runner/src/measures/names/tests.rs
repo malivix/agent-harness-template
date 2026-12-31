@@ -164,8 +164,8 @@ fn an_unrelated_call_cannot_hide_a_lost_declaration() {
         matches!(result, Outcome::Found { ref rows, .. } if rows.len()==1 && rows[0].1==Newness::New),
         "{result:?}"
     );
-    let result = judge(STALE, Some(&after), &after);
-    assert!(matches!(result, Outcome::Clear { .. }), "{result:?}");
+    let unchanged = judge(STALE, Some(&after), &after);
+    assert!(matches!(unchanged, Outcome::Clear { .. }), "{unchanged:?}");
 }
 
 #[test]
@@ -179,4 +179,68 @@ fn an_unread_file_can_hide_the_declaration() {
     ];
     let outcome = judge(STALE, Some(&before), &after);
     assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
+}
+
+#[test]
+fn explicit_paths_in_guides_can_lose_their_files() {
+    for line in ["Open `../tools/help.txt`.", "The file is ../tools/help.txt"] {
+        let doc = ("docs/guide.md", line);
+        let outcome = judge(LINKS, Some(&[doc, ("tools/help.txt", "help")]), &[doc]);
+        assert!(
+            matches!(outcome, Outcome::Found { ref rows, .. } if rows.len()==1 && rows[0].1==Newness::New),
+            "{outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn link_labels_and_placeholders_are_not_literal_targets() {
+    let doc = (
+        "README.md",
+        "[`./old/a.txt`](current.md)\n\nEdit `./users/<name>.txt`.\n",
+    );
+    let outcome = judge(
+        LINKS,
+        Some(&[("old/a.txt", "old")]),
+        &[doc, ("current.md", "# Here")],
+    );
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+}
+
+#[test]
+fn a_call_can_have_arguments_a_module_or_its_own_example_line() {
+    for text in [
+        "Use `span(7)`.",
+        "Call `shapes.span(1)`.",
+        "```python\nspan(2)\n```",
+    ] {
+        let doc = ("guide.md", text);
+        let before = [doc, ("shapes.py", "def span(x): return x\n")];
+        let head = [doc, ("shapes.py", "def width(x): return x\n")];
+        let outcome = judge(STALE, Some(&before), &head);
+        assert!(
+            matches!(outcome, Outcome::Found { ref rows, .. } if rows.len()==1 && rows[0].1==Newness::New),
+            "{text}: {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn past_names_and_data_labels_are_not_current_calls() {
+    for doc in [
+        ("docs/releases.md", "Added `span`."),
+        ("CHANGELOG.md", "Removed `span`."),
+        ("migration.md", "Replace calls to `span` with `width`."),
+        ("how.md", "Define a local function named `span`."),
+        ("guide.md", "Use the column named `span`."),
+        ("guide.md", "Call `another.span(1)`."),
+    ] {
+        let before = [doc, ("shapes.py", "def span(x): return x\n")];
+        let head = [doc, ("shapes.py", "def width(x): return x\n")];
+        let outcome = judge(STALE, Some(&before), &head);
+        assert!(
+            matches!(outcome, Outcome::Clear { .. }),
+            "{doc:?}: {outcome:?}"
+        );
+    }
 }

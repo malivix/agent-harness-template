@@ -78,9 +78,9 @@ fn visit(
             continue;
         }
         examined += 1;
-        for link in &doc.links {
+        for (line, raw) in targets(doc) {
             view.work().draw(1)?;
-            let Some(part) = local(&link.target) else {
+            let Some(part) = local(raw) else {
                 continue;
             };
             let target = links::resolve(&doc.path, part);
@@ -94,7 +94,7 @@ fn visit(
                 Arc::clone(&doc.path),
                 target.unwrap_or_else(|| part.to_owned()),
             );
-            missing(key, link.line, part);
+            missing(key, line, part);
         }
     }
     Ok(examined)
@@ -106,4 +106,30 @@ fn local(target: &str) -> Option<&str> {
     let scheme = part.split('/').next()?.contains(':');
     let template = part.contains(['<', '{']) && part.contains(['>', '}']);
     (!part.is_empty() && !scheme && !template && !part.starts_with("//")).then_some(part)
+}
+
+/// A bare path needs an explicit relative prefix. A Markdown label is display text,
+/// even when that label happens to look like a file name.
+fn targets(doc: &crate::formats::Document) -> impl Iterator<Item = (u32, &str)> {
+    let labels: HashSet<_> = doc.links.iter().map(|link| link.line).collect();
+    let links = doc
+        .links
+        .iter()
+        .map(|link| (link.line, link.target.as_str()));
+    let prose = doc
+        .paragraphs
+        .iter()
+        .filter(move |paragraph| !labels.contains(&paragraph.lines.first));
+    let paths = prose.flat_map(|paragraph| {
+        paragraph.text.split_whitespace().filter_map(move |word| {
+            let word = word
+                .trim_start_matches(['`', '"', '('])
+                .trim_end_matches(['`', '"', ')', '.', ',', ';', '!']);
+            let relative = word.starts_with("./") || word.starts_with("../");
+            let literal = !word.contains(['*', '$', '[', ']', '|', '`']);
+            (relative && literal && Path::new(word).extension().is_some())
+                .then_some((paragraph.lines.first, word))
+        })
+    });
+    links.chain(paths)
 }

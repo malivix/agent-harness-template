@@ -1,6 +1,7 @@
 //! Names and references that a change can leave behind.
 
 mod documents;
+mod mentions;
 mod stale;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};

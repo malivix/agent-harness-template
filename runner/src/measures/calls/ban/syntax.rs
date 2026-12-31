@@ -41,15 +41,18 @@ fn annotation(code: &Code<'_>, i: u32, after: u32) -> bool {
     if matches!(prev, ":" | "->" | "extends" | "implements" | "new") {
         return true;
     }
+    if prev == "=" && i >= 3 && (code.text(i - 3) == "type" || code.text(i - 2) == "TypeAlias") {
+        return true;
+    }
     match code.file.language {
         SourceLanguage::Go => {
             matches!(code.text(after), "{")
+                || prev == "*" && i >= 3 && code.text(i - 3) == "var"
                 || i > 0 && code.is_name(i - 1) && code.line(i - 1) == code.line(i)
         }
         SourceLanguage::Rust => prev == "as" || code.text(after) == "{",
         SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
             prev == "as" && i > 1 && code.text(i - 2) != "import"
-                || i >= 3 && prev == "=" && code.text(i - 3) == "type"
         }
         SourceLanguage::Python => false,
     }
@@ -76,8 +79,15 @@ pub(in crate::measures::calls) fn note(
         }
     }
     let sep = super::separator(file.language);
+    // A local annotation can contain several written types, such as Option<Result<T, E>>.
+    let mut in_annotation = false;
     let mut i = 0;
     while i < code.len() {
+        if matches!(code.text(i), "=" | ";" | "{" | "}")
+            || code.kind(i) == crate::engine::facts::TokenKind::LineEnd
+        {
+            in_annotation = false;
+        }
         if !start(&code, i) || code.is_test(i) || imported[i as usize] {
             i += 1;
             continue;
@@ -87,7 +97,10 @@ pub(in crate::measures::calls) fn note(
         while code.text(i) == sep && code.is_name(i + 1) {
             i += 2;
         }
-        if ranges[first as usize] == 0 && !annotation(&code, first, i) {
+        if annotation(&code, first, i) && matches!(code.text(i), "<" | "[") {
+            in_annotation = true;
+        }
+        if !in_annotation && ranges[first as usize] == 0 && !annotation(&code, first, i) {
             continue;
         }
         let mut path = code.text(first).to_owned();

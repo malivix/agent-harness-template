@@ -9,7 +9,7 @@ pub(super) struct Imports<'a> {
     aliases: HashMap<&'a str, Option<String>>,
     pub known: HashSet<String>,
     pub stars: Vec<&'a str>,
-    hidden: HashSet<NameId>,
+    hidden: HashMap<NameId, u32>,
 }
 impl<'a> Imports<'a> {
     fn put(&mut self, local: &'a str, path: String) {
@@ -33,7 +33,7 @@ impl<'a> Imports<'a> {
         work.draw((record.imports.len() + record.import_names.len() + record.items.len()) as u64)?;
         for item in &record.items {
             if item.owner.is_none() && !item.is_local {
-                result.hidden.insert(item.name);
+                result.hidden.insert(item.name, item.lines.first);
             }
         }
         for import in &record.imports {
@@ -83,8 +83,14 @@ impl<'a> Imports<'a> {
             None => Ok(text.to_owned()),
         }
     }
+    pub(super) fn local_type(&self, name: NameId, line: u32) -> bool {
+        self.hidden
+            .get(&name)
+            .is_some_and(|declared| *declared <= line)
+    }
+
     pub(super) fn shadowed(&self, record: &FileRecord, scope: Option<RowId>, name: NameId) -> bool {
-        self.hidden.contains(&name)
+        self.hidden.contains_key(&name)
             || scope.is_some()
                 && NameUse::find(&record.name_uses, scope, name)
                     .is_some_and(|n| n.flags().has(NameFlags::MADE_HERE))

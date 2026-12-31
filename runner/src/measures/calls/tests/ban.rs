@@ -291,3 +291,86 @@ fn a_go_dot_import_brings_the_call_into_local_scope() {
         "call",
     );
 }
+#[test]
+fn explicit_alias_definitions_name_the_type() {
+    let rust = "[[ban]]\npath='std::time::Duration'\nkind='type'";
+    expect(
+        scan(
+            rust,
+            "lib.rs",
+            "use std::time as clock;\npub type Tick = clock::Duration;",
+        ),
+        "lib.rs",
+        2,
+        "type",
+    );
+    let go = "[[ban]]\npath='time.Time'\nkind='type'";
+    expect(
+        scan(
+            go,
+            "time.go",
+            "package clock\nimport t \"time\"\ntype Tick = t.Time",
+        ),
+        "time.go",
+        3,
+        "type",
+    );
+    expect(
+        scan(
+            TYPE,
+            "main.py",
+            "from typing import TypeAlias\nimport pathlib as paths\nSource: TypeAlias = paths.Path",
+        ),
+        "main.py",
+        3,
+        "type",
+    );
+}
+#[test]
+fn local_annotations_can_nest_the_name() {
+    let rust = "[[ban]]\npath='std::time::Duration'\nkind='type'";
+    expect(
+        scan(
+            rust,
+            "lib.rs",
+            "use std::time::Duration as Tick;\nfn get(){let _slot: Option<Tick> = None;}",
+        ),
+        "lib.rs",
+        2,
+        "type",
+    );
+    let go = "[[ban]]\npath='time.Time'\nkind='type'";
+    expect(
+        scan(
+            go,
+            "time.go",
+            "package clock\nimport t \"time\"\nfunc Read(){var _ *t.Time}",
+        ),
+        "time.go",
+        3,
+        "type",
+    );
+}
+#[test]
+fn a_new_local_class_hides_a_previously_imported_type() {
+    let old = "from pathlib import Path\ndef read(x: Path): return x";
+    let new = format!("{old}\nclass Path: pass\ndef show(y: Path): return y");
+    let config = (RULES, TYPE);
+    quiet(
+        judged(
+            ROW,
+            &[config, ("main.py", &new)],
+            Some(&[config, ("main.py", old)]),
+        )
+        .outcome,
+    );
+}
+#[test]
+fn a_type_name_in_a_comparison_is_not_a_local_annotation() {
+    let rule = "[[ban]]\npath='library.Tick'\nkind='type'";
+    quiet(scan(
+        rule,
+        "app.ts",
+        "import {Tick} from 'library';\nconst x = now < Tick;",
+    ));
+}

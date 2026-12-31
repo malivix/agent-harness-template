@@ -103,6 +103,7 @@ impl Scan {
             }
             if n.kind == syntax::TYPE
                 && let Some(name) = n.name
+                && !cx.aliases.local_type(name, n.line)
             {
                 self.check(&cx, project.name(name), BanKind::Type, n.line)?;
             }

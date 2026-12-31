@@ -278,10 +278,18 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             });
         }
         out.looked(ROW, 1);
-        let mut place = Place::lines(&now.site.path, LineRange::one(now.line));
-        if let Some(name) = now.site.owner {
-            place = place.named(view.head().name(name));
-        }
+        // The limit and the explanation are keyed by place. Two tables can
+        // share a line and owner, so retain the axes and their occurrence.
+        let name = |id| view.head().name(id);
+        let owner = now.site.owner.map_or_default(name);
+        let label = format!(
+            "{owner} ({}, {}) #{}",
+            name(now.site.state.1),
+            name(now.site.event),
+            now.site.occurrence + 1
+        );
+        let place =
+            Place::lines(&now.site.path, LineRange::one(now.line)).named(label.trim_start());
         out.newly_missing(ROW, &place, count);
         out.explain(
             ROW,

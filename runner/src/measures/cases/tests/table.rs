@@ -321,3 +321,23 @@ fn closing_one_of_two_gaps_leaves_the_other_on_both_sides() {
     let old = new.replace("(Gate::Shut, Action::Lock) => refuse(),", "");
     counts(run("gate.rs", &old, &new), 4, 2, 1, Crossing::Within);
 }
+
+#[test]
+fn two_tables_on_one_line_keep_their_own_gaps_and_explanations() {
+    let (prefix, rest) = RUST.split_once("    match").unwrap();
+    let body = rest.trim_end().strip_suffix('}').unwrap();
+    let expression = format!(
+        "match {}",
+        body.split_whitespace().collect::<Vec<_>>().join(" ")
+    );
+    let old = format!("{prefix}    {expression} {expression}\n}}");
+    let new = old.replacen("(Gate::Shut, Action::Lock) => refuse(),", "", 1);
+    let answer = run("gate.rs", &old, &new);
+    let Outcome::Found { rows, .. } = &answer.outcome else {
+        panic!("{:?}", answer.outcome)
+    };
+    assert_eq!(answer.crossings, [Crossing::Beyond, Crossing::Within]);
+    assert!(rows[0].0.text.contains("1 new"));
+    assert!(rows[1].0.text.contains("0 new"));
+    assert_ne!(rows[0].0.place, rows[1].0.place);
+}

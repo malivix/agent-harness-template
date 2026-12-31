@@ -1,0 +1,1 @@
+- pinned-references: **Proposed.** Compare literal action and image references in changed workflows, action definitions, Compose files and container build files. Count repeated references separately within a file, following recorded renames. Leave variable references open. Keep source values out of the report.

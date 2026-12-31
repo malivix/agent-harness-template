@@ -376,3 +376,14 @@ fn a_name_that_two_packages_have_is_a_doubt() {
     let head = [("b.ts", "import 'evil';\n")];
     assert_eq!(word("twice", INVENTED, &both, &[&[]], &head), "unknown");
 }
+
+#[test]
+fn an_image_reference_in_either_merge_base_is_old() {
+    let a = [("Dockerfile", "FROM other:1\n")];
+    let b = [("Dockerfile", "FROM common:1\n")];
+    let head = [("Dockerfile", "# heading\nFROM common:1\n")];
+    assert_eq!(
+        word("pins", "pinned-actions-images", &[], &[&a, &b], &head),
+        "old"
+    );
+}

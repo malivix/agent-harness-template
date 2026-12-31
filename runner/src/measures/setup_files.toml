@@ -27,9 +27,9 @@ looks_at = "head"
 scope = "change"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "base"]
+facts = ["formats", "base", "change"]
 trust = "exact: for literal references; variables unknown"
 computes = "Read uses: and image: and FROM references, accept 40-hex commit or sha256 digest, new ones apart; O(bytes)."
 threshold = "1 for new references"

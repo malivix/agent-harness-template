@@ -186,7 +186,7 @@ impl<'a> Bindings<'a> {
         } else if next == "." && code.text(first + 2) == "Labels" && code.text(first + 3) == "{" {
             Some(first + 3)
         } else {
-            None
+            super::labels::entries(code, first)
         };
         let value = if make {
             Source::Instrument
@@ -235,7 +235,8 @@ impl<'a> Bindings<'a> {
                         | SourceLanguage::Script
                         | SourceLanguage::JavaScript
                 ) && (matches!(self.get(owner, code.text(at + 2)), Some(Source::Map(_)))
-                    || code.text(at + 3) == ",") =>
+                    || code.text(at + 3) == ","
+                    || (code.text(at + 2) == "Object" && code.text(at + 4) == "fromEntries")) =>
             {
                 Form::Object
             }

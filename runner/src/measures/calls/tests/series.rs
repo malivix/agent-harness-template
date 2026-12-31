@@ -444,3 +444,39 @@ fn a_changed_map_does_not_keep_its_old_value() {
         "{report:?}"
     );
 }
+
+#[test]
+fn python_converts_literal_pairs_into_labels() {
+    value(
+        "app.py",
+        "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\nhits.labels(**dict([('key',account.id)])).inc()",
+        3,
+        Bound::AtLeast,
+        101,
+    );
+}
+#[test]
+fn typescript_entries_preserve_a_product() {
+    value(
+        "app.ts",
+        "import {Counter} from 'prom-client';\nconst hits=new Counter({name:'h', help:'h',labelNames:['dirty','valid']});\nfunction record(d:boolean,v:boolean){hits.inc(Object.fromEntries([['dirty',d],['valid',v]]),2);}",
+        3,
+        Bound::Exact,
+        4,
+    );
+}
+#[test]
+fn a_computed_entries_list_remains_open() {
+    let report = judged(
+        ROW,
+        &[(
+            "app.ts",
+            "import {Counter} from 'prom-client';\nconst hits=new Counter({name:'h', help:'h',labelNames:['key']});\nhits.inc(Object.fromEntries(rows),2);",
+        )],
+        Some(&[]),
+    );
+    assert!(
+        matches!(report.outcome, Outcome::Unknown { .. }),
+        "{report:?}"
+    );
+}

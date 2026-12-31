@@ -34,6 +34,24 @@ pub(super) fn source(code: &Code<'_>, first: u32, last: u32) -> (u32, u32) {
     }
 }
 
+/// Only unwrap a single literal argument. Computed entries have no visible size.
+pub(super) fn entries(code: &Code<'_>, at: u32) -> Option<u32> {
+    let open = match (code.file.language, code.text(at)) {
+        (super::SourceLanguage::Python, "dict") => at + 1,
+        (
+            super::SourceLanguage::TypeScript
+            | super::SourceLanguage::Script
+            | super::SourceLanguage::JavaScript,
+            "Object",
+        ) if code.text(at + 1) == "." && code.text(at + 2) == "fromEntries" => at + 3,
+        _ => return None,
+    };
+    (code.text(open) == "("
+        && matches!(code.text(open + 1), "[" | "(")
+        && code.close(open + 1) + 1 == code.close(open))
+    .then_some(open + 1)
+}
+
 pub(super) fn contents<'a>(
     code: &Code<'a>,
     names: &Bindings<'a>,
@@ -45,7 +63,7 @@ pub(super) fn contents<'a>(
     let mut values = Vec::new();
     while at < end {
         let next = separator(code, at, end, &[","]);
-        let (first, limit) = if code.text(at) == "(" && code.close(at) + 1 == next {
+        let (first, limit) = if matches!(code.text(at), "(" | "[") && code.close(at) + 1 == next {
             let last = next - 1;
             (separator(code, at + 1, last, &[","]) + 1, last)
         } else {
@@ -119,7 +137,10 @@ pub(super) fn record(
         let group = names.maps.get(&id).ok_or(Reason::PartUnread)?;
         return write(notes, line, group, left);
     }
-    if matches!(code.text(at), "{" | "[") {
+    if let Some(list) = entries(code, at) {
+        end = code.close(list);
+        at = list + 1;
+    } else if matches!(code.text(at), "{" | "[") {
         end = code.close(at);
         at += 1;
     } else if form == Form::Object && code.text(at + 1) == "." && code.text(at + 3) == "{" {

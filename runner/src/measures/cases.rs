@@ -31,26 +31,9 @@ impl Unit for Cases {
         syntax::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        if out.is_due(value::ROW)
-            && let Err(why) = value::answer(view, out)
-        {
-            out.unknown(value::ROW, Gap::whole(why));
-        }
-        let decisions = [WILD, SILENT, probe::ROW];
-        if decisions.iter().any(|&row| out.is_due(row))
-            && let Err(why) = answer(view, out)
-        {
-            for row in decisions {
-                if out.is_due(row) {
-                    out.unknown(row, Gap::whole(why));
-                }
-            }
-        }
-        if out.is_due(table::ROW)
-            && let Err(why) = table::answer(view, out)
-        {
-            out.unknown(table::ROW, Gap::whole(why));
-        }
+        out.answer_due(&[value::ROW], |rows| value::answer(view, rows));
+        out.answer_due(&[WILD, SILENT, probe::ROW], |rows| answer(view, rows));
+        out.answer_due(&[table::ROW], |rows| table::answer(view, rows));
         Ok(())
     }
 }

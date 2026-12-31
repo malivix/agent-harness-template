@@ -122,7 +122,7 @@ looks_at = "both"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["links", "tree", "base"]
 trust = "heuristic: equal sets of called names are no proof of equal work"

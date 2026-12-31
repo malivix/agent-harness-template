@@ -230,4 +230,5 @@ fn go_boolean_names_can_be_shadowed() {
     clear(&judge(CONSTANT, "ink.go", "", &shadow));
 }
 
+mod again;
 mod swap;

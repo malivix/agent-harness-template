@@ -26,6 +26,23 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// One analysis may serve several rows. Keep its failure on the requested rows alone.
+    pub(super) fn answer_due(
+        &mut self,
+        rows: &[MeasureId],
+        run: impl FnOnce(&mut Self) -> Result<(), Reason>,
+    ) {
+        if rows.iter().any(|&row| self.is_due(row))
+            && let Err(why) = run(self)
+        {
+            for &row in rows {
+                if self.is_due(row) {
+                    self.unknown(row, Gap::whole(why));
+                }
+            }
+        }
+    }
+
     /// True when the row is due. A unit asks before it does work for one row only.
     #[must_use]
     pub fn is_due(&self, row: MeasureId) -> bool {

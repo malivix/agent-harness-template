@@ -1,4 +1,5 @@
 //! Comparisons between declared parameters and the product calls of a function.
+mod again;
 mod arguments;
 mod options;
 mod parameters;
@@ -27,26 +28,15 @@ impl Unit for Calls {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row) || row == swap::ROW
+        ROWS.contains(&row) || row == swap::ROW || row == again::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        if out.is_due(swap::ROW)
-            && let Err(why) = swap::answer(view, out)
-        {
-            out.unknown(swap::ROW, Gap::whole(why));
-        }
-        if ROWS.iter().any(|&row| out.is_due(row))
-            && let Err(why) = answer(view, out)
-        {
-            for row in ROWS {
-                if out.is_due(row) {
-                    out.unknown(row, Gap::whole(why));
-                }
-            }
-        }
+        out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
+        out.answer_due(&[again::ROW], |rows| again::answer(view, rows));
+        out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }
 }

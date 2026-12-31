@@ -46,13 +46,14 @@ looks_at = "head"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
+counted = { up_to = 0 }
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "links", "literals", "documents", "base"]
+facts = ["tree", "imports", "literals", "documents", "text", "base"]
 trust = "exact: for literal keys; built keys are unknown"
 computes = "Literal keys of environment and config reads minus keys in example files, manifests, workflows and docs, base subtracted, default lowers it; O(bytes)."
 threshold = "0 new"
-unknown_when = "doubtful links"
+unknown_when = "computed key, unread declaration or no merge base"
 fault = 'getenv("NEW_LIMIT") written nowhere'
 lookalike = "PATH, HOME and CI, set by the system"
 proof = "planted"

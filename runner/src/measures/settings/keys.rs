@@ -8,11 +8,12 @@ use std::collections::HashSet;
 const KEY: u16 = 4;
 const DEFAULT: u16 = 5;
 const DEFERRED: u16 = 6;
+const DEFERRED_DEFAULT: u16 = 7;
 pub(super) fn sites(record: &FileRecord) -> impl Iterator<Item = &Note> {
     record
         .notes_of(NAME)
         .iter()
-        .filter(|n| matches!(n.kind, KEY | DEFAULT | DEFERRED))
+        .filter(|n| matches!(n.kind, KEY | DEFAULT | DEFERRED | DEFERRED_DEFAULT))
 }
 pub(super) fn owner(record: &FileRecord, n: &Note) -> Result<RowRef, Reason> {
     Ok(RowRef {
@@ -21,7 +22,10 @@ pub(super) fn owner(record: &FileRecord, n: &Note) -> Result<RowRef, Reason> {
     })
 }
 pub(super) fn deferred(n: &Note) -> bool {
-    n.kind == DEFERRED
+    matches!(n.kind, DEFERRED | DEFERRED_DEFAULT)
+}
+pub(super) fn has_default(n: &Note) -> bool {
+    matches!(n.kind, DEFAULT | DEFERRED_DEFAULT)
 }
 
 fn system(key: &str) -> bool {
@@ -257,7 +261,11 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         }
         let row = owner.unwrap_or(u32::MAX);
         let kind = if through.is_some_and(|end| i <= end) {
-            DEFERRED
+            if site.kind == DEFAULT {
+                DEFERRED_DEFAULT
+            } else {
+                DEFERRED
+            }
         } else {
             site.kind
         };

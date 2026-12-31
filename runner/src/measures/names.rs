@@ -9,6 +9,7 @@ mod migration;
 mod reach;
 mod removal;
 mod stale;
+pub(super) use stale::historical;
 mod visibility;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};

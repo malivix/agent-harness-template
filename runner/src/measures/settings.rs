@@ -3,6 +3,7 @@ mod early;
 mod keys;
 #[cfg(test)]
 mod tests;
+mod undeclared;
 mod watch;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
@@ -20,7 +21,7 @@ impl Unit for Settings {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == watch::ROW || row == early::ROW
+        row == watch::ROW || row == early::ROW || row == undeclared::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         watch::note(file, notes)?;
@@ -28,9 +29,12 @@ impl Unit for Settings {
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[early::ROW], |rows| early::answer(view, rows));
+        out.answer_due(&[undeclared::ROW], |rows| undeclared::answer(view, rows));
         out.answer_due(&[watch::ROW], |rows| watch::answer(view, rows));
         Ok(())
     }
 }
 #[cfg(test)]
 mod early_tests;
+#[cfg(test)]
+mod undeclared_tests;

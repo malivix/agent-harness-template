@@ -955,3 +955,22 @@ fn the_profile_separates_startup_from_evidence_of_real_values() {
     let unknown = profile("import os\ndef request(key):return os.getenv(key)");
     assert!(unknown.get("startup").is_none());
 }
+
+#[test]
+fn a_default_only_key_is_counted_separately_from_a_required_key() {
+    let catalog = Catalog::load().unwrap();
+    for required in [0, 1] {
+        let mut hit = Finding::new(place("app.py", 1), "PAGE_SIZE");
+        hit.sides = Sides::head(Value::count(required));
+        let rows = [judged(
+            &catalog,
+            "undeclared-config-keys",
+            Level::Weak,
+            found(vec![(hit, Newness::New)]),
+        )];
+        assert_eq!(
+            made_worse(results(&rows, &catalog)),
+            usize::from(required > 0)
+        );
+    }
+}

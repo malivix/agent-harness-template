@@ -77,10 +77,7 @@ impl Scores {
     pub(super) fn open(root: &Path, today: Option<&str>) -> Result<Self, Reason> {
         let data = super::local_export(root, today, "criticality.json")?;
         let list: Export = serde_json::from_slice(&data).map_err(|_error| BAD)?;
-        super::check_export(list.format, &list.date, today)?;
-        if !list.complete {
-            return Err(Reason::PartUnread);
-        }
+        super::check_export((list.format, list.complete, &list.date), today)?;
         check(&list.date, &list.observed, &list.version)?;
         let stamp = format!("{} {} {}", list.date, list.observed, list.version);
         let mut entries = BTreeMap::new();

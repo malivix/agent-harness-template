@@ -1,0 +1,31 @@
+[any.fault]
+items = ["release"]
+found = ["verified share = 0"]
+[any.fault.both]
+"harness/declared.toml" = "release_artifacts=['app']"
+[any.fault.files]
+"example/provenance.json" = '{"format":1,"date":"2025-01-31","producer":"gh-provenance/1","head":"head","bases":["base"],"complete":true,"artifacts":[{"label":"app","revision":"head","state":"rejected"},{"label":"app","revision":"base","state":"verified","level":2}]}'
+
+[any.lookalike]
+items = ["release"]
+found = ["app = 1", "verified share = 1"]
+[any.lookalike.both]
+"harness/declared.toml" = "release_artifacts=['app']"
+[any.lookalike.files]
+"example/provenance.json" = '{"format":1,"date":"2025-01-31","producer":"gh-provenance/1","head":"head","bases":["base"],"complete":true,"artifacts":[{"label":"app","revision":"head","state":"verified","level":1},{"label":"app","revision":"base","state":"legacy"}]}'
+
+[any.beyond]
+items = ["release"]
+found = ["app = 1", "verified share = 1"]
+[any.beyond.both]
+"harness/declared.toml" = "release_artifacts=['app']"
+[any.beyond.files]
+"example/provenance.json" = '{"format":1,"date":"2025-01-31","producer":"gh-provenance/1","head":"head","bases":["base"],"complete":true,"artifacts":[{"label":"app","revision":"head","state":"verified","level":1},{"label":"app","revision":"base","state":"verified","level":2}]}'
+
+[any.within]
+items = ["release"]
+found = ["app = 2", "verified share = 1"]
+[any.within.both]
+"harness/declared.toml" = "release_artifacts=['app']"
+[any.within.files]
+"example/provenance.json" = '{"format":1,"date":"2025-01-31","producer":"gh-provenance/1","head":"head","bases":["base"],"complete":true,"artifacts":[{"label":"app","revision":"head","state":"verified","level":2},{"label":"app","revision":"base","state":"verified","level":2}]}'

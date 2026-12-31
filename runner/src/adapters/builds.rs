@@ -147,7 +147,10 @@ fn receipt<T: serde::de::DeserializeOwned>(root: &Path, file: &str) -> Result<T,
 }
 
 // A failed build blocks reuse of an older report for the same revisions.
-fn published<T: serde::de::DeserializeOwned>(root: &Path, stem: &str) -> Result<T, Reason> {
+pub(super) fn published<T: serde::de::DeserializeOwned>(
+    root: &Path,
+    stem: &str,
+) -> Result<T, Reason> {
     let pending = format!("{stem}.pending");
     ready(root, &pending)?;
     let data = receipt(root, &format!("{stem}.json"))?;

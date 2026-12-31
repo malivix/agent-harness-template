@@ -6,7 +6,9 @@ pub(crate) use admission::Admission;
 pub(crate) use cards::History as CheckHistory;
 pub(crate) use criticality::criticality_stamp;
 mod fetch;
+mod provenance;
 mod spelling;
+pub(crate) use provenance::{ReleaseProof, Status as ProofStatus};
 pub(crate) use spelling::Spelling;
 #[cfg(test)]
 mod tests;
@@ -146,7 +148,13 @@ fn json_record<T: serde::de::DeserializeOwned>(
     }
     serde_json::from_str(raw).map_err(|_error| Reason::UnknownForm)
 }
-fn check_export(format: u32, date: &str, today: Option<&str>) -> Result<(), Reason> {
+fn check_export(
+    (format, complete, date): (u32, bool, &str),
+    today: Option<&str>,
+) -> Result<(), Reason> {
+    if !complete {
+        return Err(Reason::PartUnread);
+    }
     if format != 1 {
         return Err(Reason::UnknownForm);
     }
@@ -175,6 +183,9 @@ fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>,
     Ok(data)
 }
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    if row == provenance::ROW {
+        return provenance::example(root, id).map(|f| vec![f]);
+    }
     if row == cards::ROW {
         return cards::load(root, None, id).map(|f| vec![f]);
     }
@@ -220,7 +231,9 @@ fn answer(request: &Request, today: &str) -> Evidence {
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = if row == cards::ROW {
+            let result = if row == provenance::ROW {
+                provenance::load(request, item, today)
+            } else if row == cards::ROW {
                 if item == "project" {
                     cards::load(root, (!example).then_some(today), item)
                 } else {

@@ -33,7 +33,8 @@ mod named_tests;
 mod operations;
 mod outside_lists;
 pub(crate) use outside_lists::{
-    Admission, CheckHistory, Spelling, criticality_stamp, fetch_lists, release_day,
+    Admission, CheckHistory, ProofStatus, ReleaseProof, Spelling, criticality_stamp, fetch_lists,
+    release_day,
 };
 pub(crate) mod overlay;
 mod runtime_checkers;

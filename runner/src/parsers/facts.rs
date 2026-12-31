@@ -131,6 +131,7 @@ fn result_with(
                     | "new-dependency-admission"
                     | "ossf-criticality"
                     | "scorecard"
+                    | "slsa-level"
             ) {
             let count = if name == "scorecard" {
                 // The request names one report. Each check contributes a value or a gap.
@@ -147,6 +148,7 @@ fn result_with(
                 "new-dependency-admission" => Some("admission"),
                 "ossf-criticality" => Some("criticality"),
                 "scorecard" => Some("scorecard"),
+                "slsa-level" => Some("provenance"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);

@@ -83,7 +83,9 @@ fn requested_rows(
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
         let declares = |d: &crate::config::declared::Declared| {
-            if id == "infrastructure-drift" {
+            if id == "slsa-level" {
+                !d.release_artifacts.is_empty()
+            } else if id == "infrastructure-drift" {
                 !d.drift.is_empty()
             } else if id == "destroyed-stateful-parts" {
                 !d.plans.is_empty()
@@ -112,7 +114,7 @@ fn requested_rows(
     let is_asked = |row: &&Row| {
         row.unit.0 == adapter
             && run::is_due(row, when)
-            && (!specific || selected(row.id.0))
+            && (!(specific || row.id.0 == "slsa-level") || selected(row.id.0))
             && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
     };
     rows.filter(is_asked).map(|row| row.id).collect()
@@ -154,6 +156,9 @@ pub(super) fn ask<'a>(
             let bases = project.base_declared.as_deref().unwrap_or_default();
             let keys = build_items(bases, *row);
             return (row.0.to_owned(), keys);
+        }
+        if row.0 == "slsa-level" {
+            return (row.0.to_owned(), vec!["release".into()]);
         }
         if row.0 == "scorecard" {
             return (row.0.to_owned(), vec!["project".into()]);

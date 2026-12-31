@@ -120,6 +120,8 @@ pub struct Declared {
     pub build_targets: Vec<BuildTarget>,
     /// Outputs to compare across independent builds of the same revision.
     pub reproducible: Vec<String>,
+    /// Stable labels for the artifacts that require signed release evidence.
+    pub release_artifacts: Vec<String>,
     /// Numbers that rows must keep.
     #[serde(rename = "limit")]
     pub limits: Vec<DeclaredLimit>,

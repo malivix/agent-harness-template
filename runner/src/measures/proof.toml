@@ -61,3 +61,11 @@ level = "medium"
 experiment = "X17"
 shown = "15 of 15 faults found in every repetition, 0 of 60 false across 12 controls per system"
 date = "2026-12-31"
+
+# Independent comparisons of release receipts on Linux and Apple silicon.
+# See docs/research/release-evidence.md for verifier and checklist limits.
+[slsa-level]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"

@@ -531,6 +531,45 @@ Use distinct UTC times to the second. Match the newest report to the declared re
 
 A zero is a result. A [score of −1](https://github.com/ossf/scorecard/blob/main/checker/check_result.go) leaves the check open. The runner ignores the total, reasons and links. It never runs Scorecard or requests data from a service. See [the comparison and its limits](../research/individual-checks.md).
 
+### Check release attestations
+
+Use the optional `outside_lists` step above. Put the stable names of all expected artifacts at the top of `harness/declared.toml` before the release change. Every best merge base must agree on the names. The current change cannot drop an artifact from the comparison.
+
+```toml
+release_artifacts = ["desktop", "resources"]
+```
+
+Use a trusted release job with Python 3.11 or newer, [the verifier helper](../../tools/provenance.py), [the atomic report writer](../../tools/build_reports.py) and [the output reader](../../tools/bounded_output.py). Keep these tools, the expectations, the build checklist and the downloaded files outside the checkout. Use a pinned GitHub CLI and a current trusted root for [offline verification](https://cli.github.com/manual/gh_attestation_verify). Use the actual asset filename. Never use a build's own claims to set its expected policy.
+
+```python
+from provenance import Artifact, Legacy, Verifier, export
+
+tool = Verifier(
+    trusted_gh, trusted_roots, "synthetic-context/sample",
+    "synthetic-context/sample/.github/workflows/release.yml",
+)
+
+def releases():
+    for revision in dict.fromkeys([head, *bases]):
+        for label in labels:
+            if revision != head and before_attestations(revision, label):
+                yield Legacy(label, revision)
+                continue
+            path, bundle = release_files(revision, label)
+            yield Artifact(
+                label, revision, expected_ref(revision), path, bundle,
+                assessed_checklist(revision, label),
+            )
+
+export(builds, tool, head, bases, labels, releases)
+```
+
+The job supplies the named functions, full commit IDs, stable labels and trusted paths in this example. Use the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds`. Run the check in the clean checkout on the same UTC day. An incomplete job leaves a pending marker. Missing, stale or mismatched evidence cannot establish coverage.
+
+The verified share must reach one even if the previous release also fell short. A confirmed mismatch lowers the share. The result names older releases that predate attestations. Each verified artifact also has a separate build level based on the producer's [SLSA build checklist](https://slsa.dev/spec/v1.2/build-requirements). A drop counts only when the earlier levels are known and the new level falls below all of them.
+
+Supply an independently assessed `Checklist`. Level 1 needs an appropriate platform, a consistent process, distributed provenance, platform security practices and the required provenance fields. Level 2 also needs authentic provenance and hosted builds. Level 3 additionally requires unforgeable generation and isolation. Pass a boolean for each field using the names in the helper. If evidence for a field is unavailable, stop the export. A signature alone cannot establish the platform guarantees. See [the verification trial](../research/release-evidence.md).
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

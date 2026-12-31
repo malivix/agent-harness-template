@@ -69,6 +69,7 @@ impl Declared {
             build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),
             reproducible: shared_entries(bases, |d| &d.reproducible),
+            release_artifacts: shared_entries(bases, |d| &d.release_artifacts),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
                 local_limits(self.limits, bases),

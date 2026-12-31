@@ -167,6 +167,16 @@ fn judge_items(
     outcome
 }
 
+// The coverage target is absolute even after an earlier release fell short.
+fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
+    let mut criterion = row.text.limit.clone();
+    criterion.under = Some(minimum);
+    if row.id.0 == "slsa-level" {
+        criterion.kind = super::LimitKind::Fixed;
+    }
+    criterion
+}
+
 fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
     let mut outcome = judge_items(row, report.answers, report.item_gaps, coverage);
     if (!report.notes.is_empty() || !report.newly_missing.is_empty())
@@ -208,9 +218,8 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
                         };
                     }
                     if let Some(&minimum) = report.minimums.get(&finding.place) {
-                        let mut criterion = limit.clone();
-                        criterion.under = Some(minimum);
-                        return criterion.crossing(&finding.sides, &report.population);
+                        return with_minimum(row, minimum)
+                            .crossing(&finding.sides, &report.population);
                     }
                     let result = limit.crossing(&finding.sides, &report.population);
                     let upper = &report.upper_population;

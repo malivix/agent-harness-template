@@ -121,11 +121,11 @@ level = "medium"
 limit = { kind = "worse", bad = "below" }
 run = "ci"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence", "change", "base", "declared"]
 trust = "exact: for signatures; the level of the builder is declared"
 computes = "Verify each artifact's attestation with the official verifier against expected repository and workflow, level by checklist; O(artifacts)."
 threshold = "verified share 1; level no lower than before"
-unknown_when = "forge not reachable"
+unknown_when = "missing, incomplete or stale release evidence or inconsistent declarations"
 fault = "Artifact signed by another workflow"
 lookalike = "Older release from before attestations: listed apart"
 proof = "planted"

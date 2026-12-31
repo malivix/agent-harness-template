@@ -2,6 +2,7 @@
 mod admission;
 mod cards;
 mod criticality;
+mod provenance;
 pub(crate) use admission::admission_items;
 mod direct;
 pub(crate) use direct::new_items;
@@ -31,7 +32,8 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == cards::ROW
+        row == provenance::ROW
+            || row == cards::ROW
             || row == criticality::ROW
             || row == admission::ROW
             || row == LAG
@@ -46,6 +48,9 @@ impl Unit for ReleaseRows {
         });
         out.answer_due(&[admission::ROW], |out| {
             view.remaining(|local| admission::answer(local, out))
+        });
+        out.answer_due(&[provenance::ROW], |out| {
+            view.remaining(|local| provenance::answer(local, out))
         });
         out.answer_due(&[cards::ROW], |out| {
             view.remaining(|local| cards::answer(local, out))

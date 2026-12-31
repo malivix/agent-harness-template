@@ -204,14 +204,14 @@ impl Before<'_> {
 }
 
 /// Where a function of the head stood at a merge base.
-enum Old {
+pub(in crate::measures) enum Old {
     At(RowRef, PairKind),
     Absent,
     Unknown,
 }
 
 /// The function of the head at `now`, at the merge base with this number.
-fn old(base: &Project, at: usize, now: RowRef, file: &SourceFile) -> Old {
+pub(in crate::measures) fn old(base: &Project, at: usize, now: RowRef, file: &SourceFile) -> Old {
     if file.side.has(SideSet::base(at)) {
         return Old::At(now, PairKind::Same);
     }

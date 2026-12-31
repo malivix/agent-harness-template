@@ -128,13 +128,36 @@ fn run_unit(
     answered.unwrap_or_else(|_| Answers::new(rows).finish(Err(Reason::NotReported), view.work()))
 }
 
-fn judged(row: &Row, report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
-    let outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
+    let mut outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+    if !report.notes.is_empty()
+        && let Outcome::Found { rows, .. } = &mut outcome
+    {
+        for (finding, _) in rows {
+            if let Some(text) = report.notes.remove(&finding.place) {
+                finding.text = text;
+            }
+        }
+    }
     let crossings = match &outcome {
-        Outcome::Found { rows: found, .. } => {
+        Outcome::Found {
+            rows: found, open, ..
+        } => {
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
-                Claim::Value => limit.crossing(&finding.sides, &report.population),
+                Claim::Value => {
+                    let result = limit.crossing(&finding.sides, &report.population);
+                    let upper = &report.upper_population;
+                    if upper.is_empty()
+                        || (open.is_empty()
+                            && upper.len() == report.population.len()
+                            && limit.crossing(&finding.sides, upper) == result)
+                    {
+                        result
+                    } else {
+                        Crossing::NotComparable
+                    }
+                }
                 Claim::Presence | Claim::Absence => match newness {
                     Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
                     Newness::NotAsked | Newness::New | Newness::Old | Newness::NotKnown(_) => {

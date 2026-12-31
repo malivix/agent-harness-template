@@ -340,4 +340,5 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
     assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
 }
 
+mod definitions;
 mod visibility;

@@ -1,6 +1,7 @@
 //! Names and references that a change can leave behind.
 
 mod claims;
+mod definitions;
 mod documents;
 mod mentions;
 mod stale;
@@ -20,6 +21,7 @@ type Answer = fn(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>;
 
 const ROWS: &[(MeasureId, Answer)] = &[
     (claims::ROW, claims::answer),
+    (definitions::ROW, definitions::answer),
     (documents::ROW, documents::answer),
     (stale::ROW, stale::answer),
 ];
@@ -31,6 +33,14 @@ impl Unit for Names {
 
     fn builds(&self, row: MeasureId) -> bool {
         visibility::ROWS.contains(&row) || ROWS.iter().any(|&(id, _)| id == row)
+    }
+
+    fn read(
+        &self,
+        file: &crate::engine::facts::FileText<'_>,
+        notes: &mut crate::engine::Notes<'_>,
+    ) -> Result<(), Reason> {
+        definitions::note(file, notes)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {

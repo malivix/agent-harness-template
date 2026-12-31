@@ -89,6 +89,18 @@ impl NameUses {
         Some((all.copied(), count))
     }
 
+    /// Uses stored for one declaration, without the common list for its
+    /// name. A pass over all declarations must also visit `shared_users` once.
+    pub(crate) fn direct_users(&self, item: RowRef) -> Option<(&[RowRef], &[RowRef])> {
+        let number = self.items.number(item)?;
+        Some((self.certain.of(number), self.doubtful.of(number)))
+    }
+
+    /// Possible uses indexed by the name that stands for a group of aliases.
+    pub(crate) fn shared_users(&self) -> &Grouped<RowRef> {
+        &self.by_name
+    }
+
     /// How sure the uses of all items are. A name that can mean several items counts once.
     #[must_use]
     pub fn count(&self) -> LinkCount {

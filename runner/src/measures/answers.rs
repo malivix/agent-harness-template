@@ -18,11 +18,7 @@ impl<'a> Answers<'a> {
     #[must_use]
     pub fn new(rows: &[&'a Row]) -> Self {
         let rows = rows.iter().map(|&row| {
-            let report = RowReport {
-                row: row.id,
-                answers: RowAnswers::default(),
-                population: Vec::new(),
-            };
+            let report = RowReport::silent(row.id);
             (row, report)
         });
         Self {
@@ -81,6 +77,13 @@ impl<'a> Answers<'a> {
         });
     }
 
+    /// Adds context for a measured value without changing its identity or rank.
+    pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
+        if let Some((_, report)) = self.find(row) {
+            report.notes.insert(place.clone(), text);
+        }
+    }
+
     /// Adds the values of places that the change does not touch. Together with those of
     /// [`Answers::value`] they are the population of a percentile. When the change touches no
     /// place at all, they show that the unit measured and had nothing to report.
@@ -88,6 +91,15 @@ impl<'a> Answers<'a> {
         if let Some((_, report)) = self.find(row) {
             report.population.extend(values);
             report.answers.others = report.population.len() as u64;
+        }
+    }
+
+    /// All places, including the changed ones. A lower bound with no known
+    /// upper bound contributes positive infinity to this comparison only.
+    pub(super) fn upper_population(&mut self, row: MeasureId, mut values: Vec<f64>) {
+        if let Some((_, report)) = self.find(row) {
+            values.sort_unstable_by(f64::total_cmp);
+            report.upper_population = values;
         }
     }
 

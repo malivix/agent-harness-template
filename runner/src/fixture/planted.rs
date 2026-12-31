@@ -78,6 +78,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("names":
         "claims-without-change",
         "dead-document-references",
+        "definitions-to-open",
         "doors-opened-unused",
         "stale-names-in-documents",
         "visibility-wider-than-use"),

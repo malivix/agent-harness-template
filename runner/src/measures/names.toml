@@ -7,9 +7,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "text", "tree", "items", "base"]
+facts = ["links", "text", "tree", "items", "base", "imports", "types", "change"]
 trust = "heuristic: names are joined by name and import; doubtful names count once and are printed as a share"
 computes = "Sum the stored token counts of the function, of signatures and types it names, and of the bodies of callees that write state or can fail; O(names in f)."
 threshold = "changed function in the project's top 5 % and grown"

@@ -1,7 +1,7 @@
 //! Keep only key names, positions and the surrounding function. Never read
 //! process settings or record the value of a default.
 use super::{FileText, NAME, Notes, Reason};
-use crate::engine::facts::{FileRecord, Note, PathClass, RowRef, SourceLanguage, TokenKind};
+use crate::engine::facts::{FileRecord, Note, PathClass, RowRef, SourceLanguage};
 use crate::measures::marks::code::Code;
 use std::collections::HashSet;
 
@@ -67,15 +67,7 @@ fn system(key: &str) -> bool {
 }
 
 fn key_at<'a>(code: &Code<'a>, at: u32) -> Option<&'a str> {
-    if code.kind(at) != TokenKind::Text || !matches!(code.text(at + 1), "," | ")" | "]") {
-        return None;
-    }
-    let raw = code.text(at);
-    let quote = raw.chars().next()?;
-    if !matches!(quote, '\'' | '"' | '`') {
-        return None;
-    }
-    let text = raw.strip_prefix(quote)?.strip_suffix(quote)?;
+    let text = super::inputs::argument(code, at)?;
     (!text.is_empty()
         && text.len() <= 256
         && text

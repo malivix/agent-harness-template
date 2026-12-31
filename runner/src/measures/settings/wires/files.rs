@@ -89,13 +89,7 @@ impl Names {
                 node.key
                     .as_deref()
                     .or_else(|| value.and_then(|s| s.split_once('=').map(|p| p.0)))
-            } else if node.key.as_deref() == Some("name")
-                && parent
-                    .and_then(|p| p.parent)
-                    .and_then(|id| nodes.get(id as usize))
-                    .and_then(|n| n.key.as_deref())
-                    == Some("env")
-            {
+            } else if super::super::inputs::in_env(nodes, node) {
                 value
             } else {
                 None
@@ -151,11 +145,7 @@ impl Names {
             return Ok(());
         }
         let text = view.read_text(file)?;
-        let mut parsed = Formats::default();
-        parsed.read(&FormatFile { path, text: &text }, view.work());
-        if let Some(gap) = parsed.gaps.first() {
-            return Err(gap.reason);
-        }
+        let parsed = super::super::inputs::parse(view, file, &text)?;
         for entry in parsed.settings.iter().flat_map(|f| &f.entries) {
             let key = entry.value.reveal();
             if !entry.name.starts_with("option.")
@@ -213,11 +203,7 @@ impl Names {
                 }
                 Some(FormatKind::Sql | FormatKind::Hcl | FormatKind::Yaml) => {
                     let text = view.read_text(file)?;
-                    let mut parsed = Formats::default();
-                    parsed.read(&FormatFile { path, text: &text }, view.work());
-                    if let Some(gap) = parsed.gaps.first() {
-                        return Err(gap.reason);
-                    }
+                    let parsed = super::super::inputs::parse(view, file, &text)?;
                     for s in &parsed.statements {
                         self.statement(s, Place::lines(path, LineRange::one(s.lines.first)));
                     }

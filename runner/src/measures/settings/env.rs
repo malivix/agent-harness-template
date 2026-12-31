@@ -71,25 +71,6 @@ impl<'a> Examples<'a> {
     }
 }
 
-fn approved<'a>(bases: &'a [Declared], today: &str) -> BTreeSet<&'a str> {
-    let mut sets = bases.iter().map(|base| {
-        base.allowed
-            .iter()
-            .filter(|a| {
-                a.row == ROW.0
-                    && !a.reason.trim().is_empty()
-                    && a.until.as_deref().is_none_or(|date| date >= today)
-            })
-            .map(|a| a.place.as_str())
-            .collect::<BTreeSet<_>>()
-    });
-    let mut all = sets.next().unwrap_or_default();
-    for set in sets {
-        all.retain(|k| set.contains(k));
-    }
-    all
-}
-
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, now: u64) -> Result<(), Reason> {
     let declared = view.declared()?;
     if declared.environments.len() < 2 {
@@ -100,7 +81,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, now: u64) -> Result
         return Err(Reason::NoMergeBase);
     }
     let day = crate::clock::utc_time(now);
-    let allowed = approved(bases, &day[..10]);
+    let allowed = super::approved(ROW, bases, &day[..10]);
     let head = Examples::load(view, declared, out, SideSet::HEAD)?;
     out.looked(ROW, head.names.len() as u64);
     let mut before = Vec::new();

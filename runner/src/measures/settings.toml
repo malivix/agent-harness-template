@@ -123,9 +123,9 @@ looks_at = "both"
 scope = "users"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["literals", "declared", "base"]
+facts = ["literals", "declared", "text", "base"]
 trust = "exact: for removed literal codes; changed meaning is shown as changed text only"
 computes = "Collect codes by a declared pattern at base and head and from the published list, report removed and unlisted ones; O(bytes)."
 threshold = "0 without a declared break"

@@ -1,0 +1,89 @@
+# Published error codes can move, but they must stay available.
+
+[python.fault]
+found = ["errors.toml:1 = 1"]
+[python.fault.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.py" = "code = 'E042'"
+[python.fault.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = ""
+"app.py" = "code = None"
+
+[python.lookalike]
+[python.lookalike.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.py" = "code = 'E042'"
+[python.lookalike.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.py" = "code = None"
+"moved.py" = "code = 'E042'"
+
+[rust.fault]
+found = ["errors.toml:1 = 1"]
+[rust.fault.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.rs" = "pub const CODE: &str = \"E042\";"
+[rust.fault.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = ""
+"app.rs" = "pub const OK: bool = true;"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.rs" = "pub const CODE: &str = \"E042\";"
+[rust.lookalike.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.rs" = "pub const OK: bool = true;"
+"moved.rs" = "pub const CODE: &str = \"E042\";"
+
+[go.fault]
+found = ["errors.toml:1 = 1"]
+[go.fault.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.go" = "package app\nconst Code = \"E042\""
+[go.fault.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = ""
+"app.go" = "package app\nconst OK = true"
+
+[go.lookalike]
+[go.lookalike.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.go" = "package app\nconst Code = \"E042\""
+[go.lookalike.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.go" = "package app\nconst OK = true"
+"moved.go" = "package app\nconst Code = \"E042\""
+
+[typescript.fault]
+found = ["errors.toml:1 = 1"]
+[typescript.fault.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.ts" = "export const code = \"E042\";"
+[typescript.fault.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = ""
+"app.ts" = "export const ok = true;"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.ts" = "export const code = \"E042\";"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[error_codes]\npattern='E[0-9]{3}'\nfile='errors.toml'"
+"errors.toml" = "E042='Empty tray'"
+"app.ts" = "export const ok = true;"
+"moved.ts" = "export const code = \"E042\";"

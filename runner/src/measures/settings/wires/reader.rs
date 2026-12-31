@@ -1,6 +1,6 @@
 //! Known argument positions for readers and writers. No payloads are kept.
 use super::{FileText, Kind, Notes, QUERY, Reason, START, Side};
-use crate::engine::facts::{PathClass, TokenKind};
+use crate::engine::facts::PathClass;
 use crate::measures::marks::code::Code;
 use Kind::{Cache, Column, Event, Flag, Permission, Route, Setting, Table, Topic, Translation};
 use Side::{Read, Write};
@@ -78,15 +78,7 @@ fn call(owner: &str, word: &str) -> Option<(Kind, Side)> {
 }
 
 fn literal<'a>(code: &Code<'a>, at: u32) -> Option<&'a str> {
-    if code.kind(at) != TokenKind::Text || !matches!(code.text(at + 1), "," | ")" | "]") {
-        return None;
-    }
-    let text = code.text(at);
-    let quote = text.chars().next()?;
-    if !matches!(quote, '\'' | '"' | '`') {
-        return None;
-    }
-    let name = text.strip_prefix(quote)?.strip_suffix(quote)?;
+    let name = super::super::inputs::argument(code, at)?;
     (!name.contains(['\\', '$', '{', '}'])).then_some(name)
 }
 fn save(

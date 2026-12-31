@@ -1,0 +1,1 @@
+- stable-error-codes: **Proposed.** A project can declare an error code pattern and a public TOML list. Check whole identifiers in product code against the list and the merge base. Report each retirement once, even when both copies vanish. A description edit proves only that the text changed. An exact approval at every base can allow a break.

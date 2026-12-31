@@ -8,6 +8,7 @@ mod data_rule;
 mod decision_table;
 mod declared_limit;
 mod environment;
+mod error_codes;
 mod fault;
 mod layers;
 mod partner;
@@ -25,6 +26,7 @@ pub use data_rule::DataRule;
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
+pub use error_codes::ErrorCodes;
 pub use layers::Layers;
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
@@ -70,6 +72,8 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Identifier pattern and public list of released errors.
+    pub error_codes: Option<ErrorCodes>,
     /// Environments whose public examples should agree.
     #[serde(rename = "environment")]
     pub environments: Vec<Environment>,

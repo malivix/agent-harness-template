@@ -1,7 +1,7 @@
 //! Emit declaration names only. Select the file before requesting its bytes.
 use super::{Reason, SideSet, View};
 use crate::engine::facts::PathClass;
-use crate::formats::{FormatFile, FormatKind, Formats, YamlNode};
+use crate::formats::{FormatKind, YamlNode};
 use crate::measures::names::historical;
 use std::path::Path;
 
@@ -104,13 +104,7 @@ fn yaml(tree: &crate::formats::YamlTree, emit: &mut impl FnMut(&str)) {
         };
         if node.key.is_none() && is_env {
             emit(value.split('=').next().unwrap_or_default());
-        } else if node.key.as_deref() == Some("name")
-            && parent
-                .and_then(|p| p.parent)
-                .and_then(|i| nodes.get(i as usize))
-                .and_then(|n| n.key.as_deref())
-                == Some("env")
-        {
+        } else if super::super::inputs::in_env(nodes, node) {
             emit(value);
         } else if node.key.as_deref() == Some("run") {
             manifest(value, emit);
@@ -180,11 +174,7 @@ pub(super) fn visit(
                     continue;
                 }
                 let text = view.read_text(file)?;
-                let mut parsed = Formats::default();
-                parsed.read(&FormatFile { path, text: &text }, view.work());
-                if let Some(gap) = parsed.gaps.first() {
-                    return Err(gap.reason);
-                }
+                let parsed = super::super::inputs::parse(view, file, &text)?;
                 if path
                     .extension()
                     .is_some_and(|ext| ext == "toml" || ext == "ini")

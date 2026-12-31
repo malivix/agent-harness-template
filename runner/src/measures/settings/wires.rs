@@ -5,7 +5,7 @@ mod reader;
 use super::{Answers, FileText, MeasureId, NAME, Notes, Project, Reason, View, keys};
 use crate::config::declared::{Declared, PartnerKind as Kind, PartnerSide as Side};
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place};
-use crate::engine::facts::{PathClass, SideSet};
+use crate::engine::facts::SideSet;
 use crate::measures::shape::functions;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,17 +81,9 @@ impl Names {
         out: &mut Answers<'_>,
     ) -> Result<Self, Reason> {
         let mut names = Self::default();
-        for record in project.records() {
-            let file = project
-                .sources()
-                .file(record.file)
-                .ok_or(Reason::PartUnread)?;
-            if file.class != PathClass::Product {
-                continue;
-            }
-            view.work().draw(1 + record.notes.len() as u64)?;
-            names.record(view, project, record, file)?;
-        }
+        super::inputs::each_product(view, project, |record, file| {
+            names.record(view, project, record, file)
+        })?;
         names.files(view, side, declared, out)?;
         Ok(names)
     }

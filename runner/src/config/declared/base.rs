@@ -20,6 +20,10 @@ impl Declared {
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
+            error_codes: bases
+                .iter()
+                .find_map(|b| b.error_codes.clone())
+                .or(self.error_codes),
             criticals: counted(
                 self.criticals,
                 bases,

@@ -443,7 +443,7 @@ fn an_import_of_types_alone_closes_no_circle_when_it_is_loaded() {
 /// What a base says about a rule: a link that was allowed before its file moved is new, and a layer
 /// that was empty before is old.
 #[test]
-fn the_rules_of_the_head_judge_the_base_too() {
+fn the_effective_layer_order_judges_both_sides() {
     let of = |rules: [&str; 2], before: &[(&str, &str)], now: &[(&str, &str)]| {
         let files = |rule: &str, files: &[(&str, &str)]| -> BTreeMap<String, String> {
             let rule = [("harness/declared.toml", rule)];
@@ -480,7 +480,11 @@ fn the_rules_of_the_head_judge_the_base_too() {
     let more = "[layers]\norder = [['web/**'], ['gone/**'], ['domain/**']]\n";
     let empty = |is_new| [("harness/declared.toml".to_owned(), is_new)];
     assert_eq!(of([more; 2], &before, &before), empty(false));
-    assert_eq!(of([rule, more], &before, &before), empty(true));
+    // A project can add its first order. An existing order still governs
+    // both sides while a change adds or drops a layer in that order.
+    assert_eq!(of(["", more], &before, &before), empty(true));
+    assert_eq!(of([rule, more], &before, &before), []);
+    assert_eq!(of([more, rule], &before, &before), empty(false));
     let filled = [page, old, ("gone/a.py", "")];
     assert_eq!(of([more; 2], &filled, &[page, old]), empty(true));
 }

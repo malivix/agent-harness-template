@@ -180,7 +180,7 @@ looks_at = "head"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["documents", "files", "base"]
 trust = "exact: for relative links and paths; names are the row stale-names-in-documents"
@@ -192,14 +192,14 @@ lookalike = "A path inside a code example with a placeholder such as <name>."
 proof = "planted"
 
 [stale-names-in-documents]
-name = "Stale names in documents (second half of the row above)"
+name = "Names removed from code but still in documents"
 area = "Naming, readability and documents"
 claim = "absence"
 looks_at = "both"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["documents", "links", "base"]
 trust = "heuristic: a code word can be an example or a name from outside"

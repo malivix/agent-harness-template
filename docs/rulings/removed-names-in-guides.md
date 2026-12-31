@@ -1,0 +1,1 @@
+- removed-names-in-guides: **Proposed.** The scheduled profile marks an inline code name in a guide when each merge base had one declaration and the project has none left. One name with several possible meanings leaves the answer open. Change logs and fenced examples are exempt.

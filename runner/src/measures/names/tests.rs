@@ -1,0 +1,154 @@
+//! Changes in which the document itself can stay untouched.
+
+use crate::engine::answer::{Newness, Outcome};
+use crate::measures::{Catalog, RunWhen};
+use crate::parsers::facts::{Beside, Case};
+
+const LINKS: &str = "dead-document-references";
+
+fn judge(row: &str, base: Option<&[(&str, &str)]>, head: &[(&str, &str)]) -> Outcome {
+    let owned = |files: &[(&str, &str)]| {
+        files
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+            .collect()
+    };
+    let case = Case {
+        base: base.map(owned),
+        files: owned(head),
+        ..Case::default()
+    };
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(row).unwrap();
+    case.judge(row, &super::UNIT, Beside::NOTHING)
+        .unwrap()
+        .outcome
+}
+
+#[test]
+fn moving_the_destination_breaks_an_unchanged_document() {
+    let doc = ("docs/guide.md", "# Guide\n[run](../run.md?raw=1#start)\n");
+    let before = [doc, ("run.md", "# Start")];
+    let after = [doc, ("start.md", "# Start")];
+    let outcome = judge(LINKS, Some(&before), &after);
+    let Outcome::Found { rows, .. } = &outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    let (finding, when) = &rows[0];
+    assert_eq!(*when, Newness::New);
+    assert_eq!(finding.place.lines.unwrap().first, 2);
+    assert!(finding.text.contains("../run.md"));
+    assert!(!finding.text.contains("raw="));
+    assert!(matches!(
+        judge(LINKS, Some(&after), &before),
+        Outcome::Clear { .. }
+    ));
+}
+
+#[test]
+fn an_old_break_stays_old_but_a_second_copy_is_new() {
+    let doc = ("README.md", "[how](gone.md)\n");
+    let twice = [("README.md", "\n[how](gone.md)\n[again](./gone.md)\n")];
+    let outcome = judge(LINKS, Some(&[doc]), &twice);
+    let Outcome::Found { rows, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].1, Newness::Old);
+    assert_eq!(rows[1].1, Newness::New);
+}
+
+#[test]
+fn a_link_needs_a_base_to_be_new() {
+    let outcome = judge(LINKS, None, &[("README.md", "[how](gone.md)")]);
+    let Outcome::Found { rows, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    assert!(matches!(rows[0].1, Newness::NotKnown(_)));
+}
+
+#[test]
+fn folders_spaces_and_examples_are_not_broken_paths() {
+    let docs = [
+        (
+            "README.md",
+            "[folder](docs/)\n[one](docs/a%20b.md)\n[web](//example.org/page)\n[template](docs/<name>.md)\n[here](#place)\n~~~\n[example](ghost.md)\n~~~\n",
+        ),
+        ("docs/a b.md", "# Place"),
+    ];
+    let outcome = judge(LINKS, Some(&[]), &docs);
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+}
+
+#[test]
+fn document_comparison_adds_no_work_to_default_verification() {
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(LINKS).unwrap();
+    assert!(row.is_built());
+    assert_eq!(row.text.run, RunWhen::Schedule);
+    assert!(!catalog.find("unused-code").unwrap().is_built());
+}
+
+const STALE: &str = "stale-names-in-documents";
+
+#[test]
+fn the_guide_still_names_a_function_that_was_renamed() {
+    let doc = (
+        "docs/guide.md",
+        "# Guide\n\nUse `parse_date()` for a date.\n",
+    );
+    let before = [doc, ("date.py", "def parse_date(): pass\n")];
+    let after = [doc, ("date.py", "def read_date(): pass\n")];
+    let outcome = judge(STALE, Some(&before), &after);
+    let Outcome::Found { rows, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    let (finding, when) = &rows[0];
+    assert_eq!(*when, Newness::New);
+    assert_eq!(finding.place.name.as_deref(), Some("parse_date"));
+    assert_eq!(finding.place.lines.unwrap().first, 3);
+    assert!(matches!(
+        judge(STALE, Some(&after), &after),
+        Outcome::Clear { .. }
+    ));
+}
+
+#[test]
+fn an_example_a_release_note_and_a_moved_function_are_not_stale() {
+    let old = ("lib.rs", "pub fn old_call() {}\npub fn relocated() {}\n");
+    let guide = ("README.md", "Use `relocated`.\n~~~\n`old_call`\n~~~\n");
+    let head = [
+        guide,
+        ("src/lib.rs", "pub fn relocated() {}\n"),
+        ("CHANGELOG.md", "Removed `old_call`."),
+    ];
+    let outcome = judge(STALE, Some(&[old, guide]), &head);
+    assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+}
+
+#[test]
+fn several_old_meanings_leave_a_doubt() {
+    let doc = ("README.md", "Call `stop_now`.");
+    let before = [
+        doc,
+        ("a.py", "def stop_now(): pass\n"),
+        ("b.py", "def stop_now(): pass\n"),
+    ];
+    let outcome = judge(STALE, Some(&before), &[doc]);
+    assert!(
+        matches!(outcome, Outcome::Unknown { ref why, .. } if why.contains(&crate::engine::answer::Reason::UnclearLink)),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_document_needs_history_to_tell_which_name_was_lost() {
+    let outcome = judge(STALE, None, &[("README.md", "Call `stop_now`.")]);
+    assert!(
+        matches!(outcome, Outcome::Unknown { ref why, .. } if why.contains(&crate::engine::answer::Reason::NoMergeBase)),
+        "{outcome:?}"
+    );
+}

@@ -83,7 +83,7 @@ claim = "presence"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["formats"]
 trust = "heuristic: many hits are harmless"

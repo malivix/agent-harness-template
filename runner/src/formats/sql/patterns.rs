@@ -1,0 +1,90 @@
+//! Count simple query forms on demand. A star in a function argument or
+//! inside the projection of EXISTS tells us nothing about the result.
+
+use super::{Reason, Token, lexer};
+
+#[derive(Default)]
+struct Frame {
+    existence: bool,
+    projection: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Patterns {
+    pub(crate) stars: u64,
+    pub(crate) leading: u64,
+    pub(crate) random: u64,
+    pub(crate) uncertain: bool,
+}
+
+pub(crate) fn query_patterns(text: &str) -> Result<Patterns, Reason> {
+    let tokens = lexer::tokens(text)?;
+    let mut result = Patterns::default();
+    let mut stack = Vec::new();
+    let mut frame = Frame::default();
+    for (i, t) in tokens.iter().enumerate() {
+        let previous = tokens[..i].last();
+        let rest = &tokens[i + 1..];
+        if t.text == "(" {
+            let nested = Frame {
+                existence: previous.is_some_and(|p| p.is("exists")),
+                projection: false,
+            };
+            stack.push(std::mem::replace(&mut frame, nested));
+        } else if t.text == ")" {
+            frame = stack.pop().ok_or(Reason::UnknownForm)?;
+        } else if t.is("select") {
+            frame.projection = !frame.existence;
+        } else if t.is("from") || t.is("where") || t.is("group") || t.is("order") {
+            frame.projection = false;
+        }
+        if frame.projection && t.text == "*" && previous.is_some_and(projection_start) {
+            result.stars += 1;
+        }
+        if t.is("like") || t.is("ilike") {
+            match leading_wildcard(rest) {
+                Some(true) => result.leading += 1,
+                Some(false) => (),
+                None => result.uncertain = true,
+            }
+        }
+        if t.is("order")
+            && let [by, random, left, right, ..] = rest
+            && by.is("by")
+            && random.is("random")
+            && left.text == "("
+            && right.text == ")"
+        {
+            result.random += 1;
+        }
+    }
+    if !stack.is_empty() {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(result)
+}
+
+fn projection_start(t: &Token<'_>) -> bool {
+    matches!(t.text, "." | ",") || t.is("select") || t.is("all") || t.is("distinct")
+}
+
+fn literal<'a>(token: &Token<'a>) -> Option<&'a str> {
+    token.text.strip_prefix('\'')?.strip_suffix('\'')
+}
+
+fn leading_wildcard(tokens: &[Token<'_>]) -> Option<bool> {
+    let pattern = literal(tokens.first()?)?;
+    let escape = if tokens.get(1).is_some_and(|t| t.is("escape")) {
+        let raw = literal(tokens.get(2)?)?;
+        match raw {
+            "" => None,
+            "''" => Some('\''),
+            _ if raw.chars().count() == 1 => raw.chars().next(),
+            _ => return None,
+        }
+    } else {
+        Some('\\')
+    };
+    let first = pattern.chars().next();
+    Some(matches!(first, Some('%' | '_')) && first != escape)
+}

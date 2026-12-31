@@ -14,6 +14,8 @@ mod clause;
 mod define;
 mod lexer;
 mod names;
+mod patterns;
+pub(crate) use patterns::query_patterns;
 mod state;
 pub(crate) use state::{Overlap, overlaps};
 

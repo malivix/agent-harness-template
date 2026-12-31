@@ -10,6 +10,9 @@ use crate::engine::facts::SideSet;
 use crate::formats::{Formats, Overlap, SqlStatement, overlaps};
 
 #[cfg(test)]
+mod pattern_tests;
+mod patterns;
+#[cfg(test)]
 mod tests;
 
 pub(super) const UNIT: Schema = Schema;
@@ -24,11 +27,12 @@ impl Unit for Schema {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        row == REDUNDANT
+        matches!(row, REDUNDANT | patterns::ROW)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[REDUNDANT], |rows| answer(view, rows));
+        out.answer_due(&[patterns::ROW], |rows| patterns::answer(view, rows));
         Ok(())
     }
 }

@@ -254,6 +254,12 @@ The profile points out overlapping nonunique indexes. For example, an index on `
 
 The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
 
+## Check query patterns
+
+Run `harness verify measures` to see separate counts for wildcard projections such as `SELECT t.*`, a leading `%` or `_` in a literal `LIKE` or `ILIKE` pattern, and `ORDER BY random()`. The profile points to the first matching statement for each pattern in SQL files. No database settings are needed.
+
+The check skips multiplication, `count(*)`, projections directly inside `EXISTS`, and escaped leading wildcards. A pattern supplied at runtime leaves the result open. These are clues for reviewing queries. They say nothing about table size or elapsed time.
+
 ## Check workflows, build files and text colors
 
 Run `harness verify measures` and open the latest `profile.md`. These checks are optional.

@@ -103,6 +103,7 @@ flowchart LR
 | Check the change | `harness verify`. Its last line gives the result and names each failed check. `help:` says what to run next. After a pass, a warning says [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
+| Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify scheduled --step measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
 | Which changes need a review | Risky ones only: security, money, concurrency, and code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. Ask for a review when you want one for another change. |
@@ -211,6 +212,8 @@ Look for `required_status_checks` with the context `required`, `non_fast_forward
 Never make one of these numbers a target. Before you propose a new check, confirm two independent failures with the same cause.
 
 ## 7. Upgrade a project
+
+For 0.9.0, update the runner locally and in CI before adding the [new declarations](project-settings.md#describe-a-project-rule). An older runner may reject them. If you already have the scheduled `measures` step, it picks up the new checks automatically.
 
 1. Update the template clone and [install its runner](#2-install-the-runner): an older runner cannot read a newer template. In the project, run `harness workon chore/upgrade-harness`.
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.

@@ -2,6 +2,20 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.9.0 (2026-12-31)
+
+Run [the extra checks](docs/guide/project-settings.md#check-for-unfinished-changes) once with `harness verify scheduled --step measures`. They also run in an existing scheduled measures step. A plain `harness verify` leaves them out.
+
+- Renamed a function? Find old names in guides, broken links and public interfaces that callers may still need.
+- Added a value or an event? Find lists and decisions that may have missed it.
+- Changed a call? Check for switched arguments, repeated code and errors that now look alike.
+- Changed a setting? Compare public examples and look for names with a reader but no writer, or a writer but no reader.
+- Published error codes can be checked against a list so a removal stays visible even when the last use disappears.
+
+Each check has its own result and level. The checks can miss indirect uses and mistake shared names for a connection. They never block a change.
+
+Install the new runner locally and in CI before using the [optional project declarations](docs/guide/project-settings.md#describe-a-project-rule). Older versions can reject the new fields.
+
 ## 0.8.0 (2026-12-30)
 
 A plain `harness verify` has no new check. What is new runs only when you ask for it, or in a scheduled run if you have one.

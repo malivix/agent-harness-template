@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.8.0"           # another version gives one warning
+# runner_version = "0.9.0"           # another version gives one warning
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 
@@ -176,6 +176,65 @@ Measures of size and shape, such as `function-length`, are only counted: they st
 ["function-length"]
 limit = { kind = "percentile", bad = "above", at = 95, least = 80, over = 50, grown = true }
 ```
+
+## Check for unfinished changes
+
+Run `harness verify scheduled --step measures` to check a change for missed updates. This runs the measures once. It creates no job. It leaves out the online link check and mutation tests. The default `harness verify` does not run these extra checks.
+
+Open the latest run in `.artifacts/verify/`. Start with `profile.md` for locations. Use `profile.json` for the full list and the reasons some answers are missing. A pass means the step ran. Findings here are advice and cannot fail the run.
+
+- When you rename a function, check for old names in guides and calls that still use the old interface.
+- When you extend a type, check whether a default branch hides a missing case.
+- When you change a call, check for switched arguments and errors that now give the same answer.
+- When you change a setting, check for missing readers, differences between examples and changes to published errors.
+
+The checks compare the change with its merge base. A tool report, project declaration or readable history may be needed. For example, after you undo every edit the runner may have no changed code to inspect. An unknown answer gives no assurance that the code is clear.
+
+### Describe a project rule
+
+Add only the entries you need to `harness/declared.toml`. Install the new runner on every machine that reads this file before adding new fields. Older runners can reject the declarations.
+
+```toml
+[[ban]]
+kind = "call"
+path = "os.getcwd"
+
+[[environment]]
+name = "stage"
+file = "stage.example.toml"
+
+[[environment]]
+name = "live"
+file = "live.example.toml"
+
+[[partner]]
+kind = "topic"
+name = "order.paid"
+side = "read"
+
+[[log_wrapper]]
+path = "project/log.py"
+function = "note"
+
+[error_codes]
+pattern = "E[0-9]{3}"
+file = "codes.toml"
+```
+
+- `ban` names a qualified call or type. Use `kind = "type"` for a type. The check follows simple imports. Keep your language linter for inferred types and dynamic calls.
+- `environment` points to a public example for each environment. Use separate files with names such as `stage.example.toml` and `live.example.toml`. The check compares keys and types. It ignores differences in values. Keep live settings and secrets out of the examples.
+- `partner` records an external reader or writer. Here another system reads the topic. Use `side = "write"` if it supplies the name. The declaration must already be present at every merge base to count.
+- `log_wrapper` identifies a project function that writes log messages.
+- `error_codes` matches whole identifiers and points to a flat TOML table of published messages. The check can find a removed code or a changed message. It cannot tell whether a message still means the same thing.
+
+For this example, put the public messages in `codes.toml`.
+
+```toml
+E009 = "Missing argument"
+E042 = "Unknown item"
+```
+
+With these declarations in place, a change that calls `os.getcwd()`, replaces a number with a string in one example and removes `E042` from the program and the table produces three separate findings. Fix each cause and rerun the same command.
 
 ## Bring a report into the measures
 

@@ -720,3 +720,126 @@ fn spelling_questions_are_for_new_direct_names_only() {
     let moved = check(&case, &report);
     assert_eq!(moved.crossings, []);
 }
+
+const CRITICAL: &str = "ossf-criticality";
+const OTHER: &str = "golang/example.org/b@v1.0.0";
+fn critical_report(key: &str, number: f64) -> (Case, Evidence) {
+    let (mut case, mut data) = sample();
+    let old = "module example.org/app\nrequire example.org/a v1.1.0\n";
+    case.files.insert(
+        FILE.into(),
+        if key == OTHER {
+            format!("{old}require example.org/b v1.0.0\n")
+        } else {
+            "module example.org/app\nrequire example.org/a v1.0.0\n".to_owned()
+        },
+    );
+    data.done = [(CRITICAL.into(), vec![NEW.into(), key.into()])].into();
+    for (fact, (k, value)) in data.facts.iter_mut().zip([(NEW, 0.5), (key, number)]) {
+        fact.row = CRITICAL.into();
+        fact.name = Some(k.into());
+        fact.item = k.into();
+        fact.unit = Some("criticality".into());
+        fact.value = value;
+        fact.text = Some(format!("2025-01-31 2025-01-30 v2.1.0 {value:.5}"));
+    }
+    (case, data)
+}
+
+fn critical(case: &Case, data: &Evidence) -> Judged {
+    let catalog = Catalog::load().unwrap();
+    case.judge(
+        catalog.find(CRITICAL).unwrap(),
+        &super::UNIT,
+        Beside {
+            evidence: Some(data),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+}
+#[test]
+fn criticality_compares_only_new_dependencies_to_the_lowest_existing_value() {
+    for (key, value, count) in [
+        (OTHER, 0.49, 1),
+        (OTHER, 0.5, 0),
+        (OTHER, 0., 1),
+        (OLD, 0.2, 0),
+    ] {
+        let (case, report) = critical_report(key, value);
+        let result = critical(&case, &report);
+        assert_eq!(
+            result
+                .crossings
+                .iter()
+                .filter(|c| **c == Crossing::Beyond)
+                .count(),
+            count,
+            "{result:?}"
+        );
+        let Outcome::Found { open, .. } = result.outcome else {
+            panic!("{result:?}")
+        };
+        assert_eq!(open, []);
+    }
+}
+
+#[test]
+fn criticality_keeps_a_partial_minimum_and_mismatched_times_open() {
+    let (case, mut e) = critical_report(OTHER, 0.2);
+    e.facts[0].text = Some("2025-01-31 2025-01-29 v2.1.0 0.50000".into());
+    assert!(matches!(
+        critical(&case, &e).outcome,
+        Outcome::Unknown { .. }
+    ));
+    e.facts.retain(|f| f.name.as_deref() != Some(NEW));
+    e.done.insert(CRITICAL.into(), vec![OTHER.into()]);
+    e.left_out.push(crate::adapters::LeftOut::new(
+        CRITICAL,
+        NEW,
+        crate::engine::answer::Reason::ItemLeftOut,
+    ));
+    let result = critical(&case, &e);
+    assert!(!result.crossings.contains(&Crossing::Beyond), "{result:?}");
+    let Outcome::Found { open, .. } = result.outcome else {
+        panic!("{result:?}")
+    };
+    assert!(open.iter().any(|g| g.path.to_str() == Some(NEW)));
+}
+
+#[test]
+fn criticality_distinguishes_the_smallest_published_step() {
+    let (case, report) = critical_report(OTHER, 0.49999);
+    let result = critical(&case, &report);
+    assert!(result.crossings.contains(&Crossing::Beyond));
+    let Outcome::Found { rows, .. } = result.outcome else {
+        panic!("{result:?}")
+    };
+    let (hit, _) = rows
+        .iter()
+        .find(|(f, _)| f.place.name.as_deref() == Some(OTHER))
+        .unwrap();
+    assert_eq!(hit.sides.head.amount, Amount::Number(0.49999));
+    assert!(
+        hit.text.contains("0.49999") && hit.text.contains("0.50000"),
+        "{hit:?}"
+    );
+}
+
+#[test]
+fn criticality_retains_the_original_value_for_an_existing_dependency() {
+    use crate::engine::answer::BaseValue;
+    let (case, report) = critical_report(OTHER, 0.49999);
+    let result = critical(&case, &report);
+    let Outcome::Found { rows, .. } = result.outcome else {
+        panic!("{result:?}")
+    };
+    let (hit, _) = rows
+        .iter()
+        .find(|(f, _)| f.place.name.as_deref() == Some(NEW))
+        .unwrap();
+    assert!(
+        matches!(&hit.sides.bases[..],[BaseValue::Known{value,..}] if value.amount==Amount::Number(0.5)),
+        "{hit:?}"
+    );
+}

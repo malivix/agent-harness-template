@@ -276,3 +276,65 @@ fn admission_decisions_do_not_disclose_the_owner_or_reason() {
         .unwrap();
     assert!(note.unwrap().contains("absent") && !waived);
 }
+
+#[test]
+fn criticality_uses_exact_mappings_without_exposing_the_repository() {
+    use serde_json::json;
+    let f = Fixture::new("published_scores");
+    let url = "https://github.com/synthetic-context/brush";
+    let make = |items: serde_json::Value| {
+        let doc = json!({"format":1,"date":DAY,"observed":"2026-12-29","version":"v2.1.0","complete":true,"records":items});
+        f.write("release/criticality.json", &doc.to_string());
+        super::criticality::Scores::open(f.root(), None)
+    };
+    let mut entry = json!({"package":OLD,"project":url,"report":{"repo":{"url":url},"default_score":"0.29345"}});
+    let table = make(json!([entry])).unwrap();
+    let fact = table.lookup(OLD, OLD).unwrap();
+    assert_eq!(
+        super::criticality_stamp(&fact).unwrap(),
+        (DAY, "2026-12-29", "v2.1.0")
+    );
+    assert!(!fact.text.unwrap().contains(url));
+    assert_eq!(table.lookup(YOUNG, YOUNG).unwrap_err(), Reason::ItemLeftOut);
+    let both = make(json!([entry, entry])).unwrap();
+    assert_eq!(both.lookup(OLD, OLD).unwrap_err(), Reason::UnclearLink);
+    entry["project"] = json!("https://github.com/synthetic-context/fork");
+    let other = make(json!([entry])).unwrap();
+    assert_eq!(other.lookup(OLD, OLD).unwrap_err(), Reason::UnclearLink);
+    entry["project"] = json!(url);
+    for wrong in ["-0.50000", "NaN", "1.00001", "0.1", "0.99999x"] {
+        entry["report"]["default_score"] = json!(wrong);
+        assert!(make(json!([entry])).is_err());
+    }
+}
+
+#[test]
+fn criticality_requires_named_fields_at_each_level() {
+    use serde_json::json;
+    let f = Fixture::new("named_scores");
+    let url = "https://github.com/synthetic-context/brush";
+    let value = "0.10000";
+    let report = json!({"repo":{"url":url},"default_score":value});
+    for record in [
+        json!([OLD, url, report]),
+        json!({"package":OLD,"project":url,"report":[[url],value]}),
+        json!({"package":OLD,"project":url,"report":{"repo":[url],"default_score":value}}),
+    ] {
+        let doc = json!({"format":1,"date":DAY,"observed":"2026-12-29","version":"v2.1.0","complete":true,"records":[record]});
+        f.write("release/criticality.json", &doc.to_string());
+        assert!(super::criticality::Scores::open(f.root(), None).is_err());
+    }
+}
+#[test]
+fn admission_requires_named_fields_in_the_decision_and_exception() {
+    use serde_json::json;
+    let f = Fixture::new("named_decisions");
+    for record in [
+        json!([OLD, "registry", "available", "2026-12-29", null]),
+        json!({"package":OLD,"source":"registry","state":"available","published":"2026-12-29","exception":["a1","example","repair",DAY]}),
+    ] {
+        let doc = json!({"format":1,"date":DAY,"complete":true,"records":[record]});
+        f.write("release/admission.json", &doc.to_string());
+        assert!(super::admission::Decisions::open(f.root(), None).is_err());
+    }
+}

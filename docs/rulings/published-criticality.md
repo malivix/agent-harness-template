@@ -1,0 +1,1 @@
+- published-criticality: **Proposed.** Use a single dated publication for all lock versions. Compare a new dependency name with the lowest existing value in each merge base only when all earlier values are available. Keep the published precision in the explanation. Do not rank projects or combine the values.

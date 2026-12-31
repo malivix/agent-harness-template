@@ -198,11 +198,11 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence","formats","base"]
 trust = "approximate: measures fame"
-computes = "Published score or formula over ten forge signals; network."
+computes = "Read published default values for exact packages. Compare new dependencies with the earlier minimum from the same publication."
 threshold = "a new dependency whose score is below the lowest one in use; mark only"
-unknown_when = "forge not reachable"
+unknown_when = "publication missing, stale or not matched to a project"
 fault = "A package that thousands need"
 lookalike = "A small stable one scores low without fault"
 proof = "smoke"

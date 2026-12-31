@@ -5,7 +5,7 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor, value::MapAccessD
 use std::fmt;
 use std::marker::PhantomData;
 
-pub(super) struct Object<T>(pub(super) T);
+pub(in crate::adapters::outside_lists) struct Object<T>(pub(in crate::adapters::outside_lists) T);
 
 struct Named<T>(PhantomData<T>);
 

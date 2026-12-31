@@ -294,6 +294,14 @@ timeout_s = 30
             "records":[{"package":"npm/@scope/sample@1.0.0","source":"registry","published":"2024-02-29","state":"available"}]
         });
         write(root, ".git/harness/admission.json", &decision.to_string());
+        let url = "https://github.com/synthetic-context/sample";
+        let indicators = serde_json::json!({"format":1,"date":&date[..10],"complete":true,"observed":"2025-01-30","version":"v2.1.0",
+ "records":[{"package":"npm/@scope/sample@1.0.0","project":url,"report":{"repo":{"url":url},"default_score":"0.41567"}}]});
+        write(
+            root,
+            ".git/harness/criticality.json",
+            &indicators.to_string(),
+        );
         write(
             root,
             "package-lock.json",
@@ -364,6 +372,13 @@ tool = "harness"
             .find(|r| r["row"] == "new-dependency-admission")
             .unwrap();
         assert_eq!(admission["outcome"], "clear");
+        let recorded = rows
+            .iter()
+            .find(|r| r["row"] == "ossf-criticality")
+            .unwrap();
+        let item = &recorded["found"][0];
+        assert_eq!(item["item"], "npm/@scope/sample@1.0.0");
+        assert!(item["text"].as_str().unwrap().contains("0.41567"));
         std::fs::remove_file(root.join(".git/harness/admission.json")).unwrap();
         let (again, missing, _) =
             verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);

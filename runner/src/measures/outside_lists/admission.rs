@@ -1,7 +1,7 @@
 //! Exact new lock entries, including indirect ones. The archive is never opened.
 #[cfg(test)]
 mod tests;
-use super::{Answers, ChangeStatus, MeasureId, NAME, Place, Reason, SideSet, View, packages};
+use super::{Answers, MeasureId, NAME, Place, Reason, SideSet, View, packages};
 use crate::adapters::Admission;
 use crate::engine::answer::{BaseMatch, Finding, LineRange};
 use crate::formats::{FormatFile, Formats, archive_digests};
@@ -226,14 +226,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     if items.is_empty() {
         return Ok(());
     }
-    let changed = view.change()?;
-    let moved: BTreeSet<_> = changed
-        .files
-        .iter()
-        .filter(|f| f.status == ChangeStatus::Renamed)
-        .map(|f| &f.path)
-        .collect();
-
+    let moved = super::moved(view)?;
     let stamp = crate::clock::utc_time(crate::clock::now());
     let mut date = None;
     let readings = crate::measures::package_records::read(

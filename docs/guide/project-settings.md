@@ -465,6 +465,35 @@ For an urgent repair the trusted process can add an `exception` object to the ex
 The runner checks the form of recorded digests. It never downloads packages or compares the digest with archive bytes. For Go, only a content sum for a required module counts. A sum for its `go.mod` alone is insufficient. For uv, each listed wheel and source archive needs a digest. The runner leaves unsupported lock formats open.
 
 
+### Compare published project indicators
+
+The optional `release-dates` step can show the published OpenSSF criticality value for each exact package version. It marks a new dependency only if its value is strictly below the lowest earlier value at each merge base. A small project may be stable and useful. Treat this number as context.
+
+Have a trusted process place `criticality.json` in the same local folder as `admission.json`. Set `date` to today's UTC date, `observed` to the publication day and `version` to the scorer version. Use one publication and the same default scoring rules across all packages on both sides. Match each exact package independently to the project that publishes it. The example uses fictional data.
+
+```json
+{
+  "format": 1,
+  "date": "2026-12-31",
+  "observed": "2026-12-22",
+  "version": "v2.1.0",
+  "complete": true,
+  "records": [
+    {
+      "package": "cargo/paint@1.2.3",
+      "project": "https://github.com/synthetic-context/paint",
+      "report": {
+        "repo": {"url": "https://github.com/synthetic-context/paint"},
+        "default_score": "0.49612"
+      }
+    }
+  ]
+}
+```
+
+The runner reads the [published JSON fields](https://github.com/ossf/criticality_score/blob/main/internal/signalio/json.go) locally. Supply the published `report` for each mapped version, including earlier ones that the change removed. Leave missing results out. Multiple mappings, a different repository in the report or an incomplete earlier minimum leave the comparison open. No mark is possible for a first dependency. A version bump keeps the name in use.
+
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

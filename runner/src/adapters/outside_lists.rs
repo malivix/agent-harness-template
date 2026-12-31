@@ -1,6 +1,8 @@
 //! Offline lookups of the release dates in one complete local list.
 mod admission;
+mod criticality;
 pub(crate) use admission::Admission;
+pub(crate) use criticality::criticality_stamp;
 mod fetch;
 mod spelling;
 pub(crate) use spelling::Spelling;
@@ -121,6 +123,27 @@ impl Dates {
         })
     }
 }
+fn record_text<'a>(fact: &'a EvidenceFact, unit: &str) -> Result<&'a str, Reason> {
+    if fact.unit.as_deref() != Some(unit)
+        || fact.base.is_some()
+        || fact.path.is_some()
+        || fact.line.is_some()
+        || fact.tries.is_some()
+    {
+        return Err(Reason::UnknownForm);
+    }
+    fact.text.as_deref().ok_or(Reason::UnknownForm)
+}
+fn json_record<T: serde::de::DeserializeOwned>(
+    fact: &EvidenceFact,
+    unit: &str,
+) -> Result<T, Reason> {
+    let raw = record_text(fact, unit)?;
+    if !raw.trim_start().starts_with('{') {
+        return Err(Reason::UnknownForm);
+    }
+    serde_json::from_str(raw).map_err(|_error| Reason::UnknownForm)
+}
 fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>, Reason> {
     let folder = if today.is_some() {
         crate::git::folders(root)
@@ -140,31 +163,28 @@ fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>,
     Ok(data)
 }
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
-    if row == admission::ROW {
-        let entries = admission::Decisions::open(root, None)?;
-        let names = read_plain(&root.join("release/items"))?;
-        return std::str::from_utf8(&names)
-            .map_err(|_utf| Reason::NotText)?
-            .lines()
-            .map(|name| entries.lookup(id, name))
-            .collect();
-    }
-    if row == spelling::ROW {
-        let mut words = spelling::Dictionary::open(root, None)?;
-        let names = read_plain(&root.join("release/items"))?;
-        return std::str::from_utf8(&names)
-            .map_err(|_utf| Reason::NotText)?
-            .lines()
-            .map(|name| words.lookup(id, name))
-            .collect();
-    }
-    let list = Dates::example(root)?;
     let names = read_plain(&root.join("release/items"))?;
-    std::str::from_utf8(&names)
+    let names = std::str::from_utf8(&names)
         .map_err(|_utf| Reason::NotText)?
-        .lines()
-        .map(|name| list.lookup(row, id, name))
-        .collect()
+        .lines();
+    match row {
+        criticality::ROW => {
+            let scores = criticality::Scores::open(root, None)?;
+            names.map(|key| scores.lookup(id, key)).collect()
+        }
+        admission::ROW => {
+            let entries = admission::Decisions::open(root, None)?;
+            names.map(|key| entries.lookup(id, key)).collect()
+        }
+        spelling::ROW => {
+            let mut words = spelling::Dictionary::open(root, None)?;
+            names.map(|key| words.lookup(id, key)).collect()
+        }
+        _ => {
+            let dates = Dates::example(root)?;
+            names.map(|key| dates.lookup(row, id, key)).collect()
+        }
+    }
 }
 
 fn answer(request: &Request, today: &str) -> Evidence {
@@ -180,11 +200,18 @@ fn answer(request: &Request, today: &str) -> Evidence {
     };
     let mut words = None;
     let decisions = std::cell::OnceCell::new();
+    let projects = std::cell::OnceCell::new();
     let mut evidence = Evidence::begin(request, "registry-releases", "1");
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = if row == admission::ROW {
+            let result = if row == criticality::ROW {
+                projects
+                    .get_or_init(|| criticality::Scores::open(root, (!example).then_some(today)))
+                    .as_ref()
+                    .map_err(|why| *why)
+                    .and_then(|scores| scores.lookup(item, item))
+            } else if row == admission::ROW {
                 decisions
                     .get_or_init(|| admission::Decisions::open(root, (!example).then_some(today)))
                     .as_ref()

@@ -5,7 +5,7 @@ use crate::checks::{CheckContext, CheckOutput, CheckRun};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 use crate::store::{self, Key, StoreFolder, codec::outside};
-use object::Object;
+pub(super) use object::Object;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;

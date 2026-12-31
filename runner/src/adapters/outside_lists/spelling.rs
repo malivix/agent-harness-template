@@ -182,18 +182,10 @@ impl Spelling {
         fact: &EvidenceFact,
         work: &crate::engine::Work,
     ) -> Result<Self, Reason> {
-        let raw = fact.text.as_deref().ok_or(BAD)?;
-        if !raw.trim_start().starts_with('{')
-            || fact.unit.as_deref() != Some("name")
-            || fact.value.to_bits() != 1_f64.to_bits()
-            || fact.base.is_some()
-            || fact.path.is_some()
-            || fact.line.is_some()
-            || fact.tries.is_some()
-        {
+        let result: Self = super::json_record(fact, "name")?;
+        if fact.value.to_bits() != 1_f64.to_bits() {
             return Err(BAD);
         }
-        let result: Self = serde_json::from_str(raw).map_err(|_error| BAD)?;
         if !source(&result.source) || !(1..=MAX_NAME).contains(&result.long_from) {
             return Err(BAD);
         }

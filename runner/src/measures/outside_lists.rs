@@ -1,5 +1,6 @@
 //! Compare the exact versions on each side against one dated publication history.
 mod admission;
+mod criticality;
 pub(crate) use admission::admission_items;
 mod direct;
 pub(crate) use direct::new_items;
@@ -29,7 +30,11 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == admission::ROW || row == LAG || row == direct::ROW || row == direct::words::ROW
+        row == criticality::ROW
+            || row == admission::ROW
+            || row == LAG
+            || row == direct::ROW
+            || row == direct::words::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[LAG], |out| lag(view, out));
@@ -39,6 +44,9 @@ impl Unit for ReleaseRows {
         });
         out.answer_due(&[admission::ROW], |out| {
             view.remaining(|local| admission::answer(local, out))
+        });
+        out.answer_due(&[criticality::ROW], |out| {
+            view.remaining(|local| criticality::answer(local, out))
         });
         Ok(())
     }
@@ -59,13 +67,7 @@ fn lag(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     for (i, base) in bases.iter().enumerate() {
         previous.push(Packages::read(view, out, LAG, SideSet::base(i), base)?);
     }
-    let changes = view.change()?;
-    let moved: HashSet<_> = changes
-        .files
-        .iter()
-        .filter(|f| f.status == ChangeStatus::Renamed)
-        .map(|f| &f.path)
-        .collect();
+    let moved = moved(view)?;
     let mut maximum: Option<f64> = None;
     let mut complete = true;
     for (package, versions) in &head.0 {
@@ -139,4 +141,14 @@ fn show_maximum(out: &mut Answers<'_>, max: f64, previous: &[Packages], history:
         },
         Rests::OnScope,
     );
+}
+
+fn moved<'a>(view: &View<'a>) -> Result<HashSet<&'a Arc<std::path::Path>>, Reason> {
+    let changes = view.change()?;
+    Ok(changes
+        .files
+        .iter()
+        .filter(|f| f.status == ChangeStatus::Renamed)
+        .map(|f| &f.path)
+        .collect())
 }

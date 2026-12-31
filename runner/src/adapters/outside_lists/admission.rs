@@ -1,4 +1,5 @@
 //! Current, owner-supplied publication and source decisions. No implicit approval on omission.
+use super::fetch::Object;
 use super::{EvidenceFact, Reason, versions::day};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ struct Export {
     format: u32,
     complete: bool,
     date: String,
-    records: Vec<Entry>,
+    records: Vec<Object<Entry>>,
 }
 
 #[derive(Deserialize)]
@@ -22,7 +23,7 @@ struct Entry {
     source: Source,
     state: State,
     published: Option<String>,
-    exception: Option<Exception>,
+    exception: Option<Object<Exception>>,
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -73,8 +74,8 @@ impl Decisions {
             return Err(Reason::ListTooOld);
         }
         let mut found = BTreeMap::new();
-        for record in list.records {
-            let waived = if let Some(e) = record.exception {
+        for Object(record) in list.records {
+            let waived = if let Some(Object(e)) = record.exception {
                 if [&e.id, &e.owner, &e.reason]
                     .iter()
                     .any(|s| s.trim().is_empty())
@@ -132,17 +133,7 @@ impl Admission {
         }
     }
     pub(crate) fn read(key: &str, fact: &EvidenceFact) -> Result<Self, Reason> {
-        let raw = fact.text.as_deref().ok_or(BAD)?;
-        if !raw.trim_start().starts_with('{')
-            || fact.unit.as_deref() != Some("days")
-            || fact.base.is_some()
-            || fact.path.is_some()
-            || fact.line.is_some()
-            || fact.tries.is_some()
-        {
-            return Err(BAD);
-        }
-        let own: Self = serde_json::from_str(raw).map_err(|_error| BAD)?;
+        let own: Self = super::json_record(fact, "days")?;
         if own.package != key || f64::from(own.age()?).to_bits() != fact.value.to_bits() {
             return Err(BAD);
         }

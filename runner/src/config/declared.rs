@@ -10,6 +10,7 @@ mod declared_limit;
 mod environment;
 mod fault;
 mod layers;
+mod partner;
 mod personal_data;
 mod project_option;
 mod service;
@@ -25,6 +26,7 @@ pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
 pub use layers::Layers;
+pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
 pub use service::Service;
@@ -71,6 +73,9 @@ pub struct Declared {
     /// Environments whose public examples should agree.
     #[serde(rename = "environment")]
     pub environments: Vec<Environment>,
+    /// External readers and writers, accepted only at every merge base.
+    #[serde(rename = "partner")]
+    pub partners: Vec<Partner>,
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,

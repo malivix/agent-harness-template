@@ -73,6 +73,7 @@ impl Declared {
                 |one| [&one.store, &one.name],
             ),
             test_systems: in_each(bases, |of| &of.test_systems),
+            partners: in_each(bases, |of| &of.partners),
             allowed: in_each(bases, |of| &of.allowed),
         }
     }

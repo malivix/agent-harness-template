@@ -1,0 +1,1 @@
+- half-wired-names: **Proposed.** Pair literal names by kind across product code and public declarations. Point to the first reader or writer left alone. Honor an exact outside partner only when it was declared at every merge base. Dynamic names leave the affected side uncertain. Keep payloads, queries and setting values out of reports.

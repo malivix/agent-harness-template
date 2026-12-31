@@ -17,7 +17,7 @@ pub(super) const ROW: MeasureId = MeasureId("stale-flags");
 const BRANCH: u16 = 32;
 const DIRECT: u16 = 33;
 
-fn switch(flag: &ProjectOption) -> bool {
+pub(super) fn switch(flag: &ProjectOption) -> bool {
     flag.owner.is_some()
         || flag.until.is_some()
         || flag.values.is_empty()

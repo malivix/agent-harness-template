@@ -7,6 +7,7 @@ mod stale;
 mod tests;
 mod undeclared;
 mod watch;
+mod wires;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;
@@ -34,11 +35,13 @@ impl Unit for Settings {
             || row == undeclared::ROW
             || row == stale::ROW
             || row == env::ROW
+            || row == wires::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         watch::note(file, notes)?;
         keys::note(file, notes)?;
-        stale::note(file, notes)
+        stale::note(file, notes)?;
+        wires::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[early::ROW], |rows| early::answer(view, rows));
@@ -49,6 +52,7 @@ impl Unit for Settings {
         out.answer_due(&[env::ROW], |rows| {
             env::answer(view, rows, crate::clock::now())
         });
+        out.answer_due(&[wires::ROW], |rows| wires::answer(view, rows));
         out.answer_due(&[watch::ROW], |rows| watch::answer(view, rows));
         Ok(())
     }
@@ -61,3 +65,5 @@ mod env_tests;
 mod stale_tests;
 #[cfg(test)]
 mod undeclared_tests;
+#[cfg(test)]
+mod wires_tests;

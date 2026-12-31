@@ -104,9 +104,9 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["literals", "links", "formats", "base"]
+facts = ["literals", "imports", "tree", "formats", "declared", "text", "base"]
 trust = "heuristic: built names and outside partners; kinds by call tables"
 computes = "One pass collects (kind, name, read or write) from call tables and files, hash join, report new names with one side empty and not declared outside; O(bytes)."
 threshold = "0 new undeclared"

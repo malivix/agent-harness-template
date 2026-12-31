@@ -260,3 +260,13 @@ fn environment_examples_have_distinct_names_and_safe_paths() {
         Declared::parse(Some(&format!("{valid}{extra}")), path).unwrap_err();
     }
 }
+
+#[test]
+fn a_new_outside_partner_waits_for_the_base() {
+    let partner = "[[partner]]\nkind='topic'\nname='order.paid'\nside='read'";
+    assert_eq!(counted("", partner), Declared::default());
+    assert_eq!(
+        counted(partner, ""),
+        toml::from_str::<Declared>(partner).unwrap()
+    );
+}

@@ -4,9 +4,9 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. Name the step directly with `harness verify measures` to include the checks for unfinished changes. A row without an implementation says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. Name the step directly with `harness verify measures` to include the checks for unfinished changes and [release evidence](research/release-checks.md). A row without an implementation says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
-Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
+Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Section 9 did not measure speed on Linux or with a cold file cache. The [later comparison](research/release-checks.md) covers the default command on both systems.
 
 ## 1. The design in short
 
@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. In 0.9.0, 129 rows have code. Seven built rows keep an earlier level and six earned medium on [independent examples](research/unfinished-changes.md).
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. In 0.10.0, 154 rows have code. Eight rows keep an earlier level, including the [new dependency check](research/locked-version-admission.md). Six earned medium on [independent examples](research/unfinished-changes.md) in 0.9.0. Three more earned medium in 0.10.0 for [script sizes](research/script-sizes.md), [target builds](research/target-builds.md) and [release records](research/release-evidence.md).
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 

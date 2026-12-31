@@ -7,6 +7,7 @@ use super::{Reason, Token, lexer};
 struct Frame {
     existence: bool,
     projection: bool,
+    distinct_on: bool,
 }
 
 #[derive(Default)]
@@ -22,6 +23,7 @@ pub(crate) fn query_patterns(text: &str) -> Result<Patterns, Reason> {
     let mut result = Patterns::default();
     let mut stack = Vec::new();
     let mut frame = Frame::default();
+    let mut after_distinct = None;
     for (i, t) in tokens.iter().enumerate() {
         let previous = tokens[..i].last();
         let rest = &tokens[i + 1..];
@@ -29,16 +31,23 @@ pub(crate) fn query_patterns(text: &str) -> Result<Patterns, Reason> {
             let nested = Frame {
                 existence: previous.is_some_and(|p| p.is("exists")),
                 projection: false,
+                distinct_on: matches!(&tokens[..i], [.., distinct, on] if distinct.is("distinct") && on.is("on")),
             };
             stack.push(std::mem::replace(&mut frame, nested));
         } else if t.text == ")" {
+            if frame.distinct_on {
+                after_distinct = Some(i + 1);
+            }
             frame = stack.pop().ok_or(Reason::UnknownForm)?;
         } else if t.is("select") {
             frame.projection = !frame.existence;
         } else if t.is("from") || t.is("where") || t.is("group") || t.is("order") {
             frame.projection = false;
         }
-        if frame.projection && t.text == "*" && previous.is_some_and(projection_start) {
+        if frame.projection
+            && t.text == "*"
+            && (after_distinct == Some(i) || previous.is_some_and(projection_start))
+        {
             result.stars += 1;
         }
         if t.is("like") || t.is("ilike") {
@@ -74,7 +83,30 @@ fn literal<'a>(token: &Token<'a>) -> Option<&'a str> {
 
 fn leading_wildcard(tokens: &[Token<'_>]) -> Option<bool> {
     let pattern = literal(tokens.first()?)?;
-    let escape = if tokens.get(1).is_some_and(|t| t.is("escape")) {
+    let explicit = tokens.get(1).is_some_and(|t| t.is("escape"));
+    // The first literal alone cannot establish the value of an expression.
+    if let Some(next) = tokens.get(if explicit { 3 } else { 1 })
+        && !matches!(next.text, "," | ")")
+        && ![
+            "and",
+            "or",
+            "order",
+            "group",
+            "having",
+            "limit",
+            "offset",
+            "then",
+            "as",
+            "union",
+            "returning",
+            "from",
+        ]
+        .iter()
+        .any(|word| next.is(word))
+    {
+        return None;
+    }
+    let escape = if explicit {
         let raw = literal(tokens.get(2)?)?;
         match raw {
             "" => None,

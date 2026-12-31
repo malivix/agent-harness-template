@@ -56,6 +56,8 @@ fn dynamic_statements_and_patterns_leave_an_open_question() {
     for sql in [
         "DO $$ BEGIN END $$;",
         "SELECT id FROM t WHERE name LIKE $1;",
+        "SELECT id FROM t WHERE name LIKE '' || $1;",
+        "SELECT id FROM t WHERE name LIKE '%' || $1 ESCAPE '%';",
     ] {
         let answer = query(sql);
         assert!(
@@ -72,4 +74,12 @@ fn dynamic_sql_does_not_hide_a_supported_statement() {
         matches!(&answer, Outcome::Found { rows, open, .. } if rows.len()==1 && !open.is_empty()),
         "{answer:?}"
     );
+}
+
+#[test]
+fn distinct_on_is_a_projection_prefix_but_a_function_is_not() {
+    let answer = query("SELECT DISTINCT ON (id) * FROM t;");
+    assert!(matches!(answer, Outcome::Found { .. }), "{answer:?}");
+    let other = query("SELECT sum(x) * 2 FROM t;");
+    assert!(matches!(other, Outcome::Clear { .. }), "{other:?}");
 }

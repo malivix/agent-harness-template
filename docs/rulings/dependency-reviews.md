@@ -1,0 +1,1 @@
+- dependency-reviews: **Proposed.** Show the share of locked crates.io versions with local deployment reviews on request. Count each applicable exemption once, including those behind partial reviews. Apply the comparison only to the exemption count. Leave unsupported review policies open.

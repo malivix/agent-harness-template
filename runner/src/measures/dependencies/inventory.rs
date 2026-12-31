@@ -2,9 +2,10 @@
 mod identity;
 mod scope;
 
+use super::compare::{Column::Marked, Readings, compare};
 use super::{Answers, MeasureId, Reason, View};
-use crate::engine::answer::{Amount, BaseValue, Gap, Place, Rests, Sides, Value};
-use crate::engine::facts::{ChangeStatus, FileId, SideSet, SourceFile};
+use crate::engine::answer::{Amount, Gap};
+use crate::engine::facts::{FileId, SideSet, SourceFile};
 use crate::formats::{FormatKind, Formats, LockFile, Manifest};
 use identity::Package;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -49,7 +50,7 @@ struct Inventory {
     excluded: Set,
 }
 
-fn registry(kind: &str, source: &str) -> bool {
+pub(super) fn registry(kind: &str, source: &str) -> bool {
     match kind {
         "cargo" => matches!(
             source,
@@ -219,8 +220,6 @@ fn folders<'a>(
     Ok(groups)
 }
 
-type Readings = BTreeMap<Arc<Path>, Result<[Amount; 2], Reason>>;
-
 fn read_side(
     view: &View<'_>,
     out: &mut Answers<'_>,
@@ -276,78 +275,12 @@ fn read_side(
     Ok(readings)
 }
 
-fn previous(base: &Readings, path: &Path, index: usize) -> BaseValue {
-    match base.get(path) {
-        None => BaseValue::Absent,
-        Some(Err(why)) => BaseValue::Unknown(*why),
-        Some(Ok(shares)) => BaseValue::same(Value::exact(shares[index])),
-    }
-}
-
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
-    out.looked(ROW, 0);
-    let head = read_side(
+    compare(
         view,
         out,
-        SideSet::HEAD,
-        view.formats().map_err(Gap::whole)?,
-    )?;
-    if head.is_empty() {
-        return Ok(());
-    }
-    let mut prior = Vec::new();
-    for (i, formats) in view.base_formats().unwrap_or_default().iter().enumerate() {
-        prior.push(read_side(view, out, SideSet::base(i), formats)?);
-    }
-    let changes = view.change().map_err(Gap::whole)?;
-    let moved: HashSet<_> = changes
-        .files
-        .iter()
-        .filter(|f| f.status == ChangeStatus::Renamed)
-        .map(|f| f.path.as_ref())
-        .collect();
-    for (path, result) in head {
-        let shares = match result {
-            Ok(values) => values,
-            Err(why) => {
-                out.unknown(ROW, Gap::file(&path, why));
-                continue;
-            }
-        };
-        let guessed = moved.contains(path.as_ref());
-        let place = Place {
-            path: Some(Arc::clone(&path)),
-            ..Place::project()
-        };
-        for (index, name) in ["lock covered", "inventory matched"]
-            .into_iter()
-            .enumerate()
-        {
-            let item = place.clone().named(name);
-            let amount = shares[index];
-            if !amount.is_defined() {
-                out.unresolved_item(ROW, item.gap(Reason::Undefined));
-                continue;
-            }
-            // Git reports renames against only the first base. Do not silently
-            // turn an uncertain pairing into a newly introduced mismatch.
-            let bases = prior
-                .iter()
-                .enumerate()
-                .map(|(i, base)| {
-                    if i == 0 && guessed {
-                        BaseValue::Unknown(Reason::UnclearLink)
-                    } else {
-                        previous(base, &path, index)
-                    }
-                })
-                .collect();
-            let sides = Sides {
-                head: Value::exact(amount),
-                bases,
-            };
-            out.value(ROW, item, sides, Rests::OnPlace);
-        }
-    }
-    Ok(())
+        ROW,
+        [Marked("lock covered"), Marked("inventory matched")],
+        |out, side, data| read_side(view, out, side, data),
+    )
 }

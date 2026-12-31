@@ -1,0 +1,146 @@
+[rust.fault]
+found = ["Cargo.lock audited = 0 of 1 (0 %)", "Cargo.lock exemptions = 1"]
+[rust.fault.base]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.0.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[[audits.brush]]
+version='1.0.0'
+criteria='safe-to-deploy'
+"""
+[rust.fault.files]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.0.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+[[exemptions.brush]]
+version='1.0.0'
+criteria='safe-to-deploy'
+"""
+"supply-chain/audits.toml" = """
+[audits]
+"""
+
+[rust.lookalike]
+found = ["Cargo.lock audited = 1 of 1 (100 %)", "Cargo.lock exemptions = 0"]
+[rust.lookalike.base]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.0.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[[audits.brush]]
+version='1.0.0'
+criteria='safe-to-deploy'
+"""
+[rust.lookalike.files]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.1.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[[audits.brush]]
+version='1.0.0'
+criteria='safe-to-deploy'
+[[audits.brush]]
+delta='1.0.0 -> 1.1.0'
+criteria='safe-to-deploy'
+"""
+
+[rust.beyond]
+found = ["Cargo.lock audited = 0 of 1 (0 %)", "Cargo.lock exemptions = 1"]
+[rust.beyond.base]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.0.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[audits]
+"""
+[rust.beyond.files]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.1.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+[[exemptions.brush]]
+version='1.1.0'
+criteria='safe-to-deploy'
+"""
+"supply-chain/audits.toml" = """
+[audits]
+"""
+
+[rust.within]
+found = ["Cargo.lock audited = 0 of 1 (0 %)", "Cargo.lock exemptions = 0"]
+[rust.within.base]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.0.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[audits]
+"""
+[rust.within.files]
+"Cargo.lock" = """
+version=4
+[[package]]
+name='brush'
+version='1.1.0'
+source='registry+https://github.com/rust-lang/crates.io-index'
+"""
+"supply-chain/config.toml" = """
+[cargo-vet]
+version='0.10'
+"""
+"supply-chain/audits.toml" = """
+[audits]
+"""

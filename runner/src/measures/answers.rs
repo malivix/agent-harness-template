@@ -134,6 +134,13 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Show a companion value without testing it against a limit in other units.
+    pub(super) fn informational(&mut self, row: MeasureId, place: &Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.informational.insert(place.clone());
+        }
+    }
+
     /// An existing criterion with different lower limits by item category.
     pub(super) fn minimum(&mut self, row: MeasureId, place: &Place, minimum: f64) {
         if let Some((due, report)) = self.find(row)

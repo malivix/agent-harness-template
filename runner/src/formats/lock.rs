@@ -120,5 +120,12 @@ pub(crate) fn inventory_cargo(text: &str) -> Result<(), Reason> {
     {
         return Err(Reason::UnknownForm);
     }
-    package_list(&root)
+    package_list(&root)?;
+    for item in root.items_at(&["package"]) {
+        // Only a missing source identifies a local crate.
+        if item.at(&["source"]).is_some() && item.text_at(&["source"]).is_none() {
+            return Err(Reason::UnknownForm);
+        }
+    }
+    Ok(())
 }

@@ -102,9 +102,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust"]
-facts = ["formats", "base"]
+facts = ["formats", "base", "change"]
 trust = "exact: for the records; quality of the audit unknown; other languages have no such format"
 computes = "Join lock file versions with cargo-vet style records and exemptions, share and exemption count; O(packages)."
 threshold = "the number of exceptions never rises"

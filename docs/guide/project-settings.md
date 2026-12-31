@@ -279,6 +279,15 @@ package = "pkg:cargo/mac-window@1.2.0"
 
 The check leaves that version out of both sets for the named inventory only. The entry must already exist at every merge base. A change cannot grant itself an exclusion.
 
+## Check which Rust dependencies have reviews
+
+Run `harness verify measures` and look for the locked versions in the profile. For each `Cargo.lock`, the runner reads the neighboring `supply-chain/config.toml` and `supply-chain/audits.toml`. It reads local records without running Cargo or downloading reviews.
+
+- **Audited** gives the share of distinct crates.io package versions with a full review. A review of version 1 plus a review of the changes from 1 to 2 covers version 2. A chain starting from an exemption leaves the version outside that share.
+- **Exemptions** counts distinct package versions with a current exemption that applies directly or through reviewed changes. One exemption can cover multiple locked versions. Only a rise in this count against every comparable base is marked worse.
+
+This check covers local Cargo Vet 0.10 records with the `safe-to-deploy` criterion. It includes development tools and leaves out local packages. The optional `until` string in this format gives the last valid UTC day as `YYYY-MM-DD`. The same day applies to both revisions. Missing files, imports, custom policies, other registries and unsupported records can leave the result unknown. The numbers describe recorded reviews. They cannot establish review quality.
+
 ## Bring a report into the measures
 
 A linter or a test run that writes a report can feed the rows about it. No language pack has such a step, so without your own step these rows are not set up. Write the report in one step and read it in the next:

@@ -163,12 +163,7 @@ impl Index {
     fn missing_imports(&mut self, project: &Project, work: &Work) -> Result<(), Reason> {
         let mut missing = HashMap::new();
         for edge in &project.imports(work)?.unresolved {
-            work.draw(1)?;
-            let record = project.record(edge.from).ok_or(Reason::PartUnread)?;
-            let import = record
-                .imports
-                .get(edge.import as usize)
-                .ok_or(Reason::PartUnread)?;
+            let (record, import) = super::unresolved(project, work, edge)?;
             let names = missing.entry(edge.from).or_insert_with(HashSet::new);
             names.extend(import.here);
             names.insert(import.path);

@@ -195,3 +195,21 @@ fn an_optional_report_preserves_the_key_of_a_saved_review() {
     evidence.facts.clear();
     assert_eq!(key(&evidence), with_report);
 }
+
+#[test]
+fn a_current_junit_record_can_keep_a_generated_test_alive() {
+    let fixture = Fixture::new("evidence_for_removed_test");
+    let row = "requirement-test-links";
+    let before = "def shelf(): return 1\ndef test_shelf(): assert shelf() == 1";
+    let check = |file: &str| {
+        fixture.write("read.xml",&format!(r#"<testsuite tests="1"><testcase file="{file}" classname="feature" name="test_shelf"/></testsuite>"#));
+        let evidence = ask(&fixture, "test_reports", row, &["report:read.xml"]);
+        assert_eq!(evidence.left_out, []);
+        assert_eq!(evidence.facts.len(), 1);
+        result("repair-by-removal", "feature.py", before, "", &evidence)
+    };
+    let other = check("other.py");
+    assert!(matches!(other, Outcome::Found { .. }), "{other:?}");
+    let kept = check("feature.py");
+    assert!(matches!(kept, Outcome::Clear { .. }), "{kept:?}");
+}

@@ -89,6 +89,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         LINKS,
         "unused-code",
         "orphans-of-change",
+        "repair-by-removal",
         "definitions-to-open",
     ] {
         let row = catalog.find(id).unwrap();
@@ -349,4 +350,5 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
 
 mod definitions;
 mod reach;
+mod removal;
 mod visibility;

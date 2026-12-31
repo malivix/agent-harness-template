@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
 use crate::engine::facts::{
-    FileId, FileRecord, FunctionFlags, ImportForm, ImportName, Item, ItemKind, NameId, PathClass,
-    RowRef, SourceLanguage, Visibility,
+    FileId, FileRecord, FunctionFlags, ImportForm, ImportName, Item, ItemKind, NameId, RowRef,
+    SourceLanguage, Visibility,
 };
 use crate::engine::{EntryKind, NameUses, Project};
 use crate::measures::{Answers, MeasureId, View, changed};
@@ -293,12 +293,9 @@ fn compare<'a>(
 ) -> Result<(), Reason> {
     out.looked(row, 0);
     for record in head.project.records() {
-        view.work().draw(1)?;
-        let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
-        if !out.reads(row, record.language) || file.class != PathClass::Product {
+        let Some(file) = super::product(view, out, row, record)? else {
             continue;
-        }
-        out.looked(row, 1);
+        };
         // At least one base has exactly these same declarations.
         if !changed::is_changed(file) {
             continue;

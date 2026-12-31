@@ -231,7 +231,10 @@ impl ReadingCell {
             // Source comparisons can use an existing report without requiring an adapter.
             let waits = row.facts.has(FactGroup::Evidence)
                 && !row.facts.has(FactGroup::Fixtures)
-                && !matches!(row.id.0, "unused-code" | "orphans-of-change");
+                && !matches!(
+                    row.id.0,
+                    "unused-code" | "orphans-of-change" | "repair-by-removal"
+                );
             is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
         };
         self.for_rows(&rows.filter(has_answer).collect::<Vec<_>>())

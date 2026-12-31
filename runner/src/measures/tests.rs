@@ -64,3 +64,14 @@ impl Unit for Tests {
 
 #[cfg(test)]
 mod proof;
+
+/// Test titles and the functions the tests call. A script test can be an
+/// anonymous callback, so it need not have an entry in the function list.
+pub(super) fn script_tests<'a>(
+    file: &'a FileText<'a>,
+) -> impl Iterator<Item = (String, impl Iterator<Item = &'a str>)> {
+    reader::blocks(file, reader::Detail::Bodies)
+        .into_iter()
+        .filter(|block| block.role == reader::Role::Test && !block.name.is_empty())
+        .map(|block| (block.name, block.uses.into_keys()))
+}

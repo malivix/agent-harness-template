@@ -155,7 +155,7 @@ struct Side<'a> {
     complete: bool,
 }
 
-fn configured(
+pub(super) fn configured(
     project: &Project,
     formats: &Formats,
     work: &Work,
@@ -245,12 +245,7 @@ impl<'a> Side<'a> {
             complete: project.settings().gaps.is_empty() && formats.gaps.is_empty(),
         };
         for edge in &project.imports(work)?.unresolved {
-            work.draw(1)?;
-            let record = project.record(edge.from).ok_or(Reason::PartUnread)?;
-            let import = record
-                .imports
-                .get(edge.import as usize)
-                .ok_or(Reason::PartUnread)?;
+            let (record, import) = super::unresolved(project, work, edge)?;
             let names = import.names.of(&record.import_names);
             if names.is_empty() && !module_read(project, record, import) {
                 own.complete = false;
@@ -422,12 +417,9 @@ fn compare(
     };
     out.looked(row, 0);
     for record in head.project.records() {
-        view.work().draw(1)?;
-        let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
-        if !out.reads(row, record.language) || file.class != PathClass::Product {
+        let Some(file) = super::product(view, out, row, record)? else {
             continue;
-        }
-        out.looked(row, 1);
+        };
         for (i, item) in (0..).zip(&record.items) {
             view.work().draw(1)?;
             let at = RowRef {

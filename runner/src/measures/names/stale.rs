@@ -12,7 +12,7 @@ use crate::measures::{Answers, MeasureId, View};
 pub(super) const ROW: MeasureId = MeasureId("stale-names-in-documents");
 
 /// A release note can name what went away.
-fn historical(path: &Path) -> bool {
+pub(super) fn historical(path: &Path) -> bool {
     let stem = path
         .file_stem()
         .and_then(|part| part.to_str())

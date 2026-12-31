@@ -11,8 +11,8 @@ use crate::checks::change_view::fixes_of;
 use crate::config::declared::Declared;
 use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
 use crate::engine::facts::{
-    ByteOrigin, Change, ChangeStatus, ChangedFile, FileLook, ObjectId, PathClass, SideSet,
-    SourceFile, SourceLanguage, SourceSet,
+    ByteOrigin, Change, ChangeStatus, ChangedFile, FileLook, ObjectId, SideSet, SourceFile,
+    SourceLanguage, SourceSet,
 };
 use crate::engine::{ByteSource, CommitFacts, CommitKind, History, Limits, ReadPlan, Work, read};
 use crate::exit::HarnessError;
@@ -362,7 +362,7 @@ impl Case {
             let file = |side, text: &String| SourceFile {
                 path: Arc::clone(&shared),
                 language: SourceLanguage::of(&shared),
-                class: class_of(&shared),
+                class: crate::engine::class_of_path(&shared),
                 new_class: None,
                 hidden: false,
                 side,
@@ -486,20 +486,6 @@ const OWN: usize = 1 << 20;
 
 /// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
 const CASE_STEPS: u64 = 10_000_000;
-
-/// A case names its tests by their folder or their file name.
-fn class_of(path: &Path) -> PathClass {
-    let name = path.to_string_lossy();
-    if name.starts_with("tests/") || name.contains("test_") || name.contains("_test.") {
-        PathClass::Test
-    } else if path.extension().is_some_and(|ending| ending == "md") {
-        PathClass::Document
-    } else if SourceLanguage::of(path).is_some() {
-        PathClass::Product
-    } else {
-        PathClass::Setting
-    }
-}
 
 /// The lines of `text` that do not stand anywhere in `other`. That is enough for a made case.
 fn other_lines(text: Option<&String>, other: Option<&String>) -> Vec<LineRange> {

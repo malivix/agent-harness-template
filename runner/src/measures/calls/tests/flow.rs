@@ -232,3 +232,14 @@ fn a_python_global_can_be_one_of_several() {
         4,
     );
 }
+
+#[test]
+fn a_rust_static_has_one_shared_location_but_a_constant_does_not() {
+    check(
+        "lib.rs",
+        "pub static BASE:i32=1;\nconst EXTRA:i32=2;\nfn send(v:i32){}\nfn run(){send(BASE+EXTRA+BASE);}",
+        1,
+        1,
+        1,
+    );
+}

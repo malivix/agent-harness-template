@@ -5,11 +5,23 @@ use super::{
     Reason, RowRef, Work,
 };
 use crate::engine::facts::{
-    Argument, ItemKind, KeptFunction, NameFlags, ParameterKind, SourceLanguage, TokenKind,
+    Argument, Item, ItemKind, KeptFunction, NameFlags, ParameterKind, SourceLanguage, TokenKind,
 };
 use crate::measures::marks::code::Code;
 
 pub(super) const ROW: MeasureId = MeasureId("henry-kafura");
+// A Rust static denotes a single storage location even when it is immutable.
+fn shared(project: &Project, language: SourceLanguage, item: &Item) -> bool {
+    !item.is_local
+        && (item.kind == ItemKind::Variable
+            || (language == SourceLanguage::Rust
+                && item.kind == ItemKind::Constant
+                && project
+                    .name(item.signature)
+                    .split_whitespace()
+                    .any(|word| word == "static")))
+}
+
 const RESULT: u16 = 54;
 const WRITE: u16 = 55;
 const GLOBAL: u16 = 56;
@@ -243,7 +255,7 @@ impl Writes {
             let globals = record
                 .items
                 .iter()
-                .filter(|i| i.kind == ItemKind::Variable && !i.is_local)
+                .filter(|i| shared(project, record.language, i))
                 .map(|i| i.name)
                 .collect::<HashSet<_>>();
             work.draw((record.items.len() + record.name_uses.len()) as u64)?;
@@ -411,7 +423,7 @@ impl Flows {
         for record in project.records() {
             work.draw((record.items.len() + record.name_uses.len()) as u64)?;
             for (row, item) in (0..).zip(&record.items) {
-                if item.kind != ItemKind::Variable || item.is_local {
+                if !shared(project, record.language, item) {
                     continue;
                 }
                 let target = RowRef {

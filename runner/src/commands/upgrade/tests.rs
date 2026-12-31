@@ -448,13 +448,14 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
 
     // The template folder has no commit to name.
     git_in(&v2.dir, &["update-ref", "-d", ORIGIN_MAIN]);
-    let said = |shell: &str| {
+    let said_with = |merged: &str, shell: &str| {
         git(&["checkout", "--quiet", "main", "--", file]);
         own(shell);
         let now = crate::config::project::Project::load(&root).unwrap();
-        let pins = super::pins_for(&now, &v2, "0.1.0").unwrap();
+        let pins = super::pins_for(&now, merged, &v2, "0.1.0").unwrap();
         pins.lines(Mode::Apply).join("\n")
     };
+    let said = |shell: &str| said_with(shell, shell);
     let open = said(&line);
     assert!(
         open.contains("in install_harness under [ci] the commit of tag v0.2.0"),
@@ -464,6 +465,63 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
     let two = said("make install-harness");
     assert!(two.contains("needs two pull requests"), "{two}");
     assert!(!two.contains("in this same pull request"), "{two}");
+    // Such a line does not say what it installs.
+    assert!(two.contains("When it already installs 0.2.0"), "{two}");
+    let (old, new) = (
+        "get-harness --version 0.1.0",
+        "get-harness --version v0.2.0",
+    );
+    let waits = said_with(old, new);
+    assert!(
+        waits.contains("needs two pull requests"),
+        "not merged: {waits}"
+    );
+    assert!(!waits.contains("When it already"), "{waits}");
+    for almost in [
+        "get-harness 0.2.01",
+        "get-harness 10.2.0",
+        "get-harness 0.2.0-rc.1",
+    ] {
+        assert!(said(almost).contains("needs two pull requests"), "{almost}");
+    }
+    assert_eq!(
+        said(new).matches("pull request").count(),
+        0,
+        "{}",
+        said(new)
+    );
+}
+
+/// The first pull request is merged, so the next check asks only for the second one.
+#[test]
+fn the_notice_of_two_pull_requests_ends_with_the_first() {
+    let fixture = Fixture::new("upgrade_first_merged");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let git = |args: &[&str]| git_in(&root, args);
+    let file = "harness/project.toml";
+    let project = read(&fixture, file).replace("vcs = \"none\"", "vcs = \"git\"");
+    let with = |version: &str| {
+        let line = crate::pack::render::string(&format!("get-harness {version}"));
+        let set = crate::scaffold::toml_text::set_key;
+        fixture.write(
+            &format!("app/{file}"),
+            &set(&project, "ci", "install_harness", &line),
+        );
+    };
+    let check = || run_in(&root, &v2, Mode::Check).unwrap().lines.join("\n");
+    with("0.1.0");
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "chore: start"]);
+    git(&["switch", "--quiet", "-c", "first"]);
+    assert!(check().contains("needs two pull requests"), "{}", check());
+    with("0.2.0");
+    git(&["commit", "--quiet", "-am", "ci: install 0.2.0"]);
+    assert!(check().contains("needs two pull requests"), "{}", check());
+    git(&["switch", "--quiet", "main"]);
+    git(&["merge", "--quiet", "--ff-only", "first"]);
+    git(&["switch", "--quiet", "-c", "second"]);
+    assert!(!check().contains("two pull requests"), "{}", check());
 }
 
 /// The jobs `fast` and `full` of older workflows are gone, so the owner of the branch rules must
@@ -537,7 +595,7 @@ fn an_upgrade_names_the_tag_when_the_clone_has_no_commit_to_name() {
     let notice = |repo: &str| {
         set_harness(&fixture, "template_repo", repo);
         let project = crate::config::project::Project::load(&root).unwrap();
-        let pins = super::pins_for(&project, &v2, "0.1.0").unwrap();
+        let pins = super::pins_for(&project, "", &v2, "0.1.0").unwrap();
         pins.lines(Mode::Apply).join("\n")
     };
     let by_tag = "runner_rev = the commit of tag v0.2.0";
@@ -559,7 +617,7 @@ fn an_upgrade_from_a_release_folder_sets_what_it_knows() {
     let (_, v2) = v1_project_and_v2(&fixture);
     let pins = |tables: &str| {
         let project = crate::config::project::Project::parse(tables, Path::new("project.toml"));
-        super::pins_for(&project.unwrap(), &v2, "0.1.0")
+        super::pins_for(&project.unwrap(), "", &v2, "0.1.0")
     };
     let url = "template_repo = \"https://example.test/org/template\"\n";
     let rev = format!("runner_rev = \"{}\"\n", "a".repeat(64));
@@ -806,6 +864,34 @@ fn an_upgrade_names_the_steps_that_the_project_lacks() {
     for mode in [Mode::Check, Mode::Apply] {
         let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
         let named = "do not have the steps measures; to turn one on, copy it from \
+                     harness/gates.toml.harness-new";
+        assert!(lines.contains(named), "{lines}");
+        // The packs give no row for this step, so there is no such copy.
+        assert!(!lines.contains("quality.toml"), "{lines}");
+    }
+    assert!(!root.join("harness/quality.toml.harness-new").exists());
+}
+
+/// The project has the step in its default run, and the new one is for the scheduled run.
+#[test]
+fn an_upgrade_names_a_scheduled_step_of_a_known_name() {
+    let fixture = Fixture::new("upgrade_new_scheduled");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let gates = root.join("harness/gates.toml");
+    let text = std::fs::read_to_string(&gates).unwrap();
+    let at = text.find("[[scheduled]]\nid = \"measures\"").unwrap();
+    let end = text[at + 1..]
+        .find("[[")
+        .map_or(text.len(), |end| at + 1 + end);
+    let old = format!("{}{}", &text[..at], &text[end..]);
+    std::fs::write(&gates, &old).unwrap();
+    let mut lock = Lock::load(&root).unwrap().unwrap();
+    lock.set(seed_entry("harness/gates.toml", digest(old.as_bytes())));
+    lock.write(&root).unwrap();
+    std::fs::write(&gates, format!("{old}# ours\n")).unwrap();
+    for mode in [Mode::Check, Mode::Apply] {
+        let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
+        let named = "do not have the steps measures (scheduled); to turn one on, copy it from \
                      harness/gates.toml.harness-new";
         assert!(lines.contains(named), "{lines}");
         // The packs give no row for this step, so there is no such copy.

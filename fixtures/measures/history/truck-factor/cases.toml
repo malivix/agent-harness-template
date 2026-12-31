@@ -1,0 +1,77 @@
+# One author made nine of ten files.
+[any.fault]
+found = ["= 1"]
+past = [
+    { times = 3, author = "one", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0] } },
+    { times = 3, author = "two", files = { "src/f9.py" = [9, 0] } },
+]
+
+[any.fault.both]
+"src/f0.py" = "a = 1\n"
+"src/f1.py" = "a = 1\n"
+"src/f2.py" = "a = 1\n"
+"src/f3.py" = "a = 1\n"
+"src/f4.py" = "a = 1\n"
+"src/f5.py" = "a = 1\n"
+"src/f6.py" = "a = 1\n"
+"src/f7.py" = "a = 1\n"
+"src/f8.py" = "a = 1\n"
+"src/f9.py" = "a = 1\n"
+
+# Two authors who each know every file.
+[any.lookalike]
+found = ["= 2"]
+past = [
+    { times = 3, author = "one", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0], "src/f9.py" = [9, 0] } },
+    { times = 9, author = "two", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0], "src/f9.py" = [9, 0] } },
+]
+
+[any.lookalike.both]
+"src/f0.py" = "a = 1\n"
+"src/f1.py" = "a = 1\n"
+"src/f2.py" = "a = 1\n"
+"src/f3.py" = "a = 1\n"
+"src/f4.py" = "a = 1\n"
+"src/f5.py" = "a = 1\n"
+"src/f6.py" = "a = 1\n"
+"src/f7.py" = "a = 1\n"
+"src/f8.py" = "a = 1\n"
+"src/f9.py" = "a = 1\n"
+
+[any.beyond]
+found = ["= 1"]
+past = [
+    { times = 3, author = "one", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0] } },
+    { times = 3, author = "two", files = { "src/f9.py" = [9, 0] } },
+]
+
+[any.beyond.both]
+"src/f0.py" = "a = 1\n"
+"src/f1.py" = "a = 1\n"
+"src/f2.py" = "a = 1\n"
+"src/f3.py" = "a = 1\n"
+"src/f4.py" = "a = 1\n"
+"src/f5.py" = "a = 1\n"
+"src/f6.py" = "a = 1\n"
+"src/f7.py" = "a = 1\n"
+"src/f8.py" = "a = 1\n"
+"src/f9.py" = "a = 1\n"
+
+[any.within]
+found = ["= 2"]
+past = [
+    { times = 3, author = "one", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0], "src/f9.py" = [9, 0] } },
+    { times = 9, author = "two", files = { "src/f0.py" = [9, 0], "src/f1.py" = [9, 0], "src/f2.py" = [9, 0], "src/f3.py" = [9, 0], "src/f4.py" = [9, 0], "src/f5.py" = [9, 0], "src/f6.py" = [9, 0], "src/f7.py" = [9, 0], "src/f8.py" = [9, 0], "src/f9.py" = [9, 0] } },
+]
+
+[any.within.both]
+"src/f0.py" = "a = 1\n"
+"src/f1.py" = "a = 1\n"
+"src/f2.py" = "a = 1\n"
+"src/f3.py" = "a = 1\n"
+"src/f4.py" = "a = 1\n"
+"src/f5.py" = "a = 1\n"
+"src/f6.py" = "a = 1\n"
+"src/f7.py" = "a = 1\n"
+"src/f8.py" = "a = 1\n"
+"src/f9.py" = "a = 1\n"

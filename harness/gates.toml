@@ -147,3 +147,18 @@ tool = "lychee"
 args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "README.md", "AGENTS.md", "docs/*.md", "docs/guide/**/*.md", "docs/research/**/*.md", "runner/NOTES.md"]
 parser = "exit-code"
 measure = "QM-82"
+
+# Small changes of the code, a sample of 100 places: which of them does no test notice? It only
+# reports. `harness verify mutants` asks the same about a change. Proposed.
+[[scheduled]]
+id = "mutants"
+check = "mutants"
+report_only = true
+timeout_s = 1500
+
+# The measures that look at past runs and past commits. They wait for this run, so the default one
+# computes nothing for them.
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true

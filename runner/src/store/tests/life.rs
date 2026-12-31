@@ -115,13 +115,13 @@ fn the_place_of_a_table_is_the_one_of_the_design() {
     };
     let bytes = fs::read(table).unwrap();
     let seal = &bytes[bytes.len() - 32..];
-    let expected = Path::new("harness/store/v1/commits-1/g00000001-00000000")
+    let expected = Path::new("harness/store/v1/commits-2/g00000001-00000000")
         .join(hex(&context().0[..8]))
         .join(format!("{}.tab", hex(&seal[..16])));
     assert_eq!(place, expected);
     assert_eq!(seal, crate::sha256::digest(&bytes[..bytes.len() - 32]));
     assert_eq!(bytes[..8], *b"HRNSTOR1");
-    assert_eq!(bytes[8..16], [1, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(bytes[8..16], [1, 0, 0, 0, 2, 0, 0, 0]);
     assert_eq!(bytes[16..24], (bytes.len() as u64).to_le_bytes());
     assert_eq!(bytes[24..32], [3, 0, 0, 0, 0, 0, 0, 0]);
     assert_eq!(bytes[32..64], context().0);
@@ -137,7 +137,7 @@ fn the_bytes_of_a_table_stay_the_same() {
         .file_stem()
         .unwrap()
         .to_owned();
-    assert_eq!(name, "3c9b6767ec9f2e17ad5235e967822977");
+    assert_eq!(name, "3beb01ff00fe0c1400280441d831c6b8");
 }
 
 #[test]
@@ -396,14 +396,14 @@ fn another_version_keeps_its_tables() {
     let root = fixture.root();
     add(root, &made(0..5));
     let own = files(root, "tab")[0].clone();
-    let own_kind = root.join("harness/store/v1/commits-1");
+    let own_kind = root.join("harness/store/v1/commits-2");
     let mut bytes = fs::read(&own).unwrap();
-    bytes[12] = 2;
+    bytes[12] = 3;
     let end = bytes.len() - 32;
     let seal = crate::sha256::digest(&bytes[..end]);
     bytes[end..].copy_from_slice(&seal);
     let inside = own.strip_prefix(&own_kind).unwrap();
-    let other = root.join("harness/store/v1/commits-2").join(inside);
+    let other = root.join("harness/store/v1/commits-3").join(inside);
     fs::create_dir_all(other.parent().unwrap()).unwrap();
     fs::write(&other, &bytes).unwrap();
     // One lies in the wrong folder: it is not read and not deleted.

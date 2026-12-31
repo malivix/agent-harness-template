@@ -129,7 +129,7 @@ fn a_link_in_the_path_turns_the_store_off() {
         "harness",
         "harness/store",
         "harness/store/v1",
-        "harness/store/v1/commits-1",
+        "harness/store/v1/commits-2",
     ];
     for (number, place) in places.into_iter().enumerate() {
         let root = &fixture.root().join(number.to_string());

@@ -1,0 +1,8 @@
+[any.fault]
+found = ["round trip = 2.95"]
+trials = [["round trip", 100, 0]]
+
+# A fixed test that ran a hundred times is no hundred trials, so its report gives no number.
+[any.lookalike]
+is_unknown = true
+trials = [["fixed", 0, 0]]

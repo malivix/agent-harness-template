@@ -1,0 +1,46 @@
+"""The switch of the mutants. Every process of a test finds it as a builtin name."""
+
+import builtins
+import os
+import sys
+
+MUTANT = int(os.environ.get("HARNESS_MUTANT", "0"))
+REACH = os.environ.get("HARNESS_REACH")
+_seen = set()
+
+
+def _note(kind, number):
+    # A program that a test starts gets the test from the environment.
+    test = os.environ.get("HARNESS_TEST", "")
+    key = (kind, number, test)
+    if key in _seen:
+        return
+    _seen.add(key)
+    file = os.open(REACH, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(file, f"{kind}\t{number}\t{test}\n".encode())
+    finally:
+        os.close(file)
+
+
+def on(number):
+    if REACH:
+        _note("ran", number)
+    return number == MUTANT
+
+
+def pick(number, other, own):
+    """`other` with the mutant on. Both are known, so a test that saw no difference is known too."""
+    if REACH:
+        _note("ran", number)
+        _note("both", number)
+        try:
+            is_same = bool(other) == bool(own)
+        except Exception:
+            is_same = True
+        if not is_same:
+            _note("other", number)
+    return other if number == MUTANT else own
+
+
+builtins._zz_mutants = sys.modules[__name__]

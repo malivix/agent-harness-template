@@ -53,7 +53,15 @@ impl Form {
 /// about those: a report in another form says nothing about it.
 pub(crate) fn can_read(row: &str, path: &str) -> bool {
     let wanted: &[Form] = match row {
-        "type-coverage" => &[Form::Json],
+        "type-coverage"
+        | "live-mutants-changed-lines"
+        | "emptied-functions"
+        | "mutation-score"
+        | "subsuming-mutation-score"
+        | "compiler-equal-mutants"
+        | "commit-relevant-mutants"
+        | "pie-sensitivity"
+        | "self-witness-share" => &[Form::Json],
         "broken-properties" | "generator-discard-share" | "generator-label-coverage" => {
             &[Form::Inputs]
         }

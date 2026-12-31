@@ -298,6 +298,7 @@ mod tests {
             reuse: None,
             reports: None,
             at_head: None,
+            tries: harness_runner::mutants::Tries::Change,
         })
         .unwrap();
         assert!(started.elapsed() < Duration::from_secs(10));

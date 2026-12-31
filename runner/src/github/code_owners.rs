@@ -39,20 +39,31 @@ impl CodeOwners {
         }
     }
 
+    /// True without a rule.
+    #[must_use]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.rules.is_empty()
+    }
+
+    /// True when a rule matches `path`, also one that names no owner.
+    #[must_use]
+    pub(crate) fn names(&self, path: &Path) -> bool {
+        self.rule_of(path).is_some()
+    }
+
     /// The user logins that own `path`, a path relative to the root: those of the last rule
     /// that matches it. Empty when no rule matches, or when the path is not UTF-8.
     #[must_use]
     pub fn owners_of(&self, path: &Path) -> Vec<String> {
-        let Some(owned) = parts_of(path) else {
-            return Vec::new();
-        };
+        self.rule_of(path)
+            .map_or_else(Vec::new, |rule| rule.owners.clone())
+    }
+
+    fn rule_of(&self, path: &Path) -> Option<&OwnerRule> {
+        let owned = parts_of(path)?;
         let folded: Vec<String> = owned.iter().map(|part| part.to_lowercase()).collect();
         let parts: Vec<&str> = folded.iter().map(String::as_str).collect();
-        self.rules
-            .iter()
-            .rev()
-            .find(|rule| rule.matches(&parts))
-            .map_or_else(Vec::new, |rule| rule.owners.clone())
+        self.rules.iter().rev().find(|rule| rule.matches(&parts))
     }
 }
 

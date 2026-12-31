@@ -40,12 +40,15 @@ fi
 
 /// What a program did.
 #[derive(Debug)]
-pub(super) struct Ended {
-    /// Its status, as a shell gives it.
-    pub(super) status: i32,
+pub(crate) struct Ended {
+    /// Its status, as a shell gives it. [`STOPPED`] when the caller had seen enough.
+    pub(crate) status: i32,
     /// What it wrote on both of its outputs.
-    pub(super) text: String,
+    pub(crate) text: String,
 }
+
+/// The status of a program that was stopped because the caller had seen enough. No shell gives it.
+pub(crate) const STOPPED: i32 = -1;
 
 /// The most that is read of an output.
 const BYTES: u64 = 64 << 20;
@@ -56,7 +59,22 @@ const BYTES: u64 = 64 << 20;
 ///
 /// [`Reason::Deadline`] when `until` comes first, [`Reason::ToolFailed`] when it cannot be run, and
 /// [`Reason::TooLarge`] for too much output.
-pub(super) fn run(command: &Command, folder: &Path, until: Instant) -> Result<Ended, Reason> {
+pub(crate) fn run(command: &Command, folder: &Path, until: Instant) -> Result<Ended, Reason> {
+    watch(command, folder, until, |_output| false)
+}
+
+/// As [`run`]. It stops the program as soon as `is_enough` says so. That is asked again and again
+/// with the path of the output so far.
+///
+/// # Errors
+///
+/// As [`run`].
+pub(crate) fn watch(
+    command: &Command,
+    folder: &Path,
+    until: Instant,
+    mut is_enough: impl FnMut(&Path) -> bool,
+) -> Result<Ended, Reason> {
     let failed = |_error: std::io::Error| Reason::ToolFailed;
     let (output, status) = (folder.join("output"), folder.join("status"));
     let _old = std::fs::remove_file(&status);
@@ -91,15 +109,22 @@ pub(super) fn run(command: &Command, folder: &Path, until: Instant) -> Result<En
     let limit = until.saturating_duration_since(start);
     let ended = child::poll_until(
         || limit.saturating_sub(start.elapsed()),
-        || Ok(status.exists().then_some(())),
+        || {
+            let is_over = status.exists();
+            Ok((is_over || is_enough(&output)).then_some(is_over))
+        },
         std::thread::sleep,
     );
     say(&mut guard, "keep");
     let _killed = guard.wait();
     let _reaped = child::stop_child(&mut leader);
-    ended.map_err(failed)?.ok_or(Reason::Deadline)?;
-    let status = std::fs::read_to_string(&status).map_err(failed)?;
-    let status = status.trim().parse().map_err(|_error| Reason::ToolFailed)?;
+    let is_over = ended.map_err(failed)?.ok_or(Reason::Deadline)?;
+    let status = if is_over {
+        let status = std::fs::read_to_string(&status).map_err(failed)?;
+        status.trim().parse().map_err(|_error| Reason::ToolFailed)?
+    } else {
+        STOPPED
+    };
     if output.metadata().map_err(failed)?.len() > BYTES {
         return Err(Reason::TooLarge);
     }
@@ -167,6 +192,17 @@ mod tests {
         let absent = Command::new("no-such-program");
         let status = run(&absent, fixture.root(), in_seconds(60)).map(|own| own.status);
         assert_eq!(status, Ok(127));
+    }
+
+    #[test]
+    fn a_caller_that_has_seen_enough_ends_the_program() {
+        let fixture = Fixture::new("overlay_guard_enough");
+        let child = fixture.root().join("child");
+        let text = format!("echo $$ >'{}'; echo word; sleep 600", child.display());
+        let has_word = |output: &Path| std::fs::read(output).is_ok_and(|own| !own.is_empty());
+        let ended = watch(&script(&text), fixture.root(), in_seconds(60), has_word).unwrap();
+        assert_eq!((ended.status, &*ended.text), (STOPPED, "word\n"));
+        assert!(is_gone(&child));
     }
 
     #[test]

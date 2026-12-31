@@ -8,11 +8,12 @@ use super::{CommitKind, FileChange};
 pub struct CommitFacts {
     /// Its ID.
     pub id: ObjectId,
-    /// How many parents it has.
-    pub parents: u8,
+    /// Its parents. The first one is the line that it was made on.
+    pub parents: Vec<ObjectId>,
     /// The Unix time of its author.
     pub time: i64,
-    /// The start of the SHA-256 of the author's address. It tells people apart and names none.
+    /// The start of the SHA-256 of the author's address, after the mailmap. It tells people apart
+    /// and names none.
     pub author: [u8; 8],
     /// What it does.
     pub kind: CommitKind,

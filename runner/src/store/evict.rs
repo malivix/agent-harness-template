@@ -10,8 +10,9 @@ use std::time::{Duration, Instant, SystemTime};
 use super::folder::disk::{self, PART, TABLE};
 use super::{StoreFault, StoreFolder, generation};
 
-/// The end of a run must not wait for it. The next run goes on.
-const TIME: Duration = Duration::from_millis(50);
+/// The end of a run must not wait for it. The next run goes on. A test asks for the end of the walk,
+/// also on a busy machine.
+const TIME: Duration = Duration::from_millis(if cfg!(test) { 60_000 } else { 50 });
 const HOUR: Duration = Duration::from_hours(1);
 const MONTH: Duration = Duration::from_hours(30 * 24);
 

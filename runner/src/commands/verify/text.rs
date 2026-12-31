@@ -11,7 +11,7 @@ use crate::message::{Block, CHANGE, Ending, Level, Problem, RunText, Verdict, co
 use crate::profile::Finished;
 use crate::verify::plan;
 use crate::verify::render::{Shown, short_path};
-use crate::verify::uses::NOT_SET_UP;
+use crate::verify::uses::{NOT_SET_UP, SWITCHED_OFF};
 
 /// A longer run names its slowest checks.
 const LONG: Duration = Duration::from_secs(60);
@@ -193,9 +193,7 @@ pub(super) fn of_rows(
         if !row.shown.result.is_empty() {
             verdict.warned.push(label(row));
         }
-        let line = row.shown.line.iter();
-        text.warnings
-            .extend(line.map(|line| format!("{}: {line}", row.id)));
+        add_lines((&mut text.warnings, &mut text.notes), row);
         if let Some(own) = block(row, Level::Warning) {
             warnings.push(own);
         } else {
@@ -214,6 +212,13 @@ pub(super) fn of_rows(
     });
     add_open(&mut text, rows, (not_run, first_run));
     text
+}
+
+/// Adds what `row` says beside its problems.
+fn add_lines((warnings, notes): (&mut Vec<String>, &mut Vec<String>), row: &Row) {
+    let named = |line: &String| format!("{}: {line}", row.id);
+    warnings.extend(row.shown.line.iter().map(named));
+    notes.extend(row.shown.after.iter().map(named));
 }
 
 /// Adds the steps that somebody asked for and that nothing else names.
@@ -240,23 +245,54 @@ pub(super) fn add_removed(text: &mut RunText, planned: &[PlannedStep]) {
         .filter(|entry| entry.verdict == plan::Verdict::Removed)
         .map(|entry| &entry.step.id)
         .filter(|id| !text.only_ci.contains(id) && !text.verdict.not_run.contains(id));
-    let removed: Vec<String> = removed.cloned().collect();
-    if removed.is_empty() {
+    let removed = removed.map(|id| {
+        let fact = "did not run: this change takes it out of harness/gates.toml";
+        (id.clone(), fact.to_owned(), "removed")
+    });
+    let mut gone: Vec<(String, String, &str)> = removed.collect();
+    gone.extend(switched_off(text, planned));
+    if gone.is_empty() {
         return;
     }
-    let problem = |id: &String| Problem {
+    let problem = |(id, fact, _): &(String, String, &str)| Problem {
         check: Some(id.clone()),
-        fact: "did not run: this change takes it out of harness/gates.toml".to_owned(),
+        fact: fact.clone(),
         ..Problem::default()
     };
     text.blocks.push(Block {
         level: Level::Warning,
-        problems: removed.iter().map(problem).collect(),
+        problems: gone.iter().map(problem).collect(),
         is_close: true,
         ..Block::default()
     });
-    let label = |id| (id, "removed".to_owned());
-    text.verdict.warned.extend(removed.into_iter().map(label));
+    let label = |(id, _, word): (String, String, &str)| (id, word.to_owned());
+    text.verdict.warned.extend(gone.into_iter().map(label));
+}
+
+/// The steps that run tests, that are still in the file and that this change switches off. They
+/// leave the note about checks that did not run.
+fn switched_off(
+    text: &mut RunText,
+    planned: &[PlannedStep],
+) -> Vec<(String, String, &'static str)> {
+    let mut found = Vec::new();
+    for entry in planned {
+        let id = &entry.step.id;
+        let plan::Verdict::Skip(why) = &entry.verdict else {
+            continue;
+        };
+        let is_own = why.starts_with(SWITCHED_OFF) && super::lost_tests::runs_tests(&entry.step);
+        if !is_own || text.verdict.not_run.contains(id) {
+            continue;
+        }
+        for (_, ids) in &mut text.not_run {
+            ids.retain(|own| own != id);
+        }
+        text.not_run.retain(|(_, ids)| !ids.is_empty());
+        let fact = format!("did not run its tests: {why}");
+        found.push((id.clone(), fact, "switched off"));
+    }
+    found
 }
 
 /// Names the changed code `files` that no check reads.

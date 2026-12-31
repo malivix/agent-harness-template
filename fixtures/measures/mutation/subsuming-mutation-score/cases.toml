@@ -1,0 +1,24 @@
+# The first change is noticed by every test that notices the second one, so only the second one
+# counts. In the look-alike two changes are noticed by the same test and count once.
+
+[any.fault]
+found = ["noticed = 1 of 2 (50 %)"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a", "b"], "noticed_by": ["a", "b"], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 3, "path": "src/fee.rs", "line": 5, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''
+
+[any.lookalike]
+found = ["noticed = 1 of 2 (50 %)"]
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 3, "path": "src/fee.rs", "line": 5, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''

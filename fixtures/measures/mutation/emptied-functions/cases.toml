@@ -1,0 +1,23 @@
+# Every test passes when `check` does nothing. In the look-alike a test notices one of the two
+# values, which is enough, and the edge that survives is no emptied function.
+
+[any.fault]
+found = ["src/fee.rs:3 check = 1"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "emptied", "function": "check", "was": "fn check() -> bool {", "now": "true", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 3, "kind": "emptied", "function": "check", "was": "fn check() -> bool {", "now": "false", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "emptied", "function": "check", "was": "fn check() -> bool {", "now": "true", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 3, "kind": "emptied", "function": "check", "was": "fn check() -> bool {", "now": "false", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 3, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "check", "was": "a < 1", "now": "a <= 1", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''

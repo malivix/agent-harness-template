@@ -50,6 +50,33 @@ pub struct History {
     pub origin: Origin,
 }
 
+impl History {
+    /// False when the clone has only the names of the changed files.
+    #[must_use]
+    pub fn has_lines(&self) -> bool {
+        let mut files = self
+            .commits
+            .iter()
+            .flat_map(|commit| &commit.files)
+            .peekable();
+        files.peek().is_none() || files.any(|file| file.lines.is_some())
+    }
+
+    /// Whether all commits of the scope are here.
+    ///
+    /// # Errors
+    ///
+    /// [`Reason::WorkLimit`] when a year has more commits than are read, and
+    /// [`Reason::ShallowHistory`] when the clone is cut within it.
+    pub fn is_whole(&self) -> Result<(), Reason> {
+        match self.complete {
+            true => Ok(()),
+            false if self.commits.len() >= MOST => Err(Reason::WorkLimit),
+            false => Err(Reason::ShallowHistory),
+        }
+    }
+}
+
 /// The first lines of at most `most` commits before the change, newest first. A merge has none: a tool
 /// wrote it. Nothing of it is stored.
 ///

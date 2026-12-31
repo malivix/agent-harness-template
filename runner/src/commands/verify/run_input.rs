@@ -2,6 +2,7 @@
 
 use crate::checks::{CheckContext, CheckEntry, ParserFn};
 use crate::config::quality::QualityFile;
+use crate::mutants::Tries;
 use crate::verify::plan::{Place, PlannedStep};
 use std::ffi::OsString;
 use std::path::Path;
@@ -58,4 +59,6 @@ pub struct RunInput<'a> {
     pub at_head: Option<&'a CheckContext<'a>>,
     /// The report files before this run. [`run_steps`](super::run_steps) fills it in.
     pub reports: Option<&'a super::Reports>,
+    /// What the check `mutants` tries.
+    pub tries: Tries,
 }

@@ -3,15 +3,23 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use super::change_view::ChangeFacts;
 use super::measures::is_due;
-use super::{ProjectFacts, SharedReading};
+use super::{CheckContext, ProjectFacts, SharedReading};
 use crate::adapters::Evidence;
 use crate::engine::answer::Reason;
 use crate::engine::facts::{FactGroup, FactSet, SideSet, SourceSet};
-use crate::engine::{self, Checkout, Limits, ReadPlan, Work};
+use crate::engine::{self, Checkout, History, HistoryScope, Limits, ReadPlan, Work};
 use crate::exit::HarnessError;
 use crate::formats::{self, FormatKind, Formats};
+use crate::git::{self, FilesTree};
 use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
+use crate::store::{Store, StoreMode};
+use crate::verify::plan::Tier;
+
+/// The size of the store above which old tables are dropped. A year of 5,000 commits takes about
+/// 5 MB.
+const STORE_BYTES: u64 = 64 << 20;
 
 /// The reading of the engine, for all checks of a run. It is made when the first check asks.
 ///
@@ -32,6 +40,14 @@ pub struct ReadingCell {
     second: OnceLock<Box<Read>>,
     /// The answers of adapters that have passed their probes and checks.
     evidence: Mutex<Vec<Evidence>>,
+    /// True for the scheduled run, in which the rows are due that no other run asks for.
+    pub(super) is_scheduled: bool,
+    /// Which files the run is about.
+    tree: Option<FilesTree>,
+    /// The folder with the logs and reports of the run.
+    run_dir: Option<PathBuf>,
+    /// The run may read the store and write to it.
+    uses_store: bool,
 }
 
 /// What was read of the project at one time, and what the rows say about it.
@@ -42,6 +58,10 @@ struct Read {
     made: OnceLock<Result<SharedReading, String>>,
     /// The rows that the step `measures` judged, for the profile and the last lines.
     judged: OnceLock<Vec<Judged>>,
+    /// What Git says about the change, when a row has asked for it.
+    change: OnceLock<Option<ChangeFacts>>,
+    /// The commits of 12 months, when a row has asked for them.
+    year: OnceLock<Result<History, Reason>>,
 }
 
 impl ReadingCell {
@@ -63,7 +83,85 @@ impl ReadingCell {
             first: Read::default(),
             second: OnceLock::new(),
             evidence: Mutex::default(),
+            is_scheduled: false,
+            tree: None,
+            run_dir: None,
+            uses_store: false,
         }
+    }
+
+    /// The same cell for a run of `tier` with the folder `run_dir`.
+    #[must_use]
+    pub(crate) fn in_tier(self, tier: Tier, run_dir: &Path) -> Self {
+        Self {
+            is_scheduled: tier == Tier::Scheduled,
+            run_dir: Some(run_dir.to_path_buf()),
+            ..self
+        }
+    }
+
+    /// The same cell for a run about the files of `tree`.
+    pub(crate) fn with_tree(self, tree: FilesTree) -> Self {
+        Self {
+            tree: Some(tree),
+            ..self
+        }
+    }
+
+    /// The same cell for a run that may use the store.
+    pub(crate) fn with_store(self) -> Self {
+        Self {
+            uses_store: true,
+            ..self
+        }
+    }
+
+    /// What Git says about the change from `base`. The first caller asks Git. `None` when Git
+    /// fails: the view then asks again and says why.
+    pub(super) fn read_change(&self, ctx: &CheckContext<'_>, base: &str) -> Option<&ChangeFacts> {
+        let read = || ChangeFacts::read(ctx, base).ok();
+        self.read().change.get_or_init(read).as_ref()
+    }
+
+    /// What Git said about the change, when somebody has asked.
+    pub(super) fn change(&self) -> Option<&ChangeFacts> {
+        self.read().change.get()?.as_ref()
+    }
+
+    /// The commits of 12 months. The first caller reads them, and `keep` gets the faults of the
+    /// store. They cost time and change no answer.
+    pub(super) fn year(
+        &self,
+        work: &Work,
+        keep: impl FnOnce(Vec<String>),
+    ) -> Result<&History, Reason> {
+        let read = || {
+            let set = self.sources().map_err(|_error| Reason::Unreadable)?;
+            let mode = if self.uses_store {
+                StoreMode::On {
+                    max_bytes: STORE_BYTES,
+                }
+            } else {
+                StoreMode::Off
+            };
+            let folders = git::folders(&self.root);
+            let shared = folders.map_or_else(PathBuf::new, |(_, shared)| shared);
+            let store = Store::open(&shared, mode);
+            let year = engine::history(set, HistoryScope::Year, &store, work);
+            keep(store.finish().notes);
+            year
+        };
+        let year = self.read().year.get_or_init(read);
+        year.as_ref().map_err(|reason| *reason)
+    }
+
+    pub(super) fn run_dir(&self) -> Option<&Path> {
+        self.run_dir.as_deref()
+    }
+
+    /// Which files the run is about. `None` for a run of some steps, or over the index.
+    pub(crate) fn tree(&self) -> Option<&FilesTree> {
+        self.tree.as_ref()
     }
 
     fn read(&self) -> &Read {

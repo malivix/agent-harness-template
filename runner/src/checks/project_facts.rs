@@ -49,10 +49,10 @@ impl ProjectFacts {
                 Some(error.to_string()),
             ),
         };
-        let marks = if when == RunWhen::Verify {
-            verdicts::read(&ledger::root_for(root)).map_err(|_error| Reason::Unreadable)
-        } else {
+        let marks = if when == RunWhen::Ci {
             Err(Reason::NothingDeclared)
+        } else {
+            verdicts::read(&ledger::root_for(root)).map_err(|_error| Reason::Unreadable)
         };
         let known = marks.as_deref().unwrap_or_default();
         let catalog = Catalog::load()?.of_project(&own, known);

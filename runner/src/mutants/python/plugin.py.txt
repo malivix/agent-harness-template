@@ -1,0 +1,240 @@
+"""Runs chosen tests of pytest and says what each of them did.
+
+`HARNESS_MODE` is `list`, `once` for one run of the tests in the request, or `serve`: then the tests
+are loaded once, and each request runs in a fork.
+"""
+
+import json
+import os
+import signal
+import sys
+import threading
+import time
+
+import _zz_mutants
+import pytest
+
+MODE = os.environ["HARNESS_MODE"]
+# Not among the files that a test may delete with all others in its folder.
+RUN = os.environ["HARNESS_RUN"]
+COPY = os.environ["HARNESS_COPY"]
+# Another project has a process that waits beside this one, and so has another mode. None may take the
+# request or the answer of another.
+PROJECT = os.environ["HARNESS_PROJECT"]
+
+
+def _own(name):
+    return os.path.join(RUN, f"{name}-{PROJECT}")
+
+
+ASK = _own(f"ask-{MODE}")
+SAID = _own("said")
+# What a project can do with the whole run, after the last test or in place of our loop.
+ENDS = (
+    "pytest_sessionfinish",
+    "pytest_terminal_summary",
+    "pytest_unconfigure",
+    "pytest_runtestloop",
+)
+_broken = []
+_left_out = []
+_deselected = set()
+_examples = set()
+_files = {}
+_closed = set()
+_state = {"file": None, "failed": False, "skipped": False, "seconds": 0.0, "path": None}
+
+
+def _whole(path, text):
+    with open(path + ".part", "w", encoding="utf-8") as file:
+        file.write(text)
+    os.replace(path + ".part", path)
+
+
+def _path(node):
+    return os.path.realpath(str(getattr(node, "path", None) or getattr(node, "fspath", "")))
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collectstart(collector):
+    path = _path(collector)
+    if os.path.isfile(path):
+        _files.setdefault(path, set())
+        _state["path"] = path
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_deselected(items):
+    _deselected.update(item.nodeid for item in items)
+    _leave_out(items)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_collection_modifyitems(items):
+    before = list(items)
+    yield
+    # A `conftest.py` can drop a test without a word.
+    left = {item.nodeid for item in items} | _deselected
+    _leave_out([item for item in before if item.nodeid not in left])
+
+
+def _leave_out(items):
+    _left_out.extend(f"{item.nodeid} (the settings of pytest leave it out)" for item in items)
+    for item in items:
+        _files.setdefault(_path(item), set()).add(_function(item))
+
+
+def _function(item):
+    return getattr(item, "originalname", None) or item.name.split("[")[0]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collectreport(report):
+    if report.skipped:
+        _left_out.append(f"{report.nodeid} (skipped)")
+    if not report.passed and _state["path"]:
+        _closed.add(_state["path"])
+    # pytest itself would stop here. The other tests still say something, and these are named.
+    if report.failed:
+        lines = [line[1:].strip() for line in report.longreprtext.splitlines() if line[:1] == "E"]
+        why = f" ({lines[0][:120]})" if lines and lines[0] else ""
+        _broken.append(f"{report.nodeid or 'the tests'}{why}")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtestloop(session):
+    items = {item.nodeid: item for item in session.items}
+    if MODE == "list":
+        _whole(_own("tests"), json.dumps(_listed(session.config, items)))
+    elif MODE == "once":
+        _run(items, _read(ASK))
+    else:
+        _serve(items)
+    return True
+
+
+def _ends(config):
+    """The files of the project that judge the whole run. Here each test speaks for itself."""
+    copy = os.path.realpath(COPY) + os.sep
+    files = set()
+    for name in ENDS:
+        for own in getattr(config.hook, name).get_hookimpls():
+            # A plugin is a module, or something that a module has made.
+            made_by = sys.modules.get(type(own.plugin).__module__)
+            file = getattr(own.plugin, "__file__", None) or getattr(made_by, "__file__", None)
+            file = os.path.realpath(file) if file else ""
+            if file.startswith(copy) and file != os.path.realpath(__file__):
+                files.add(os.path.relpath(file))
+    return [f"{file} (what it checks at the end of a run)" for file in sorted(files)]
+
+
+def _listed(config, items):
+    for item in items.values():
+        _files.setdefault(_path(item), set()).add(_function(item))
+        if type(item).__name__ == "DoctestItem":
+            _examples.add(_path(item))
+    return {
+        "tests": list(items),
+        "broken": _broken,
+        "left_out": _left_out + _ends(config),
+        "files": {path: sorted(names) for path, names in _files.items()},
+        "closed": sorted(_closed),
+        "examples": sorted(_examples),
+    }
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_logreport(report):
+    _state["seconds"] += report.duration
+    if report.failed:
+        _state["failed"] = True
+    elif report.skipped and report.when != "teardown" and not hasattr(report, "wasxfail"):
+        _state["skipped"] = True
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def _run(items, ask):
+    _zz_mutants.MUTANT = ask["mutant"]
+    os.environ["HARNESS_MUTANT"] = str(ask["mutant"])
+    asked = [(at, items.get(name)) for at, name in enumerate(ask["tests"])]
+    file = os.open(SAID, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    for place, (at, item) in enumerate(asked):
+        if item is None:
+            continue
+        rest = (own for _, own in asked[place + 1 :] if own is not None)
+        _state.update(failed=False, skipped=False, seconds=0.0)
+        os.environ["HARNESS_TEST"] = str(at)
+        item.config.hook.pytest_runtest_protocol(item=item, nextitem=next(rest, None))
+        os.environ.pop("HARNESS_TEST", None)
+        word = "failed" if _state["failed"] else "ignored" if _state["skipped"] else "passed"
+        os.write(file, f"{at}\t{word}\t{_state['seconds']:.6f}\n".encode())
+        if word == "failed" and ask["stop"]:
+            break
+    os.write(file, b"end\n")
+    os.close(file)
+    _whole(_own("outside"), json.dumps(_outside()))
+
+
+def _outside():
+    """The modules that come from the project itself and not from the copy."""
+    own, copy = os.environ["HARNESS_CHECKOUT"], COPY
+    files = [getattr(module, "__file__", None) for module in list(sys.modules.values())]
+    files = [os.path.realpath(file) for file in files if isinstance(file, str)]
+    packages = ("site-packages", "dist-packages", ".venv", "venv")
+    return sorted(
+        file
+        for file in files
+        if file.startswith(own + os.sep)
+        and not file.startswith(copy + os.sep)
+        and not any(part in packages for part in file.split(os.sep))
+    )
+
+
+def _serve(items):
+    # A fork copies only the thread that asks for it, and a lock of another one stays shut.
+    is_alone = threading.active_count() == 1 and hasattr(os, "fork")
+    _whole(_own("ready"), "alone" if is_alone else "threads")
+    parent = os.getppid()
+    while is_alone and os.getppid() == parent:
+        try:
+            ask = _read(ASK)
+            os.unlink(ASK)
+        except (FileNotFoundError, ValueError):
+            time.sleep(0.002)
+            continue
+        child = os.fork()
+        if child == 0:
+            try:
+                os.setpgid(0, 0)
+                _run(items, ask)
+            finally:
+                sys.stdout.flush()
+                os._exit(0)
+        status = _wait(child, time.monotonic() + ask["seconds"])
+        try:
+            _whole(_own(f"done-{ask['number']}"), status)
+        except FileNotFoundError:
+            # The mutant has deleted the folder.
+            os.makedirs(RUN, exist_ok=True)
+            _whole(_own(f"done-{ask['number']}"), status)
+
+
+def _wait(child, end):
+    status = "late"
+    while time.monotonic() < end:
+        if os.waitpid(child, os.WNOHANG)[0]:
+            status = "ended"
+            break
+        time.sleep(0.001)
+    try:
+        # Also what the test started.
+        os.killpg(child, signal.SIGKILL)
+    except OSError:
+        pass
+    if status == "late":
+        os.waitpid(child, 0)
+    return status

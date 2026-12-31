@@ -64,7 +64,8 @@ fn commits_equal_what_plain_git_says() {
     for commit in &found.commits {
         let id = commit.id.to_string();
         let parents = fixture.git(&["rev-list", "--parents", "-n1", &id]);
-        assert_eq!(usize::from(commit.parents) + 1, parents.split(' ').count());
+        let named: Vec<String> = commit.parents.iter().map(ToString::to_string).collect();
+        assert_eq!(named, parents.split(' ').skip(1).collect::<Vec<_>>());
         let time = fixture.git(&["log", "-1", "--format=%at", &id]);
         assert_eq!(commit.time.to_string(), time);
         let hash = crate::sha256::digest(b"fixture@example.invalid");
@@ -305,4 +306,34 @@ fn neither_settings_nor_attributes_change_a_fact() {
     let graft = format!("{head}\n");
     fixture.write(".git/info/grafts", &graft);
     assert_eq!(read(), before, "grafts");
+}
+
+/// The mailmap at the root of the checkout joins two addresses of one person. One that only this
+/// machine has does not.
+#[test]
+fn the_mailmap_of_the_project_joins_addresses() {
+    let fixture = Fixture::new("history_mailmap");
+    fixture.git_init();
+    for (file, address) in [("a", "one@example.invalid"), ("b", "two@example.invalid")] {
+        fixture.write(file, "x\n");
+        fixture.git(&["add", "--all"]);
+        let author = format!("--author=A <{address}>");
+        fixture.git(&["commit", "--quiet", "--message=feat: a", &author]);
+    }
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let map = "A <one@example.invalid> <two@example.invalid>\n";
+    let authors = || {
+        let (year, _, notes) = with_store(fixture.root(), &head);
+        assert_eq!(notes, [""; 0]);
+        let authors = year.commits.iter().map(|commit| commit.author);
+        authors.collect::<std::collections::BTreeSet<_>>().len()
+    };
+    assert_eq!(authors(), 2);
+    fixture.write("own-map", map);
+    let own = fixture.root().join("own-map");
+    fixture.git(&["config", "mailmap.file", own.to_str().unwrap()]);
+    assert_eq!(authors(), 2);
+    // The rows in the store were made without it.
+    fixture.write(".mailmap", map);
+    assert_eq!(authors(), 1);
 }

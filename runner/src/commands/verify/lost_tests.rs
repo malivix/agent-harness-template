@@ -101,6 +101,11 @@ fn tests_of(step: &Step) -> Option<Tests> {
     by_words(&words).or(by_parser)
 }
 
+/// True for a step that runs tests and can fail a run.
+pub(super) fn runs_tests(step: &Step) -> bool {
+    tests_of(step).is_some()
+}
+
 /// Which tests the command `words` runs, by the names in it.
 fn by_words(words: &[&str]) -> Option<Tests> {
     let mut launcher = None;

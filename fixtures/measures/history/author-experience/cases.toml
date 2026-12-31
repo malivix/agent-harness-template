@@ -1,0 +1,24 @@
+# The first change of an author in this folder. He is at home in another one.
+[any.fault]
+found = ["src = 0"]
+base = {}
+past = [
+    { times = 9, author = "one", files = { "src/a.py" = [1, 0] } },
+    { times = 5, author = "two", files = { "tools/b.py" = [1, 0] } },
+]
+own = [{ author = "two", files = { "src/a.py" = [1, 0] } }]
+
+[any.fault.files]
+"src/a.py" = "a = 1\n"
+
+[any.lookalike]
+found = ["src = 9"]
+base = {}
+past = [
+    { times = 9, author = "one", files = { "src/a.py" = [1, 0] } },
+    { times = 5, author = "two", files = { "tools/b.py" = [1, 0] } },
+]
+own = [{ author = "one", files = { "src/a.py" = [1, 0] } }]
+
+[any.lookalike.files]
+"src/a.py" = "a = 1\n"

@@ -141,7 +141,7 @@ fn take(
     done
 }
 
-fn entries(folder: &Path) -> Vec<PathBuf> {
+pub(crate) fn entries(folder: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -150,7 +150,7 @@ fn entries(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// The folders of build profiles: `target/debug`, or `target/<platform>/debug`.
-fn profiles(target: &Path) -> Vec<PathBuf> {
+pub(crate) fn profiles(target: &Path) -> Vec<PathBuf> {
     let is_profile = |folder: &PathBuf| {
         LOCKS.iter().any(|name| folder.join(name).is_file())
             && std::fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir())
@@ -196,7 +196,7 @@ fn clone_all(from: &Path, to: &Path, profiles: &[PathBuf]) -> Option<()> {
 }
 
 /// Clones `paths` into the folder `to`, with their times: Cargo compares them.
-fn clone_into(to: &Path, paths: Vec<PathBuf>) -> Option<()> {
+pub(crate) fn clone_into(to: &Path, paths: Vec<PathBuf>) -> Option<()> {
     std::fs::create_dir_all(to).ok()?;
     if paths.is_empty() {
         return Some(());
@@ -219,7 +219,7 @@ fn clone_into(to: &Path, paths: Vec<PathBuf>) -> Option<()> {
 
 /// False where `cp` would make a real copy. GNU `cp` itself refuses that, and the one of macOS
 /// does not, so there the file system must be APFS.
-fn can_clone(folder: &Path) -> bool {
+pub(crate) fn can_clone(folder: &Path) -> bool {
     if !cfg!(target_os = "macos") {
         return true;
     }

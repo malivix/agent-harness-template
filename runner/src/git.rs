@@ -15,11 +15,13 @@ pub(crate) use blobs::ObjectId;
 mod commit;
 pub use commit::Commit;
 
+mod files_tree;
 mod ignore_rule;
 pub mod partial;
 pub(crate) mod reader;
 pub(crate) mod staged;
 pub mod worktree;
+pub(crate) use files_tree::FilesTree;
 pub use ignore_rule::IgnoreRule;
 
 /// The null device. A hooks path there holds no hook.
@@ -731,6 +733,14 @@ fn allow_patterns(command: &mut Command) -> &mut Command {
     command
 }
 
+/// The ID of the tree of `rev`, a commit or a tree. `None` when there is none.
+pub(crate) fn tree_id(root: &Path, rev: &str) -> Option<String> {
+    reject_option(rev).ok()?;
+    let spec = format!("{rev}^{{tree}}");
+    let text = run_ok(root, &["rev-parse", "--verify", "--quiet", &spec]).ok()?;
+    Some(text.trim_end().to_owned())
+}
+
 /// The `HEAD` commit, and whether the checkout at `root` has no staged, unstaged or untracked
 /// change, from one `git status --porcelain`. An ignored file is not a change. So a file hidden by
 /// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.
@@ -758,13 +768,35 @@ pub(crate) fn start_status(root: &Path) -> Result<Started, HarnessError> {
 
 /// As [`head_and_clean`], for a `status` that was started before.
 pub(crate) fn head_and_clean_of(status: Started) -> Result<(Option<String>, bool), HarnessError> {
+    let (head, open) = status_of(status)?;
+    Ok((head, open.is_empty()))
+}
+
+/// The `HEAD` commit and the path of each open edit, for a `status` that was started before.
+pub(crate) fn status_of(status: Started) -> Result<(Option<String>, Vec<PathBuf>), HarnessError> {
     let text = status.text()?;
     let mut fields = text.split_terminator('\0');
-    let head = fields.clone().find_map(|field| {
-        let id = field.strip_prefix("# branch.oid ")?;
-        is_object_id(id).then(|| id.to_owned())
-    });
-    Ok((head, fields.all(|field| field.starts_with("# "))))
+    let (mut head, mut open) = (None, Vec::new());
+    while let Some(field) = fields.next() {
+        let (kind, rest) = field.split_once(' ').unwrap_or_default();
+        // How many fields stand before the path.
+        let before = match kind {
+            "#" => {
+                let id = rest.strip_prefix("branch.oid ");
+                head = head.or(id.filter(|id| is_object_id(id)).map(str::to_owned));
+                continue;
+            }
+            "1" => 7,
+            "2" => 8,
+            "u" => 9,
+            _ => 0,
+        };
+        open.extend(rest.splitn(before + 1, ' ').last().map(PathBuf::from));
+        if kind == "2" {
+            open.extend(fields.next().map(PathBuf::from));
+        }
+    }
+    Ok((head, open))
 }
 
 /// The root of the main checkout of the repository at `root`, the parent of the shared

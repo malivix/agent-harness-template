@@ -6,7 +6,7 @@ version = 1
 
 [pack]
 name = "core"
-version = "0.7.0"
+version = "0.8.0"
 description = "Language-neutral checks: commits, secrets, agent maps, links, protected paths, generated-file drift, test lists."
 detect = []
 per_unit = false
@@ -83,6 +83,21 @@ args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "--exclude-p
 parser = "exit-code"
 measure = "QM-82"
 timeout_s = 600
+
+# Small changes of the code, a sample of 100 places: which of them does no test notice? It only
+# reports. `harness verify mutants` asks the same about a change. Proposed.
+[[gates.scheduled]]
+id = "mutants"
+check = "mutants"
+report_only = true
+timeout_s = 1500
+
+# The measures that look at past runs and past commits. They wait for this run, so the default one
+# computes nothing for them.
+[[gates.scheduled]]
+id = "measures"
+check = "measures"
+report_only = true
 
 # ---- Quality rows
 

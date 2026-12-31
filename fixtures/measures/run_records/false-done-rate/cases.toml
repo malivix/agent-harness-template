@@ -1,0 +1,40 @@
+# A file was edited after the last green run.
+[any.fault]
+found = ["open files = 1"]
+states = [["HEAD", "a1"], ["open files", "b2"]]
+
+[[any.fault.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "a1"
+session = "writer"
+
+# Only a file that Git ignores changed: the tree is the same.
+[any.lookalike]
+states = [["HEAD", "a1"]]
+
+[[any.lookalike.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "clean"]]
+tree = "a1"
+session = "writer"
+
+# The run with these files was red.
+[any.beyond]
+found = ["HEAD = 1"]
+states = [["HEAD", "a1"]]
+
+[[any.beyond.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "fail"]]
+tree = "a1"
+session = "writer"
+
+[any.within]
+states = [["HEAD", "a1"]]
+
+[[any.within.runs]]
+wall_ms = 9000
+steps = [["lint", "clean"], ["unit", "findings"]]
+tree = "a1"
+session = "writer"

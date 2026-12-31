@@ -1,0 +1,28 @@
+# Tests that check little notice 1 of 4. In the look-alike they notice all that they ran. A line
+# without a test, a change without an effect, one whose tests did not end and one that was not tried
+# lower nothing.
+
+[any.fault]
+found = ["noticed = 1 of 4 (25 %)", "at least = about 0.04559", "at most = about 0.6994"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 3, "path": "src/fee.rs", "line": 5, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 4, "path": "src/fee.rs", "line": 6, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''
+
+[any.lookalike]
+found = ["noticed = 1 of 1 (100 %)", "at least = about 0.2065", "at most = about 1"]
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "sample", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 4, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "slow", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 3, "path": "src/fee.rs", "line": 5, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "unreached", "reached_by": [], "noticed_by": [], "new_tests_only": false},
+  {"id": 4, "path": "src/fee.rs", "line": 6, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "equal", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 5, "path": "src/fee.rs", "line": 7, "kind": "edge", "function": "fee", "was": "", "now": "", "state": "not_tried", "reached_by": [], "noticed_by": [], "new_tests_only": false}
+]}
+'''

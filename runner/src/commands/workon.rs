@@ -13,7 +13,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::git::{self, worktree};
 use crate::{jj, repo};
 
-mod build_output;
+pub(crate) mod build_output;
 mod workspace;
 
 pub(super) const USAGE: &str =

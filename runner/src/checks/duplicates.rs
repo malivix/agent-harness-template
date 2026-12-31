@@ -275,7 +275,7 @@ fn gap(path: &Path, reason: Reason) -> Gap {
 }
 
 /// The two versions of a file, and for each line of the new one whether the change adds it.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Sides {
     pub(super) path: PathBuf,
     pub(super) old: String,

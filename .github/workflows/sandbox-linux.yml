@@ -1,0 +1,44 @@
+name: Sandbox on Linux
+
+# The tests of the sandbox end early where the system gives none, and most workers give none. Here they
+# must run: `HARNESS_NEEDS_SANDBOX` turns an early end into a failure.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sandbox-linux.yml
+      - runner/src/adapters/overlay/guarded.rs
+      - runner/src/mutants.rs
+      - runner/src/mutants/**
+      - runner/tests/mutants.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: '0'
+      HARNESS_NEEDS_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: "1.100.0"
+      - name: Let users make namespaces on this worker
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-user=1 true
+      - name: Test the sandbox and the Rust part
+        working-directory: runner
+        run: |
+          cargo test --locked --lib mutants::
+          cargo test --locked --test mutants

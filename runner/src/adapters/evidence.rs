@@ -119,6 +119,14 @@ impl Evidence {
         Ok(answer)
     }
 
+    /// True when a check of this run gave it by itself and it speaks for `row`. Nobody asked for it,
+    /// so it has no request.
+    #[must_use]
+    pub fn is_offered_for(&self, row: &str) -> bool {
+        self.request.is_empty()
+            && (self.done.contains_key(row) || self.left_out_of(row).next().is_some())
+    }
+
     /// The facts of one row.
     pub fn facts_of<'a>(&'a self, row: &'a str) -> impl Iterator<Item = &'a EvidenceFact> {
         self.facts.iter().filter(move |fact| fact.row == row)

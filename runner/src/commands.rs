@@ -12,7 +12,7 @@ mod tool_probe;
 pub mod tools_install;
 pub mod upgrade;
 pub mod verify;
-mod workon;
+pub(crate) mod workon;
 mod workspace_cmd;
 
 pub(crate) use check_harness::problem_line;

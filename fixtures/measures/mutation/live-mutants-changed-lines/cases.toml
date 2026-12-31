@@ -1,0 +1,21 @@
+# No test uses the value of the edge. In the look-alike one does, and another change has no effect.
+
+[any.fault]
+found = ["src/fee.rs:3 fee: `sum > 10` = 1"]
+[any.fault.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "sum >= 10", "now": "sum > 10", "state": "survived", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 9, "kind": "edge", "function": "fee", "was": "age < 10", "now": "age <= 10", "state": "noticed", "reached_by": ["a"], "noticed_by": ["b"], "new_tests_only": false}
+]}
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"mutants.json" = '''
+{"format": 1, "tree": "", "scope": "change", "tests_asked": 4, "tests_all": 4, "mutants": [
+  {"id": 1, "path": "src/fee.rs", "line": 3, "kind": "edge", "function": "fee", "was": "sum >= 10", "now": "sum > 10", "state": "noticed", "reached_by": ["a"], "noticed_by": ["a"], "new_tests_only": false},
+  {"id": 2, "path": "src/fee.rs", "line": 9, "kind": "edge", "function": "fee", "was": "age < 10", "now": "age <= 10", "state": "equal", "reached_by": ["a"], "noticed_by": [], "new_tests_only": false}
+]}
+'''

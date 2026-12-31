@@ -1,0 +1,33 @@
+# Thirty changes before: 28 with 10 lines and two with 20.
+[any.fault]
+found = ["= 60"]
+past = [{ times = 28, files = { "src/a.py" = [8, 2] } }, { times = 2, files = { "src/a.py" = [20, 0] } }]
+base = {}
+
+[any.fault.files]
+"src/b.py" = "a0 = 0\na1 = 1\na2 = 2\na3 = 3\na4 = 4\na5 = 5\na6 = 6\na7 = 7\na8 = 8\na9 = 9\na10 = 10\na11 = 11\na12 = 12\na13 = 13\na14 = 14\na15 = 15\na16 = 16\na17 = 17\na18 = 18\na19 = 19\na20 = 20\na21 = 21\na22 = 22\na23 = 23\na24 = 24\na25 = 25\na26 = 26\na27 = 27\na28 = 28\na29 = 29\na30 = 30\na31 = 31\na32 = 32\na33 = 33\na34 = 34\na35 = 35\na36 = 36\na37 = 37\na38 = 38\na39 = 39\na40 = 40\na41 = 41\na42 = 42\na43 = 43\na44 = 44\na45 = 45\na46 = 46\na47 = 47\na48 = 48\na49 = 49\na50 = 50\na51 = 51\na52 = 52\na53 = 53\na54 = 54\na55 = 55\na56 = 56\na57 = 57\na58 = 58\na59 = 59\n"
+
+# As many lines in a lock file.
+[any.lookalike]
+found = ["= 0"]
+past = [{ times = 28, files = { "src/a.py" = [8, 2] } }, { times = 2, files = { "src/a.py" = [20, 0] } }]
+base = {}
+
+[any.lookalike.files]
+"uv.lock" = "a0 = 0\na1 = 1\na2 = 2\na3 = 3\na4 = 4\na5 = 5\na6 = 6\na7 = 7\na8 = 8\na9 = 9\na10 = 10\na11 = 11\na12 = 12\na13 = 13\na14 = 14\na15 = 15\na16 = 16\na17 = 17\na18 = 18\na19 = 19\na20 = 20\na21 = 21\na22 = 22\na23 = 23\na24 = 24\na25 = 25\na26 = 26\na27 = 27\na28 = 28\na29 = 29\na30 = 30\na31 = 31\na32 = 32\na33 = 33\na34 = 34\na35 = 35\na36 = 36\na37 = 37\na38 = 38\na39 = 39\na40 = 40\na41 = 41\na42 = 42\na43 = 43\na44 = 44\na45 = 45\na46 = 46\na47 = 47\na48 = 48\na49 = 49\na50 = 50\na51 = 51\na52 = 52\na53 = 53\na54 = 54\na55 = 55\na56 = 56\na57 = 57\na58 = 58\na59 = 59\n"
+
+[any.beyond]
+found = ["= 11"]
+past = [{ times = 28, files = { "src/a.py" = [8, 2] } }, { times = 2, files = { "src/a.py" = [20, 0] } }]
+base = {}
+
+[any.beyond.files]
+"src/b.py" = "a0 = 0\na1 = 1\na2 = 2\na3 = 3\na4 = 4\na5 = 5\na6 = 6\na7 = 7\na8 = 8\na9 = 9\na10 = 10\n"
+
+[any.within]
+found = ["= 10"]
+past = [{ times = 28, files = { "src/a.py" = [8, 2] } }, { times = 2, files = { "src/a.py" = [20, 0] } }]
+base = {}
+
+[any.within.files]
+"src/b.py" = "a0 = 0\na1 = 1\na2 = 2\na3 = 3\na4 = 4\na5 = 5\na6 = 6\na7 = 7\na8 = 8\na9 = 9\n"

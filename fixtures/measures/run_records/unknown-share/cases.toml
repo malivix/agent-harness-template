@@ -1,0 +1,42 @@
+# The formatter and the engine read the new line. No test runs it.
+[any.fault]
+found = ["src/a.py:4 = 1"]
+states = [["HEAD", "a1"]]
+mutants = [
+    { id = 1, path = "src/a.py", line = 1, kind = "edge", function = "one", was = "a", now = "b", state = "noticed" },
+    { id = 2, path = "src/a.py", line = 4, kind = "left_out_call", function = "two", was = "g()", now = "", state = "unreached" },
+]
+
+[any.fault.files]
+"src/a.py" = """
+def one(a): return a < 1
+
+def two():
+    g()
+"""
+
+[any.fault.base]
+"src/a.py" = """
+def one(a): return a
+"""
+
+# A new comment and an empty line hold no code.
+[any.lookalike]
+is_unknown = true
+states = [["HEAD", "a1"]]
+mutants = [
+    { id = 1, path = "src/a.py", line = 4, kind = "left_out_call", function = "two", was = "g()", now = "", state = "unreached" },
+]
+
+[any.lookalike.files]
+"src/a.py" = """
+def one(a): return a
+
+
+# Nothing runs here.
+"""
+
+[any.lookalike.base]
+"src/a.py" = """
+def one(a): return a
+"""

@@ -12,6 +12,7 @@ use crate::checks::CheckOutput;
 use crate::config::gates::Action;
 use crate::config::quality::Stage;
 use crate::message::{Place, Problem, count};
+use crate::mutants::{MutantReport, Words};
 use crate::parsers::evidence;
 use crate::parsers::generic::{self, EXITED};
 use crate::record::Finding;
@@ -43,6 +44,8 @@ pub struct Shown {
     pub line: Option<String>,
     /// More facts about the step.
     pub notes: Vec<String>,
+    /// Facts that stand below all problems of the run.
+    pub after: Vec<String>,
     /// What to do about all problems.
     pub helps: Vec<String>,
     /// The log, as [`short_path`] gives it.
@@ -178,6 +181,25 @@ fn of_commits(end: &StepEnd<'_>, output: &CheckOutput) -> Shown {
     });
     Shown {
         line,
+        ..Shown::default()
+    }
+}
+
+/// What a run says about the changes that it tried. The file beside the log has all of them.
+pub(crate) fn of_mutants(own: Words, log: &Path) -> Shown {
+    if own.survived == 0 {
+        let notes = std::iter::once(own.summary).chain(own.notes);
+        return Shown {
+            notes: notes.collect(),
+            ..Shown::default()
+        };
+    }
+    Shown {
+        result: format!("{} not noticed", own.survived),
+        problems: own.problems,
+        line: Some(own.summary),
+        after: own.notes,
+        log: Some(short_path(&log.with_file_name(MutantReport::FILE))),
         ..Shown::default()
     }
 }

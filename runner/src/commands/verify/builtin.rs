@@ -39,6 +39,8 @@ pub(super) fn run_check(
         ))
     })?;
     check.tools_root = Some(input.tools_root.to_path_buf());
+    check.run_dir = Some(input.run_dir.to_path_buf());
+    check.tries = input.tries;
     let at_head = input.at_head.filter(|_| plan::compares_with_head(id));
     let result = (entry.run)(at_head.unwrap_or(input.context), check);
     finish_check(log, id, check, result, Instant::now())

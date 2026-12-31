@@ -51,6 +51,12 @@ const CASES: &[(&str, Rows)] = &[
         "lost-cause",
         "overbroad-handler",
         "swallowed-errors"),
+    cases!("history":
+        "author-experience",
+        "change-size",
+        "fix-without-test",
+        "ownership-minor-authors",
+        "truck-factor"),
     cases!("marks":
         "atoms-of-confusion",
         "comment-noise",
@@ -60,9 +66,26 @@ const CASES: &[(&str, Rows)] = &[
         "type-escapes",
         "unsafe-code",
         "unsafe-package"),
+    cases!("mutation":
+        "commit-relevant-mutants",
+        "compiler-equal-mutants",
+        "emptied-functions",
+        "live-mutants-changed-lines",
+        "mutation-score",
+        "pie-sensitivity",
+        "self-witness-share",
+        "subsuming-mutation-score"),
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),
+    cases!("run_records":
+        "build-time",
+        "check-graph-span",
+        "failure-free-bound",
+        "false-done-rate",
+        "independent-review",
+        "local-wait",
+        "unknown-share"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",

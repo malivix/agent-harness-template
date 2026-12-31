@@ -7,6 +7,8 @@
 mod asked;
 mod beside;
 mod case;
+mod case_commit;
+mod case_run;
 mod expected;
 mod made_files;
 mod row_cases;
@@ -14,6 +16,8 @@ mod row_cases;
 pub use asked::Asked;
 pub use beside::Beside;
 pub use case::{Case, is_seen};
+pub use case_commit::CaseCommit;
+pub use case_run::CaseRun;
 pub use expected::Expected;
 pub use row_cases::RowCases;
 

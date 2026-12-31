@@ -18,6 +18,7 @@ pub(crate) mod inventory_checkout;
 pub mod links;
 pub mod measures;
 pub mod members;
+pub mod mutants;
 pub mod protected_diff;
 pub mod secrets;
 pub mod test_integrity;
@@ -51,6 +52,8 @@ mod shared_reading;
 pub use shared_reading::SharedReading;
 
 mod parse_context;
+
+mod past_runs;
 pub use parse_context::{ParseContext, Question};
 
 /// What a check reads.
@@ -152,6 +155,12 @@ pub const CHECKS: &[CheckEntry] = &[
     CheckEntry {
         id: "measures",
         run: |ctx, _| measures::run(ctx),
+        harness: false,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: mutants::ID,
+        run: mutants::run,
         harness: false,
         needs_merge_base: false,
     },

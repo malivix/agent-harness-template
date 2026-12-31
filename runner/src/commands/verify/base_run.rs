@@ -817,6 +817,7 @@ mod tests {
             crates: CrateScope::All,
             rows: Rows::Gate,
             passes: super::super::Passes::Reuse,
+            tries: crate::mutants::Tries::Change,
             level: Level::Top,
             core_reports: Vec::new(),
             base_result: None,

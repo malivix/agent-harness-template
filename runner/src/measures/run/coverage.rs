@@ -9,6 +9,7 @@ use crate::engine::answer::{
 use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, CallLinks, Limits, NameUses, Project, Work};
 use crate::formats::FormatKind;
+use crate::measures::history::OF_YEAR;
 use crate::measures::{Row, Scope, ViewParts};
 
 /// Nobody looked at anything.
@@ -63,7 +64,12 @@ impl<'a> Scopes<'a> {
             BaseCoverage::NotNeeded
         };
         // Only commits come from the store, and `History::origin` says so.
-        let origin = match self.parts.history {
+        let commits = if OF_YEAR.contains(&row.id.0) {
+            self.parts.year
+        } else {
+            self.parts.history
+        };
+        let origin = match commits {
             Ok(history) if row.facts.has(FactGroup::History) => history.origin,
             _ => Origin::Fresh,
         };

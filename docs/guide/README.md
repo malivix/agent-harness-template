@@ -103,6 +103,7 @@ flowchart LR
 | Check the change | `harness verify`. Its last line gives the result and names each failed check. `help:` says what to run next. After a pass, a warning says [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
+| Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
 | Which changes need a review | Risky ones only: security, money, concurrency, and code that deletes, migrates or replaces stored data in bulk. An ordinary save does not count. Ask for a review when you want one for another change. |
 | A decision for the owner | The agent names it in its report and continues. |
@@ -118,6 +119,30 @@ The harness installs no agent hooks and no Git hooks. In a new project, Claude C
 - `[agents] own_deny` and `own_ask`. A branch can add rules.
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
+
+### What no test notices
+
+`harness verify mutants` makes one small change after the other in the lines that you changed, runs the tests that reach it and warns when all pass. It never fails a run and never starts by itself, except in a scheduled run.
+
+| Language | Needs |
+| --- | --- |
+| Rust | Cargo |
+| Python | pytest |
+| Go | Go |
+| TypeScript, JavaScript | Stryker with its adapter for your test runner, in `node_modules` |
+
+- It stops after 60 seconds. `--no-limit` tries all, which can take many minutes.
+- It warns only when it asked every test that it can see: also those of other packages, modules and projects that use the changed code or start the program. "Unknown" stands for the rest with the reason, and the tests that were not asked are named. Common reasons: the time was over, or a test does not load, is skipped, already fails, is left out by the settings, or needs another system, feature or build tag.
+- Examples in the documentation are asked in Rust. In Python they give "unknown" when your settings let pytest run them and it did not.
+- It does not see these, so a warning can be wrong there: a test that ends early without a word, a script whose name does not look like a test, a Rust build with `--cfg` flags of your own, a Rust test that checks something only while a feature is off (it builds with your default features and with all of them), and a test that a macro of your own makes only in another build.
+- A warning is a question, not a verdict. In a trial about one in three was worth a test. Before you write one, check that the change makes a difference.
+- With Stryker, every test must pass first. When one fails, nothing is tried and that test is named.
+- The changed code runs in a copy and in a sandbox: it can write only there and reach no other computer. Your checkout stays as it is.
+- The copies stand in `~/Library/Caches/harness/mutants` on macOS and in `~/.cache/harness/mutants` on Linux, or below `XDG_CACHE_HOME`. After each run they take at most 10 GiB together: the oldest go first. You can delete the folder when no run uses it.
+- On macOS, two things stay open. A program that a test starts in a session of its own (`setsid`) can go on after the run. And when a test fails without the network, it is asked again with the servers of your own computer in reach, such as a local database. Stryker always has them in reach.
+- On Linux the program has no network but its own. It cannot call a server that listens on a socket file and ran before the tests, such as Docker or a local database, unless that server opened its socket by a relative path. Its own localhost needs the command `ip` or `ifconfig`; without one, a test that needs localhost gives "unknown".
+- It needs `sandbox-exec` (macOS) or `unshare` (Linux). Some Linux systems, such as Ubuntu 24.04, forbid `unshare` to users until an administrator allows it. Inside of another sandbox, and in many containers, it did not run and says why.
+- The scheduled run has a step `mutants` that tries a sample of 100 places of the whole project. In an existing project, `harness upgrade` adds it, or names it when you edited `harness/gates.toml`.
 
 ### jj
 

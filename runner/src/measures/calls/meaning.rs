@@ -1,4 +1,5 @@
 //! A convention shared across folders, with one reference site for each value or target.
+mod modules;
 mod syntax;
 use super::{
     Answers, Arc, BaseMatch, FileText, Finding, Gap, HashMap, Link, MeasureId, NAME, NameId, Notes,
@@ -135,6 +136,7 @@ impl Index {
             complete: project.settings().gaps.is_empty(),
             ..Self::default()
         };
+        let mut modules = None;
         for record in project.records() {
             let file = project
                 .sources()
@@ -158,7 +160,8 @@ impl Index {
                             path: Arc::clone(&path),
                             line: record.calls[note.line as usize].line,
                         };
-                        index.call(project, site, project.links(work)?.target(at), moves)?;
+                        let link = modules::resolve(project, at, &mut modules, work)?;
+                        index.call(project, site, link, moves)?;
                     }
                     syntax::NUMBER | syntax::TEXT | syntax::FORMAT | syntax::TABLE => {
                         let key =
@@ -202,15 +205,31 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         view.work().draw(group.sites.len() as u64)?;
         let anchor = group.anchor(view, key, &previous);
         let reference = &group.sites[anchor];
+        // An existing caller shows an actual choice of order, unlike the declaration.
+        let caller = if matches!(key, Key::Order(..)) {
+            group.sites.iter().skip(1).find(|s| {
+                previous.iter().all(|index| {
+                    index
+                        .groups
+                        .get(key)
+                        .is_some_and(|g| g.folders.contains(s.folder()))
+                })
+            })
+        } else {
+            None
+        };
         for (i, site) in group.sites.iter().enumerate() {
             if i == anchor {
                 continue;
             }
-            let (here, there) = if reference.touched(view) && !site.touched(view) {
-                (reference, site)
-            } else {
-                (site, reference)
-            };
+            let (here, there) =
+                if let Some(other) = caller.filter(|other| other.folder() != site.folder()) {
+                    (site, other)
+                } else if reference.touched(view) && !site.touched(view) {
+                    (reference, site)
+                } else {
+                    (site, reference)
+                };
             let text = format!(
                 "Does this {} have to stay in sync with {}:{}?",
                 key.label(),

@@ -52,6 +52,30 @@ fn table(code: &Code<'_>, start: u32) -> Option<String> {
     (values >= 2 && comma).then_some(key)
 }
 
+// Keep the fixed pieces, ignoring the expressions between them.
+fn template(code: &Code<'_>, start: u32, omit: &mut [bool]) -> Option<String> {
+    let end = code.close(start);
+    if end == start {
+        return None;
+    }
+    let mut at = start;
+    let mut key = String::new();
+    let mut fixed = false;
+    while at <= end {
+        if code.text(at) == "{" {
+            at = code.close(at) + 1;
+            key.push_str("{}");
+        } else {
+            let part = code.text(at);
+            fixed |= part.chars().any(char::is_alphanumeric);
+            omit[at as usize] = true;
+            write!(key, "{}:{part}", part.len()).ok()?;
+            at += 1;
+        }
+    }
+    fixed.then_some(key)
+}
+
 pub(in crate::measures::calls) fn note(
     file: &FileText<'_>,
     notes: &mut Notes<'_>,
@@ -64,6 +88,12 @@ pub(in crate::measures::calls) fn note(
         }
     }
     for i in 0..code.len() {
+        if code.kind(i) == TokenKind::TemplateStart
+            && !code.is_test(i)
+            && let Some(key) = template(&code, i, &mut omit)
+        {
+            notes.add(FORMAT, code.line(i), Some(&key), 1)?;
+        }
         if matches!(code.text(i), "[" | "{")
             && !code.is_test(i)
             && let Some(key) = table(&code, i)

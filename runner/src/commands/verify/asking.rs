@@ -40,6 +40,16 @@ pub(super) fn is_question(step: &Step) -> bool {
     step.parse.asks_adapter(&step.id)
 }
 
+// A build is valid only on a clean checkout of this exact commit.
+// Other adapters can answer for the working copy.
+fn requested_tree(adapter: &str, set: &SourceSet) -> String {
+    if adapter == "builds" {
+        set.change.head.clone().unwrap_or_default()
+    } else {
+        tree_of(set)
+    }
+}
+
 /// Asks the adapter of `step` about all rows of its unit that are due. `None` for a step that
 /// asks nothing. Until the answer is read, the rows of the adapter count as failed.
 ///
@@ -63,13 +73,14 @@ pub(super) fn ask<'a>(
         return Err(fault("this run has no engine".to_owned()));
     };
     let when = when_of(input.context);
-    let catalog = &cell.project(when).map_err(fault)?.catalog;
+    let project = cell.project(when).map_err(fault)?;
+    let catalog = &project.catalog;
     let set = cell.sources().map_err(fault)?;
     let rows = catalog.rows().iter();
     let is_asked = |row: &&Row| {
         row.unit.0 == adapter
             && run::is_due(row, when)
-            && (adapter != "outside_lists" || row.is_built())
+            && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
     };
     let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
     let packages = if matches!(adapter, "outside_lists" | "licences") && !rows.is_empty() {
@@ -78,6 +89,18 @@ pub(super) fn ask<'a>(
         None
     };
     let items = |row: &MeasureId| {
+        if row.0 == "shipped-size" {
+            let keys = project
+                .base_declared
+                .as_deref()
+                .map_err(|why| *why)
+                .and_then(crate::measures::budgets)
+                .map_or_else(
+                    |_reason| Vec::new(),
+                    |limits| limits.into_keys().map(str::to_owned).collect(),
+                );
+            return (row.0.to_owned(), keys);
+        }
         if let Some(read) = packages {
             let bases = read.base_formats.as_deref().unwrap_or_default();
             let keys = if adapter == "licences" {
@@ -100,7 +123,7 @@ pub(super) fn ask<'a>(
         format: 1,
         id: String::new(),
         adapter: adapter.to_owned(),
-        tree: tree_of(set),
+        tree: requested_tree(adapter, set),
         bases: set.change.bases.clone().unwrap_or_default(),
         changed: set.change.files.iter().map(changed_lines).collect(),
         items: rows.iter().map(items).collect::<BTreeMap<_, _>>(),

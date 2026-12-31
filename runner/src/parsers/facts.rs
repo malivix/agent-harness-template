@@ -52,7 +52,10 @@ pub fn parse(
     let project = question.cell.project(question.when);
     let project = project.map_err(HarnessError::Usage)?;
     let declared = project.declared.as_ref().map_err(|reason| *reason);
-    let result = if matches!(evidence.adapter.as_str(), "outside_lists" | "licences") {
+    let result = if matches!(
+        evidence.adapter.as_str(),
+        "outside_lists" | "licences" | "builds"
+    ) {
         let shared = question
             .cell
             .for_run(question.when)

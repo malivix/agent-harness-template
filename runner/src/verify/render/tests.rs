@@ -848,3 +848,36 @@ fn licence_gaps_offer_help_for_the_policy_report_and_package() {
         }
     }
 }
+
+#[test]
+fn build_gaps_name_the_missing_settings_and_keep_other_findings() {
+    let mut check = step("demo");
+    check.action = Action::Program {
+        program: "harness".into(),
+        args: vec!["adapter".into(), "builds".into()],
+    };
+    check.parse.parser = Some("facts".into());
+    for (reason, help) in [
+        (Reason::NothingDeclared, "budget"),
+        (Reason::NoBaseReport, "base"),
+        (Reason::UnclearLink, "compiler"),
+        (Reason::OtherTree, "commit"),
+    ] {
+        for examined in [0, 1] {
+            let ending = Ending::Checked(CheckOutput {
+                examined,
+                expected: Some(examined + 1),
+                unread: vec![Gap::file(&Arc::from(Path::new("linux/app.zip")), reason)],
+                ..CheckOutput::default()
+            });
+            let row = row_for(&check, &ending, &quality("report"), &[]);
+            let problem = &row.shown.problems[0];
+            assert!(problem.helps.join(" ").contains(help), "{problem:?}");
+            assert!(
+                problem.notes.join(" ").contains("linux/app.zip"),
+                "{problem:?}"
+            );
+            assert!(!problem.fact.contains("file"), "{problem:?}");
+        }
+    }
+}

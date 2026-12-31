@@ -492,3 +492,81 @@ tool = "harness"
 Run `harness verify licences measures`. The report flags a rejected package version when it is new in that lock file against every best merge base. The profile also shows existing conflicts. The ordinary local command leaves this step out.
 
 The check reads `Cargo.lock`, `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` and requirements in `go.mod`, including development and indirect dependencies. A public source must be identifiable. Go replacements and exclusions, uncertain moves, missing metadata, custom references and expressions with `WITH` can leave a comparison open. Other confirmed conflicts still appear.
+
+## Check the size of a shipped package
+
+Use this optional check to compare a stripped release binary or final package with a byte budget. Declare each target and file in `harness/declared.toml`. A package exactly at the budget is allowed.
+
+```toml
+[[limit]]
+row = "shipped-size"
+place = "linux/app.zip"
+value = 5000000
+unit = "bytes"
+```
+
+All best merge bases must already declare the same budgets. A branch cannot raise its own limit. Each package gets a separate size and a signed change from each base. The step lists every overrun. The profile marks an overrun as worse only if the file grew against every base.
+
+### Stage the build results
+
+Start from a clean checkout. Use a trusted build to stage its final files under `$(git rev-parse --absolute-git-dir)/harness/builds`. In that folder, put each file at `<commit>/<place>`. Use full commit IDs. The first path component of `place` is the target. Use letters, digits, periods, underscores, plus signs and hyphens in the path components. The checker skips links and empty files.
+
+Write `sizes.json` in the same folder after staging the files. Publish that manifest in one rename and leave the files in place during verification. Replace `HEAD_ID` and `BASE_ID` below with the actual IDs. List every best merge base in ascending ID order. Use the same target, compiler, version, options, format and kind for each revision. Use `stripped` for a stripped executable and `package` for a final package.
+
+```json
+{
+  "format": 1,
+  "complete": true,
+  "head": "HEAD_ID",
+  "bases": ["BASE_ID"],
+  "artifacts": [
+    {
+      "revision": "HEAD_ID", "item": "linux/app.zip", "bytes": 5000001,
+      "settings": {
+        "target": "linux", "compiler": "rustc", "version": "1.100.0",
+        "options": ["-O"], "format": "zip", "kind": "package"
+      }
+    },
+    {
+      "revision": "BASE_ID", "item": "linux/app.zip", "bytes": 4999000,
+      "settings": {
+        "target": "linux", "compiler": "rustc", "version": "1.100.0",
+        "options": ["-O"], "format": "zip", "kind": "package"
+      }
+    }
+  ]
+}
+```
+
+The runner checks each file's size against the manifest and compares the recorded settings. It trusts the build to report the settings accurately, identify the files and strip the executable. It cannot detect a replacement of the same size or prove how a package was built. A missing file, mismatched build or changed checkout leaves a comparison open.
+
+### Run the size check
+
+Add the following scheduled step to `harness/gates.toml`. Choose an unused measure ID and use it in both entries.
+
+```toml
+[[scheduled]]
+id = "builds"
+program = "harness"
+args = ["adapter", "builds"]
+parser = "facts"
+report_only = true
+timeout_s = 60
+measure = "QM-61.builds"
+```
+
+Add the matching row to `harness/quality.toml`.
+
+```toml
+[[row]]
+qm = "QM-61.builds"
+step = "builds"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "at or below the declared byte budget"
+direction = "down"
+tool = "harness"
+```
+
+Run `harness verify builds` to see overruns. Run `harness verify builds measures` for a profile with all sizes. The ordinary local command leaves this step out.

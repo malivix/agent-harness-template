@@ -1,0 +1,1 @@
+- compare-shipping-sizes: **Proposed.** Compare final package sizes per target against byte limits already present at all best merge bases. Trust a separate build to identify its products and settings. Check the sizes locally, report overruns and show growth separately against every base. Keep missing or incompatible builds open.

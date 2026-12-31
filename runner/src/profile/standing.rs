@@ -52,7 +52,10 @@ pub(super) fn findings<'a>(
 }
 
 fn is_counted(row: &Row, judged: &Judged, finding: &Finding) -> bool {
-    if row.text.has_own_limit || judged.level >= Level::Medium {
+    // A package size is compared only to an explicit project budget.
+    // It is an individual artifact even though it has no source file.
+    let budget = row.unit.0 == "builds" && row.text.limit.kind == LimitKind::Declared;
+    if budget || row.text.has_own_limit || judged.level >= Level::Medium {
         return false;
     }
     let of_project = row.text.claim == Claim::Value && finding.place.path.is_none();

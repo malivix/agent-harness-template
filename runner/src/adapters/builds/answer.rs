@@ -1,0 +1,142 @@
+//! Answer one item for each declared budget. Only the runner sees the limit.
+use super::{
+    Adapter, Builds, Evidence, EvidenceFact, HarnessError, LeftOut, Path, ROW, Reason, Records,
+    Request, Room, Sizes, directory, load, project_root,
+};
+use crate::git;
+
+fn example(root: &Path) -> Result<Records, Reason> {
+    load(&root.join("example"), "head", &["base".into()])
+}
+pub(super) fn data(request: &Request) -> Result<Records, Reason> {
+    let root = project_root(request);
+    if request.tree.is_empty() && root == Path::new(&request.folder) {
+        return example(root);
+    }
+    if !git::is_checkout_root(root).unwrap_or(false) {
+        return Err(Reason::OtherTree);
+    }
+    let (Some(head), true) = git::head_and_clean(root).map_err(|_error| Reason::Unreadable)? else {
+        return Err(Reason::OtherTree);
+    };
+    if request.tree != head {
+        return Err(Reason::OtherTree);
+    }
+    let folder = git::own_dir(root)
+        .map_err(|_error| Reason::Unreadable)?
+        .join("harness");
+    directory(&folder)?;
+    load(&folder.join("builds"), &head, &request.bases)
+}
+fn fact(item: &str, name: &str, (now, before): &Sizes) -> Result<EvidenceFact, Reason> {
+    let number = |n: &u64| {
+        n.to_string()
+            .parse::<f64>()
+            .map_err(|_error| Reason::UnknownForm)
+    };
+    let Some((base, more)) = before.split_first() else {
+        return Err(Reason::NoBaseReport);
+    };
+    let text = (!more.is_empty()).then(|| {
+        before
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    Ok(EvidenceFact {
+        item: item.into(),
+        row: ROW.into(),
+        name: Some(name.into()),
+        value: number(now)?,
+        base: if more.is_empty() {
+            Some(number(base)?)
+        } else {
+            None
+        },
+        unit: Some("bytes".into()),
+        text,
+        tries: None,
+        path: None,
+        line: None,
+    })
+}
+fn response(records: &Result<Records, Reason>, name: &str) -> Result<EvidenceFact, Reason> {
+    let input = records.as_ref().map_err(|reason| *reason)?;
+    let sizes = input
+        .get(name)
+        .ok_or(Reason::ItemLeftOut)?
+        .as_ref()
+        .map_err(|why| *why)?;
+    fact(name, name, sizes)
+}
+impl Adapter for Builds {
+    fn name(&self) -> &'static str {
+        "builds"
+    }
+    fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
+        let records = data(request);
+        let mut answer = Evidence::begin(request, "artifacts", "1");
+        let done = answer.done.entry(ROW.to_owned()).or_default();
+        for name in request.items.get(ROW).into_iter().flatten() {
+            match response(&records, name) {
+                Ok(result) => {
+                    done.push(name.clone());
+                    answer.facts.push(result);
+                }
+                Err(why) => answer.left_out.push(LeftOut::new(ROW, name, why)),
+            }
+        }
+        let root = Path::new(&request.folder);
+        for probe in request.probes.iter().filter(|p| p.row == ROW) {
+            if let Ok(artifacts) = example(&root.join(&probe.folder)) {
+                let facts = artifacts
+                    .iter()
+                    .filter_map(|(name, sizes)| fact(&probe.id, name, sizes.as_ref().ok()?).ok())
+                    .collect();
+                answer.probe_facts.insert(probe.id.clone(), facts);
+            }
+        }
+        Ok(answer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_previous_sizes_survive_the_checked_wire() {
+        for n in 2..=4 {
+            let key = "mac/app.zip";
+            let request = Request {
+                adapter: "builds".into(),
+                rows: vec![ROW.into()],
+                items: [(ROW.into(), vec![key.into()])].into(),
+                bases: (0..n).map(|i| format!("base{i}")).collect(),
+                ..Request::default()
+            };
+            let mut answer = Evidence::begin(&request, "artifacts", "1");
+            answer.done.insert(ROW.into(), vec![key.into()]);
+            let before = [7, 3, 5, 8][..n].to_vec();
+            answer
+                .facts
+                .push(fact(key, key, &(10, before.clone())).unwrap());
+            let data = answer.checked(&request, &[]);
+            assert_eq!(data.facts.len(), 1);
+            let record = &data.facts[0];
+            assert_eq!(record.base, None);
+            let expected = before
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(record.text.as_deref(), Some(expected.as_str()));
+        }
+    }
+
+    #[test]
+    fn a_missing_base_keeps_its_reason() {
+        let missing = LeftOut::new(ROW, "linux/app.zip", Reason::NoBaseReport);
+        assert_eq!(missing.reason(), Reason::NoBaseReport);
+    }
+}

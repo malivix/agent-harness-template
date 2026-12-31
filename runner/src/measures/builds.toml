@@ -9,7 +9,7 @@ level = "weak"
 limit = { kind = "declared" }
 run = "ci"
 languages = ["rust", "go", "typescript"]
-facts = ["evidence", "declared"]
+facts = ["evidence", "declared", "base"]
 trust = "exact: for the same compiler and flags"
 computes = "Stat the stripped release file or package at base and head with the same tools and compare with the budget; O(1) after two builds."
 threshold = "the project's own budget"

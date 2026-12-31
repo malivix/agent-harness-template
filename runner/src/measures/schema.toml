@@ -8,10 +8,10 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
-trust = "approximate: rules are for PostgreSQL first; table size only if declared; migrations written in code are unread"
+facts = ["formats", "declared", "base", "evidence"]
+trust = "approximate: selected PostgreSQL 12–18 operations on an existing table, without table statistics or migrations written in code"
 computes = "Tokenise changed migration statements, map statement form to lock mode and rewrite for the declared database version, ignore tables created in the same change, check lock_timeout; O(statements)."
 threshold = "0 new"
 unknown_when = "nothing declared; SQL built at run time"

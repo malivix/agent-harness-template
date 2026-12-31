@@ -70,7 +70,8 @@ fn a_row_knows_its_unit_and_its_facts() {
 }
 
 /// Independent planted faults that met the medium rule in December 2026.
-const PLANTED: [&str; 8] = [
+const PLANTED: [&str; 9] = [
+    "blocking-migration",
     "broken-watch",
     "dead-document-references",
     "environment-differences",

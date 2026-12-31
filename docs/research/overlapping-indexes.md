@@ -35,6 +35,18 @@ Another author supplied three faults and three similar controls for each of four
 
 These four checks remain weak. They cannot establish actual query cost, the contents of a column, or whether the application uses the named protection at runtime.
 
+## Can a migration delay other requests?
+
+Two independent authors supplied separate sets of PostgreSQL 16 migrations. Each set contained ten changes expected to block other work and twenty similar controls. We compared the new statements with the earlier history on Linux and Apple silicon. The outputs agreed. As with the index comparison, each example counts once across the systems.
+
+| Set | Faults found | Controls clear | Unknown |
+| --- | ---: | ---: | ---: |
+| First attempt | 6 | 12 | 12 |
+| Fresh examples after changes | 10 | 20 | 0 |
+| Replay of first set | 10 | 20 | 0 |
+
+The first reader left some type changes, checks, defaults, qualified references and simple queries unresolved. The revision tracks column types and distinguishes immediate validation from deferred validation. The fresh set supports medium confidence for the [supported statements](../guide/project-settings.md#check-whether-a-migration-can-delay-other-requests). We used source text alone. We did not measure lock duration on a running PostgreSQL server or estimate the cost on a particular table.
+
 ## Work limit
 
 An earlier estimate charged a column rename for every table. Doubling a synthetic history from 100 to 200 independent tables roughly quadrupled the estimate. The runner now charges for the statement and the affected indexes. A regression test checks growth and verifies that a small budget interrupts the comparison.

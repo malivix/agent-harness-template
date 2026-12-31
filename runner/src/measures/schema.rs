@@ -12,6 +12,9 @@ use crate::formats::{Formats, SqlFinding, SqlStatement, overlaps};
 mod coordination;
 #[cfg(test)]
 mod coordination_tests;
+#[cfg(test)]
+mod lock_tests;
+mod locks;
 mod lookup;
 #[cfg(test)]
 mod lookup_tests;
@@ -38,7 +41,7 @@ impl Unit for Schema {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            REDUNDANT | patterns::ROW | privacy::ROW | coordination::ROW | lookup::ROW
+            REDUNDANT | patterns::ROW | privacy::ROW | coordination::ROW | lookup::ROW | locks::ROW
         )
     }
 
@@ -50,6 +53,7 @@ impl Unit for Schema {
         });
         out.answer_due(&[privacy::ROW], |rows| privacy::answer(view, rows));
         out.answer_due(&[lookup::ROW], |rows| lookup::answer(view, rows));
+        out.answer_due(&[locks::ROW], |rows| locks::answer(view, rows));
         out.answer_due(&[coordination::ROW], |rows| {
             coordination::answer(view, rows)
         });
@@ -160,6 +164,12 @@ impl<'a> Inputs<'a> {
         db: &Database,
         inspect: &impl Fn(&Database, &[&SqlStatement], &[&SqlStatement]) -> Checked<T>,
     ) -> Result<(u64, Vec<SqlFinding<T>>), Gap> {
+        let statements = self.ordered(db)?;
+        let path = Path::new(&db.migrations);
+        inspect(db, &statements, &self.queries).map_err(|why| Gap::file(&path.into(), why))
+    }
+
+    fn ordered(&self, db: &Database) -> Result<Vec<&'a SqlStatement>, Gap> {
         let path = Path::new(&db.migrations);
         if db.dialect != "postgresql" {
             return Err(Gap::whole(Reason::UnknownForm));
@@ -185,7 +195,7 @@ impl<'a> Inputs<'a> {
         if let Some(gap) = &self.query_gap {
             return Err(gap.clone());
         }
-        inspect(db, &statements, &self.queries).map_err(|why| Gap::file(&path.into(), why))
+        Ok(statements)
     }
 }
 
@@ -196,6 +206,43 @@ fn compare<T: Ord>(
     out: &mut Answers<'_>,
     row: MeasureId,
     inspect: impl Fn(&Database, &[&SqlStatement], &[&SqlStatement]) -> Checked<T>,
+) -> Result<(), Reason> {
+    each_database(view, out, row, |db, head, bases, out| {
+        let (examined, found) = head.read(db, &inspect)?;
+        out.looked(row, examined);
+        if found.is_empty() {
+            return Ok(());
+        }
+        let previous: Vec<_> = bases
+            .iter()
+            .map(|b| {
+                b.read(db, &inspect).map(|(_, hits)| {
+                    hits.into_iter()
+                        .map(|hit| hit.identity)
+                        .collect::<BTreeSet<_>>()
+                })
+            })
+            .collect();
+        for hit in found {
+            let mut finding = Finding::new(hit.place, &hit.message);
+            finding.at_base = previous
+                .iter()
+                .map(|b| match b {
+                    Ok(known) => BaseMatch::from(known.contains(&hit.identity)),
+                    Err(gap) => BaseMatch::NotKnown(gap.clone()),
+                })
+                .collect();
+            out.finding(row, finding);
+        }
+        Ok(())
+    })
+}
+
+fn each_database(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+    mut visit: impl FnMut(&Database, &Inputs<'_>, &[Inputs<'_>], &mut Answers<'_>) -> Result<(), Gap>,
 ) -> Result<(), Reason> {
     let dbs = &view.declared()?.databases;
     if dbs.is_empty() {
@@ -221,37 +268,8 @@ fn compare<T: Ord>(
             out.unknown(row, Gap::whole(Reason::UnknownForm));
             continue;
         }
-        let (examined, found) = match head.read(db, &inspect) {
-            Ok(known) => known,
-            Err(gap) => {
-                out.unknown(row, gap);
-                continue;
-            }
-        };
-        out.looked(row, examined);
-        if found.is_empty() {
-            continue;
-        }
-        let previous: Vec<_> = bases
-            .iter()
-            .map(|b| {
-                b.read(db, &inspect).map(|(_, hits)| {
-                    hits.into_iter()
-                        .map(|hit| hit.identity)
-                        .collect::<BTreeSet<_>>()
-                })
-            })
-            .collect();
-        for hit in found {
-            let mut finding = Finding::new(hit.place, &hit.message);
-            finding.at_base = previous
-                .iter()
-                .map(|b| match b {
-                    Ok(known) => BaseMatch::from(known.contains(&hit.identity)),
-                    Err(gap) => BaseMatch::NotKnown(gap.clone()),
-                })
-                .collect();
-            out.finding(row, finding);
+        if let Err(gap) = visit(db, &head, &bases, out) {
+            out.unknown(row, gap);
         }
     }
     Ok(())

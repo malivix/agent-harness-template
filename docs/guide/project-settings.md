@@ -254,6 +254,18 @@ The profile points out overlapping nonunique indexes. For example, an index on `
 
 The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
 
+## Check whether a migration can delay other requests
+
+Declare the PostgreSQL major version with the database and append numbered migrations to the existing history. Run `harness verify measures`. The check compares the new statements with all merge bases and leaves edited history open. It supports a subset of PostgreSQL 12 through 18. It reads no database statistics.
+
+An ordinary index build on an existing table can make writers wait. The check distinguishes a concurrent build and a table first created in the change. It also reports selected `ALTER TABLE` statements that can make readers and writers wait, with an estimate of whether they require a scan or rewrite. It cannot say how long an operation will take. See [PostgreSQL table locks](https://www.postgresql.org/docs/16/explicit-locking.html) and [changes to tables](https://www.postgresql.org/docs/16/sql-altertable.html).
+
+The check starts each file without assuming a timeout. It recognizes simple positive `lock_timeout` values and clears a transaction-local value at commit. A limit can bound the wait for a lock. A scan or rewrite can still take time after the lock is acquired. See [PostgreSQL timeouts](https://www.postgresql.org/docs/16/runtime-config-client.html) and [transaction settings](https://www.postgresql.org/docs/16/sql-set.html).
+
+Use the standard `public` schema for unqualified names. The check tracks integer width changes, [serial column types](https://www.postgresql.org/docs/16/datatype-numeric.html), common defaults and simple constraints. It treats an immediate check differently from one added with `NOT VALID`. It can overestimate a scan when an existing check already proves the column has no nulls. Unsupported operations and unrecognized column types in additions leave the comparison open.
+
+If a completed lint report includes `require-concurrent-index-creation` for the same file and line, the profile credits it beside the finding. The runner does not start a linter for this check.
+
 ## Check filters, joins and foreign keys
 
 With one declared PostgreSQL database, `harness verify measures` compares simple `SELECT` queries in other SQL files with the final state of the migrations. It checks each side of an inner join, direct equality and range filters, and the child column of an inline `REFERENCES` clause.

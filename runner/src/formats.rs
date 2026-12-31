@@ -17,6 +17,7 @@ mod rows;
 mod settings;
 mod side;
 mod sql;
+pub(crate) use sql::migration_locks;
 pub(crate) use sql::{
     SqlFinding, declared_query, membership, overlaps, query_patterns, schema_columns, unindexed,
 };

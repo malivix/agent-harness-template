@@ -13,6 +13,8 @@ mod columns;
 use columns::FieldId;
 pub(crate) use columns::schema_columns;
 mod index;
+mod locks;
+pub(crate) use locks::migration_locks;
 mod lookup;
 pub(crate) use lookup::unindexed;
 mod overlap;

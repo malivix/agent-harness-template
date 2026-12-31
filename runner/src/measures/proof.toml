@@ -77,3 +77,10 @@ level = "medium"
 experiment = "X6"
 shown = "10 of 10 faults found, 0 of 20 false"
 date = "2026-12-31"
+
+# The independent repeat on both hosts. See docs/research/overlapping-indexes.md.
+[blocking-migration]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"

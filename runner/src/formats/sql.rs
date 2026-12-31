@@ -13,6 +13,7 @@
 mod clause;
 mod define;
 mod lexer;
+pub(crate) use state::migration_locks;
 mod names;
 mod patterns;
 pub(crate) use patterns::query_patterns;

@@ -122,25 +122,7 @@ fn product_file<'a>(
     Ok((file.class == PathClass::Product).then_some(file))
 }
 
-/// Only facts about items an adapter finished can corroborate a source finding.
-fn completed<'a>(
-    view: &View<'a>,
-    adapter: &str,
-    row: &'static str,
-) -> Result<Vec<&'a crate::adapters::EvidenceFact>, Reason> {
-    let Some(report) = view.optional_evidence(adapter)? else {
-        return Ok(Vec::new());
-    };
-    let Some(done) = report.done.get(row) else {
-        return Ok(Vec::new());
-    };
-    view.work().draw((done.len() + report.facts.len()) as u64)?;
-    let done: std::collections::HashSet<_> = done.iter().collect();
-    Ok(report
-        .facts_of(row)
-        .filter(|fact| done.contains(&fact.item))
-        .collect())
-}
+use super::tool_reports::completed;
 
 #[cfg(test)]
 mod tests;

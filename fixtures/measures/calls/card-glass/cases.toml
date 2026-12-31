@@ -1,0 +1,113 @@
+# Twelve helpers and 187 other functions set the 95th percentile at 16.
+
+[rust.fault]
+found = ["lib.rs:1 run = 144"]
+[rust.fault.base]
+"lib.rs" = "fn run() { work001(); work002(); work003(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[rust.fault.files]
+"lib.rs" = "fn run() { work001(); work002(); work003(); work004(); work005(); work006(); work007(); work008(); work009(); work010(); work011(); work012(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[rust.lookalike]
+found = ["lib.rs:1 run = 16"]
+[rust.lookalike.base]
+"lib.rs" = "fn run() { work001(); work002(); work003(); work004(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[rust.lookalike.files]
+"lib.rs" = "fn run() { work001(); work002(); work003(); work004(); work004(); work004(); work004(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[rust.beyond]
+found = ["lib.rs:1 run = 17"]
+[rust.beyond.base]
+"lib.rs" = "fn run(a:i32, b:i32, c:i32, d:i32, e:i32) { work001(); work002(); work003(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[rust.beyond.files]
+"lib.rs" = "fn run(a:i32, b:i32, c:i32, d:i32, e:i32) { work001(); work002(); work003(); work004(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[rust.within]
+found = ["lib.rs:1 run = 16"]
+[rust.within.base]
+"lib.rs" = "fn run() { work001(); work002(); work003(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[rust.within.files]
+"lib.rs" = "fn run() { work001(); work002(); work003(); work004(); }\nfn work@001..012@() {  }\nfn other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[python.fault]
+found = ["sheet.py:1 run = 144"]
+[python.fault.base]
+"sheet.py" = "def run(): work001(); work002(); work003();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+[python.fault.files]
+"sheet.py" = "def run(): work001(); work002(); work003(); work004(); work005(); work006(); work007(); work008(); work009(); work010(); work011(); work012();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+
+[python.lookalike]
+found = ["sheet.py:1 run = 16"]
+[python.lookalike.base]
+"sheet.py" = "def run(): work001(); work002(); work003(); work004();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+[python.lookalike.files]
+"sheet.py" = "def run(): work001(); work002(); work003(); work004(); work004(); work004(); work004();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+
+[python.beyond]
+found = ["sheet.py:1 run = 17"]
+[python.beyond.base]
+"sheet.py" = "def run(a, b, c, d, e): work001(); work002(); work003();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+[python.beyond.files]
+"sheet.py" = "def run(a, b, c, d, e): work001(); work002(); work003(); work004();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+
+[python.within]
+found = ["sheet.py:1 run = 16"]
+[python.within.base]
+"sheet.py" = "def run(): work001(); work002(); work003();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+[python.within.files]
+"sheet.py" = "def run(): work001(); work002(); work003(); work004();\ndef work@001..012@(): pass\ndef other@001..187@(): work001(); work002(); work003(); work004();\n"
+
+[go.fault]
+found = ["sheet.go:2 run = 144"]
+[go.fault.base]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[go.fault.files]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); work004(); work005(); work006(); work007(); work008(); work009(); work010(); work011(); work012(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[go.lookalike]
+found = ["sheet.go:2 run = 16"]
+[go.lookalike.base]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); work004(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[go.lookalike.files]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); work004(); work004(); work004(); work004(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[go.beyond]
+found = ["sheet.go:2 run = 17"]
+[go.beyond.base]
+"sheet.go" = "package sheet\nfunc run(a int, b int, c int, d int, e int) { work001(); work002(); work003(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[go.beyond.files]
+"sheet.go" = "package sheet\nfunc run(a int, b int, c int, d int, e int) { work001(); work002(); work003(); work004(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[go.within]
+found = ["sheet.go:2 run = 16"]
+[go.within.base]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[go.within.files]
+"sheet.go" = "package sheet\nfunc run() { work001(); work002(); work003(); work004(); }\nfunc work@001..012@() {  }\nfunc other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[typescript.fault]
+found = ["sheet.ts:1 run = 144"]
+[typescript.fault.base]
+"sheet.ts" = "function run() { work001(); work002(); work003(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[typescript.fault.files]
+"sheet.ts" = "function run() { work001(); work002(); work003(); work004(); work005(); work006(); work007(); work008(); work009(); work010(); work011(); work012(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[typescript.lookalike]
+found = ["sheet.ts:1 run = 16"]
+[typescript.lookalike.base]
+"sheet.ts" = "function run() { work001(); work002(); work003(); work004(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[typescript.lookalike.files]
+"sheet.ts" = "function run() { work001(); work002(); work003(); work004(); work004(); work004(); work004(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[typescript.beyond]
+found = ["sheet.ts:1 run = 17"]
+[typescript.beyond.base]
+"sheet.ts" = "function run(a:number, b:number, c:number, d:number, e:number) { work001(); work002(); work003(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[typescript.beyond.files]
+"sheet.ts" = "function run(a:number, b:number, c:number, d:number, e:number) { work001(); work002(); work003(); work004(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+
+[typescript.within]
+found = ["sheet.ts:1 run = 16"]
+[typescript.within.base]
+"sheet.ts" = "function run() { work001(); work002(); work003(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"
+[typescript.within.files]
+"sheet.ts" = "function run() { work001(); work002(); work003(); work004(); }\nfunction work@001..012@() {  }\nfunction other@001..187@() { work001(); work002(); work003(); work004(); }\n"

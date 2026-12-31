@@ -1,6 +1,7 @@
 //! Comparisons between declared parameters and the product calls of a function.
 mod again;
 mod arguments;
+mod glass;
 mod options;
 mod parameters;
 mod swap;
@@ -28,14 +29,16 @@ impl Unit for Calls {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row) || row == swap::ROW || row == again::ROW
+        ROWS.contains(&row) || row == swap::ROW || row == again::ROW || row == glass::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-        parameters::read(file, notes)
+        parameters::read(file, notes)?;
+        glass::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
         out.answer_due(&[again::ROW], |rows| again::answer(view, rows));
+        out.answer_due(&[glass::ROW], |rows| glass::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }

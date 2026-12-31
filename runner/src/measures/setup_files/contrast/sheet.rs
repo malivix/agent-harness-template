@@ -183,6 +183,16 @@ fn disabled(selector: &str) -> bool {
     })
 }
 
+// Only bare HTML names are conclusive here. A class named .hr, generated
+// content and a list that also selects text still need the text comparison.
+fn only_breaks(selector: &str) -> bool {
+    selector.split(',').all(|part| {
+        ["hr", "br", "wbr"]
+            .iter()
+            .any(|tag| part.trim().eq_ignore_ascii_case(tag))
+    })
+}
+
 pub(super) fn measure(
     view: &View<'_>,
     path: &Arc<Path>,
@@ -211,7 +221,7 @@ pub(super) fn measure(
                 pair.name,
                 i + 1
             ));
-            text.show(out, place, colors);
+            super::show(out, place, colors, Some(text));
         }
     }
     if !input.changed {
@@ -230,6 +240,7 @@ pub(super) fn measure(
             || variable(paper).is_some()
             || pair.background.and_then(variable).is_some();
         let selected = theme(&rule.selector);
+        let text = (!only_breaks(&rule.selector)).then(|| pair.text());
         for (name, variant) in themes.each() {
             view.work().draw(1)?;
             if selected.map_or(!varies && name != "default", |only| only != name) {
@@ -251,7 +262,7 @@ pub(super) fn measure(
             };
             let place = Place::lines(path, LineRange::one(rule.line))
                 .named(&format!("rule {} ({name})", index + 1));
-            pair.text().show(out, place, colors);
+            super::show(out, place, colors, text);
         }
     }
     Ok(())

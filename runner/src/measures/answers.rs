@@ -141,6 +141,16 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a measurement without applying a category that does not fit it.
+    /// A limit set by the project still applies.
+    pub(super) fn informational_by_default(&mut self, row: MeasureId, place: &Place) {
+        if let Some((due, report)) = self.find(row)
+            && !due.text.has_own_limit
+        {
+            report.informational.insert(place.clone());
+        }
+    }
+
     /// An existing criterion with different lower limits by item category.
     pub(super) fn minimum(&mut self, row: MeasureId, place: &Place, minimum: f64) {
         if let Some((due, report)) = self.find(row)

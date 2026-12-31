@@ -122,6 +122,28 @@ fn fully_opaque_alpha_is_a_color_but_partial_alpha_needs_the_background() {
 }
 
 #[test]
+fn plain_breaks_have_a_color_ratio_but_no_text_to_read() {
+    for selector in ["hr", "br", "wbr", "hr, BR, wbr"] {
+        let j = css(&format!("{selector} {{color:#ccc;background:#ccc}}"));
+        assert_eq!(ratios(&j), [1.]);
+        assert_eq!(j.crossings, [Crossing::NoMark], "{selector}");
+        assert!(matches!(
+            &j.outcome,
+            Outcome::Found { rows, .. }
+                if rows[0].0.text == "Contrast 1 to 1 on a separator or line break."
+        ));
+    }
+}
+
+#[test]
+fn similar_names_and_selectors_that_can_show_text_still_count() {
+    for selector in [".hr", "hr, p", "hr::after", "br span", "wbr-label"] {
+        let j = css(&format!("{selector} {{color:#ccc;background:#ccc}}"));
+        assert_eq!(j.crossings, [Crossing::Beyond], "{selector}");
+    }
+}
+
+#[test]
 fn an_explicit_project_limit_still_applies() {
     use crate::config::measures::{MeasureSettings, RowSetting};
     use crate::measures::Catalog;
@@ -138,19 +160,18 @@ fn an_explicit_project_limit_still_applies() {
         },
     );
     let own = catalog.of_project(&settings, &[]);
-    let case = Case {
-        files: [(
-            CSS.to_owned(),
-            "p {color:#767676;background:white}".to_owned(),
-        )]
-        .into(),
-        base: Some(std::collections::BTreeMap::new()),
-        ..Case::default()
-    };
-    let result = case
-        .judge(own.find(ROW).unwrap(), &super::UNIT, Beside::NOTHING)
-        .unwrap();
-    assert_eq!(result.crossings, [Crossing::Beyond]);
+    for selector in ["p", "hr"] {
+        let style = format!("{selector} {{color:#767676;background:white}}");
+        let case = Case {
+            files: [(CSS.to_owned(), style)].into(),
+            base: Some(std::collections::BTreeMap::new()),
+            ..Case::default()
+        };
+        let result = case
+            .judge(own.find(ROW).unwrap(), &super::UNIT, Beside::NOTHING)
+            .unwrap();
+        assert_eq!(result.crossings, [Crossing::Beyond], "{selector}");
+    }
 }
 
 #[test]

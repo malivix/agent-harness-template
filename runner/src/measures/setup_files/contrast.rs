@@ -27,27 +27,40 @@ impl Text {
         }
     }
 
-    fn show(self, out: &mut Answers<'_>, place: Place, colors: Option<(&str, &str)>) {
-        let Some(ratio) = colors.and_then(|(ink, paper)| color::ratio(ink, paper)) else {
-            out.unresolved_item(ROW, place.gap(Reason::UnknownForm));
-            return;
-        };
+    fn describe(self, out: &mut Answers<'_>, place: &Place, ratio: f64) {
         let level = if self.aaa { "AAA" } else { "AA" };
         let size = if self.large { "large" } else { "normal" };
         let minimum = self.minimum();
         out.explain(
             ROW,
-            &place,
+            place,
             format!("Contrast {ratio} to 1. {level} for {size} text requires {minimum} to 1."),
         );
-        out.minimum(ROW, &place, minimum);
-        out.value(
-            ROW,
-            place,
-            Sides::head(Value::exact(Amount::Number(ratio))),
-            Rests::OnPlace,
-        );
+        out.minimum(ROW, place, minimum);
     }
+}
+
+fn show(out: &mut Answers<'_>, place: Place, colors: Option<(&str, &str)>, text: Option<Text>) {
+    let Some(ratio) = colors.and_then(|(ink, paper)| color::ratio(ink, paper)) else {
+        out.unresolved_item(ROW, place.gap(Reason::UnknownForm));
+        return;
+    };
+    if let Some(criterion) = text {
+        criterion.describe(out, &place, ratio);
+    } else {
+        out.explain(
+            ROW,
+            &place,
+            format!("Contrast {ratio} to 1 on a separator or line break."),
+        );
+        out.informational_by_default(ROW, &place);
+    }
+    out.value(
+        ROW,
+        place,
+        Sides::head(Value::exact(Amount::Number(ratio))),
+        Rests::OnPlace,
+    );
 }
 
 fn declared_json(
@@ -76,11 +89,12 @@ fn declared_json(
             large: pair.large,
             aaa: pair.aaa,
         };
-        text.show(
+        show(
             out,
             place,
             ink.zip(paper)
                 .map(|(a, b)| (a.value.reveal(), b.value.reveal())),
+            Some(text),
         );
     }
 }

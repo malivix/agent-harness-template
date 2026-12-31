@@ -242,7 +242,7 @@ Run `harness verify measures` and open the latest `profile.md`. These checks are
 
 - Workflow advice counts jobs without a time limit, jobs that always continue after errors and common build commands without a recognized cache. A job that calls a reusable workflow has no local steps to inspect. A cache review can miss custom commands.
 - The reference check compares GitHub Actions, Compose files and container build files with the merge bases. Use a full commit for an external action or reusable workflow and a SHA-256 digest for an image. Local actions and previous build stages need no pin. A computed image name can leave its comparison open.
-- Text contrast compares opaque foreground and background colors in the same CSS rule. It checks ordinary and large text separately against [WCAG](https://www.w3.org/TR/WCAG22/#contrast-minimum) before rounding. Check the rendered page separately for inherited colors, images and transparency.
+- Text contrast compares opaque foreground and background colors in the same CSS rule. It checks ordinary and large text separately against [WCAG](https://www.w3.org/TR/WCAG22/#contrast-minimum) before rounding. A rule for just `hr`, `br` or `wbr` elements shows the ratio without a text warning. An explicit project limit still applies. Check the rendered page separately for inherited colors, images and transparency.
 
 For example, `p { color: #777; background: #fff }` falls just short of 4.5 to 1. Changing the foreground to `#767676` clears that threshold. For named colors in a changed file, install the new runner before adding a pair to `harness/declared.toml`.
 

@@ -9,7 +9,7 @@ impl Declared {
     /// there, also when the change edits or removes it. When two bases have different entries for
     /// one thing, both count, so the stricter one does. A limit of a base for all places, `*`, also
     /// holds for a place that the change names itself.
-    pub(super) fn beside(self, bases: &[Self]) -> Self {
+    pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
         let is_for_all = |row: &str| {
             let mut limits = bases.iter().flat_map(|base| &base.limits);

@@ -119,6 +119,16 @@ fn the_branch_is_gone() {
     quiet(&out);
 }
 #[test]
+fn a_new_use_keeps_the_base_expiry_even_if_the_declaration_changes() {
+    let old = declared(EXPIRED);
+    let permanent = declared("permanent=true");
+    let base = [(FILE, old.as_str())];
+    for files in [&[BRANCH, (FILE, permanent.as_str())][..], &[BRANCH]] {
+        let out = judged(ROW, files, Some(&base)).outcome;
+        problem(out, "app.py", 2, "2000-01-02", 1);
+    }
+}
+#[test]
 fn already_expired_at_base() {
     let d = declared(EXPIRED);
     let files = [BRANCH, (FILE, &d)];

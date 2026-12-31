@@ -128,9 +128,16 @@ impl Case {
         };
         let reading = read(&set, &bytes, plan, &limits)?;
         let base_declared = self.base.as_ref().and_then(declared);
-        let declared = declared(&self.files);
-        let base_declared = base_declared.unwrap_or_else(|| Ok(Declared::default()));
-        let base_declared = base_declared.map(|own| [own]);
+        let head = declared(&self.files);
+        let local = head.is_some() || base_declared.is_some();
+        let base_declared = base_declared.transpose().map(|d| [d.unwrap_or_default()]);
+        // A case with its own declarations follows the same precedence as
+        // a checkout, including when the change removes the entire file.
+        let declared = local.then(|| {
+            let head = head.transpose()?.unwrap_or_default();
+            let bases = base_declared.as_ref().map_err(|why| *why)?;
+            Ok(head.beside(bases))
+        });
         let history = self.history();
         let year = self.year();
         let fixes = fixes_of(&case_commit::messages(&self.own, OWN), self.texts());

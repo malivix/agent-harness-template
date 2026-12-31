@@ -29,6 +29,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Name {
     Library,
+    Console,
     Logger,
     Method,
     Factory,
@@ -88,6 +89,10 @@ fn factory(word: &str) -> bool {
     )
 }
 
+fn severity(name: &str) -> bool {
+    matches!(name, "info" | "warn" | "error" | "trace" | "debug")
+}
+
 fn library(language: SourceLanguage, path: &str) -> bool {
     match language {
         SourceLanguage::Rust => matches!(path, "log" | "tracing"),
@@ -97,7 +102,10 @@ fn library(language: SourceLanguage, path: &str) -> bool {
             "log" | "log/slog" | "go.uber.org/zap" | "github.com/sirupsen/logrus"
         ),
         SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
-            matches!(path, "pino" | "winston" | "bunyan" | "log4js")
+            matches!(
+                path,
+                "pino" | "winston" | "bunyan" | "log4js" | "node:console" | "console"
+            )
         }
     }
 }
@@ -126,7 +134,9 @@ fn imports(project: &Project, record: &FileRecord, work: &Work) -> Result<Names,
             if let Some(key) = here {
                 names.insert(
                     key,
-                    if method(last) {
+                    if matches!(root, "console" | "node:console") {
+                        Name::Console
+                    } else if method(last) {
                         Name::Method
                     } else {
                         Name::Library
@@ -136,7 +146,13 @@ fn imports(project: &Project, record: &FileRecord, work: &Work) -> Result<Names,
         }
         for item in brought {
             let original = project.name(item.name);
-            let name = if method(original) {
+            let name = if matches!(root, "console" | "node:console") {
+                if severity(original) {
+                    Name::Method
+                } else {
+                    Name::Console
+                }
+            } else if method(original) {
                 Name::Method
             } else if factory(original) || (root == "pino" && original == "default") {
                 Name::Factory
@@ -205,6 +221,15 @@ impl Loggers {
         }
         if path.len() == 1 {
             return Ok(source == Some(&Name::Method));
+        }
+        let builtin = source.is_none()
+            && root == "console"
+            && matches!(
+                record.language,
+                SourceLanguage::TypeScript | SourceLanguage::JavaScript | SourceLanguage::Script
+            );
+        if builtin || source == Some(&Name::Console) {
+            return Ok(!shadow && path.len() == 2 && severity(name));
         }
         if !method(name) {
             return Ok(false);

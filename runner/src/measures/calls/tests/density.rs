@@ -199,3 +199,43 @@ fn an_explicit_console_import_still_writes_command_output() {
         2,
     );
 }
+
+#[test]
+fn severity_methods_are_different_from_regular_console_output() {
+    expect(
+        &[(
+            "view.ts",
+            "console.info('here'); console.warn('retry');\nconsole.error('failure'); console.log('output');",
+        )],
+        3,
+        2,
+    );
+    expect(
+        &[(
+            "app.ts",
+            "import sink from 'node:console';\nsink.info('ready'); sink.log('output');",
+        )],
+        1,
+        2,
+    );
+    expect(
+        &[(
+            "app.ts",
+            "import { warn as alert, log as write } from 'node:console';\nalert('retry'); write('output');",
+        )],
+        1,
+        2,
+    );
+}
+
+#[test]
+fn a_local_console_is_not_the_builtin_logger() {
+    expect(
+        &[(
+            "view.ts",
+            "function show(console: View) { console.info('help'); }",
+        )],
+        0,
+        1,
+    );
+}

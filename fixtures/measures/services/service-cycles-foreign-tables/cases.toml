@@ -1,0 +1,55 @@
+[rust.fault]
+found = ["harness/declared.toml:1 a cycle = 1", "harness/declared.toml:4 b cycle = 1"]
+[rust.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[rust.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[rust.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a',asynchronous=true}]\n"
+
+[python.fault]
+found = ["harness/declared.toml:1 a cycle = 1", "harness/declared.toml:4 b cycle = 1"]
+[python.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[python.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[python.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a',asynchronous=true}]\n"
+
+[go.fault]
+found = ["harness/declared.toml:1 a cycle = 1", "harness/declared.toml:4 b cycle = 1"]
+[go.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[go.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[go.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a',asynchronous=true}]\n"
+
+[typescript.fault]
+found = ["harness/declared.toml:1 a cycle = 1", "harness/declared.toml:4 b cycle = 1"]
+[typescript.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[typescript.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a',asynchronous=true}]\n"

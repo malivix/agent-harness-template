@@ -1,0 +1,1 @@
+- service-ownership: **Proposed.** Compare waiting cycles by service name and SQL use by reader, owner and unquoted table name. Treat calls as waiting unless declared asynchronous. A removed or reassigned SQL directory leaves the comparison open.

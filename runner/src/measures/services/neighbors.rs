@@ -6,7 +6,7 @@ pub(super) const ROW: MeasureId = MeasureId("service-coupling-indices");
 const LABELS: [&str; 3] = ["incoming", "outgoing", "mutual"];
 
 fn counts(model: &Model, work: &Work) -> Read<Vec<[u64; 3]>> {
-    let graph = model.graph(work)?;
+    let graph = model.graph(work, super::Edges::All)?;
     let mut result = vec![[0, 0, 0]; model.services.len()];
     let mut reverse = vec![Vec::new(); model.services.len()];
     for (from, _) in (0u32..).zip(&model.services) {

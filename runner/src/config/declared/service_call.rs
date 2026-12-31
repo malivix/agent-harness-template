@@ -8,6 +8,9 @@ use serde::Deserialize;
 pub struct ServiceCall {
     /// The other service.
     pub to: String,
+    /// A message sent without waiting for the recipient to return.
+    #[serde(default)]
+    pub asynchronous: bool,
     /// How long it waits.
     pub timeout_ms: Option<u64>,
     /// How often it tries, with the first time.

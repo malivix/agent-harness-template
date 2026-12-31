@@ -381,6 +381,10 @@ impl Walk<'_, '_, '_> {
                 self.steps.bump();
                 self.expect(Next::Word)?;
             }
+            // INSERT takes a target directly. Only SELECT INTO has modifiers.
+            "insert" if self.steps.eat(&["insert", "into"]) => {
+                self.turn(Clause::Into)?;
+            }
             "asc" | "desc" | "delete" | "insert" | "lateral" | "only" | "without" => {
                 self.steps.bump();
             }
@@ -394,8 +398,11 @@ impl Walk<'_, '_, '_> {
             }
             "into" => {
                 self.steps.bump();
-                self.steps
-                    .eat_any(&["temp", "temporary", "unlogged", "table"]);
+                // A qualifier such as temp.items starts with a name.
+                if !self.steps.is_sign(1, ".") {
+                    self.steps
+                        .eat_any(&["temp", "temporary", "unlogged", "table"]);
+                }
                 self.turn(Clause::Into)?;
             }
             "update" if expects => {

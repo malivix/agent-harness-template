@@ -8,7 +8,9 @@ use crate::engine::{
 };
 use std::{collections::HashMap, path::Path, sync::Arc};
 
+mod cycles;
 mod neighbors;
+mod ownership;
 #[cfg(test)]
 mod tests;
 
@@ -21,15 +23,22 @@ impl Unit for Services {
         UnitName("services")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == neighbors::ROW
+        matches!(row, neighbors::ROW | cycles::ROW)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[neighbors::ROW], |a| neighbors::answer(view, a));
+        out.answer_due(&[cycles::ROW], |a| view.remaining(|v| cycles::answer(v, a)));
         Ok(())
     }
 }
 
 type Read<T> = Result<T, Reason>;
+
+#[derive(Clone, Copy)]
+enum Edges {
+    All,
+    Waiting,
+}
 
 #[derive(serde::Deserialize)]
 struct Source {
@@ -103,12 +112,15 @@ impl Model {
         Place::lines(&self.path, LineRange::one(self.lines[id as usize]))
             .named(&format!("{name} {label}"))
     }
-    fn graph(&self, work: &Work) -> Read<Graph> {
+    fn graph(&self, work: &Work, edges_to_read: Edges) -> Read<Graph> {
         let count = u32::try_from(self.services.len()).map_err(|_size| Reason::TooLarge)?;
         let mut edges = Vec::new();
         for (i, s) in (0u32..).zip(&self.services) {
             work.draw(1 + s.calls.len() as u64)?;
             for call in &s.calls {
+                if matches!(edges_to_read, Edges::Waiting) && call.asynchronous {
+                    continue;
+                }
                 let &dest = self.by_name.get(&call.to).ok_or(Reason::UnknownForm)?;
                 if i != dest {
                     edges.push((i, dest));

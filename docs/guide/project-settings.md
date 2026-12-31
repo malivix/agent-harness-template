@@ -1293,3 +1293,11 @@ name = "catalog"
 With `harness verify measures` the profile shows three counts per service. Here orders receives calls from one neighbor, calls two and exchanges calls with one. Optional calls count. Repeated calls and calls within one service add nothing. The comparison uses the service name at each revision. A renamed service has no earlier count under its new name.
 
 The model covers only declared calls. A missing destination or a duplicate service name leaves the counts unknown.
+
+### Waiting calls and SQL ownership
+
+A call waits for a response unless it sets `asynchronous = true`. In the example above, orders and stock can wait on each other. If stock sends a message and continues, write `calls = [{ to = "orders", asynchronous = true }]` instead. Both services still count as neighbors. An optional call that waits can still take part in a cycle.
+
+To check table ownership, add `sql_root` to each service that creates or uses tables. Give each a separate directory relative to the project root, such as `sql_root = "db/stock"`. Include both the table definitions and queries in the indexed files. A simple `CREATE TABLE stock.items` in that directory identifies the owner. A query in another service's directory that reads or writes `stock.items` appears at its first use. The check compares unquoted names including the schema. It does not resolve a database search path.
+
+The check reads static `.sql` files. Overlapping directories, missing files, unsupported definitions, uncertain owners and changes to existing directory assignments leave a gap in the report. With no SQL directories on either side, only waiting calls are checked. Neither check connects to a service.

@@ -10,6 +10,8 @@ use super::ServiceCall;
 pub struct Service {
     /// Its name.
     pub name: String,
+    /// Project-relative directory of this service's SQL files.
+    pub sql_root: Option<String>,
     /// The promised share of answered calls, below 1.
     pub availability: Option<f64>,
     /// The services that it calls.

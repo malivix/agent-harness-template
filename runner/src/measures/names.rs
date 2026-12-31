@@ -4,6 +4,7 @@ mod claims;
 mod definitions;
 mod documents;
 mod mentions;
+mod reach;
 mod stale;
 mod visibility;
 
@@ -32,7 +33,9 @@ impl Unit for Names {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        visibility::ROWS.contains(&row) || ROWS.iter().any(|&(id, _)| id == row)
+        reach::ROWS.contains(&row)
+            || visibility::ROWS.contains(&row)
+            || ROWS.iter().any(|&(id, _)| id == row)
     }
 
     fn read(
@@ -40,7 +43,8 @@ impl Unit for Names {
         file: &crate::engine::facts::FileText<'_>,
         notes: &mut crate::engine::Notes<'_>,
     ) -> Result<(), Reason> {
-        definitions::note(file, notes)
+        definitions::note(file, notes)?;
+        reach::note(file, notes)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -48,6 +52,13 @@ impl Unit for Names {
             if out.is_due(row)
                 && let Err(reason) = answer(view, out)
             {
+                out.unknown(row, Gap::whole(reason));
+            }
+        }
+        if reach::ROWS.iter().any(|&row| out.is_due(row))
+            && let Err(reason) = reach::answer(view, out)
+        {
+            for row in reach::ROWS {
                 out.unknown(row, Gap::whole(reason));
             }
         }

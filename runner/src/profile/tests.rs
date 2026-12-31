@@ -60,6 +60,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         level,
         outcome,
         crossings: vec![Crossing::Beyond; count],
+        test_only: Vec::new(),
     }
 }
 
@@ -773,4 +774,36 @@ fn the_tables_hold_only_what_says_something() {
         "{page}"
     );
     assert!(!page.contains("| Databases |"), "{page}");
+}
+
+#[test]
+fn helpers_used_only_by_tests_stand_apart_from_unused_code() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("unused-code").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let code = "fn seed() {}\nfn clean() {}\npub fn run() { clean(); }\n#[test]\nfn smoke() { seed(); clean(); }";
+    let case = Case {
+        base: Some(std::collections::BTreeMap::new()),
+        files: [("lib.rs".to_owned(), code.to_owned())]
+            .into_iter()
+            .collect(),
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["test_only"],
+        serde_json::json!([{"path":"lib.rs","lines":[1,1],"item":"seed"}])
+    );
 }

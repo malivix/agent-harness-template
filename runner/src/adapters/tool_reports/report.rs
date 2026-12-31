@@ -52,6 +52,9 @@ impl Form {
 /// True when the adapter of `row` can read a report with the ending of `path`. A row is asked only
 /// about those: a report in another form says nothing about it.
 pub(crate) fn can_read(row: &str, path: &str) -> bool {
+    if row == "type-and-lint-findings" && super::unused::tool(Path::new(path)).is_some() {
+        return true;
+    }
     let wanted: &[Form] = match row {
         "type-coverage"
         | "live-mutants-changed-lines"
@@ -86,6 +89,7 @@ pub(crate) fn base_of(path: &Path) -> PathBuf {
 #[derive(Debug)]
 pub(in super::super) struct Report {
     pub(in super::super) form: Form,
+    pub(super) tool: Option<&'static str>,
     pub(in super::super) text: String,
 }
 
@@ -327,7 +331,11 @@ fn joined(
 fn load(path: &Path) -> Result<Report, Reason> {
     let form = Form::of(path).ok_or(Reason::UnknownForm)?;
     let text = text_of(path)?;
-    Ok(Report { form, text })
+    Ok(Report {
+        form,
+        text,
+        tool: super::unused::tool(path),
+    })
 }
 
 /// The text of a report.

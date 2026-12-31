@@ -80,7 +80,9 @@ const CASES: &[(&str, Rows)] = &[
         "dead-document-references",
         "definitions-to-open",
         "doors-opened-unused",
+        "orphans-of-change",
         "stale-names-in-documents",
+        "unused-code",
         "visibility-wider-than-use"),
     cases!("overlay":
         "fix-red-green",

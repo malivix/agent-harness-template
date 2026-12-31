@@ -474,3 +474,5 @@ fn a_coverage_report_goes_to_the_rows_about_coverage_only() {
     }
     assert!(!super::can_read("crap", "out/lint.sarif"));
 }
+
+mod unused;

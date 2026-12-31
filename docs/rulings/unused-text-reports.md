@@ -1,0 +1,1 @@
+- unused-text-reports: **Proposed.** Recognize reports by their declared file endings. Accept only complete lines of supported diagnostics. Keep the name, rule and location. An empty text report gives no evidence that the tool examined a file.

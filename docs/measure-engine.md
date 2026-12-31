@@ -260,6 +260,17 @@ The step names the adapter as its last argument, and in `reports` what an adapte
 
 **A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
 
+**Unused names and lost callers.** The scheduled profile separates new code that no entry point reaches from code that lost its last caller in the change. It treats mutually recursive functions as one group when a call disappears. The JSON profile lists helpers reached only by tests under `test_only` on `unused-code`. Registrations, dynamic calls and users in other packages can be hard to see. These estimates stay weak.
+
+The source comparison works without installing tools. A project that already writes a report can list it in the `reports` of its `tool_reports` step. A matching diagnosis is included with the finding. The following text formats accept complete lines of unused-name diagnostics only. A tool that writes no lines gives no evidence of what it checked. Use SARIF for mixed diagnostics.
+
+| Report ending | Supported output |
+| --- | --- |
+| `.vulture.txt` | Vulture unused names with a confidence percentage |
+| `.tsc.txt` | TypeScript TS6133 from `tsc --pretty false` in English |
+| `.deadcode.txt` | Go deadcode unreachable functions |
+| `.sarif` | A single unused-name diagnosis at an unambiguous declaration, including Rust `dead_code` |
+
 **Code outside of functions counts for coverage too.** Python and TypeScript run it when they load a file. A changed statement there that no report knows is unknown. No report tells what the CRAP score was at the merge base, so only a new function can be marked as worse.
 
 **A killed run leaves its room.** The next run removes it when its lock is open and it is older than a day. A room without a lock file stays.

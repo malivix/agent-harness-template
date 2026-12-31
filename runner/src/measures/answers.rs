@@ -77,6 +77,13 @@ impl<'a> Answers<'a> {
         });
     }
 
+    /// A helper kept alive by tests, separate from the unused names.
+    pub(super) fn test_only(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.test_only.push(place);
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

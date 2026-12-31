@@ -101,6 +101,14 @@ impl NameUses {
         &self.by_name
     }
 
+    /// Whether a use of the name could refer to this item or another with the same spelling.
+    pub(crate) fn has_shared_user(&self, item: RowRef) -> bool {
+        self.items.number(item).is_some_and(|number| {
+            self.groups_of(number)
+                .any(|group| !self.by_name.of(group).is_empty())
+        })
+    }
+
     /// How sure the uses of all items are. A name that can mean several items counts once.
     #[must_use]
     pub fn count(&self) -> LinkCount {
@@ -122,7 +130,7 @@ impl NameUses {
     }
 
     /// The numbers of the items.
-    pub(super) fn items(&self) -> &RowIndex {
+    pub(crate) fn items(&self) -> &RowIndex {
         &self.items
     }
 

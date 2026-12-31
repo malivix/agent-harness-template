@@ -42,6 +42,13 @@ pub(super) fn read(root: &Node<'_>, mut into: Manifest) -> Result<Manifest, Reas
     for (_, group) in root.fields_at(&["tool", "poetry", "group"]) {
         add_poetry(group.fields_at(&["dependencies"]), tests, &mut into);
     }
+    for path in [["project", "scripts"], ["project", "gui-scripts"]] {
+        handlers(root.fields_at(&path), &mut into);
+    }
+    for (_, group) in root.fields_at(&["project", "entry-points"]) {
+        handlers(group.fields_at(&[]), &mut into);
+    }
+    handlers(root.fields_at(&["tool", "poetry", "scripts"]), &mut into);
     into.source_folders = source_folders(root);
     Ok(into)
 }
@@ -152,4 +159,19 @@ fn source_folders(root: &Node<'_>) -> Vec<String> {
     );
     found.extend(all_of(&["pytest", "ini_options", "pythonpath"]));
     found
+}
+
+/// Keep only identifiers from a reference such as `package.module:app.start`.
+fn handlers(entries: &[(std::borrow::Cow<'_, str>, Node<'_>)], into: &mut Manifest) {
+    for (_, entry) in entries {
+        let Some((_, target)) = entry.text().and_then(|text| text.split_once(':')) else {
+            continue;
+        };
+        let target = target.split('[').next().unwrap_or_default().trim();
+        for name in target.split('.') {
+            if !name.is_empty() && name.chars().all(|c| c == '_' || c.is_alphanumeric()) {
+                into.handlers.push(name.to_owned());
+            }
+        }
+    }
 }

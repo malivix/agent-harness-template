@@ -228,7 +228,10 @@ impl ReadingCell {
     pub fn for_run(&self, when: RunWhen) -> Result<&SharedReading, String> {
         let rows = self.project(when)?.catalog.rows().iter();
         let has_answer = |row: &&Row| {
-            let waits = row.facts.has(FactGroup::Evidence) && !row.facts.has(FactGroup::Fixtures);
+            // Source comparisons can use an existing report without requiring an adapter.
+            let waits = row.facts.has(FactGroup::Evidence)
+                && !row.facts.has(FactGroup::Fixtures)
+                && !matches!(row.id.0, "unused-code" | "orphans-of-change");
             is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
         };
         self.for_rows(&rows.filter(has_answer).collect::<Vec<_>>())

@@ -176,11 +176,15 @@ impl<'a> View<'a> {
     ///
     /// As [`View::bases`], and [`Reason::ToolAbsent`] when no step asks it.
     pub fn evidence(&self, adapter: &str) -> Result<&'a Evidence, Reason> {
-        self.work.need(FactGroup::Evidence)?;
-        let mut all = self.parts.evidence.iter();
-        let found = all.find(|evidence| evidence.adapter == adapter);
+        let found = self.optional_evidence(adapter)?;
         self.work
             .given(&[FactGroup::Evidence], found.ok_or(Reason::ToolAbsent))
+    }
+
+    /// Optional corroboration for a row that also reads the source directly.
+    pub(super) fn optional_evidence(&self, adapter: &str) -> Result<Option<&'a Evidence>, Reason> {
+        self.work.need(FactGroup::Evidence)?;
+        Ok(self.parts.evidence.iter().find(|e| e.adapter == adapter))
     }
 
     /// This run and past runs. A record names the session that wrote it.

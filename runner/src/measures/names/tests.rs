@@ -85,10 +85,17 @@ fn folders_spaces_and_examples_are_not_broken_paths() {
 #[test]
 fn document_comparison_adds_no_work_to_default_verification() {
     let catalog = Catalog::load().unwrap();
-    let row = catalog.find(LINKS).unwrap();
-    assert!(row.is_built());
-    assert_eq!(row.text.run, RunWhen::Schedule);
-    assert!(!catalog.find("unused-code").unwrap().is_built());
+    for id in [
+        LINKS,
+        "unused-code",
+        "orphans-of-change",
+        "definitions-to-open",
+    ] {
+        let row = catalog.find(id).unwrap();
+        assert!(row.is_built());
+        assert_eq!(row.text.run, RunWhen::Schedule);
+    }
+    assert!(!catalog.find("half-finished-move").unwrap().is_built());
 }
 
 const STALE: &str = "stale-names-in-documents";
@@ -341,4 +348,5 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
 }
 
 mod definitions;
+mod reach;
 mod visibility;

@@ -49,7 +49,7 @@ fn narrower(project: &Project, language: SourceLanguage, name: &str) -> Option<N
 
 type Key<'a> = (&'a Path, ItemKind, Option<NameId>, NameId);
 
-fn owner(record: &FileRecord, item: &Item) -> Option<NameId> {
+pub(super) fn owner(record: &FileRecord, item: &Item) -> Option<NameId> {
     record
         .items
         .get(item.owner?.index())

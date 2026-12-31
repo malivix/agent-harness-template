@@ -95,6 +95,20 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
         Outcome::NotHere => (json!({"outcome": "not here"}), None),
     };
     join(&mut all, more);
+    if !judged.test_only.is_empty() {
+        let helpers: Json = judged
+            .test_only
+            .iter()
+            .map(|place| {
+                json!({
+                    "path":place.path.as_deref().map(path_text),
+                    "lines":lines(place.lines),
+                    "item":place.name.as_deref(),
+                })
+            })
+            .collect();
+        join(&mut all, json!({"test_only":helpers}));
+    }
     if let Some(Origin::Stored { oldest }) = origin {
         join(&mut all, json!({"stored_since": oldest}));
     }

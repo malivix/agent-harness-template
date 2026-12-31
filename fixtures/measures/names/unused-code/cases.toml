@@ -1,0 +1,39 @@
+[rust.fault]
+found = ["src/lib.rs:1 turn = 1"]
+[rust.fault.base]
+[rust.fault.files]
+"src/lib.rs" = "fn turn() {}"
+
+[rust.lookalike.base]
+[rust.lookalike.files]
+"src/lib.rs" = "#[test]\nfn turn() {}"
+
+[go.fault]
+found = ["main.go:2 turn = 1"]
+[go.fault.base]
+[go.fault.files]
+"main.go" = "package main\nfunc turn() {}\nfunc main() {}"
+
+[go.lookalike.base]
+[go.lookalike.files]
+"main.go" = "package main\nfunc turn() {}\nfunc main() { turn() }"
+
+[typescript.fault]
+found = ["src/bit.ts:1 turn = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"src/bit.ts" = "function turn() {}"
+
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"src/bit.ts" = "function turn() {} setTimeout(turn, 0);"
+
+[python.fault]
+found = ["bit.py:1 _turn = 1"]
+[python.fault.base]
+[python.fault.files]
+"bit.py" = "def _turn(): pass"
+
+[python.lookalike.base]
+[python.lookalike.files]
+"bit.py" = "@register\ndef _turn(): pass"

@@ -564,6 +564,7 @@ mod tests {
             level,
             outcome: crate::engine::answer::Outcome::NotHere,
             crossings: Vec::new(),
+            test_only: Vec::new(),
         });
         let left = |names: &[&str]| {
             let record = StepRecord {

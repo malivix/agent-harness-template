@@ -103,10 +103,10 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "links", "imports", "settings", "base"]
-trust = "heuristic by names: an item is reported only when its name occurs nowhere else, so it misses many and still fails on reflection, macros and frameworks; compilers are exact inside one unit"
+facts = ["items", "links", "imports", "settings", "base", "change", "evidence"]
+trust = "heuristic: follows references from entry points and tests, keeping possible users. Dynamic calls and registrations can be missed. Matching reports add evidence."
 computes = "Mark from entry points, public roots, tests and configured names over the name graph; unmarked and new = finding, reached only from tests listed apart; O(V+E)."
 threshold = "0 new"
 unknown_when = "doubtful links; unresolved imports"
@@ -122,11 +122,11 @@ looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "items", "imports", "base", "change"]
+facts = ["links", "items", "imports", "settings", "base", "change", "evidence"]
 trust = "heuristic by names: a common name keeps an orphan alive (missed), reflection gives a false alarm"
-computes = "Start from the references that the change removed, items whose users fell to 0 go on a work list, repeat for what they alone used; O(removed references)."
+computes = "Group mutual callers, then follow lost uses from each group that lost its last outside caller. A remaining caller keeps the group alive. O(items + references) per side."
 threshold = "0"
 unknown_when = "doubtful links; unresolved imports"
 fault = "A change that drops the only call of a helper and leaves the helper."

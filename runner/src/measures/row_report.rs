@@ -17,6 +17,8 @@ pub struct RowReport {
     /// An upper bound for each rank when some counts are only lower bounds.
     /// Empty when the unit supplies no second population.
     pub upper_population: Vec<f64>,
+    /// Helpers that tests reach but no product entry point reaches. These are not findings.
+    pub test_only: Vec<Place>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
 }
@@ -30,6 +32,7 @@ impl RowReport {
             population: Vec::new(),
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
+            test_only: Vec::new(),
         }
     }
 }

@@ -1,0 +1,173 @@
+//! Reuse of a current diagnosis alongside the source comparison.
+use super::{Evidence, Fixture, Reason, ask, fault};
+use crate::engine::answer::{Newness, Outcome};
+use crate::measures::{Catalog, UNITS};
+use crate::parsers::facts::{Beside, Case};
+
+const LINT: &str = "type-and-lint-findings";
+const TSC: &str = "core.ts(1,10): error TS6133: 'lost' is declared but its value is never read.\n";
+const VULTURE: &str = "core.py:1: unused function '_lost' (60% confidence)\n";
+
+fn result(row: &str, path: &str, before: &str, head: &str, evidence: &Evidence) -> Outcome {
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(row).unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let files = |text: &str| [(path.to_string(), text.to_string())].into_iter().collect();
+    let case = Case {
+        base: Some(files(before)),
+        files: files(head),
+        ..Case::default()
+    };
+    case.judge(
+        row,
+        unit,
+        Beside {
+            evidence: Some(evidence),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+    .outcome
+}
+
+#[test]
+fn existing_reports_are_matched_to_the_right_definition() {
+    let fixture = Fixture::new("unused_in_existing_reports");
+    let reports = [
+        (
+            "check.vulture.txt",
+            VULTURE,
+            "core.py",
+            "def _lost(): pass",
+            "vulture",
+        ),
+        (
+            "check.tsc.txt",
+            TSC,
+            "core.ts",
+            "function lost() {}",
+            "TS6133",
+        ),
+        (
+            "check.deadcode.txt",
+            "core.go:2:6: unreachable func: lost\n",
+            "core.go",
+            "package main\nfunc lost() {}",
+            "deadcode",
+        ),
+        (
+            "check.sarif",
+            r#"{"runs":[{"tool":{"driver":{"name":"clippy"}},"results":[{"ruleId":"dead_code","message":{"text":"unused function"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"lib.rs"},"region":{"startLine":1}}}]}]}]}"#,
+            "lib.rs",
+            "fn lost() {}",
+            "dead_code",
+        ),
+    ];
+    for (name, text, path, code, rule) in reports {
+        assert!(super::super::can_read(LINT, name), "{name}");
+        fixture.write(name, text);
+        let evidence = ask(&fixture, "tool_reports", LINT, &[&format!("report:{name}")]);
+        assert_eq!(evidence.left_out, []);
+        let answer = result(
+            "unused-code",
+            path,
+            if path == "core.go" {
+                "package main"
+            } else {
+                ""
+            },
+            code,
+            &evidence,
+        );
+        let Outcome::Found { rows, .. } = answer else {
+            panic!("{answer:?}")
+        };
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, Newness::New);
+        assert!(rows[0].0.text.contains(rule), "{rows:?}");
+    }
+}
+
+#[test]
+fn an_orphan_needs_a_former_caller_even_when_the_report_names_it() {
+    let fixture = Fixture::new("lost_in_report");
+    fixture.write("read.tsc.txt", TSC);
+    let evidence = ask(&fixture, "tool_reports", LINT, &["report:read.tsc.txt"]);
+    let head = "function lost() {}";
+    let check = |old| result("orphans-of-change", "core.ts", old, head, &evidence);
+    let Outcome::Found { rows, .. } = check("function lost() {} lost();") else {
+        panic!()
+    };
+    assert!(rows[0].0.text.contains("TS6133"), "{rows:?}");
+    assert!(matches!(check(head), Outcome::Clear { .. }));
+    let live = result(
+        "unused-code",
+        "core.ts",
+        "",
+        "function lost() {} lost();",
+        &evidence,
+    );
+    assert!(matches!(live, Outcome::Clear { .. }));
+}
+
+#[test]
+fn a_cut_empty_or_unrecognized_log_cannot_clear_a_check() {
+    for (name, text, reason) in [
+        ("scan.vulture.txt", "", Reason::NothingShown),
+        (
+            "scan.vulture.txt",
+            "module.py:2: unused function 'f' (",
+            Reason::ReportCut,
+        ),
+        (
+            "scan.tsc.txt",
+            "core.ts(2): error TS6133: 'f' is declared",
+            Reason::ReportCut,
+        ),
+        ("scan.deadcode.txt", "something else\n", Reason::UnknownForm),
+        (
+            "scan.tsc.txt",
+            "core.ts(0,2): error TS6133: 'lost' is declared but its value is never read.\n",
+            Reason::UnknownForm,
+        ),
+    ] {
+        assert_eq!(fault(LINT, name, text), Some(reason), "{name}");
+    }
+    assert!(!super::super::can_read(LINT, "plain.txt"));
+}
+
+#[test]
+fn facts_from_a_stale_or_missing_report_are_never_used() {
+    use crate::adapters::{ADAPTERS, OldReports, Room};
+    let fixture = Fixture::new("unused_old_report");
+    let room = Room::open(fixture.root()).unwrap();
+    let mut request = super::question(&room, "tool_reports", LINT);
+    let path = fixture.root().join("scan.vulture.txt");
+    let item = format!("report:{}", path.display());
+    request.items.insert(LINT.to_owned(), vec![item.clone()]);
+    let adapter = ADAPTERS
+        .iter()
+        .find(|own| own.name() == "tool_reports")
+        .unwrap();
+    let ask = || adapter.run(&request, &room).unwrap();
+    assert_eq!(ask().left_out[0].reason(), Reason::ToolAbsent);
+    fixture.write("scan.vulture.txt", VULTURE);
+    let mut evidence = ask();
+    assert_eq!(evidence.facts.len(), 1);
+    evidence.forget(
+        &request,
+        &OldReports {
+            head: vec![item],
+            base: vec![],
+        },
+    );
+    assert_eq!(evidence.left_out[0].reason(), Reason::OldReport);
+    let got = result("unused-code", "core.py", "", "def _lost(): pass", &evidence);
+    if let Outcome::Found { rows, .. } = got {
+        assert!(!rows[0].0.text.contains("vulture"));
+    }
+}

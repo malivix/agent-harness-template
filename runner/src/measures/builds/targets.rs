@@ -1,8 +1,5 @@
 //! Match compiler results to combinations already declared at every base.
-use super::{
-    Answers, Declared, EvidenceFact, MeasureId, NAME, Place, Reason, View, gap, package_records,
-    whole_number,
-};
+use super::{Answers, Declared, EvidenceFact, MeasureId, Place, Reason, View, gap, whole_number};
 use crate::config::declared::BuildTarget;
 use crate::engine::answer::{BaseMatch, Finding};
 use std::collections::{BTreeMap, BTreeSet};
@@ -106,13 +103,7 @@ fn previous(name: &str, code: u64) -> Result<BaseMatch, Reason> {
 
 fn parse(name: &str, fact: &EvidenceFact, bases: usize) -> Result<(bool, Vec<BaseMatch>), Reason> {
     let bad = Reason::UnknownForm;
-    if fact.path.is_some()
-        || fact.line.is_some()
-        || fact.tries.is_some()
-        || fact.unit.as_deref() != Some("failed")
-    {
-        return Err(bad);
-    }
+    super::check_unit(fact, "failed")?;
     let failed = |n| match whole_number(n) {
         Some(0) => Ok(false),
         Some(1) => Ok(true),
@@ -172,22 +163,9 @@ pub(super) fn measure(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reas
     let total = pairs.len();
     view.work().draw((total * bases.len()) as u64)?;
     let projects = manifests(view, bases.len())?;
-    let items: Vec<_> = pairs
-        .iter()
-        .filter(|(_, r)| r.is_ok())
-        .map(|(key, _)| key.clone())
-        .collect();
-    let data = if items.is_empty() {
-        std::collections::HashMap::new()
-    } else {
-        package_records::read(
-            view.evidence(NAME.0)?,
-            ROW,
-            &items,
-            Reason::NotReported,
-            |name, fact| parse(name, fact, bases.len()),
-        )?
-    };
+    let data = super::records(view, ROW, &pairs, |name, fact| {
+        parse(name, fact, bases.len())
+    })?;
     let mut passed = 0;
     let mut broken = Vec::new();
     for (name, eligible) in pairs {

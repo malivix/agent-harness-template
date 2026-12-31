@@ -1,15 +1,16 @@
 """Run a trusted compiler callback once per declared target, revision and option set."""
 
-import fcntl
 import hashlib
 import json
-import os
 import re
-import stat
-import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+if __package__:
+    from .build_reports import write_report
+else:
+    from build_reports import write_report
 
 
 @dataclass(frozen=True)
@@ -161,25 +162,4 @@ def export(folder, head, bases, check):
     use the exact revision and options and exclude selectors from settings.
     A failed or interrupted export leaves targets.pending until the next success.
     """
-    folder = Path(folder)
-    require(stat.S_ISDIR(folder.lstat().st_mode))
-    fd = os.open(
-        folder / "targets.lock",
-        os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
-        0o600,
-    )
-    with os.fdopen(fd, "wb"):
-        require(stat.S_ISREG(os.fstat(fd).st_mode))
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pending = folder / "targets.pending"
-        pending.mkdir(exist_ok=True)
-        require(stat.S_ISDIR(pending.lstat().st_mode))
-        payload = json.dumps(
-            collect(head, bases, check), separators=(",", ":")
-        ).encode()
-        require(len(payload) <= 8388608)
-        with tempfile.TemporaryDirectory(dir=folder) as temp:
-            path = Path(temp) / "targets.json"
-            path.write_bytes(payload)
-            path.replace(folder / "targets.json")
-        pending.rmdir()
+    write_report(Path(folder), "targets", lambda: collect(head, bases, check))

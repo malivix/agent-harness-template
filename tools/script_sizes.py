@@ -1,15 +1,23 @@
 """Measure initial JavaScript transfers from a trusted local esbuild output tree."""
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+if __package__:
+    from .build_reports import write_report
+else:
+    if sys.flags.isolated:
+        # The trusted exporter and its writer ship together, even under python -I.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from build_reports import write_report
 
 GZIP = "/usr/bin/gzip"
 
@@ -238,38 +246,7 @@ def prepare(index):
 
 
 def export(index, folder):
-    require(stat.S_ISDIR(folder.lstat().st_mode))
-    fd = os.open(
-        folder / "scripts.lock",
-        os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
-        0o600,
-    )
-    with os.fdopen(fd, "wb"):
-        require(stat.S_ISREG(os.fstat(fd).st_mode))
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pending = folder / "scripts.pending"
-        # Readers must ignore a previous result even if the build IDs match.
-        pending.mkdir(exist_ok=True)
-        require(stat.S_ISDIR(pending.lstat().st_mode))
-        publish(index, folder)
-        pending.rmdir()
-
-
-def publish(index, folder):
-    payload = json.dumps(prepare(index), separators=(",", ":")).encode()
-    require(len(payload) <= 8388608)
-    require(stat.S_ISDIR(folder.lstat().st_mode))
-    target = folder / "scripts.json"
-    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as stream:
-        temp = Path(stream.name)
-        try:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            temp.replace(target)
-        finally:
-            temp.unlink(missing_ok=True)
+    write_report(folder, "scripts", lambda: prepare(index))
 
 
 def main():

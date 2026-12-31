@@ -618,7 +618,7 @@ Write `index.json` at the root of the store. Replace the example IDs with full c
 
 Use the original source entry as the page name. For each revision, list that entry and any other entry modules the page loads initially. The exporter follows their static imports automatically. Omit a page if it didn't exist at that revision. A lazy chunk can also have an esbuild entry point, so take the list from the page's actual startup configuration. The exporter trusts the build to identify the roots, settings, revisions and outputs accurately.
 
-From the clean checkout, run a trusted copy of [the exporter](../../tools/script_sizes.py) with Python 3.11 or newer and the system gzip.
+Keep trusted copies of [the exporter](../../tools/script_sizes.py) and [the report writer](../../tools/build_reports.py) together in a directory outside the checkout. Run the exporter from the clean checkout with Python 3.11 or newer and the system gzip.
 
 ```sh
 builds="$(git rev-parse --absolute-git-dir)/harness/builds"
@@ -644,7 +644,7 @@ options = ["fast", "trace"]
 
 This checks four builds. The helper tries no features, each feature alone and both together. With more features the last build includes all of them. It skips duplicates. Use `go.mod` for Go build tags or `package.json` for TypeScript compiler options. Each project must have a readable manifest on both sides. A target first counts when it appears in the common history of the two branches. If the best merge bases disagree, only their shared combinations run. The others stay open.
 
-Use a trusted copy of [the Python helper](../../tools/target_builds.py) with Python 3.11 or newer in a separate build job. Supply a function that knows the project and builds exactly the requested revision. Keep projects isolated from credentials and the report directory. For example, this function checks a single Rust library with no dependencies. The build job supplies a fresh working directory containing the requested revision's `lib.rs` and a pinned compiler on its path.
+In a separate build job, keep trusted copies of [the Python helper](../../tools/target_builds.py) and [the report writer](../../tools/build_reports.py) together outside the checkout. Use Python 3.11 or newer. Supply a function that knows the project and builds exactly the requested revision. Keep projects isolated from credentials and the report directory. For example, this function checks a single Rust library with no dependencies. The build job supplies a fresh working directory containing the requested revision's `lib.rs` and a pinned compiler on its path.
 
 ```python
 import re

@@ -1,4 +1,4 @@
-//! Sizes of final artifacts for the same target, toolchain and settings.
+//! Compare shipped files and compiler results for matching targets and settings.
 use super::tool_reports::{gap, whole_number};
 use super::{Answers, MeasureId, Unit, UnitName, View, package_records};
 use crate::adapters::EvidenceFact;
@@ -28,28 +28,47 @@ impl Unit for Builds {
     }
 }
 
+fn records<'a, K: AsRef<str>, V, T>(
+    view: &'a View<'_>,
+    row: MeasureId,
+    limits: &BTreeMap<K, Result<V, Reason>>,
+    parse: impl FnMut(&'a str, &'a EvidenceFact) -> Result<T, Reason>,
+) -> Result<std::collections::HashMap<&'a str, Result<T, Reason>>, Reason> {
+    let items: Vec<_> = limits
+        .iter()
+        .filter(|(_, rule)| rule.is_ok())
+        .map(|(key, _)| key.as_ref().to_owned())
+        .collect();
+    if items.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    package_records::read(
+        view.evidence(NAME.0)?,
+        row,
+        &items,
+        Reason::NotReported,
+        parse,
+    )
+}
+
+fn check_unit(fact: &EvidenceFact, unit: &str) -> Result<(), Reason> {
+    if fact.path.is_some()
+        || fact.line.is_some()
+        || fact.tries.is_some()
+        || fact.unit.as_deref() != Some(unit)
+    {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(())
+}
+
 fn measure(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     out.looked(row, 0);
     let bases = view.base_declared()?;
     let limits = budgets(bases, row)?;
     view.work()
         .draw(bases.iter().map(|base| base.limits.len() as u64).sum())?;
-    let items: Vec<_> = limits
-        .iter()
-        .filter(|(_, l)| l.is_ok())
-        .map(|(p, _)| (*p).to_owned())
-        .collect();
-    let data = if items.is_empty() {
-        std::collections::HashMap::new()
-    } else {
-        package_records::read(
-            view.evidence(NAME.0)?,
-            row,
-            &items,
-            Reason::NotReported,
-            |_, fact| sizes(fact, bases.len()),
-        )?
-    };
+    let data = records(view, row, &limits, |_, fact| sizes(fact, bases.len()))?;
     for (name, limit) in limits {
         view.work().draw(1)?;
         let limit = match limit {
@@ -163,13 +182,7 @@ pub(crate) fn budgets(bases: &[Declared], row: MeasureId) -> Result<Budgets<'_>,
 
 fn sizes(fact: &EvidenceFact, bases: usize) -> Result<(u64, Vec<u64>), Reason> {
     let bad = Reason::UnknownForm;
-    if fact.path.is_some()
-        || fact.line.is_some()
-        || fact.tries.is_some()
-        || fact.unit.as_deref() != Some("bytes")
-    {
-        return Err(bad);
-    }
+    check_unit(fact, "bytes")?;
     let bytes = |n| whole_number(n).filter(|n| *n > 0).ok_or(bad);
     // The common adapter protocol clears a scalar base whenever a change
     // has multiple bases. Such comparisons carry a single ordered list.

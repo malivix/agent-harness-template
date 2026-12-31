@@ -192,6 +192,48 @@ fn configured(
     Ok(result)
 }
 
+/// Without a manifest even a sibling module may have no import edge.
+/// A plain module declaration introduces no new name in the other file.
+/// Require exactly one of the two standard source locations on this side.
+fn module_read(
+    project: &Project,
+    record: &FileRecord,
+    import: &crate::engine::facts::Import,
+) -> bool {
+    if import.form != crate::engine::facts::ImportForm::Module || import.file.is_some() {
+        return false;
+    }
+    let files = &project.sources().files;
+    let Some(source) = project.sources().file(record.file) else {
+        return false;
+    };
+    let path = &source.path;
+    let Some(folder) = path.parent() else {
+        return false;
+    };
+    if !matches!(
+        path.file_name().and_then(|f| f.to_str()),
+        Some("lib.rs" | "main.rs" | "mod.rs")
+    ) {
+        return false;
+    }
+    let name = project.name(import.path);
+    let read = |candidate: &Path| {
+        let first = files.partition_point(|file| &*file.path < candidate);
+        files[first..]
+            .iter()
+            .take_while(|file| &*file.path == candidate)
+            .enumerate()
+            .any(|(offset, _)| {
+                u32::try_from(first + offset)
+                    .ok()
+                    .and_then(|id| project.record(crate::engine::facts::FileId(id)))
+                    .is_some()
+            })
+    };
+    read(&folder.join(format!("{name}.rs"))) != read(&folder.join(name).join("mod.rs"))
+}
+
 impl<'a> Side<'a> {
     fn read(project: &'a Project, formats: &Formats, work: &Work) -> Result<Self, Reason> {
         let mut own = Self {
@@ -210,7 +252,7 @@ impl<'a> Side<'a> {
                 .get(edge.import as usize)
                 .ok_or(Reason::PartUnread)?;
             let names = import.names.of(&record.import_names);
-            if names.is_empty() {
+            if names.is_empty() && !module_read(project, record, import) {
                 own.complete = false;
             }
             for name in names {

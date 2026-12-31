@@ -250,3 +250,33 @@ fn unrelated_edits_do_not_orphan_a_previously_detached_cycle() {
     )];
     assert_eq!(new_names(LOST, &old, &new), Vec::<String>::new());
 }
+
+#[test]
+fn a_rust_import_can_move_to_the_sibling_that_now_calls_the_helper() {
+    let root = (
+        "src/lib.rs",
+        "pub mod left; pub mod right; pub fn turn() {}",
+    );
+    let before = [
+        root,
+        ("src/left.rs", "use crate::turn; pub fn draw() { turn(); }"),
+        ("src/right.rs", "pub fn show() {}"),
+    ];
+    let after = [
+        root,
+        ("src/left.rs", "pub fn draw() {}"),
+        ("src/right.rs", "use crate::turn; pub fn show() { turn(); }"),
+    ];
+    assert_eq!(new_names(LOST, &before, &after), Vec::<String>::new());
+}
+
+#[test]
+fn a_missing_or_ambiguous_rust_module_still_leaves_a_gap() {
+    let root = ("src/lib.rs", "pub mod left; fn helper() {}");
+    let file = ("src/left.rs", "pub fn show() {}");
+    let other = ("src/left/mod.rs", "pub fn draw() {}");
+    for head in [vec![root], vec![root, file, other]] {
+        let got = judge(UNUSED, Some(&[]), &head);
+        assert!(matches!(got, Outcome::Unknown { .. }), "{got:?}");
+    }
+}

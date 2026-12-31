@@ -95,17 +95,17 @@ lookalike = "A table of the same name in another schema; an asynchronous event b
 proof = "planted"
 
 [service-coupling-indices]
-name = "Service coupling indices AIS, ADS, SIY"
+name = "Incoming, outgoing and mutual service neighbors"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["links", "formats", "declared", "base"]
-trust = "approximate: as complete as the links"
-computes = "In-degree, out-degree and mutual pairs of the service graph; O(E)."
+facts = ["declared", "base"]
+trust = "approximate: counts distinct neighbors in the declared model, including optional calls"
+computes = "Count incoming, outgoing and mutual neighbors for each service. Repeated links and self calls add nothing."
 threshold = "worse than at the merge base; mark only (list: show the change)"
 unknown_when = "nothing declared; doubtful links"
 fault = "A new link raises ADS of a from 2 to 3"

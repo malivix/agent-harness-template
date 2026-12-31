@@ -1272,3 +1272,24 @@ The second check uses the same public operations. A true value under `common` co
 Use one list per language and contract. Keep its file name stable across revisions. Removing a list, changing the paired document or changing the language leaves a gap in the comparison. Use whole path segments for parameters. A segment such as `:id.json` needs a manual comparison.
 
 These comparisons describe only the supplied files. The runner cannot tell if a build regenerated the list, which operations the running program serves or whether monitoring events arrive. It does not start the build or contact a service.
+
+### Count service neighbors
+
+Describe logical services and their calls in `harness/declared.toml`. Use a unique short name for each service. Name every destination in its own service entry.
+
+```toml
+[[service]]
+name = "orders"
+calls = [{ to = "stock" }, { to = "catalog", optional = true }]
+
+[[service]]
+name = "stock"
+calls = [{ to = "orders" }]
+
+[[service]]
+name = "catalog"
+```
+
+With `harness verify measures` the profile shows three counts per service. Here orders receives calls from one neighbor, calls two and exchanges calls with one. Optional calls count. Repeated calls and calls within one service add nothing. The comparison uses the service name at each revision. A renamed service has no earlier count under its new name.
+
+The model covers only declared calls. A missing destination or a duplicate service name leaves the counts unknown.

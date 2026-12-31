@@ -109,6 +109,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("schema": "redundant-index", "sql-smells", "personal-columns-without-purpose", "coordination-need", "filter-without-index", "blocking-migration"),
     cases!("setup_files": "ci-smells","pinned-actions-images","contrast-ratio"),
     cases!("security": "split-effect", "test-data-leakage"),
+    cases!("services": "service-coupling-indices"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",

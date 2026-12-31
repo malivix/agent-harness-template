@@ -108,6 +108,10 @@ fn the_checkout_must_still_match_the_requested_revision() {
     };
     root.write("a", "after");
     let head = root.commit("after");
+    assert_eq!(
+        super::answer::data(&request, load).unwrap_err(),
+        Reason::OtherTree
+    );
     let output = ".git/harness/builds";
     root.write(&format!("{output}/{head}/{ITEM}"), "hello");
     root.write(&format!("{output}/{base}/{ITEM}"), "old");

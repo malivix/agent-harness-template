@@ -1,10 +1,9 @@
 //! Answer each requested build comparison. The runner decides which changes matter.
 use super::{
     Adapter, Builds, Evidence, EvidenceFact, HarnessError, LeftOut, Path, ROW, Reason, Records,
-    Request, Room, Sizes, directory, load, project_root,
+    Request, Room, Sizes, load, project_root,
 };
 use super::{REPEAT, SCRIPT, TARGETS, repeat, scripts, targets};
-use crate::git;
 
 type Reader<T = Sizes> = fn(&Path, &str, &[String]) -> Result<Records<T>, Reason>;
 type Encode<T> = fn(&str, &str, &str, &T) -> Result<EvidenceFact, Reason>;
@@ -17,19 +16,7 @@ pub(super) fn data<T>(request: &Request, read: Reader<T>) -> Result<Records<T>, 
     if request.tree.is_empty() && root == Path::new(&request.folder) {
         return example(root, read);
     }
-    if !git::is_checkout_root(root).unwrap_or(false) {
-        return Err(Reason::OtherTree);
-    }
-    let (Some(head), true) = git::head_and_clean(root).map_err(|_error| Reason::Unreadable)? else {
-        return Err(Reason::OtherTree);
-    };
-    if request.tree != head {
-        return Err(Reason::OtherTree);
-    }
-    let folder = git::own_dir(root)
-        .map_err(|_error| Reason::Unreadable)?
-        .join("harness");
-    directory(&folder)?;
+    let (head, folder) = super::checkout(root, Some(&request.tree))?;
     read(&folder.join("builds"), &head, &request.bases)
 }
 fn fact(row: &str, item: &str, name: &str, (now, before): &Sizes) -> Result<EvidenceFact, Reason> {

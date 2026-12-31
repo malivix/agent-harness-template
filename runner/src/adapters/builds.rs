@@ -72,6 +72,26 @@ fn component(word: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
 }
+pub(super) fn checkout(
+    root: &Path,
+    expected: Option<&str>,
+) -> Result<(String, std::path::PathBuf), Reason> {
+    use crate::git;
+    if !git::is_checkout_root(root).unwrap_or(false) {
+        return Err(Reason::OtherTree);
+    }
+    let (Some(head), true) = git::head_and_clean(root).map_err(|_error| Reason::Unreadable)? else {
+        return Err(Reason::OtherTree);
+    };
+    if expected.is_some_and(|tree| tree != head) {
+        return Err(Reason::OtherTree);
+    }
+    let folder = git::own_dir(root)
+        .map_err(|_error| Reason::Unreadable)?
+        .join("harness");
+    directory(&folder)?;
+    Ok((head, folder))
+}
 fn directory(path: &Path) -> Result<(), Reason> {
     if path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
         Ok(())

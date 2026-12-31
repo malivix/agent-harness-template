@@ -1,6 +1,5 @@
 //! Read results from the trusted offline verifier, never from the checkout.
 use super::{EvidenceFact, Reason, Request, fetch::Object, project_root};
-use crate::git;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -134,18 +133,7 @@ pub(super) fn load(req: &Request, item: &str, today: &str) -> Result<EvidenceFac
     if req.tree.is_empty() && root == Path::new(&req.folder) {
         return example(root, item);
     }
-    if !git::is_checkout_root(root).unwrap_or(false) {
-        return Err(Reason::OtherTree);
-    }
-    let (Some(head), true) = git::head_and_clean(root).map_err(|_fault| Reason::Unreadable)? else {
-        return Err(Reason::OtherTree);
-    };
-    let dir = git::own_dir(root)
-        .map_err(|_error| Reason::Unreadable)?
-        .join("harness");
-    if !dir.symlink_metadata().is_ok_and(|info| info.is_dir()) {
-        return Err(Reason::NotRecorded);
-    }
+    let (head, dir) = super::super::builds::checkout(root, None)?;
     let report = open(&dir.join("builds"))?;
     report.check(&head, &req.bases, Some(today))?;
     report.fact(item)

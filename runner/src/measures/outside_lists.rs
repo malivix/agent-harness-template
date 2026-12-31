@@ -27,6 +27,8 @@ const LAG: MeasureId = MeasureId("technical-lag");
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ReleaseRows;
 
+type Read = fn(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>;
+
 impl Unit for ReleaseRows {
     fn name(&self) -> UnitName {
         NAME
@@ -43,21 +45,15 @@ impl Unit for ReleaseRows {
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[LAG], |out| lag(view, out));
         out.answer_due(&[direct::ROW], |out| direct::answer(view, out));
-        out.answer_due(&[direct::words::ROW], |out| {
-            view.remaining(|local| direct::words::answer(local, out))
-        });
-        out.answer_due(&[admission::ROW], |out| {
-            view.remaining(|local| admission::answer(local, out))
-        });
-        out.answer_due(&[provenance::ROW], |out| {
-            view.remaining(|local| provenance::answer(local, out))
-        });
-        out.answer_due(&[cards::ROW], |out| {
-            view.remaining(|local| cards::answer(local, out))
-        });
-        out.answer_due(&[criticality::ROW], |out| {
-            view.remaining(|local| criticality::answer(local, out))
-        });
+        for (row, read) in [
+            (direct::words::ROW, direct::words::answer as Read),
+            (admission::ROW, admission::answer),
+            (provenance::ROW, provenance::answer),
+            (cards::ROW, cards::answer),
+            (criticality::ROW, criticality::answer),
+        ] {
+            out.answer_due(&[row], |out| view.remaining(|local| read(local, out)));
+        }
         Ok(())
     }
 }

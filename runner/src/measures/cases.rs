@@ -1,6 +1,6 @@
 //! Decisions over finite types defined by the project.
 mod probe;
-mod syntax;
+pub(super) mod syntax;
 mod table;
 mod value;
 
@@ -58,7 +58,7 @@ impl Unit for Cases {
 type Key = (SourceLanguage, NameId);
 
 #[derive(Default)]
-struct Choices {
+pub(super) struct Choices {
     values: HashMap<Key, Arc<HashSet<NameId>>>,
     order: Vec<(Key, NameId)>,
     spellings: HashMap<(Key, NameId), NameId>,
@@ -68,10 +68,26 @@ struct Choices {
 
 impl Choices {
     fn collect(project: &Project, work: &Work) -> Result<Self, Reason> {
+        Self::of(project, work, UNIT_NAME)
+    }
+
+    pub(super) fn domain(
+        &self,
+        language: SourceLanguage,
+        name: NameId,
+    ) -> Result<Option<&HashSet<NameId>>, Reason> {
+        let key = (language, name);
+        if self.ambiguous.contains(&key) {
+            return Err(Reason::UnclearLink);
+        }
+        Ok(self.values.get(&key).map(AsRef::as_ref))
+    }
+
+    pub(super) fn of(project: &Project, work: &Work, unit: UnitName) -> Result<Self, Reason> {
         let mut choices = Self::default();
         let mut files = HashMap::new();
         for record in project.records() {
-            let notes = record.notes_of(UNIT_NAME);
+            let notes = record.notes_of(unit);
             work.draw(1 + notes.len() as u64)?;
             let mut ty = None;
             let mut last = None;
@@ -216,17 +232,21 @@ struct Decision {
     coverage: Coverage,
 }
 
+fn product(
+    project: &Project,
+    file: crate::engine::facts::FileId,
+) -> Result<Option<&crate::engine::facts::SourceFile>, Reason> {
+    let source = project.sources().file(file).ok_or(Reason::PartUnread)?;
+    Ok((source.class == PathClass::Product).then_some(source))
+}
+
 fn decisions(project: &Project, work: &Work) -> Result<Vec<Decision>, Reason> {
     let choices = Choices::collect(project, work)?;
     let mut result = Vec::new();
     for record in project.records() {
-        let file = project
-            .sources()
-            .file(record.file)
-            .ok_or(Reason::PartUnread)?;
-        if file.class != PathClass::Product {
+        let Some(file) = product(project, record.file)? else {
             continue;
-        }
+        };
         let mut counts = HashMap::<_, usize>::new();
         let notes = record.notes_of(UNIT_NAME);
         let mut decisions = notes

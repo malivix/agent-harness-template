@@ -4,12 +4,13 @@
 name = "Used share of the options **(own)**"
 area = "Size and complexity"
 claim = "absence"
+looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "links", "literals", "types"]
+facts = ["tree", "links", "literals", "types", "base", "change"]
 trust = "heuristic: calls are joined by name and import; one computed value makes the function unknown"
 computes = "possible = product of the domain sizes of bool, enum and optional parameters; used = distinct tuples at product calls; share or unknown; O(calls)."
 threshold = "changed function with 8 or more possible and under half used: ask for one named choice"
@@ -140,7 +141,7 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "literals", "base"]
 trust = "heuristic: one unseen or doubtful call makes it unknown; callbacks and trait methods are left out"

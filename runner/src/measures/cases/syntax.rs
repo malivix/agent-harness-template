@@ -42,7 +42,7 @@ fn spelling(code: &Code<'_>, notes: &mut Notes<'_>, equals: u32) -> Result<(), R
     Ok(())
 }
 
-fn choices(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+pub(in crate::measures) fn choices(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     let tree = code.file.tree;
     for choice in &tree.types {
         if choice.form != TypeForm::Choice {

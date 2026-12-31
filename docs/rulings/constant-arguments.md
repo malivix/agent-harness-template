@@ -1,0 +1,1 @@
+- constant-arguments: **Proposed.** Ask about a fixed parameter when at least two product calls pass the same literal, or all callers leave a default in place. Exclude public functions and methods with possible outside callers. Keep the value private.

@@ -4,10 +4,7 @@ use super::{
     Answers, Choices, Key, LineRange, MeasureId, NameId, Note, Place, Project, Reason,
     SourceLanguage, UNIT_NAME, Value, View, Work, changed, syntax,
 };
-use crate::engine::{
-    answer::{BaseValue, Rests, Sides},
-    facts::PathClass,
-};
+use crate::engine::answer::{BaseValue, Rests, Sides};
 pub(super) use read::read;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -180,13 +177,9 @@ fn matrices(project: &Project, work: &Work) -> Result<Vec<Matrix>, Reason> {
     let choices = Choices::collect(project, work)?;
     let mut result = Vec::new();
     for record in project.records() {
-        let file = project
-            .sources()
-            .file(record.file)
-            .ok_or(Reason::PartUnread)?;
-        if file.class != PathClass::Product {
+        let Some(file) = super::product(project, record.file)? else {
             continue;
-        }
+        };
         let mut counts = HashMap::<_, usize>::new();
         let notes = record.notes_of(UNIT_NAME);
         work.draw(1 + notes.len() as u64)?;

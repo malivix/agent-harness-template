@@ -1,6 +1,157 @@
-//! The unit `calls`. Its rows stand in `measures/calls.toml`.
+//! Comparisons between declared parameters and the product calls of a function.
+mod arguments;
+mod options;
+mod parameters;
 
-use super::{NotBuiltUnit, UnitName};
+use super::{Answers, MeasureId, Unit, UnitName, View, cases::Choices, changed};
+use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Reason};
+use crate::engine::facts::{
+    FileRecord, FileText, Function, FunctionFlags, Link, NameId, PathClass, RowRef, Visibility,
+};
+use crate::engine::{Notes, Project, Work};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
 
-/// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("calls"));
+pub(super) const UNIT: Calls = Calls;
+#[derive(Debug)]
+pub(super) struct Calls;
+const NAME: UnitName = UnitName("calls");
+const CONSTANT: MeasureId = MeasureId("never-varying-parameter");
+const OPTIONS: MeasureId = MeasureId("used-share-of-options");
+const ROWS: [MeasureId; 2] = [CONSTANT, OPTIONS];
+
+impl Unit for Calls {
+    fn name(&self) -> UnitName {
+        NAME
+    }
+    fn builds(&self, row: MeasureId) -> bool {
+        ROWS.contains(&row)
+    }
+    fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+        parameters::read(file, notes)
+    }
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        if let Err(why) = answer(view, out) {
+            for row in ROWS {
+                if out.is_due(row) {
+                    out.unknown(row, Gap::whole(why));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Hash, Eq, PartialEq, PartialOrd, Ord, Clone)]
+struct Key {
+    path: Arc<Path>,
+    function: NameId,
+    parameter: Option<NameId>,
+}
+
+#[derive(Default)]
+struct Evidence {
+    hits: Vec<(Key, Place, String)>,
+    open: std::collections::BTreeMap<Key, Gap>,
+    examined: u64,
+}
+
+struct Target<'a> {
+    record: &'a FileRecord,
+    notes: &'a [crate::engine::facts::Note],
+    function: &'a Function,
+    key: Key,
+    calls: &'a [RowRef],
+    project: &'a Project,
+}
+
+impl Target<'_> {
+    fn place(&self) -> Place {
+        Place::lines(&self.key.path, self.function.lines)
+            .named(self.project.name(self.key.function))
+    }
+    fn visible(&self) -> bool {
+        self.record.items[self.function.item as usize].visibility == Visibility::Public
+    }
+}
+
+fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let work = view.work();
+    let moves: HashMap<_, _> = changed::moves(view.sources()).collect();
+    let bases = view.bases()?;
+    let head = view.head();
+    let mut scans = Vec::new();
+    for project in std::iter::once(head).chain(bases) {
+        scans.push(arguments::Scan::new(project, work)?);
+    }
+    for row in ROWS {
+        if !out.is_due(row) {
+            continue;
+        }
+        let mut old = Vec::new();
+        for scan in &scans[1..] {
+            let mut evidence = scan.inspect(row, work)?;
+            let rename = |mut key: Key| {
+                if let Some(new) = moves.get(key.path.as_ref()) {
+                    key.path = Arc::clone(new);
+                }
+                key
+            };
+            let hits = evidence
+                .hits
+                .drain(..)
+                .map(|(key, _, _)| rename(key))
+                .collect::<HashSet<_>>();
+            let open = evidence
+                .open
+                .into_iter()
+                .map(|(k, g)| (rename(k), g))
+                .collect::<HashMap<_, _>>();
+            old.push((hits, open));
+        }
+        let current = scans[0].inspect(row, work)?;
+        out.looked(row, current.examined);
+        for (key, place, text) in current.hits {
+            if row == OPTIONS && !touches(view, &key, place.lines) {
+                continue;
+            }
+            let mut hit = Finding::new(place, text);
+            for (known, uncertain) in &old {
+                let base = if let Some(gap) = uncertain.get(&Key {
+                    parameter: None,
+                    ..key.clone()
+                }) {
+                    BaseMatch::NotKnown(gap.clone())
+                } else {
+                    BaseMatch::from(known.contains(&key))
+                };
+                hit.at_base.push(base);
+            }
+            out.finding(row, hit);
+        }
+        for (key, gap) in current.open {
+            if touches(view, &key, gap.lines)
+                || !old.iter().all(|(_, open)| open.contains_key(&key))
+            {
+                out.unknown(row, gap);
+            }
+        }
+        if scans.iter().all(|scan| scan.complete)
+            && view.list_gaps().next().is_none()
+            && view.unread_files().is_empty()
+            && view.sources().modules.is_empty()
+        {
+            out.weighed(row);
+        }
+    }
+    Ok(())
+}
+
+fn touches(view: &View<'_>, key: &Key, lines: Option<LineRange>) -> bool {
+    changed::change_of(view.sources(), &key.path)
+        .is_some_and(|change| lines.is_none_or(|range| change.touches(range)))
+}
+
+#[cfg(test)]
+mod tests;

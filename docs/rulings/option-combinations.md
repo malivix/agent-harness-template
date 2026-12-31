@@ -1,0 +1,1 @@
+- option-combinations: **Proposed.** Compare finite parameter choices against distinct combinations in product calls to a changed function. Bind keyword arguments and written defaults first. Leave a computed choice or an open public API unknown. Use the merge base to distinguish old findings.

@@ -273,12 +273,13 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             continue;
         }
         let (count, total) = now.count(&old, work)?;
-        // Project both sides onto pairs that were never missing at a base.
-        // Old gaps remain visible in the total without masking a new one.
-        let mut sides = Sides::head(Value::count(count));
+        // Keep the actual totals on both sides. The limit asks whether any
+        // specific pair has lost its answer, even when the totals are equal.
+        let mut sides = Sides::head(Value::count(total));
         for before in old {
-            sides.bases.push(if before.is_some() {
-                BaseValue::same(Value::count(0))
+            sides.bases.push(if let Some(prior) = before {
+                let (_, missing) = prior.count(&[], work)?;
+                BaseValue::same(Value::count(missing))
             } else {
                 BaseValue::Absent
             });
@@ -288,10 +289,14 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         if let Some(name) = now.site.owner {
             place = place.named(view.head().name(name));
         }
+        out.newly_missing(ROW, &place, count);
         out.explain(
             ROW,
             &place,
-            format!("{total} unanswered state and event pairs, {count} new"),
+            format!(
+                "{total} unanswered state and event {}, {count} new",
+                if total == 1 { "pair" } else { "pairs" }
+            ),
         );
         out.value(ROW, place, sides, Rests::OnScope);
     }

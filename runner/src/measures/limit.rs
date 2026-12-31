@@ -130,7 +130,7 @@ impl Limit {
         edges.iter().any(Option::is_some)
     }
 
-    fn edge(&self, value: Value) -> Crossing {
+    pub(super) fn edge(&self, value: Value) -> Crossing {
         if !self.has_edge() {
             return Crossing::ByUnit;
         }

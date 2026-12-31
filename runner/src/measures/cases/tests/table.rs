@@ -21,6 +21,10 @@ fn run(path: &str, before: &str, after: &str) -> Judged {
 }
 
 fn compare(answer: Judged, line: u32, missing: u64, mark: Crossing) {
+    counts(answer, line, 0, missing, mark);
+}
+
+fn counts(answer: Judged, line: u32, previous: u64, missing: u64, mark: Crossing) {
     let Outcome::Found { rows, open, .. } = answer.outcome else {
         panic!("{:?}", answer.outcome)
     };
@@ -29,7 +33,7 @@ fn compare(answer: Judged, line: u32, missing: u64, mark: Crossing) {
     let at = &rows[0].0;
     assert_eq!(at.place.lines.unwrap().first, line);
     assert_eq!(at.sides.head, Value::count(missing));
-    assert_eq!(at.sides.bases, [BaseValue::same(Value::count(0))]);
+    assert_eq!(at.sides.bases, [BaseValue::same(Value::count(previous))]);
     assert_eq!(answer.crossings, [mark]);
 }
 
@@ -193,7 +197,7 @@ fn retired_gaps_do_not_cancel_out_different_new_gaps() {
     let old = event("");
     let new = event("(Gate::Shut, Action::Ring) => ring(),")
         .replace("(Gate::Open, Action::Lock) => close(),", "");
-    compare(run("gate.rs", &old, &new), 4, 1, Crossing::Beyond);
+    counts(run("gate.rs", &old, &new), 4, 1, 1, Crossing::Beyond);
 }
 
 #[test]
@@ -294,5 +298,26 @@ fn a_new_gap_is_reported_separately_from_an_existing_one() {
         panic!("{:?}", answer.outcome)
     };
     assert!(rows[0].0.text.contains("2 unanswered"), "{rows:?}");
-    compare(answer, 4, 1, Crossing::Beyond);
+    counts(answer, 4, 1, 2, Crossing::Beyond);
+}
+
+#[test]
+fn the_base_keeps_the_count_before_a_repair() {
+    let old = event("");
+    let new = event("(Gate::Shut, Action::Ring) => ring(),");
+    counts(run("gate.rs", &old, &new), 4, 1, 0, Crossing::Within);
+}
+
+#[test]
+fn an_old_gap_is_visible_after_a_change_to_another_arm() {
+    let old = event("");
+    let new = old.replace("refuse()", "deny()");
+    counts(run("gate.rs", &old, &new), 4, 1, 1, Crossing::Within);
+}
+
+#[test]
+fn closing_one_of_two_gaps_leaves_the_other_on_both_sides() {
+    let new = event("");
+    let old = new.replace("(Gate::Shut, Action::Lock) => refuse(),", "");
+    counts(run("gate.rs", &old, &new), 4, 2, 1, Crossing::Within);
 }

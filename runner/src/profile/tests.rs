@@ -881,3 +881,32 @@ fn the_profile_names_a_fallback_without_counting_a_failure() {
     );
     assert!(!data.to_string().contains("archived"));
 }
+
+#[test]
+fn one_new_pair_still_matters_when_another_is_repaired() {
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("state-event-table").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let side = |state: &str| {
+        let text = format!(
+            "enum State {{Up,Down}}\nenum Event {{Go,Stop}}\nfn step(s: State,e: Event){{match (s,e) {{(State::Up,Event::Go)=>(), (State::Down,Event::Go)=>(), (State::{state},Event::Stop)=>(),_=>()}}}}"
+        );
+        [("gate.rs".to_owned(), text)].into_iter().collect()
+    };
+    let case = Case {
+        base: Some(side("Up")),
+        files: side("Down"),
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    assert_eq!(answer.crossings, [Crossing::Beyond]);
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    assert_eq!(data["rows"][0]["found"][0]["worse"], "yes");
+}

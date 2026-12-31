@@ -98,6 +98,13 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// A set can lose a member even if the total does not change.
+    pub(super) fn newly_missing(&mut self, row: MeasureId, place: &Place, count: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.newly_missing.insert(place.clone(), count);
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

@@ -25,6 +25,8 @@ pub struct RowReport {
     pub covered_by_default: Vec<Place>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
+    /// Members missing for the first time, when the totals alone cannot say.
+    pub newly_missing: BTreeMap<Place, u64>,
 }
 
 impl RowReport {
@@ -36,6 +38,7 @@ impl RowReport {
             population: Vec::new(),
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
+            newly_missing: BTreeMap::new(),
             test_only: Vec::new(),
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),

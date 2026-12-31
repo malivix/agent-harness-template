@@ -499,15 +499,29 @@ const OWN: usize = 1 << 20;
 /// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
 const CASE_STEPS: u64 = 10_000_000;
 
-/// The lines of `text` that do not stand anywhere in `other`. That is enough for a made case.
+/// Match each occurrence once. A repeated action can itself be the change.
+/// Synthetic cases approximate the diff without reconstructing moves.
 fn other_lines(text: Option<&String>, other: Option<&String>) -> Vec<LineRange> {
-    let known: std::collections::HashSet<&str> =
-        other.into_iter().flat_map(|own| own.lines()).collect();
+    let mut known = std::collections::HashMap::<_, usize>::new();
+    for line in other.into_iter().flat_map(|own| own.lines()) {
+        *known.entry(line).or_default() += 1;
+    }
     let lines = (1..).zip(text.into_iter().flat_map(|own| own.lines()));
-    lines
-        .filter(|(_, line)| !known.contains(line))
-        .map(|(number, _)| LineRange::one(number))
-        .collect()
+    let mut changed = Vec::<LineRange>::new();
+    for (number, line) in lines {
+        if let Some(left) = known.get_mut(line)
+            && *left > 0
+        {
+            *left -= 1;
+        } else if let Some(last) = changed.last_mut()
+            && last.last + 1 == number
+        {
+            last.last = number;
+        } else {
+            changed.push(LineRange::one(number));
+        }
+    }
+    changed
 }
 
 fn declared(files: &BTreeMap<String, String>) -> Option<Result<Declared, Reason>> {
@@ -531,5 +545,24 @@ impl ByteSource for Memory<'_> {
         into.clear();
         into.extend_from_slice(text.ok_or(Reason::Unreadable)?.as_bytes());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LineRange, other_lines};
+
+    #[test]
+    fn one_original_occurrence_cannot_hide_a_repeated_line() {
+        let before = String::from("a\nb\nc\n");
+        let after = String::from("a\nb\nb\nextra\nc\nfinal\n");
+        assert_eq!(
+            other_lines(Some(&after), Some(&before)),
+            [LineRange { first: 3, last: 4 }, LineRange::one(6)]
+        );
+        assert_eq!(
+            other_lines(Some(&before), Some(&after)),
+            Vec::<LineRange>::new()
+        );
     }
 }

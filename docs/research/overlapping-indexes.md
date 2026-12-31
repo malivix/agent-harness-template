@@ -50,3 +50,15 @@ The first reader left some type changes, checks, defaults, qualified references 
 ## Work limit
 
 An earlier estimate charged a column rename for every table. Doubling a synthetic history from 100 to 200 independent tables roughly quadrupled the estimate. The runner now charges for the statement and the affected indexes. A regression test checks growth and verifies that a small budget interrupts the comparison.
+
+## Field checks withheld
+
+We tried comparing model constraints with database constraints, and comparing allowed values between a writer and a reader. Across the two checks the first independent exercise agreed on 12 of 24 examples. A fresh exercise agreed on 18 of 24. Results matched across Linux and Apple silicon.
+
+A length limit can count UTF-16 units on one side and characters on the other. An integer can also fit one end of a range and overflow the other. In the second exercise five examples expected a clear answer where the prototype reported an existing difference. One expected a new difference where it reported an existing one. Neither check met the rule for release.
+
+## Rollback estimate withheld
+
+A separate prototype estimated what it would take to return to the previous version. The first exercise matched 21 of 30 expected levels. A second author supplied 30 fresh examples. The revision matched 23. Problems included decimal columns, an expanded spelling of the same JSON field and a delivery split across several calls.
+
+We also tried six independent examples at the lowest confidence level. The prototype recognized all three high-risk changes but assigned the wrong level to a feature flag declaration. Results agreed on both systems. We left the estimate out of the release.

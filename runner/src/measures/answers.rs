@@ -91,6 +91,13 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// A fallback can answer the new case. Keep its location outside the findings.
+    pub(super) fn covered_by_default(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.covered_by_default.push(place);
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

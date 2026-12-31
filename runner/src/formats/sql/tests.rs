@@ -228,3 +228,17 @@ fn a_file_that_cannot_be_split_gives_nothing() {
         assert_eq!(formats.gaps[0].lines, None, "{text}");
     }
 }
+
+#[test]
+fn literal_membership_sets_are_separate_and_computed_lists_are_open() {
+    let sql =
+        "SELECT * FROM job WHERE phase IN ('queued', 'can''t run') AND region in ('east','west')";
+    assert_eq!(
+        super::membership(sql).unwrap(),
+        vec![vec!["queued", "can't run"], vec!["east", "west"]]
+    );
+    assert_eq!(
+        super::membership("CHECK (phase IN ('queued',$1))"),
+        Err(crate::engine::answer::Reason::UnknownForm)
+    );
+}

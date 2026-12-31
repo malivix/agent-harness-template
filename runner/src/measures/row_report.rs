@@ -21,6 +21,8 @@ pub struct RowReport {
     pub test_only: Vec<Place>,
     /// Incompatible changes explicitly announced by the project.
     pub declared_breaks: Vec<Place>,
+    /// Existing decisions whose fallback can handle a new member.
+    pub covered_by_default: Vec<Place>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
 }
@@ -36,6 +38,7 @@ impl RowReport {
             notes: BTreeMap::new(),
             test_only: Vec::new(),
             declared_breaks: Vec::new(),
+            covered_by_default: Vec::new(),
         }
     }
 }

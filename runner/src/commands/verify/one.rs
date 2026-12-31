@@ -566,6 +566,7 @@ mod tests {
             crossings: Vec::new(),
             test_only: Vec::new(),
             declared_breaks: Vec::new(),
+            covered_by_default: Vec::new(),
         });
         let left = |names: &[&str]| {
             let record = StepRecord {

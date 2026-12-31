@@ -16,6 +16,8 @@ pub struct Judged {
     pub test_only: Vec<Place>,
     /// Incompatible changes explicitly announced by the project.
     pub declared_breaks: Vec<Place>,
+    /// Existing decisions whose fallback can handle a new member.
+    pub covered_by_default: Vec<Place>,
     /// For each entry of `Outcome::Found` whether it is beyond the limit. Empty otherwise.
     pub crossings: Vec<Crossing>,
 }

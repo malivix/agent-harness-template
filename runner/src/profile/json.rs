@@ -98,6 +98,7 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
     for (field, places) in [
         ("test_only", &judged.test_only),
         ("declared_breaks", &judged.declared_breaks),
+        ("covered_by_default", &judged.covered_by_default),
     ] {
         if places.is_empty() {
             continue;

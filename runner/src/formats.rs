@@ -13,6 +13,7 @@ mod rows;
 mod settings;
 mod side;
 mod sql;
+pub(crate) use sql::membership;
 mod style;
 mod yaml;
 

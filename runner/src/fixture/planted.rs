@@ -17,7 +17,7 @@ type Rows = &'static [(&'static str, &'static str)];
 
 /// Each folder of `fixtures/measures/`. A test names the ones that are missing here.
 const CASES: &[(&str, Rows)] = &[
-    cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "silent-paths"),
+    cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths"),
     cases!("copies":
         "copy-left-behind",
         "near-copies",

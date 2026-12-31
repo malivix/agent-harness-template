@@ -62,6 +62,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         crossings: vec![Crossing::Beyond; count],
         test_only: Vec::new(),
         declared_breaks: Vec::new(),
+        covered_by_default: Vec::new(),
     }
 }
 
@@ -842,4 +843,41 @@ fn declared_breaks_have_places_but_reveal_no_commit_text() {
         serde_json::json!([{"path":"lib.rs","item":"fold","lines":[1,1]}])
     );
     assert!(!data.to_string().contains("unprinted_message"));
+}
+
+#[test]
+fn the_profile_names_a_fallback_without_counting_a_failure() {
+    use crate::parsers::facts::{Beside, Case};
+    let code = "function run(phase: Phase) {\n switch (phase) {case 'queued': case 'started': return 2; default: return 3;}\n}";
+    let files = |ty: &str| {
+        [
+            ("type.ts".to_owned(), ty.to_owned()),
+            ("choose.ts".to_owned(), code.to_owned()),
+        ]
+        .into_iter()
+        .collect()
+    };
+    let case = Case {
+        base: Some(files("type Phase = 'queued' | 'started' | 'complete';")),
+        files: files("type Phase = 'queued' | 'started' | 'complete' | 'archived';"),
+        ..Case::default()
+    };
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("reach-of-new-value").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["covered_by_default"],
+        serde_json::json!([{"path":"choose.ts","item":"Phase","lines":[2,2]}])
+    );
+    assert!(!data.to_string().contains("archived"));
 }

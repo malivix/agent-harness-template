@@ -15,16 +15,31 @@ pub(super) const DEFAULT: u16 = 5;
 pub(super) const UNSURE: u16 = 6;
 pub(super) const END: u16 = 7;
 pub(super) const CHAIN: u16 = 8;
+pub(super) const SPELLING: u16 = 9;
 pub(super) const NEVER: i64 = 2;
 pub(super) const EMPTY: i64 = 1;
 
-fn value<'a>(code: &Code<'a>, token: u32) -> &'a str {
+pub(super) fn value<'a>(code: &Code<'a>, token: u32) -> &'a str {
     let text = code.text(token);
     if code.kind(token) == TokenKind::Text {
         text.trim_matches(['\'', '"'])
     } else {
         text
     }
+}
+
+fn spelling(code: &Code<'_>, notes: &mut Notes<'_>, equals: u32) -> Result<(), Reason> {
+    if code.text(equals) == "="
+        && matches!(code.kind(equals + 1), TokenKind::Text | TokenKind::Number)
+    {
+        notes.add(
+            SPELLING,
+            code.line(equals),
+            Some(value(code, equals + 1)),
+            0,
+        )?;
+    }
+    Ok(())
 }
 
 fn choices(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
@@ -47,6 +62,7 @@ fn choices(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
                     Some(value(code, member.name)),
                     0,
                 )?;
+                spelling(code, notes, member.name + 1)?;
             }
         }
     }
@@ -90,6 +106,7 @@ fn go_constants(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
             continue;
         }
         notes.add(MEMBER, code.line(name), Some(code.text(name)), 0)?;
+        spelling(code, notes, name + 2)?;
     }
     Ok(())
 }
@@ -278,6 +295,7 @@ fn parameters<'a>(code: &Code<'a>) -> std::collections::HashMap<(u32, &'a str), 
 pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     let code = Code::new(file);
     choices(&code, notes)?;
+    super::value::lists(&code, notes)?;
     let nodes = &file.tree.nodes;
     let mut functions = file.tree.functions.iter().peekable();
     let mut stack = Vec::new();

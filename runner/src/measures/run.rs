@@ -180,6 +180,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         crossings,
         test_only: report.test_only,
         declared_breaks: report.declared_breaks,
+        covered_by_default: report.covered_by_default,
     }
 }
 

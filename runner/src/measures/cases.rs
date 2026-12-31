@@ -1,6 +1,7 @@
 //! Decisions over finite types defined by the project.
 mod probe;
 mod syntax;
+mod value;
 
 use super::{Answers, MeasureId, Unit, UnitName, View, changed};
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Reason, Value};
@@ -16,7 +17,7 @@ pub(super) struct Cases;
 const UNIT_NAME: UnitName = UnitName("cases");
 const WILD: MeasureId = MeasureId("catch-all-over-closed-type");
 const SILENT: MeasureId = MeasureId("silent-paths");
-const ROWS: [MeasureId; 3] = [WILD, SILENT, probe::ROW];
+const ROWS: [MeasureId; 4] = [WILD, SILENT, probe::ROW, value::ROW];
 
 impl Unit for Cases {
     fn name(&self) -> UnitName {
@@ -29,8 +30,16 @@ impl Unit for Cases {
         syntax::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        if let Err(why) = answer(view, out) {
-            for row in ROWS {
+        if out.is_due(value::ROW)
+            && let Err(why) = value::answer(view, out)
+        {
+            out.unknown(value::ROW, Gap::whole(why));
+        }
+        let decisions = [WILD, SILENT, probe::ROW];
+        if decisions.iter().any(|&row| out.is_due(row))
+            && let Err(why) = answer(view, out)
+        {
+            for row in decisions {
                 if out.is_due(row) {
                     out.unknown(row, Gap::whole(why));
                 }
@@ -45,6 +54,8 @@ type Key = (SourceLanguage, NameId);
 #[derive(Default)]
 struct Choices {
     values: HashMap<Key, Arc<HashSet<NameId>>>,
+    order: Vec<(Key, NameId)>,
+    spellings: HashMap<(Key, NameId), NameId>,
     ambiguous: HashSet<Key>,
     owners: HashMap<Key, Option<NameId>>,
 }
@@ -57,6 +68,7 @@ impl Choices {
             let notes = record.notes_of(UNIT_NAME);
             work.draw(1 + notes.len() as u64)?;
             let mut ty = None;
+            let mut last = None;
             for note in notes {
                 match (note.kind, note.name) {
                     (syntax::CHOICE, Some(name)) => {
@@ -68,6 +80,12 @@ impl Choices {
                     (syntax::MEMBER, Some(name)) => {
                         let ty = ty.ok_or(Reason::PartUnread)?;
                         choices.member(record.language, ty, name);
+                        last = Some(((record.language, ty), name));
+                    }
+                    (syntax::SPELLING, Some(spelling)) => {
+                        choices
+                            .spellings
+                            .insert(last.ok_or(Reason::PartUnread)?, spelling);
                     }
                     _ => {}
                 }
@@ -87,7 +105,9 @@ impl Choices {
         }
     }
     fn member(&mut self, language: SourceLanguage, ty: NameId, name: NameId) {
-        Arc::make_mut(self.values.entry((language, ty)).or_default()).insert(name);
+        if Arc::make_mut(self.values.entry((language, ty)).or_default()).insert(name) {
+            self.order.push(((language, ty), name));
+        }
         let owner = self.owners.entry((language, name)).or_insert(Some(ty));
         if *owner != Some(ty) {
             *owner = None;

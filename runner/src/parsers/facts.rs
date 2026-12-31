@@ -120,7 +120,9 @@ fn result_with(
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
         let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
-        done += if evidence.adapter == "builds" || name == "look-alike-package" {
+        done += if evidence.adapter == "builds"
+            || matches!(name, "look-alike-package" | "new-dependency-admission")
+        {
             let count = checked_items(name, items, evidence, &mut output.unread, start);
             if let Some(label) = match name {
                 "reproducible-build" => Some("repeat build"),
@@ -128,6 +130,7 @@ fn result_with(
                 "destroyed-stateful-parts" => Some("plan"),
                 "infrastructure-drift" => Some("drift"),
                 "look-alike-package" => Some("spelling"),
+                "new-dependency-admission" => Some("admission"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);

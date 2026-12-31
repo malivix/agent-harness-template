@@ -161,9 +161,9 @@ starts = "medium"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence", "declared"]
-trust = "exact: for hash and source; age needs the network, else unknown"
-computes = "Lock file diff, check hash and source from the file, existence and age by one lookup for each new name; O(new names)."
+facts = ["formats", "base", "change", "evidence", "declared"]
+trust = "Recorded digest shape and source. Publication needs a current local declaration."
+computes = "Compare lock files and check recorded digests and sources. Read one dated decision per new version. O(n log n) for n lock entries plus list input."
 threshold = "0; T=7 days with a way out for security fixes"
 unknown_when = "index missing or old; nothing declared"
 fault = "New package from a Git URL without hash; published yesterday"

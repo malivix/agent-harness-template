@@ -436,6 +436,35 @@ The same manifest and lock restrictions apply as for the version comparison. Unr
 
 To record an intentional spelling use a prior `[[allow]]` entry for `look-alike-package` with the full package and version as `place`, a reason and an optional expiry date. An answer added in the same change cannot clear its own warning. The profile keeps the observation. See [the spelling tests](../research/package-spelling.md).
 
+### Check a version as it enters a lock file
+
+The optional `release-dates` step also checks new versions of direct and indirect dependencies. A version needs an approved source, an archive digest and a record that it was available at least seven UTC days ago. The runner reports a withdrawn version or one the index explicitly says is absent. Reordering the same entries does not make them new.
+
+Have a trusted process write `admission.json` in the `harness` folder below `git rev-parse --absolute-git-dir`. Use today's UTC date and one record per exact version. This example uses a fictional package.
+
+```json
+{
+  "format": 1,
+  "date": "2026-12-31",
+  "complete": true,
+  "records": [
+    {
+      "package": "cargo/paint@1.2.3",
+      "source": "registry",
+      "published": "2026-12-24",
+      "state": "available"
+    }
+  ]
+}
+```
+
+Use `registry` for the standard public sources that the lock file names. Use `implicit` only if you verified the effective registry separately, for example for Go modules or a pnpm lock that omits the download address. Other source arrangements can need a manual check. Use `withdrawn` with the original publication date or `absent` without a date. An omitted version, incomplete export or stale date leaves the publication question open. A missing digest or a foreign source remains visible.
+
+For an urgent repair the trusted process can add an `exception` object to the exact version's record. Include a nonempty `id`, `owner` and `reason`, and an inclusive `until` date in the same format. The age remains visible. This exception covers age alone. A file in the proposed change cannot grant it.
+
+The runner checks the form of recorded digests. It never downloads packages or compares the digest with archive bytes. For Go, only a content sum for a required module counts. A sum for its `go.mod` alone is insufficient. For uv, each listed wheel and source archive needs a digest. The runner leaves unsupported lock formats open.
+
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

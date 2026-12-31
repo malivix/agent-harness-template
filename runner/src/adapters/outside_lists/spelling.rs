@@ -1,6 +1,6 @@
 //! Spelling observations from an independently supplied daily dictionary.
 mod distance;
-use super::{BTreeMap, EvidenceFact, Path, Reason, read_plain};
+use super::{BTreeMap, EvidenceFact, Path, Reason};
 use crate::measures::registry_name;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -113,21 +113,7 @@ pub(super) fn close(a: &str, b: &str, long: usize, budget: &mut Budget) -> Resul
 
 impl Dictionary {
     pub(super) fn open(root: &Path, today: Option<&str>) -> Result<Self, Reason> {
-        let folder = if today.is_some() {
-            crate::git::folders(root)
-                .ok_or(Reason::Unreadable)?
-                .0
-                .join("harness")
-        } else {
-            root.join("release")
-        };
-        if !folder.symlink_metadata().is_ok_and(|info| info.is_dir()) {
-            return Err(Reason::Unreadable);
-        }
-        let data = read_plain(&folder.join("popular.json"))?;
-        if data.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
-            return Err(BAD);
-        }
+        let data = super::local_export(root, today, "popular.json")?;
         let mut list: Export = serde_json::from_slice(&data).map_err(|_error| BAD)?;
         if list.format != 1 || !source(&list.source) || !(1..=MAX_NAME).contains(&list.long_from) {
             return Err(BAD);

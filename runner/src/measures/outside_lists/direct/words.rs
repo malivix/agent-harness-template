@@ -39,7 +39,7 @@ pub(in crate::measures::outside_lists) fn answer(
             Ok(record)
         },
     )?;
-    let accepted = answers(view, origin.as_ref())?;
+    let accepted = super::answers(view, ROW, origin.as_ref().map(|o| o.0.as_str()))?;
     let mut usable = BTreeSet::new();
     for (key, path) in choices.selected.values() {
         view.work().draw(1)?;
@@ -85,28 +85,4 @@ pub(in crate::measures::outside_lists) fn answer(
     }
     out.weighed(ROW);
     Ok(())
-}
-
-fn answers<'a>(
-    view: &View<'a>,
-    origin: Option<&(String, String, usize)>,
-) -> Result<BTreeSet<&'a str>, Reason> {
-    let mut accepted = BTreeSet::new();
-    if let Some((date, _, _)) = origin
-        && let Some(entries) = view.optional_declarations()?
-    {
-        for entry in &entries.allowed {
-            view.work().draw(1)?;
-            if entry.row == ROW.0
-                && !entry.reason.trim().is_empty()
-                && entry
-                    .until
-                    .as_deref()
-                    .is_none_or(|d| crate::adapters::release_day(d).is_ok() && d >= date.as_str())
-            {
-                accepted.insert(entry.place.as_str());
-            }
-        }
-    }
-    Ok(accepted)
 }

@@ -225,3 +225,54 @@ fn spelling_requires_an_actual_package_in_a_covered_registry() {
         );
     }
 }
+
+#[test]
+fn admission_decisions_do_not_disclose_the_owner_or_reason() {
+    use serde_json::json;
+    let f = Fixture::new("admission");
+    let key = "npm/sample@1";
+    let run = |records: serde_json::Value| {
+        let doc = json!({"format":1,"date":DAY,"complete":true,"records":records});
+        f.write("release/admission.json", &doc.to_string());
+        super::admission::Decisions::open(f.root(), None)
+    };
+    let mut entry = json!({"package":key,"published":"2026-12-29","state":"available","source":"registry","exception":{"id":"a1","owner":"sample-person","until":DAY,"reason":"sample-reason"}});
+    let lookup = run(json!([entry])).unwrap();
+    let fact = lookup.lookup(key, key).unwrap();
+    let text = fact.text.as_deref().unwrap();
+    assert!(!text.contains("sample-person") && !text.contains("sample-reason"));
+    assert!(
+        super::Admission::read(key, &fact)
+            .unwrap()
+            .check("npm", "https://registry.npmjs.org/sample")
+            .unwrap()
+            .1
+    );
+    assert_eq!(
+        lookup.lookup(YOUNG, YOUNG).unwrap_err(),
+        Reason::ItemLeftOut
+    );
+    assert!(run(json!([entry, entry])).is_err());
+    entry["exception"]["until"] = json!("2026-12-29");
+    let expired = run(json!([entry])).unwrap().lookup(key, key).unwrap();
+    assert!(
+        !super::Admission::read(key, &expired)
+            .unwrap()
+            .check("npm", "https://registry.npmjs.org/sample")
+            .unwrap()
+            .1
+    );
+    entry["exception"]["owner"] = json!(" ");
+    assert!(run(json!([entry])).is_err());
+    entry.as_object_mut().unwrap().remove("exception");
+    entry["published"] = json!("2026-12-31");
+    assert!(run(json!([entry])).is_err());
+    entry["state"] = json!("absent");
+    entry.as_object_mut().unwrap().remove("published");
+    let absent = run(json!([entry])).unwrap().lookup(key, key).unwrap();
+    let (note, waived) = super::Admission::read(key, &absent)
+        .unwrap()
+        .check("npm", "https://registry.npmjs.org/sample")
+        .unwrap();
+    assert!(note.unwrap().contains("absent") && !waived);
+}

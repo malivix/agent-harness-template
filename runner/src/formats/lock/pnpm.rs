@@ -166,7 +166,7 @@ fn beside(folder: &str, path: &str) -> String {
 
 /// The documents of a YAML file as nodes. The nodes of the tree stand after the one around them,
 /// so from the last to the first each is whole when it is put into that one.
-fn documents(tree: &YamlTree) -> Vec<Node<'_>> {
+pub(super) fn documents(tree: &YamlTree) -> Vec<Node<'_>> {
     let mut below: Vec<Vec<(Option<&str>, Node<'_>)>> = vec![Vec::new(); tree.nodes.len()];
     let mut roots = Vec::new();
     for (at, own) in tree.nodes.iter().enumerate().rev() {

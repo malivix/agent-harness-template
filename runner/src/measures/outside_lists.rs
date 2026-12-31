@@ -1,4 +1,6 @@
 //! Compare the exact versions on each side against one dated publication history.
+mod admission;
+pub(crate) use admission::admission_items;
 mod direct;
 pub(crate) use direct::new_items;
 pub(super) mod packages;
@@ -27,13 +29,16 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == LAG || row == direct::ROW || row == direct::words::ROW
+        row == admission::ROW || row == LAG || row == direct::ROW || row == direct::words::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[LAG], |out| lag(view, out));
         out.answer_due(&[direct::ROW], |out| direct::answer(view, out));
         out.answer_due(&[direct::words::ROW], |out| {
             view.remaining(|local| direct::words::answer(local, out))
+        });
+        out.answer_due(&[admission::ROW], |out| {
+            view.remaining(|local| admission::answer(local, out))
         });
         Ok(())
     }

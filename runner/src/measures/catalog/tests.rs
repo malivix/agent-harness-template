@@ -132,6 +132,7 @@ fn only_inherited_or_proven_rows_are_above_weak() {
         ("commit-form", Level::Strong),
         ("fix-without-test", Level::Medium),
         ("generated-equal-source", Level::Strong),
+        ("new-dependency-admission", Level::Medium),
         ("new-secrets", Level::Strong),
         ("suppressed-warnings", Level::Medium),
         ("unsafe-code", Level::Strong),

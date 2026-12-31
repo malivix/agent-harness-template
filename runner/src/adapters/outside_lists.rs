@@ -1,4 +1,6 @@
 //! Offline lookups of the release dates in one complete local list.
+mod admission;
+pub(crate) use admission::Admission;
 mod fetch;
 mod spelling;
 pub(crate) use spelling::Spelling;
@@ -119,7 +121,34 @@ impl Dates {
         })
     }
 }
+fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>, Reason> {
+    let folder = if today.is_some() {
+        crate::git::folders(root)
+            .ok_or(Reason::Unreadable)?
+            .0
+            .join("harness")
+    } else {
+        root.join("release")
+    };
+    if !folder.symlink_metadata().is_ok_and(|info| info.is_dir()) {
+        return Err(Reason::Unreadable);
+    }
+    let data = read_plain(&folder.join(name))?;
+    if data.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(data)
+}
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    if row == admission::ROW {
+        let entries = admission::Decisions::open(root, None)?;
+        let names = read_plain(&root.join("release/items"))?;
+        return std::str::from_utf8(&names)
+            .map_err(|_utf| Reason::NotText)?
+            .lines()
+            .map(|name| entries.lookup(id, name))
+            .collect();
+    }
     if row == spelling::ROW {
         let mut words = spelling::Dictionary::open(root, None)?;
         let names = read_plain(&root.join("release/items"))?;
@@ -150,11 +179,18 @@ fn answer(request: &Request, today: &str) -> Evidence {
         }
     };
     let mut words = None;
+    let decisions = std::cell::OnceCell::new();
     let mut evidence = Evidence::begin(request, "registry-releases", "1");
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = if row == spelling::ROW {
+            let result = if row == admission::ROW {
+                decisions
+                    .get_or_init(|| admission::Decisions::open(root, (!example).then_some(today)))
+                    .as_ref()
+                    .map_err(|reason| *reason)
+                    .and_then(|decisions| decisions.lookup(item, item))
+            } else if row == spelling::ROW {
                 words
                     .get_or_insert_with(|| {
                         spelling::Dictionary::open(root, (!example).then_some(today))

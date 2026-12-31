@@ -220,21 +220,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let bases = view.base_formats()?;
     let checked = check_locks(ROW, view, out, view.formats()?, &choices);
     let history = Readings::from(view.evidence(NAME.0)?, ROW, &choices.keys())?;
-    let mut reasons = BTreeSet::new();
-    if let Some(declared) = view.optional_declarations()? {
-        for entry in &declared.allowed {
-            view.work().draw(1)?;
-            if entry.row == ROW.0
-                && !entry.reason.trim().is_empty()
-                && entry
-                    .until
-                    .as_deref()
-                    .is_none_or(|d| crate::adapters::release_day(d).is_ok() && d >= history.date())
-            {
-                reasons.insert(entry.place.as_str());
-            }
-        }
-    }
+    let reasons = answers(view, ROW, Some(history.date()))?;
     for (place, (key, path)) in choices.selected {
         if let Some(Err(reason)) = checked.get(&path) {
             out.unresolved_item(ROW, place.gap(*reason));
@@ -266,4 +252,29 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         );
     }
     Ok(())
+}
+
+fn answers<'a>(
+    view: &View<'a>,
+    row: MeasureId,
+    origin: Option<&str>,
+) -> Result<BTreeSet<&'a str>, Reason> {
+    let mut accepted = BTreeSet::new();
+    if let Some(date) = origin
+        && let Some(entries) = view.optional_declarations()?
+    {
+        for entry in &entries.allowed {
+            view.work().draw(1)?;
+            if entry.row == row.0
+                && !entry.reason.trim().is_empty()
+                && entry
+                    .until
+                    .as_deref()
+                    .is_none_or(|d| crate::adapters::release_day(d).is_ok() && d >= date)
+            {
+                accepted.insert(entry.place.as_str());
+            }
+        }
+    }
+    Ok(accepted)
 }

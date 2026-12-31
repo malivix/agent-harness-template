@@ -3,6 +3,8 @@
 //! `poetry.lock` and `yarn.lock` have no reader yet.
 
 mod cargo;
+mod digests;
+pub(crate) use digests::{archive_digests, empty_prior_lock};
 mod go_sum;
 mod keys;
 mod npm;

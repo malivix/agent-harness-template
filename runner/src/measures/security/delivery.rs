@@ -1,9 +1,9 @@
 //! Propagate commit and message operations to their callers once per operation.
 use super::{Answers, FileText, MeasureId, NAME, Notes, Reason, View};
-use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place};
+use crate::engine::answer::{Finding, Gap, LineRange, Place};
 use crate::engine::facts::{FunctionFlags, Link, NameId, PathClass, RowRef, SourceLanguage};
 use crate::engine::{Graph, Project, Work};
-use crate::measures::changed;
+use crate::measures::{calls, changed};
 use std::collections::HashMap;
 use std::{path::Path, sync::Arc};
 
@@ -33,17 +33,9 @@ impl Network {
 
     fn build(project: &Project, work: &Work) -> Result<Self, Reason> {
         let mut net = Self::default();
-        for record in project.records() {
+        for entry in calls::products(project) {
+            let (_, record) = entry?;
             let file = record.file;
-            if project
-                .sources()
-                .file(file)
-                .ok_or(Reason::PartUnread)?
-                .class
-                != PathClass::Product
-            {
-                continue;
-            }
             work.draw(1 + record.functions.len() as u64)?;
             for (row, f) in (0u32..).zip(&record.functions) {
                 if f.flags.has(FunctionFlags::TEST) || f.flags.has(FunctionFlags::NO_BODY) {
@@ -193,7 +185,7 @@ fn complete(project: &Project) -> bool {
 }
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let now = Scan::gather(view, view.head())?;
-    let bases = view.bases()?;
+    let bases = super::bases(view, out, ROW);
     let moves: HashMap<_, _> = changed::moves(view.sources()).collect();
     let mut previous = Vec::new();
     for base in bases {
@@ -205,16 +197,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                 owner,
             )
         };
-        let mut pool = changed::Pool::new();
-        for (key, _) in old.hits {
-            pool.add(moved(key));
-        }
-        let open = old
-            .open
-            .into_iter()
-            .map(|(key, gap)| (moved(key), gap))
-            .collect::<HashMap<_, _>>();
-        previous.push((pool, open));
+        previous.push(calls::previous(old.hits, old.open, moved));
     }
     out.looked(ROW, now.examined);
     for (_, gap) in now.open {
@@ -224,13 +207,11 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let place = Place::lines(&key.0, LineRange::one(line)).named(&key.1);
         let message = "This function can commit a transaction and send a message. Check what happens if only one succeeds.";
         let mut hit = Finding::new(place, message);
-        for (pool, open) in &mut previous {
-            let at = match (pool.take(&key), open.get(&key)) {
-                (BaseMatch::NotThere, Some(gap)) => BaseMatch::NotKnown(gap.clone()),
-                (known, _) => known,
-            };
-            hit.at_base.push(at);
-        }
+        hit.at_base.extend(
+            previous
+                .iter_mut()
+                .map(|(pool, open)| calls::at_base(pool.take(&key), open.get(&key))),
+        );
         out.finding(ROW, hit);
     }
     if view.all_files_available() && complete(view.head()) && bases.iter().all(complete) {

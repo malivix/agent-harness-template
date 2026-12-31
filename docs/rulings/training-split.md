@@ -1,0 +1,1 @@
+- training-split: **Proposed.** Follow Python fits through local assignments and recorded notebook execution order only on request. Report source evidence separately from the unanswered question of repeated sample rows.

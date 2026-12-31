@@ -91,6 +91,8 @@ pub enum Reason {
     NoBuildStep,
     /// The records of the runs do not have it.
     NotRecorded,
+    /// Training and evaluation samples have not been compared for duplicate rows.
+    NoSamples,
 }
 
 impl Reason {
@@ -110,6 +112,7 @@ impl Reason {
                 | Self::OneAuthor
                 | Self::NoBuildStep
                 | Self::NotRecorded
+                | Self::NoSamples
         )
     }
 
@@ -159,6 +162,7 @@ impl Reason {
             Self::OneAuthor => "one author only",
             Self::NoBuildStep => "no step only builds",
             Self::NotRecorded => "no run on record says it",
+            Self::NoSamples => "the training and test rows have not been checked for duplicates",
         }
     }
 }

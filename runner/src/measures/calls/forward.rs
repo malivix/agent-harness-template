@@ -186,17 +186,8 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let mut complete = now.complete && view.all_files_available();
     for base in bases {
         let old = inspect(base, view.work())?;
-        let mut pool = changed::Pool::new();
         complete &= old.complete;
-        for (key, _) in old.hits {
-            pool.add(rename(key));
-        }
-        let open = old
-            .open
-            .into_iter()
-            .map(|(k, g)| (rename(k), g))
-            .collect::<HashMap<_, _>>();
-        previous.push((pool, open));
+        previous.push(super::previous(old.hits, old.open, rename));
     }
     out.looked(ROW, now.examined);
     for (key, gap) in now.open {

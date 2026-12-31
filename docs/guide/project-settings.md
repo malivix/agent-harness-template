@@ -586,6 +586,23 @@ Consider writing an outbox record in the transaction and sending it from a separ
 
 The runner follows calls it can resolve in Python, Go, Rust and TypeScript. It uses operation names and cannot establish transaction boundaries, execution order, whether a key is unique or whether a receiver honors it. Implicit framework commits can go unseen. Use this weak signal as a question for the maintainer. See [the comparison](../research/message-delivery.md).
 
+### Keep test rows out of training
+
+Run `harness verify measures` with the scheduled measures step. The optional `test-data-leakage` check looks for a Python fit or selection that uses data before the train and test split. Using test rows to choose a transformation can make the evaluation look better than it is.
+
+Split first, fit on training rows and apply the same transformation to both sets.
+
+```python
+train, test = train_test_split(features)
+scaler.fit(train)
+train = scaler.transform(train)
+test = scaler.transform(test)
+```
+
+The check follows simple assignments, aliases and transformed values in a changed script or Python notebook. A notebook finding names the cell by its position, counting from one. The runner reads code in recorded execution order and never executes it. Missing, repeated or skipped execution counts leave the order open. A complete sequence cannot prove that the cell contents have stayed the same since execution.
+
+Treat the result as a prompt to inspect the split. Custom methods, branches and pipelines across files can hide how data moves. The runner cannot yet compare the actual training and test rows for duplicates. That question stays open even when the code shows a fit before the split. See [the examples and limits](../research/training-split.md).
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

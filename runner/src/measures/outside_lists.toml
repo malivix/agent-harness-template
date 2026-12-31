@@ -102,11 +102,11 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence", "runs"]
-trust = "approximate: two totals rest on different checks"
-computes = "Run the OpenSSF tool or read its published result, show single checks, no total; network."
+facts = ["evidence"]
+trust = "approximate: a publication describes its recorded revision"
+computes = "Read the individual checks from a local publication and compare each with its own history."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "forge not reachable"
+unknown_when = "missing, stale or mismatched publication, skipped check"
 fault = "Workflow token with write-all"
 lookalike = "A skipped check is unknown, not 0"
 proof = "smoke"

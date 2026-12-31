@@ -155,6 +155,9 @@ pub(super) fn ask<'a>(
             let keys = build_items(bases, *row);
             return (row.0.to_owned(), keys);
         }
+        if row.0 == "scorecard" {
+            return (row.0.to_owned(), vec!["project".into()]);
+        }
         if let Some(read) = packages {
             let bases = read.base_formats.as_deref().unwrap_or_default();
             let keys = if adapter == "licences" {

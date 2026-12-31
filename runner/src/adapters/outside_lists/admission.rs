@@ -63,15 +63,9 @@ impl Decisions {
     pub(super) fn open(root: &Path, today: Option<&str>) -> Result<Self, Reason> {
         let bytes = super::local_export(root, today, "admission.json")?;
         let list: Export = serde_json::from_slice(&bytes).map_err(|_error| BAD)?;
-        if list.format != 1 {
-            return Err(BAD);
-        }
+        super::check_export(list.format, &list.date, today)?;
         if !list.complete {
             return Err(Reason::PartUnread);
-        }
-        day(&list.date)?;
-        if today.is_some_and(|date| date != list.date) {
-            return Err(Reason::ListTooOld);
         }
         let mut found = BTreeMap::new();
         for Object(record) in list.records {

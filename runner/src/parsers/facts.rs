@@ -112,8 +112,12 @@ fn result_with(
         let start = output.unread.len();
         let row = catalog.find(name);
         let judged = row.ok_or(Reason::NotBuilt).and_then(&judge);
+        let mut values = 0;
         match judged {
             Ok(judged) => {
+                if let Outcome::Found { rows, .. } = &judged.outcome {
+                    values = rows.len();
+                }
                 let claim = row.map_or(Claim::Value, |row| row.text.claim);
                 add(&mut output, judged, (claim, measure));
             }
@@ -123,9 +127,17 @@ fn result_with(
         done += if evidence.adapter == "builds"
             || matches!(
                 name,
-                "look-alike-package" | "new-dependency-admission" | "ossf-criticality"
+                "look-alike-package"
+                    | "new-dependency-admission"
+                    | "ossf-criticality"
+                    | "scorecard"
             ) {
-            let count = checked_items(name, items, evidence, &mut output.unread, start);
+            let count = if name == "scorecard" {
+                // The request names one report. Each check contributes a value or a gap.
+                values
+            } else {
+                checked_items(name, items, evidence, &mut output.unread, start)
+            };
             if let Some(label) = match name {
                 "reproducible-build" => Some("repeat build"),
                 "setup-idempotence" => Some("setup"),
@@ -134,6 +146,7 @@ fn result_with(
                 "look-alike-package" => Some("spelling"),
                 "new-dependency-admission" => Some("admission"),
                 "ossf-criticality" => Some("criticality"),
+                "scorecard" => Some("scorecard"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);

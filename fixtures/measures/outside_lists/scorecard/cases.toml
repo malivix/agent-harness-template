@@ -1,0 +1,23 @@
+[any.fault]
+items = ["project"]
+found = ["Token-Permissions = 0"]
+[any.fault.files]
+"release/scorecard.json" = '{"format":1,"date":"2025-01-31","project":"github.com/synthetic-context/example","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":"github.com/synthetic-context/example","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"scorecard":{"version":"v5.0.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"checks":[{"name":"Token-Permissions","score":0}]}]}'
+
+[any.lookalike]
+items = ["project"]
+found = ["Token-Permissions = 8"]
+[any.lookalike.files]
+"release/scorecard.json" = '{"format":1,"date":"2025-01-31","project":"github.com/synthetic-context/example","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":"github.com/synthetic-context/example","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"scorecard":{"version":"v5.0.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"checks":[{"name":"Token-Permissions","score":8}]}]}'
+
+[any.beyond]
+items = ["project"]
+found = ["Token-Permissions = 9"]
+[any.beyond.files]
+"release/scorecard.json" = '{"format":1,"date":"2025-01-31","project":"github.com/synthetic-context/example","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":"github.com/synthetic-context/example","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"scorecard":{"version":"v5.0.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"checks":[{"name":"Token-Permissions","score":9}]}]}'
+
+[any.within]
+items = ["project"]
+found = ["Token-Permissions = 10"]
+[any.within.files]
+"release/scorecard.json" = '{"format":1,"date":"2025-01-31","project":"github.com/synthetic-context/example","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":"github.com/synthetic-context/example","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"scorecard":{"version":"v5.0.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"checks":[{"name":"Token-Permissions","score":10}]}]}'

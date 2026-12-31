@@ -44,7 +44,8 @@ impl<'a> Scopes<'a> {
 
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
         // The runner pairs manifests and compiler targets at each best base.
-        if row.text.scope == Scope::Evidence && !matches!(row.unit.0, "outside_lists" | "licences")
+        if row.text.scope == Scope::Evidence
+            && (row.id.0 == "scorecard" || !matches!(row.unit.0, "outside_lists" | "licences"))
         {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();

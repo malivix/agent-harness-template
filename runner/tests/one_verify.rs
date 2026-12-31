@@ -294,6 +294,11 @@ timeout_s = 30
             "records":[{"package":"npm/@scope/sample@1.0.0","source":"registry","published":"2024-02-29","state":"available"}]
         });
         write(root, ".git/harness/admission.json", &decision.to_string());
+        let name = "github.com/synthetic-context/sample";
+        let checks = serde_json::json!({"format":1,"date":&date[..10],"complete":true,"project":name,"revision":"a".repeat(40),
+            "reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":name,"commit":"a".repeat(40)},
+            "scorecard":{"version":"v5.0.0","commit":"b".repeat(40)},"checks":[{"name":"Maintenance","score":0}]}]});
+        write(root, ".git/harness/scorecard.json", &checks.to_string());
         let url = "https://github.com/synthetic-context/sample";
         let indicators = serde_json::json!({"format":1,"date":&date[..10],"complete":true,"observed":"2025-01-30","version":"v2.1.0",
  "records":[{"package":"npm/@scope/sample@1.0.0","project":url,"report":{"repo":{"url":url},"default_score":"0.41567"}}]});
@@ -310,8 +315,7 @@ timeout_s = 30
         git(root, &["add", "package-lock.json"]);
     }
 
-    #[test]
-    fn release_step_and_profile_read_the_same_lock_file() {
+    fn release_sample() -> Scratch {
         let gate = r#"
 [[scheduled]]
 id = "release-dates"
@@ -344,6 +348,44 @@ tool = "harness"
         });
         name_the_default_branch(&root);
         locked_sample(&root);
+        root
+    }
+
+    #[test]
+    fn published_checks_do_not_require_a_readable_submodule() {
+        let root = release_sample();
+        git(
+            &root,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                "160000,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,vend",
+            ],
+        );
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        let checks = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(checks["found"][0]["item"], "Maintenance", "{checks}");
+        assert_eq!(checks["open"], serde_json::json!([]));
+    }
+
+    fn release_profile(root: &Path) -> serde_json::Value {
+        let profiles = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
+        let mut files = profiles.filter_map(|run| {
+            std::fs::read_to_string(run.unwrap().path().join("profile.json")).ok()
+        });
+        serde_json::from_str(&files.next().expect("profile")).unwrap()
+    }
+
+    #[test]
+    fn release_step_and_profile_read_the_same_lock_file() {
+        let root = release_sample();
         let (imported, notice, _) = verify(&root, &["fetch-lists"]);
         assert_eq!(imported, Some(0), "{notice}");
         let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
@@ -352,12 +394,7 @@ tool = "harness"
             verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
         assert_eq!(code, Some(0), "{text}");
         assert!(!text.contains("warning[release-dates]"), "{text}");
-        let profiles = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
-        let mut files = profiles.filter_map(|run| {
-            std::fs::read_to_string(run.unwrap().path().join("profile.json")).ok()
-        });
-        let report: serde_json::Value =
-            serde_json::from_str(&files.next().expect("profile")).unwrap();
+        let report = release_profile(&root);
         let rows = report["rows"].as_array().unwrap();
         let lag = rows.iter().find(|r| r["row"] == "technical-lag").unwrap();
         let found = lag["found"].as_array().unwrap();
@@ -379,6 +416,8 @@ tool = "harness"
         let item = &recorded["found"][0];
         assert_eq!(item["item"], "npm/@scope/sample@1.0.0");
         assert!(item["text"].as_str().unwrap().contains("0.41567"));
+        let checks = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(checks["found"][0]["item"], "Maintenance");
         std::fs::remove_file(root.join(".git/harness/admission.json")).unwrap();
         let (again, missing, _) =
             verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);

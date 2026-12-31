@@ -1,7 +1,9 @@
 //! Offline lookups of the release dates in one complete local list.
 mod admission;
+mod cards;
 mod criticality;
 pub(crate) use admission::Admission;
+pub(crate) use cards::History as CheckHistory;
 pub(crate) use criticality::criticality_stamp;
 mod fetch;
 mod spelling;
@@ -144,6 +146,16 @@ fn json_record<T: serde::de::DeserializeOwned>(
     }
     serde_json::from_str(raw).map_err(|_error| Reason::UnknownForm)
 }
+fn check_export(format: u32, date: &str, today: Option<&str>) -> Result<(), Reason> {
+    if format != 1 {
+        return Err(Reason::UnknownForm);
+    }
+    versions::day(date)?;
+    if today.is_some_and(|expected| date != expected) {
+        return Err(Reason::ListTooOld);
+    }
+    Ok(())
+}
 fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>, Reason> {
     let folder = if today.is_some() {
         crate::git::folders(root)
@@ -163,6 +175,9 @@ fn local_export(root: &Path, today: Option<&str>, name: &str) -> Result<Vec<u8>,
     Ok(data)
 }
 fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    if row == cards::ROW {
+        return cards::load(root, None, id).map(|f| vec![f]);
+    }
     let names = read_plain(&root.join("release/items"))?;
     let names = std::str::from_utf8(&names)
         .map_err(|_utf| Reason::NotText)?
@@ -205,7 +220,13 @@ fn answer(request: &Request, today: &str) -> Evidence {
     for row in &request.rows {
         let mut done = Vec::new();
         for item in request.items.get(row).into_iter().flatten() {
-            let result = if row == criticality::ROW {
+            let result = if row == cards::ROW {
+                if item == "project" {
+                    cards::load(root, (!example).then_some(today), item)
+                } else {
+                    Err(Reason::UnknownForm)
+                }
+            } else if row == criticality::ROW {
                 projects
                     .get_or_init(|| criticality::Scores::open(root, (!example).then_some(today)))
                     .as_ref()

@@ -1,5 +1,6 @@
 //! Compare the exact versions on each side against one dated publication history.
 mod admission;
+mod cards;
 mod criticality;
 pub(crate) use admission::admission_items;
 mod direct;
@@ -30,7 +31,8 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == criticality::ROW
+        row == cards::ROW
+            || row == criticality::ROW
             || row == admission::ROW
             || row == LAG
             || row == direct::ROW
@@ -44,6 +46,9 @@ impl Unit for ReleaseRows {
         });
         out.answer_due(&[admission::ROW], |out| {
             view.remaining(|local| admission::answer(local, out))
+        });
+        out.answer_due(&[cards::ROW], |out| {
+            view.remaining(|local| cards::answer(local, out))
         });
         out.answer_due(&[criticality::ROW], |out| {
             view.remaining(|local| criticality::answer(local, out))

@@ -177,10 +177,12 @@ impl Evidence {
                 Ok(_) => BaseCoverage::Unknown(Reason::TooManyBases),
                 Err(why) => BaseCoverage::Unknown(why),
             }
-        } else if matches!(
-            limit,
-            LimitKind::Fixed | LimitKind::Declared | LimitKind::Each
-        ) {
+        } else if row == "scorecard"
+            || matches!(
+                limit,
+                LimitKind::Fixed | LimitKind::Declared | LimitKind::Each
+            )
+        {
             BaseCoverage::NotNeeded
         } else if self.facts_of(row).all(|fact| fact.base.is_some()) {
             BaseCoverage::Known(vec![side.clone()])

@@ -494,6 +494,43 @@ Have a trusted process place `criticality.json` in the same local folder as `adm
 The runner reads the [published JSON fields](https://github.com/ossf/criticality_score/blob/main/internal/signalio/json.go) locally. Supply the published `report` for each mapped version, including earlier ones that the change removed. Leave missing results out. Multiple mappings, a different repository in the report or an incomplete earlier minimum leave the comparison open. No mark is possible for a first dependency. A version bump keeps the name in use.
 
 
+### Read individual Scorecard checks
+
+The optional `release-dates` step can read earlier [OpenSSF Scorecard reports](https://github.com/ossf/scorecard/blob/main/pkg/scorecard/json.go) even for a project with no packages. The results describe the recorded revision. They say nothing about later edits.
+
+Have a trusted process put `scorecard.json` beside `criticality.json`. Set `date` to today's UTC date. Verify the project and revision independently before recording their expected values. Supply the complete set of checks for each observation. The example uses fictional data.
+
+```json
+{
+  "format": 1,
+  "date": "2026-12-31",
+  "complete": true,
+  "project": "github.com/synthetic-context/paint",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reports": [
+    {
+      "date": "2026-12-30T09:30:00Z",
+      "repo": {
+        "name": "github.com/synthetic-context/paint",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "scorecard": {
+        "version": "v5.0.0",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "checks": [
+        {"name": "Maintenance", "score": 8},
+        {"name": "Documentation", "score": -1}
+      ]
+    }
+  ]
+}
+```
+
+Use distinct UTC times to the second. Match the newest report to the declared revision. Include up to twenty earlier reports to show the change from the previous result and the difference from the mean of twenty earlier values. A missing or skipped check interrupts its series. A change to the tool version or build starts a new series.
+
+A zero is a result. A [score of −1](https://github.com/ossf/scorecard/blob/main/checker/check_result.go) leaves the check open. The runner ignores the total, reasons and links. It never runs Scorecard or requests data from a service. See [the comparison and its limits](../research/individual-checks.md).
+
 ## Check new package licences
 
 This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.

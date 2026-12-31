@@ -93,7 +93,7 @@ const CASES: &[(&str, Rows)] = &[
         "stale-names-in-documents",
         "unused-code",
         "visibility-wider-than-use"),
-    cases!("outside_lists": "technical-lag","version-from-memory","look-alike-package","new-dependency-admission","ossf-criticality"),
+    cases!("outside_lists": "technical-lag","version-from-memory","look-alike-package","new-dependency-admission","ossf-criticality","scorecard"),
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),

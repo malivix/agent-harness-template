@@ -38,7 +38,7 @@ pub(super) struct Scores {
     entries: BTreeMap<String, Result<String, Reason>>,
 }
 
-fn project(url: &str) -> bool {
+pub(super) fn project(url: &str) -> bool {
     let Some((owner, name)) = url
         .strip_prefix("https://github.com/")
         .and_then(|s| s.split_once('/'))
@@ -77,14 +77,9 @@ impl Scores {
     pub(super) fn open(root: &Path, today: Option<&str>) -> Result<Self, Reason> {
         let data = super::local_export(root, today, "criticality.json")?;
         let list: Export = serde_json::from_slice(&data).map_err(|_error| BAD)?;
-        if list.format != 1 {
-            return Err(BAD);
-        }
+        super::check_export(list.format, &list.date, today)?;
         if !list.complete {
             return Err(Reason::PartUnread);
-        }
-        if today.is_some_and(|date| list.date != date) {
-            return Err(Reason::ListTooOld);
         }
         check(&list.date, &list.observed, &list.version)?;
         let stamp = format!("{} {} {}", list.date, list.observed, list.version);

@@ -1,0 +1,1 @@
+- document-name-evidence: **Proposed.** A code name in prose is compared with declarations on both sides. A call to an unrelated method can have no known receiver without casting doubt on that comparison. An unread file or ambiguous declaration still leaves the result open.

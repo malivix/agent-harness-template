@@ -201,11 +201,11 @@ level = "medium"
 limit = { kind = "new" }
 run = "schedule"
 languages = ["any"]
-facts = ["documents", "links", "base"]
+facts = ["documents", "items", "base"]
 trust = "heuristic: a code word can be an example or a name from outside"
-computes = "Code words in documents that the base index has and the head index has not; O(document words)."
+computes = "Code words in documents that the base index has and the head index has not; O(items + document words)."
 threshold = "0 new"
-unknown_when = "doubtful links; no merge base"
+unknown_when = "several declarations of the name, unread files or no merge base"
 fault = "A document that names a function which the change renamed."
 lookalike = "A change log entry that names the removed function."
 proof = "judged"

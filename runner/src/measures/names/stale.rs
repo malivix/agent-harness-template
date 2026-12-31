@@ -1,11 +1,11 @@
 //! Code names that disappeared while instructions still refer to them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::engine::Project;
 use crate::engine::answer::{BaseMatch, Finding, LineRange, Place, Reason};
-use crate::engine::facts::{RowRef, SideSet};
+use crate::engine::facts::{NameId, SideSet};
+use crate::engine::{Project, Work};
 use crate::markdown;
 use crate::measures::{Answers, MeasureId, View};
 
@@ -22,20 +22,34 @@ fn historical(path: &Path) -> bool {
         .any(|name| stem.eq_ignore_ascii_case(name))
 }
 
-/// Only an unambiguous declaration outside a function proves a lost name.
-fn unique((rows, base): (&[RowRef], &Project)) -> bool {
-    let [row] = rows else { return false };
-    base.item(*row).is_some_and(|item| !item.is_local)
+/// A code word has no call site. Count its declarations directly, so an unrelated
+/// unresolved call cannot hide a missing name. None means there is no declaration,
+/// false means more than one declaration could be meant.
+fn declarations(project: &Project, work: &Work) -> Result<HashMap<NameId, bool>, Reason> {
+    let mut names = HashMap::new();
+    for file in project.records() {
+        work.draw(1)?;
+        for item in &file.items {
+            work.draw(1)?;
+            if !item.is_local {
+                names
+                    .entry(item.name)
+                    .and_modify(|only| *only = false)
+                    .or_insert(true);
+            }
+        }
+    }
+    Ok(names)
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let work = view.work();
     let head = view.head();
-    let uses = head.uses(work)?;
+    let current = declarations(head, work)?;
     let bases = view.bases()?;
     let old = bases
         .iter()
-        .map(|base| base.uses(work))
+        .map(|base| declarations(base, work))
         .collect::<Result<Vec<_>, _>>()?;
     let mut own = HashSet::new();
     for file in &view.sources().files {
@@ -63,15 +77,15 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                 work.draw(1)?;
                 let name = span.strip_suffix("()").unwrap_or(&span);
                 let Some(id) = head.find(name) else { continue };
-                if !seen.insert(id) || !uses.declarations(id).is_empty() {
+                if !seen.insert(id) || current.contains_key(&id) {
                     continue;
                 }
-                let declarations = old.iter().map(|index| index.declarations(id));
-                if declarations.clone().all(<[_]>::is_empty) {
+                let mut earlier = old.iter().map(|index| index.get(&id));
+                if earlier.clone().all(|entry| entry.is_none()) {
                     continue;
                 }
                 let place = Place::lines(&doc.path, lines).named(name);
-                let known = declarations.zip(bases).all(unique);
+                let known = earlier.all(|entry| entry == Some(&true));
                 if !known {
                     out.unknown(ROW, place.gap(Reason::UnclearLink));
                     continue;

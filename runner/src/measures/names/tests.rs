@@ -152,3 +152,31 @@ fn a_document_needs_history_to_tell_which_name_was_lost() {
         "{outcome:?}"
     );
 }
+
+#[test]
+fn an_unrelated_call_cannot_hide_a_lost_declaration() {
+    let doc = ("guide.md", "Call `parse_date`.");
+    let other = ("other.py", "def report(worker):\n    worker.flush()\n");
+    let before = [doc, other, ("date.py", "def parse_date(): pass\n")];
+    let after = [doc, other, ("date.py", "def read_date(): pass\n")];
+    let result = judge(STALE, Some(&before), &after);
+    assert!(
+        matches!(result, Outcome::Found { ref rows, .. } if rows.len()==1 && rows[0].1==Newness::New),
+        "{result:?}"
+    );
+    let result = judge(STALE, Some(&after), &after);
+    assert!(matches!(result, Outcome::Clear { .. }), "{result:?}");
+}
+
+#[test]
+fn an_unread_file_can_hide_the_declaration() {
+    let doc = ("guide.md", "Call `parse_date`.");
+    let before = [doc, ("date.py", "def parse_date(): pass\n")];
+    let after = [
+        doc,
+        ("date.py", "def read_date(): pass\n"),
+        ("hidden.py", "\0\0\0\0"),
+    ];
+    let outcome = judge(STALE, Some(&before), &after);
+    assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
+}

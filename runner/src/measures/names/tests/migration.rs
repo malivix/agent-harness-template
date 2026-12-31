@@ -99,3 +99,31 @@ fn an_unknown_receiver_cannot_prove_an_old_call() {
     let answer = change(&json!([[moves(3)]]), "pass", "other.slow(4)");
     assert!(matches!(answer, Outcome::Unknown { .. }), "{answer:?}");
 }
+
+#[test]
+fn an_unrelated_dynamic_method_in_an_unchanged_module_is_not_a_gap() {
+    let extra = "def render(): pass\ndef display(obj): obj.render()\n";
+    for body in ["slow(4)", "quick(4)"] {
+        let code = "def slow(x): pass\ndef quick(x): pass\ndef run():\n    ";
+        let case: Case = serde_json::from_value(json!({
+            "base":{"app.py":format!("{code}pass"),"old.py":extra},
+            "files":{"app.py":format!("{code}{body}"),"old.py":extra},
+            "patches":[[moves(3)]]
+        }))
+        .unwrap();
+        let catalog = Catalog::load().unwrap();
+        let answer = case
+            .judge(
+                catalog.find(ROW).unwrap(),
+                &super::super::UNIT,
+                Beside::NOTHING,
+            )
+            .unwrap()
+            .outcome;
+        if body == "slow(4)" {
+            assert!(matches!(answer, Outcome::Found { .. }), "{answer:?}");
+        } else {
+            assert!(matches!(answer, Outcome::Clear { .. }), "{answer:?}");
+        }
+    }
+}

@@ -180,5 +180,27 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         finding.at_base = vec![BaseMatch::NotThere; bases.len()];
         out.finding(ROW, finding);
     }
+    // Only the links of additional calls can change this comparison. Every
+    // old spelling already counted against the new calls, even if unresolved.
+    if complete(view, head, bases)? {
+        out.weighed(ROW);
+    }
     Ok(())
+}
+
+fn complete(view: &View<'_>, head: &Project, bases: &[Project]) -> Result<bool, Reason> {
+    if view.list_gaps().next().is_some()
+        || !view.unread_files().is_empty()
+        || !view.sources().modules.is_empty()
+    {
+        return Ok(false);
+    }
+    for side in std::iter::once(head).chain(bases) {
+        view.work().draw(1 + side.records().len() as u64)?;
+        if !side.settings().gaps.is_empty() || side.records().iter().any(|r| !r.gaps.is_empty()) {
+            return Ok(false);
+        }
+        side.links(view.work())?;
+    }
+    Ok(true)
 }

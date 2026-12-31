@@ -56,6 +56,12 @@ impl Declared {
                 |of| &of.personal,
                 |one| [&one.field, ""],
             ),
+            contrast: counted(
+                self.contrast,
+                bases,
+                |d| &d.contrast,
+                |c| [&c.file, &c.name],
+            ),
             environments: counted(
                 self.environments,
                 bases,

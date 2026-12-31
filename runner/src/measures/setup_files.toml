@@ -63,9 +63,9 @@ claim = "value"
 scope = "change"
 level = "strong"
 limit = { kind = "fixed", under = 4.5 }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared"]
+facts = ["formats", "declared", "change"]
 trust = "exact: for opaque token pairs; inherited, transparent and image backgrounds unknown"
 computes = "Resolve colour tokens for each theme from CSS variables or token JSON, luminance formula for declared pairs or pairs in one rule, no rounding; O(pairs)."
 threshold = "AA 4.5 (large text 3), AAA 7 (4.5), never rounded"

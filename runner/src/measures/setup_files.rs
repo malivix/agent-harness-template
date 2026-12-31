@@ -1,5 +1,6 @@
 //! Project and change checks for workflow and build files.
 mod ci;
+mod contrast;
 mod pins;
 #[cfg(test)]
 mod tests;
@@ -20,11 +21,12 @@ impl Unit for SetupFiles {
         UnitName("setup_files")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == ci::ROW || row == pins::ROW
+        row == contrast::ROW || row == ci::ROW || row == pins::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[ci::ROW], |rows| ci::answer(view, rows));
         out.answer_due(&[pins::ROW], |rows| pins::answer(view, rows));
+        out.answer_due(&[contrast::ROW], |rows| contrast::answer(view, rows));
         Ok(())
     }
 }
@@ -106,3 +108,6 @@ impl Tree<'_> {
             .filter_map(move |(i, _)| self.child(i, key))
     }
 }
+
+#[cfg(test)]
+mod contrast_tests;

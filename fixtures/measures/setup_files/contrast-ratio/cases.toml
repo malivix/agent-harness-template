@@ -1,0 +1,19 @@
+[any.fault]
+base = {}
+files = {"ui.css" = "p { color:#777; background:#fff }"}
+found = ["ui.css:1 rule 1 (default) = 4.478"]
+
+[any.lookalike]
+base = {}
+files = {"ui.css" = "p { color:#767676; background:#fff }"}
+found = ["ui.css:1 rule 1 (default) = 4.542"]
+
+[any.beyond]
+base = {}
+files = {"ui.css" = "p { color:#468177; background:#fff }"}
+found = ["ui.css:1 rule 1 (default) = 4.5"]
+
+[any.within]
+base = {}
+files = {"ui.css" = "p { color:#767676; background:#fff }"}
+found = ["ui.css:1 rule 1 (default) = 4.542"]

@@ -3,6 +3,7 @@
 mod allowed;
 mod ban;
 mod base;
+mod contrast;
 mod critical_function;
 mod data_rule;
 mod decision_table;
@@ -21,6 +22,7 @@ mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
+pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
 pub use decision_table::DecisionTable;
@@ -74,6 +76,8 @@ pub struct Declared {
     pub personal: Vec<PersonalData>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
+    /// Foreground and background token pairs.
+    pub contrast: Vec<Contrast>,
     /// Environments whose public examples should agree.
     #[serde(rename = "environment")]
     pub environments: Vec<Environment>,

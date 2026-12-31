@@ -134,6 +134,22 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// An existing criterion with different lower limits by item category.
+    pub(super) fn minimum(&mut self, row: MeasureId, place: &Place, minimum: f64) {
+        if let Some((due, report)) = self.find(row)
+            && !due.text.has_own_limit
+        {
+            report.minimums.insert(place.clone(), minimum);
+        }
+    }
+
+    /// One undecidable item cannot invalidate a different item on the same line.
+    pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
+        if let Some((_, report)) = self.find(row) {
+            report.item_gaps.push(gap);
+        }
+    }
+
     /// Record the share even when every key was read at startup.
     pub(super) fn startup(&mut self, row: MeasureId, part: u64, whole: u64) {
         if let Some((_, report)) = self.find(row) {

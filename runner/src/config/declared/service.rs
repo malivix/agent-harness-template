@@ -4,6 +4,19 @@ use serde::Deserialize;
 
 use super::ServiceCall;
 
+/// Which paths to study in the declared resilience model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceRole {
+    /// An ordinary dependency.
+    #[default]
+    Service,
+    /// A starting point of a critical path.
+    Critical,
+    /// Excluded from critical paths.
+    Development,
+}
+
 /// A service and what it promises.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +38,14 @@ pub struct Service {
     pub replicas: Option<u32>,
     /// Whether failures of different replicas are independent.
     pub independent_replicas: Option<bool>,
+    /// How this service participates in critical paths.
+    #[serde(default)]
+    pub role: ServiceRole,
+    /// The service keeps state across requests.
+    #[serde(default)]
+    pub stateful: bool,
+    /// Distinct failure zones occupied by this service's replicas.
+    pub zones: Option<u32>,
     /// The services that it calls.
     #[serde(default)]
     pub calls: Vec<ServiceCall>,

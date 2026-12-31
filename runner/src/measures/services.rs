@@ -2,13 +2,14 @@
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::config::declared::Service;
 use crate::engine::{
-    Graph, Work,
+    BitSet, Graph, Work,
     answer::{LineRange, Place, Reason},
     facts::SideSet,
 };
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 mod availability;
+mod cuts;
 mod cycles;
 mod neighbors;
 mod ownership;
@@ -29,7 +30,12 @@ impl Unit for Services {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            neighbors::ROW | cycles::ROW | slack::ROW | retries::ROW | availability::ROW
+            neighbors::ROW
+                | cycles::ROW
+                | slack::ROW
+                | retries::ROW
+                | availability::ROW
+                | cuts::ROW
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -42,6 +48,7 @@ impl Unit for Services {
         out.answer_due(&[availability::ROW], |a| {
             view.remaining(|v| availability::answer(v, a))
         });
+        out.answer_due(&[cuts::ROW], |a| view.remaining(|v| cuts::answer(v, a)));
         Ok(())
     }
 }
@@ -127,6 +134,27 @@ impl Model {
         let name = &self.services[id as usize].name;
         Place::lines(&self.path, LineRange::one(self.lines[id as usize]))
             .named(&format!("{name} {label}"))
+    }
+    fn required(&self, work: &Work, include: fn(&Service) -> bool) -> Read<(Graph, BitSet)> {
+        let mut edges = Vec::new();
+        let mut missing = BitSet::default();
+        for (i, s) in (0u32..).zip(&self.services) {
+            work.draw(1 + s.calls.len() as u64)?;
+            if !include(s) {
+                continue;
+            }
+            for call in s.calls.iter().filter(|c| !c.optional) {
+                let Some(&j) = self.by_name.get(&call.to) else {
+                    missing.insert(i);
+                    continue;
+                };
+                if include(&self.services[j as usize]) {
+                    edges.push((i, j));
+                }
+            }
+        }
+        let count = u32::try_from(self.services.len()).map_err(|_size| Reason::TooLarge)?;
+        Ok((Graph::from_edges(count, &edges)?, missing))
     }
     fn graph(&self, work: &Work, edges_to_read: Edges) -> Read<Graph> {
         let count = u32::try_from(self.services.len()).map_err(|_size| Reason::TooLarge)?;

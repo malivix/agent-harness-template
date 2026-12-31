@@ -1,0 +1,13 @@
+[any.fault]
+found = ["harness/declared.toml:5 b dependency = 1"]
+[any.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nrole='critical'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nrole='critical'\ncalls=[{to='b'}]\n[[service]]\nname='b'\nstateful=true\nreplicas=1\n"
+
+[any.lookalike]
+found = []
+[any.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nrole='critical'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nrole='critical'\ncalls=[{to='b'}]\n[[service]]\nname='b'\nstateful=true\nreplicas=2\n"

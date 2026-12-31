@@ -1335,3 +1335,11 @@ value = 0.999
 The optional report multiplies the entry share by the share for every distinct required dependency, assuming services fail independently. Two services at 99.9% each give about 99.8% together. Multiple paths to the same database count once. An optional path adds nothing. With independent replicas, the dependency works if at least one replica works.
 
 A named target takes precedence over `*` in the same revision. The comparison keeps earlier requirements. A removed entry with a target leaves a gap. Rounding near the target can leave a comparison undecided. Without a target, a newly required dependency prompts a question. The estimate describes the model and does not measure uptime.
+
+### Critical paths
+
+Use `role = "critical"` to start a critical path. The optional report follows required calls from these starting services. It leaves out optional links, services marked `role = "development"` and callers outside those paths.
+
+The report names a service if removing it would split the remaining graph, ignoring the direction of calls. Replicas of the same logical service do not add another path. A service marked `stateful = true` also appears if it has one replica or if its replicas occupy one declared zone. A missing replica count means one. Set `zones` to the number of zones its replicas occupy. With multiple replicas and no zone count, only the replica count is checked. Removing a known zone count leaves the comparison open.
+
+These are properties of a declared model. They do not prove that the deployed system would fail.

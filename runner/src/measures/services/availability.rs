@@ -19,22 +19,10 @@ struct Required {
 impl Required {
     fn read(view: &View<'_>, out: &mut Answers<'_>, side: SideSet) -> Read<Self> {
         let model = Model::read(view, out, ROW, side)?;
-        let mut edges = Vec::new();
-        let mut missing = BitSet::default();
-        for (i, s) in (0u32..).zip(&model.services) {
-            view.work().draw(1 + s.calls.len() as u64)?;
-            for call in s.calls.iter().filter(|c| !c.optional) {
-                if let Some(&j) = model.by_name.get(&call.to) {
-                    edges.push((i, j));
-                } else {
-                    missing.insert(i);
-                }
-            }
-        }
-        let count = u32::try_from(model.services.len()).map_err(|_size| Reason::TooLarge)?;
+        let (graph, missing) = model.required(view.work(), |_| true)?;
         Ok(Self {
             model,
-            graph: Graph::from_edges(count, &edges)?,
+            graph,
             missing,
         })
     }

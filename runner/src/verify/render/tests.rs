@@ -820,3 +820,31 @@ fn the_two_date_rules_share_a_message_even_when_another_package_is_missing() {
         }
     }
 }
+
+#[test]
+fn licence_gaps_offer_help_for_the_policy_report_and_package() {
+    let mut check = step("demo");
+    check.action = Action::Program {
+        program: "harness".into(),
+        args: vec!["adapter".into(), "licences".into()],
+    };
+    check.parse.parser = Some("facts".into());
+    for (reason, help) in [
+        (Reason::NothingDeclared, "licence_allow"),
+        (Reason::NotRecorded, "licence_report.py"),
+        (Reason::ItemLeftOut, "metadata"),
+    ] {
+        for examined in [0, 1] {
+            let ending = Ending::Checked(CheckOutput {
+                examined,
+                expected: Some(examined + 1),
+                unread: vec![Gap::whole(reason)],
+                ..CheckOutput::default()
+            });
+            let row = row_for(&check, &ending, &quality("report"), &[]);
+            let problem = &row.shown.problems[0];
+            assert!(problem.helps.join(" ").contains(help), "{problem:?}");
+            assert!(!problem.fact.contains("file"), "{problem:?}");
+        }
+    }
+}

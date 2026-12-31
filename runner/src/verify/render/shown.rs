@@ -358,7 +358,41 @@ fn is_measures(end: &StepEnd<'_>) -> bool {
     matches!(&end.step.action, Action::Check(id) if id == crate::checks::measures::ID)
 }
 
+fn licences(end: &StepEnd<'_>) -> bool {
+    end.step.parse.asks_adapter(&end.step.id)
+        && crate::config::gates::adapter_of(&end.step.action)
+            .is_some_and(|adapter| adapter.name() == "licences")
+}
+
+fn licence_problem(end: &StepEnd<'_>, output: &CheckOutput) -> Problem {
+    let mut problem = Problem::new(&end.step.id, "licence comparison unavailable");
+    problem.notes = unread_lines(output);
+    problem
+        .notes
+        .push(format!("full log: {}", short_path(end.log)));
+    let has = |reason| output.unread.iter().any(|gap| gap.reason == reason);
+    let help = if has(Reason::NothingDeclared) {
+        "check licence_allow in harness/declared.toml at each merge base"
+    } else if has(Reason::ItemLeftOut) {
+        "check the package metadata and run licence_report.py again"
+    } else if has(Reason::UnclearLink) {
+        "check the package sources, paths and licence policy at each merge base"
+    } else {
+        "check the locked versions and run licence_report.py for the current commit and base"
+    };
+    problem.help(help)
+}
+
 fn incomplete_report(end: &StepEnd<'_>, output: &CheckOutput, result: &mut String) -> Problem {
+    if licences(end) {
+        if output.findings.is_empty() {
+            result.clear();
+        } else {
+            result.push_str(", ");
+        }
+        result.push_str("licence comparison incomplete");
+        return licence_problem(end, output);
+    }
     let missing = output
         .unread
         .iter()
@@ -394,6 +428,9 @@ fn incomplete_report(end: &StepEnd<'_>, output: &CheckOutput, result: &mut Strin
 }
 
 fn unread(end: &StepEnd<'_>, output: &CheckOutput) -> Problem {
+    if licences(end) {
+        return licence_problem(end, output);
+    }
     let all = output.examined.saturating_add(output.missed());
     let all = usize::try_from(all).unwrap_or(usize::MAX);
     let fact = format!(

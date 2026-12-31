@@ -25,7 +25,7 @@ fn it_holds_each_of_the_446_rows_once() {
     // 446 rows. 19 could never be measured honestly. Each part of the third wave found more: copies 5,
     // size and shape 7, history and words 17, coverage and overlay 9.
     assert_eq!((catalog.rows().len(), catalog.not_built().len()), (389, 57));
-    assert_eq!((seen.len(), UNITS.len()), (446, 48));
+    assert_eq!((seen.len(), UNITS.len()), (446, 49));
 }
 
 #[test]

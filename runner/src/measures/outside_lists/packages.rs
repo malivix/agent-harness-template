@@ -7,9 +7,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 #[derive(Default)]
-pub(super) struct Packages(pub(super) BTreeMap<(Arc<Path>, String), BTreeSet<String>>);
+pub(in crate::measures) struct Packages(
+    pub(in crate::measures) BTreeMap<(Arc<Path>, String), BTreeSet<String>>,
+);
 
-fn visit(formats: &Formats, mut take: impl FnMut(&Arc<Path>, &str, &str, &str)) {
+pub(in crate::measures) fn visit(
+    formats: &Formats,
+    mut take: impl FnMut(&Arc<Path>, &str, &str, &str),
+) {
     for lock in &formats.locks {
         let kind = match lock.path.file_name().and_then(|s| s.to_str()) {
             Some("Cargo.lock") => "cargo",
@@ -37,7 +42,11 @@ fn visit(formats: &Formats, mut take: impl FnMut(&Arc<Path>, &str, &str, &str)) 
     }
 }
 
-pub(super) fn identity(kind: &str, name: &str, version: &str) -> Result<(String, String), Reason> {
+pub(in crate::measures) fn identity(
+    kind: &str,
+    name: &str,
+    version: &str,
+) -> Result<(String, String), Reason> {
     if kind.is_empty()
         || version.is_empty()
         || !version
@@ -64,14 +73,18 @@ pub(crate) fn release_items(head: &Formats, bases: &[Formats]) -> Vec<String> {
     keys.into_iter().collect()
 }
 
-fn relevant(path: &Path) -> bool {
+pub(in crate::measures) fn relevant(path: &Path) -> bool {
     path.ends_with("go.mod")
         || (FormatKind::of(path) == Some(FormatKind::Lock) && !path.ends_with("go.sum"))
 }
 
 // The general lock readers can recover some rows from partial data. A maximum
 // needs all packages. Apply the same structural checks as the inventory.
-pub(super) fn validate(view: &View<'_>, path: &Arc<Path>, text: &str) -> Result<(), Reason> {
+pub(in crate::measures) fn validate(
+    view: &View<'_>,
+    path: &Arc<Path>,
+    text: &str,
+) -> Result<(), Reason> {
     match path.file_name().and_then(|n| n.to_str()) {
         Some("Cargo.lock") => crate::formats::inventory_cargo(text)?,
         Some("package-lock.json") => {

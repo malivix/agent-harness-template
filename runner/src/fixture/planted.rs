@@ -61,6 +61,7 @@ const CASES: &[(&str, Rows)] = &[
         "fix-without-test",
         "ownership-minor-authors",
         "truck-factor"),
+    cases!("licences": "licence-conflicts"),
     cases!("marks":
         "atoms-of-confusion",
         "comment-noise",

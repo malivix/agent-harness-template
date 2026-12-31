@@ -354,3 +354,44 @@ fn a_case_does_not_follow_a_link_out_of_its_folder() {
     assert_eq!(text.unwrap(), "mine");
     assert!(!outside.root().join("new").exists());
 }
+
+#[test]
+fn licence_conflicts_with_uncertain_history_remain_named_gaps() {
+    use crate::engine::answer::{Bound, Claim, Finding, Gap, Newness, Origin, Place};
+    use crate::measures::{Crossing, Judged, Level, MeasureId};
+    let item = |name| Finding::new(Place::project().named(name), "rejected".to_owned());
+    let rows = vec![
+        (
+            item("cargo/ink@1"),
+            Newness::NotKnown(Gap::whole(Reason::UnclearLink)),
+        ),
+        (item("cargo/elm@1"), Newness::New),
+    ];
+    let judged = Judged {
+        row: MeasureId("licence-conflicts"),
+        level: Level::Weak,
+        outcome: Outcome::Found {
+            rows,
+            bound: Bound::Exact,
+            open: vec![],
+            origin: Origin::Fresh,
+        },
+        test_only: vec![],
+        declared_breaks: vec![],
+        covered_by_default: vec![],
+        startup: None,
+        crossings: vec![Crossing::NotComparable, Crossing::Beyond],
+    };
+    let mut output = super::CheckOutput::default();
+    super::add(&mut output, judged, (Claim::Presence, "demo"));
+    assert_eq!(output.findings.len(), 1);
+    assert!(output.findings[0].message.contains("elm"));
+    assert_eq!(output.unread.len(), 1);
+    assert!(
+        output.unread[0]
+            .path
+            .to_string_lossy()
+            .contains("cargo/ink@1")
+    );
+    assert_eq!(output.unread[0].reason, Reason::UnclearLink);
+}

@@ -66,6 +66,7 @@ pub const ADAPTERS: &[&dyn Adapter] = &[
     &database_rig::ADAPTER,
     &formal::ADAPTER,
     &fuzz::ADAPTER,
+    &tool_reports::licences::ADAPTER,
     &mutation::ADAPTER,
     &named_tests::ADAPTER,
     &operations::ADAPTER,

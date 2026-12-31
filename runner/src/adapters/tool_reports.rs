@@ -5,6 +5,7 @@
 use super::{Adapter, Evidence, Request, Room};
 use crate::exit::HarnessError;
 
+pub(super) mod licences;
 mod report;
 mod sarif;
 mod type_coverage;

@@ -108,6 +108,8 @@ pub struct Declared {
     /// Addresses that an adapter may use. They count only from the merge base.
     #[serde(rename = "test_system")]
     pub test_systems: Vec<TestSystem>,
+    /// SPDX identifiers allowed for external dependencies at every merge base.
+    pub licence_allow: Vec<String>,
     /// Findings that the owner accepts. They count only from the merge base.
     #[serde(rename = "allow")]
     pub allowed: Vec<Allowed>,

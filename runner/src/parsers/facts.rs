@@ -52,7 +52,7 @@ pub fn parse(
     let project = question.cell.project(question.when);
     let project = project.map_err(HarnessError::Usage)?;
     let declared = project.declared.as_ref().map_err(|reason| *reason);
-    let result = if evidence.adapter == "outside_lists" {
+    let result = if matches!(evidence.adapter.as_str(), "outside_lists" | "licences") {
         let shared = question
             .cell
             .for_run(question.when)
@@ -71,7 +71,8 @@ pub fn parse(
 /// against `measure`.
 ///
 /// A finding is what is beyond the limit of its row, also when nobody knows whether it is new: then
-/// it says so. What cannot be judged is in `unread`, and then fewer items were examined than expected.
+/// it says so. The licence comparison reports only confirmed additions.
+/// What cannot be judged is in `unread`, and then fewer items were examined than expected.
 #[must_use]
 pub fn result(
     evidence: &Evidence,
@@ -142,6 +143,21 @@ fn add(output: &mut CheckOutput, judged: Judged, (claim, measure): (Claim, &str)
                     Crossing::Within | Crossing::NoMark => {}
                     Crossing::TooFew => {
                         output.unread.push(finding.place.gap(Reason::TooFewValues));
+                    }
+                    Crossing::NotComparable if judged.row.0 == "licence-conflicts" => {
+                        let why = match newness {
+                            Newness::NotKnown(gap) => gap.reason,
+                            Newness::New | Newness::Old | Newness::NotAsked => no_base(&finding),
+                        };
+                        output.unread.push(crate::measures::licence_gap(
+                            finding
+                                .place
+                                .path
+                                .as_deref()
+                                .unwrap_or_else(|| std::path::Path::new("")),
+                            finding.place.name.as_deref().unwrap_or_default(),
+                            why,
+                        ));
                     }
                     Crossing::NotComparable if claim == Claim::Value => {
                         output.unread.push(finding.place.gap(no_base(&finding)));

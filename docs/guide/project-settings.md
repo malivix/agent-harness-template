@@ -409,3 +409,86 @@ until = "2027-03-31"
 ```
 
 The same entry must already exist at every best merge base. A branch cannot excuse its own choice. The optional last day counts through that date.
+
+## Check new package licences
+
+This optional report compares the licence expression a package declares with the project's list of allowed SPDX identifiers. It checks the declaration alone. Check the actual licence terms separately. A choice such as `MIT OR ISC` needs one allowed option. A combination such as `MIT AND ISC` needs both.
+
+If the project already uses one list for all its languages, record that list at the top level of `harness/declared.toml`, before any tables. For example, a project that allows MIT could use this line.
+
+```toml
+licence_allow = ["MIT"]
+```
+
+Every best merge base must already have the same set. A change cannot add its own permission. The report leaves the comparison open if the list is missing or differs between bases. It does not import language-specific policies or exceptions from `deny.toml`.
+
+### Prepare the report locally
+
+Use a trusted local store outside the checkout. The index is a JSON array with one record per public package version. Each record names the source the store used and the lowercase SHA-256 of the metadata file. Paths are relative to the index folder. For example, this record describes `ink/Cargo.toml` with the exact contents shown below, including the final newline.
+
+```json
+[
+  {
+    "registry": "cargo",
+    "name": "ink",
+    "version": "1.2.3",
+    "source": "https://index.crates.io/",
+    "file": "ink/Cargo.toml",
+    "sha256": "76d615a527f8e43fc6af722e92da1338aacddf63603f97464e1bf08062100e6f"
+  }
+]
+```
+
+```toml
+[package]
+name = "ink"
+version = "1.2.3"
+license = "MIT OR ISC"
+```
+
+| Registry | Source in the index | Package record |
+| --- | --- | --- |
+| `cargo` | `https://index.crates.io/` | The package's `Cargo.toml` with `package.license` |
+| `npm` | `https://registry.npmjs.org/` | The installed `node_modules/.../package.json` with a string `license` |
+| `pypi` | `https://pypi.org/simple/` | A `.dist-info/METADATA` file with metadata version 2.4 and `License-Expression` |
+| `golang` | `https://proxy.golang.org/` | An SPDX 2.3 `.spdx.json` file with one matching module, its package URL and `licenseDeclared` |
+
+Check that the store got the records from those sources. The digest checks the record against the index. It cannot verify the origin of the index. Use a trusted copy of `tools/licence_report.py` from the runner source, Python 3.11 or later, Rust with Cargo and `cargo-deny` 0.21.0 or 0.22.3. From the root of the checkout run the following commands, replacing the example paths and base branch as needed.
+
+```sh
+base=$(git merge-base HEAD origin/main)
+uv run --offline --no-project --python 3.13 python -I /trusted/tools/licence_report.py --base "$base" /store/index.json
+```
+
+The script runs the licence check offline on empty packages in a temporary directory. It saves the report in the checkout's Git directory for the current commit and UTC day. Prepare it again when the metadata, version choices, base policy, commit or day changes. The script reports how many records it could use. Verification checks the locked versions against those records.
+
+### Ask for the comparison
+
+Add this step to `harness/gates.toml` and the matching row to `harness/quality.toml`. Use a free measure ID in both places.
+
+```toml
+[[scheduled]]
+id = "licences"
+program = "harness"
+args = ["adapter", "licences"]
+parser = "facts"
+report_only = true
+timeout_s = 60
+measure = "QM-61.licences"
+```
+
+```toml
+[[row]]
+qm = "QM-61.licences"
+step = "licences"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "no new conflicts"
+direction = "down"
+tool = "harness"
+```
+
+Run `harness verify licences measures`. The report flags a rejected package version when it is new in that lock file against every best merge base. The profile also shows existing conflicts. The ordinary local command leaves this step out.
+
+The check reads `Cargo.lock`, `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` and requirements in `go.mod`, including development and indirect dependencies. A public source must be identifiable. Go replacements and exclusions, uncertain moves, missing metadata, custom references and expressions with `WITH` can leave a comparison open. Other confirmed conflicts still appear.

@@ -44,7 +44,8 @@ impl<'a> Scopes<'a> {
 
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
         // Release facts describe versions. The runner pairs the input files on every side.
-        if row.text.scope == Scope::Evidence && row.unit.0 != "outside_lists" {
+        if row.text.scope == Scope::Evidence && !matches!(row.unit.0, "outside_lists" | "licences")
+        {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();
             let own = all.find(|evidence| evidence.adapter == row.unit.0);

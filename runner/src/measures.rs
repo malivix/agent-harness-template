@@ -55,6 +55,8 @@ mod graph;
 mod handlers;
 pub(crate) mod history;
 mod intervals;
+mod licences;
+pub(crate) use licences::licence_gap;
 mod marks;
 mod meaning;
 mod mutation;
@@ -204,6 +206,10 @@ pub const UNITS: &[UnitEntry] = &[
     UnitEntry {
         unit: &intervals::UNIT,
         catalog: include_str!("measures/intervals.toml"),
+    },
+    UnitEntry {
+        unit: &licences::UNIT,
+        catalog: include_str!("measures/licences.toml"),
     },
     UnitEntry {
         unit: &marks::UNIT,

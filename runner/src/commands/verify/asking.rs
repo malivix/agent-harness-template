@@ -72,7 +72,7 @@ pub(super) fn ask<'a>(
             && (adapter != "outside_lists" || row.is_built())
     };
     let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
-    let packages = if adapter == "outside_lists" && !rows.is_empty() {
+    let packages = if matches!(adapter, "outside_lists" | "licences") && !rows.is_empty() {
         Some(cell.for_run(when).map_err(fault)?)
     } else {
         None
@@ -80,7 +80,9 @@ pub(super) fn ask<'a>(
     let items = |row: &MeasureId| {
         if let Some(read) = packages {
             let bases = read.base_formats.as_deref().unwrap_or_default();
-            let keys = if row.0 == "version-from-memory" {
+            let keys = if adapter == "licences" {
+                crate::measures::release_items(&read.formats, &[])
+            } else if row.0 == "version-from-memory" {
                 crate::measures::new_items(&read.formats, bases, read.reading.counts.tokens)
             } else {
                 crate::measures::release_items(&read.formats, bases)

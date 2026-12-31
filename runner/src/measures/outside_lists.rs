@@ -1,7 +1,7 @@
 //! Compare the exact versions on each side against one dated publication history.
 mod direct;
 pub(crate) use direct::new_items;
-mod packages;
+pub(super) mod packages;
 mod readings;
 #[cfg(test)]
 mod tests;

@@ -85,8 +85,23 @@ impl Declared {
             test_systems: in_each(bases, |of| &of.test_systems),
             inventory_exclude: common_exclusions(bases),
             partners: in_each(bases, |of| &of.partners),
+            licence_allow: shared_policy(bases),
             allowed: in_each(bases, |of| &of.allowed),
         }
+    }
+}
+
+fn shared_policy(bases: &[Declared]) -> Vec<String> {
+    let Some((first, rest)) = bases.split_first() else {
+        return Vec::new();
+    };
+    if rest
+        .iter()
+        .all(|other| other.licence_allow == first.licence_allow)
+    {
+        first.licence_allow.clone()
+    } else {
+        Vec::new()
     }
 }
 

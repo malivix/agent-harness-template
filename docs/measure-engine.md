@@ -262,6 +262,10 @@ path = "src/events.py"
 function = "record_event"
 ```
 
+The optional metric label check estimates how many combinations of labels a call could send. A fixed route such as `/items/{id}` has one value. A user ID or a raw request path can create an unbounded number. The check reports at least 101 possible combinations for such a source because the limit is 100. This says nothing about the number of users or requests seen so far.
+
+The estimate multiplies the sizes of recognized label domains. It treats the usual HTTP methods as a set of nine. Custom methods, related labels and indirect assignments can make that estimate wrong. A source the check cannot classify stays unknown.
+
 ## 7. Adapters
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.

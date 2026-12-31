@@ -215,9 +215,9 @@ claim = "value"
 scope = "users"
 level = "medium"
 limit = { kind = "fixed", over = 100 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "literals", "def-use"]
+facts = ["links", "literals", "def-use", "tree", "imports", "types", "base"]
 trust = 'heuristic: the type of a variable is often unknown, then "unknown"'
 computes = "Find metric calls of known libraries, classify each label source as constant, enum or unbounded by name and origin (request, ID, path), multiply; O(calls)."
 threshold = "official advice: most metrics below 10, only a handful above, find another way above 100"

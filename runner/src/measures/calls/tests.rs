@@ -234,4 +234,5 @@ mod again;
 mod density;
 mod flow;
 mod glass;
+mod series;
 mod swap;

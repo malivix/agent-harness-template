@@ -1,0 +1,270 @@
+//! Recognize a metric by its constructor or parameter type, not a method name alone.
+use super::{Code, HashMap, METHOD, OPEN, SourceLanguage, TokenKind, UNBOUNDED};
+use crate::engine::facts::FunctionMark;
+
+type Owner = Option<u32>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Form {
+    Macro,
+    List,
+    Object,
+    Slice,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source<'a> {
+    Module,
+    Constructor,
+    Instrument,
+    Macro,
+    Choice(&'a str),
+    Count(i64),
+}
+
+fn constructor(word: &str) -> bool {
+    matches!(
+        word,
+        "Counter"
+            | "Gauge"
+            | "Histogram"
+            | "Summary"
+            | "CounterVec"
+            | "GaugeVec"
+            | "HistogramVec"
+            | "IntCounterVec"
+            | "IntGaugeVec"
+            | "NewCounterVec"
+            | "NewHistogramVec"
+            | "NewGaugeVec"
+            | "NewSummaryVec"
+    )
+}
+fn metric_macro(name: &str) -> bool {
+    matches!(
+        name,
+        "counter"
+            | "gauge"
+            | "histogram"
+            | "increment_counter"
+            | "increment_gauge"
+            | "decrement_gauge"
+    )
+}
+fn module(name: &str) -> bool {
+    matches!(
+        name,
+        "metrics"
+            | "prometheus"
+            | "prom-client"
+            | "prometheus_client"
+            | "github.com/prometheus/client_golang/prometheus"
+            | "github.com/prometheus/client_golang/prometheus/promauto"
+    )
+}
+fn imported(word: &str) -> Source<'static> {
+    if constructor(word) {
+        Source::Constructor
+    } else if metric_macro(word) {
+        Source::Macro
+    } else {
+        Source::Module
+    }
+}
+
+pub(super) struct Bindings<'a> {
+    values: HashMap<(Owner, &'a str), Source<'a>>,
+}
+
+impl<'a> Bindings<'a> {
+    pub(super) fn new(code: &Code<'a>) -> Self {
+        let tree = code.file.tree;
+        let mut values = HashMap::new();
+        for import in &tree.imports {
+            let path = import.path.of(&tree.segments);
+            let Some(first) = path.first() else { continue };
+            let root = code.text(*first).trim_matches(['\'', '"', '\x60']);
+            if !module(root) || import.level != 0 {
+                continue;
+            }
+            let last = path.last().map_or(root, |&i| code.text(i));
+            let local = import.here.map_or_else(
+                || {
+                    last.rsplit('/')
+                        .next()
+                        .unwrap_or(last)
+                        .trim_matches(['\'', '"', '\x60'])
+                },
+                |i| code.text(i),
+            );
+            if import.names.of(&tree.import_names).is_empty() {
+                values.insert((None, local), imported(last));
+            }
+            for item in import.names.of(&tree.import_names) {
+                let original = code.text(item.name);
+                let default = if code.kind(item.name) == TokenKind::Text {
+                    local
+                } else {
+                    original
+                };
+                let here = item.here.map_or(default, |i| code.text(i));
+                values.insert((None, here), imported(original));
+            }
+        }
+        Self { values }
+    }
+
+    fn get(&self, owner: Owner, name: &str) -> Option<Source<'a>> {
+        self.values
+            .get(&(owner, name))
+            .or_else(|| self.values.get(&(None, name)))
+            .copied()
+    }
+
+    pub(super) fn parameters(&mut self, code: &Code<'a>, id: u32, f: &FunctionMark) {
+        for p in f.parameters.of(&code.file.tree.parameters) {
+            let Some(key) = p.name else { continue };
+            let name = code.text(key);
+            let mut source = Source::Count(OPEN);
+            if let Some(span) = p.written {
+                let start = span.first + u32::from(matches!(code.text(span.first), "&" | "*"));
+                let ty = code.text(start);
+                if self.get(None, ty) == Some(Source::Constructor)
+                    || (self.get(None, ty) == Some(Source::Module)
+                        && constructor(code.text(start + 2)))
+                {
+                    source = Source::Instrument;
+                } else if matches!(ty, "bool" | "boolean") {
+                    source = Source::Count(2);
+                } else if !matches!(
+                    ty,
+                    "str" | "String" | "string" | "int" | "number" | "usize" | "u64" | "u32"
+                ) {
+                    source = Source::Choice(ty);
+                }
+            }
+            self.values.insert((Some(id), name), source);
+        }
+    }
+
+    pub(super) fn assign(&mut self, code: &Code<'a>, owner: Owner, at: u32) {
+        let key = code.text(at - 1);
+        let first = at + 1 + u32::from(code.text(at + 1) == "new");
+        let source = self.get(owner, code.text(first));
+        let next = code.text(first + 1);
+        let make = source == Some(Source::Constructor) && next == "("
+            || source == Some(Source::Module)
+                && matches!(next, "." | "::")
+                && constructor(code.text(first + 2));
+        let value = if make {
+            Source::Instrument
+        } else if matches!(next, "." | "::") {
+            self.domain(code, owner, first, first + 2)
+        } else if matches!(code.kind(first + 1), TokenKind::LineEnd | TokenKind::End)
+            || matches!(next, ";" | "," | "}")
+        {
+            self.domain(code, owner, first, first)
+        } else {
+            Source::Count(OPEN)
+        };
+        self.values.insert((owner, key), value);
+    }
+
+    pub(super) fn call(&self, code: &Code<'a>, owner: Owner, at: u32) -> Option<(Form, u32)> {
+        let method = code.text(at);
+        let behind = at >= 2 && matches!(code.text(at - 1), "." | "::");
+        if code.text(at + 1) == "!" && code.file.language == SourceLanguage::Rust {
+            let qualified = behind
+                && metric_macro(method)
+                && (code.text(at - 2) == "metrics"
+                    || self.get(owner, code.text(at - 2)) == Some(Source::Module));
+            return (qualified || self.get(owner, method) == Some(Source::Macro))
+                .then_some((Form::Macro, at + 2));
+        }
+        if !behind
+            || code.text(at + 1) != "("
+            || self.get(owner, code.text(at - 2)) != Some(Source::Instrument)
+        {
+            return None;
+        }
+        let form = match method {
+            "labels" | "WithLabelValues" => Form::List,
+            "With" => Form::Object,
+            "with_label_values" => Form::Slice,
+            "inc" | "dec" | "set" | "observe" | "startTimer" if code.text(at + 2) == "{" => {
+                Form::Object
+            }
+            _ => return None,
+        };
+        Some((form, at + 1))
+    }
+
+    pub(super) fn domain(
+        &self,
+        code: &Code<'a>,
+        owner: Owner,
+        first: u32,
+        last: u32,
+    ) -> Source<'a> {
+        let root = code.text(first);
+        let source = self.get(owner, root);
+        if first == last
+            && (matches!(code.kind(first), TokenKind::Text | TokenKind::Number)
+                || matches!(root, "true" | "false" | "True" | "False" | "None" | "null"))
+        {
+            return Source::Count(1);
+        }
+        if first + 2 <= last && code.text(first + 1) == "." {
+            let member = code.text(first + 2);
+            if matches!(member, "to_string" | "as_str" | "value" | "name" | "String") {
+                return source.unwrap_or(Source::Count(OPEN));
+            }
+            if matches!(
+                member,
+                "id" | "ID"
+                    | "Id"
+                    | "uuid"
+                    | "UUID"
+                    | "user_id"
+                    | "UserID"
+                    | "path"
+                    | "Path"
+                    | "originalUrl"
+                    | "url"
+                    | "query"
+                    | "ip"
+                    | "URL"
+            ) {
+                return Source::Count(UNBOUNDED);
+            }
+            if matches!(member, "method" | "Method") && matches!(root, "req" | "request" | "r") {
+                return Source::Count(METHOD);
+            }
+            return Source::Count(OPEN);
+        }
+        if first != last {
+            return Source::Count(OPEN);
+        }
+        if let Some(found) = source
+            && found != Source::Count(OPEN)
+        {
+            return found;
+        }
+        if matches!(
+            root,
+            "user_id"
+                | "userId"
+                | "userID"
+                | "request_id"
+                | "requestId"
+                | "requestID"
+                | "uuid"
+                | "session_id"
+                | "sessionId"
+                | "raw_path"
+                | "rawPath"
+        ) {
+            return Source::Count(UNBOUNDED);
+        }
+        Source::Count(OPEN)
+    }
+}

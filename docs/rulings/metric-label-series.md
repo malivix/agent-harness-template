@@ -1,0 +1,1 @@
+- metric-label-series: **Proposed.** Estimate possible combinations at each metric call. Use the first count above the existing limit as a lower bound for unbounded sources. Treat the usual HTTP methods as nine choices and leave unrecognized label sources open.

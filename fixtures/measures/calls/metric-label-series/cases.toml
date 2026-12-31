@@ -1,0 +1,97 @@
+# A named user can vary without a limit. A literal route has one value.
+
+[rust.fault]
+found = ["app.rs:1 = at least 101"]
+[rust.fault.base]
+[rust.fault.files]
+"app.rs" = "fn count(user: User) { metrics::counter!(\"hits\",\"key\" => user.id).increment(1); }"
+
+[rust.lookalike]
+found = ["app.rs:1 = 1"]
+[rust.lookalike.base]
+[rust.lookalike.files]
+"app.rs" = "fn count(user: User) { metrics::counter!(\"hits\",\"key\" => \"/orders/{id}\").increment(1); }"
+
+[rust.beyond]
+found = ["app.rs:104 = 101"]
+[rust.beyond.base]
+[rust.beyond.files]
+"app.rs" = "enum Kind {\n V@001..101@,\n}\nfn record(k: Kind){ metrics::counter!(\"records\",\"kind\" => k.to_string()).increment(1); }"
+
+[rust.within]
+found = ["app.rs:103 = 100"]
+[rust.within.base]
+[rust.within.files]
+"app.rs" = "enum Kind {\n V@001..100@,\n}\nfn record(k: Kind){ metrics::counter!(\"records\",\"kind\" => k.to_string()).increment(1); }"
+
+[go.fault]
+found = ["app.go:4 = at least 101"]
+[go.fault.base]
+[go.fault.files]
+"app.go" = "package app\nimport \"github.com/prometheus/client_golang/prometheus\"\nvar hits=prometheus.NewCounterVec(prometheus.CounterOpts{Name:\"hits\"},[]string{\"key\"})\nfunc count(user User){ hits.WithLabelValues(user.ID).Inc() }"
+
+[go.lookalike]
+found = ["app.go:4 = 1"]
+[go.lookalike.base]
+[go.lookalike.files]
+"app.go" = "package app\nimport \"github.com/prometheus/client_golang/prometheus\"\nvar hits=prometheus.NewCounterVec(prometheus.CounterOpts{Name:\"hits\"},[]string{\"key\"})\nfunc count(user User){ hits.WithLabelValues(\"/orders/{id}\").Inc() }"
+
+[go.beyond]
+found = ["app.go:108 = 101"]
+[go.beyond.base]
+[go.beyond.files]
+"app.go" = "package app\nimport \"github.com/prometheus/client_golang/prometheus\"\nvar hits=prometheus.NewCounterVec(prometheus.CounterOpts{Name:\"hits\"},[]string{\"key\"})\ntype Kind string\nconst (\n V@001..101@ Kind = \"v@001..101@\"\n)\nfunc count(k Kind){ hits.WithLabelValues(k).Inc() }"
+
+[go.within]
+found = ["app.go:107 = 100"]
+[go.within.base]
+[go.within.files]
+"app.go" = "package app\nimport \"github.com/prometheus/client_golang/prometheus\"\nvar hits=prometheus.NewCounterVec(prometheus.CounterOpts{Name:\"hits\"},[]string{\"key\"})\ntype Kind string\nconst (\n V@001..100@ Kind = \"v@001..100@\"\n)\nfunc count(k Kind){ hits.WithLabelValues(k).Inc() }"
+
+[python.fault]
+found = ["app.py:3 = at least 101"]
+[python.fault.base]
+[python.fault.files]
+"app.py" = "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\nhits.labels(key=user.id).inc()"
+
+[python.lookalike]
+found = ["app.py:3 = 1"]
+[python.lookalike.base]
+[python.lookalike.files]
+"app.py" = "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\nhits.labels(key=\"/orders/{id}\").inc()"
+
+[python.beyond]
+found = ["app.py:107 = 101"]
+[python.beyond.base]
+[python.beyond.files]
+"app.py" = "from enum import Enum\nclass Kind(Enum):\n    V@001..101@ = \"kind@001..101@\"\nfrom prometheus_client import Counter\nhits=Counter('h','h',['key'])\ndef record(k:Kind):\n    hits.labels(key=k.value).inc()"
+
+[python.within]
+found = ["app.py:106 = 100"]
+[python.within.base]
+[python.within.files]
+"app.py" = "from enum import Enum\nclass Kind(Enum):\n    V@001..100@ = \"kind@001..100@\"\nfrom prometheus_client import Counter\nhits=Counter('h','h',['key'])\ndef record(k:Kind):\n    hits.labels(key=k.value).inc()"
+
+[typescript.fault]
+found = ["app.ts:3 = at least 101"]
+[typescript.fault.base]
+[typescript.fault.files]
+"app.ts" = "import { Counter } from 'prom-client';\nconst hits=new Counter({name:'hits',help:'hits',labelNames:['key']});\nhits.inc({key: user.id});"
+
+[typescript.lookalike]
+found = ["app.ts:3 = 1"]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"app.ts" = "import { Counter } from 'prom-client';\nconst hits=new Counter({name:'hits',help:'hits',labelNames:['key']});\nhits.inc({key: \"/orders/{id}\"});"
+
+[typescript.beyond]
+found = ["app.ts:106 = 101"]
+[typescript.beyond.base]
+[typescript.beyond.files]
+"app.ts" = "enum Kind {\n V@001..101@,\n}\nimport { Counter } from 'prom-client';\nconst hits=new Counter({name:'hits',help:'hits',labelNames:['key']});\nfunction record(k: Kind){ hits.inc({key:k}); }"
+
+[typescript.within]
+found = ["app.ts:105 = 100"]
+[typescript.within.base]
+[typescript.within.files]
+"app.ts" = "enum Kind {\n V@001..100@,\n}\nimport { Counter } from 'prom-client';\nconst hits=new Counter({name:'hits',help:'hits',labelNames:['key']});\nfunction record(k: Kind){ hits.inc({key:k}); }"

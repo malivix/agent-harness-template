@@ -265,36 +265,29 @@ pub(in crate::measures::calls) fn note(
             }
         }
     }
-    let mut functions = (0u32..).zip(&file.tree.functions).peekable();
-    let mut owners = Vec::<(u32, Handler)>::new();
-    for token in 0..code.len() {
-        while owners.last().is_some_and(|own| own.0 < token) {
-            owners.pop();
+    let mut handlers = (0u32..)
+        .zip(&file.tree.functions)
+        .map(|(row, _)| Handler {
+            row,
+            ..Handler::default()
+        })
+        .collect::<Vec<_>>();
+    for (token, row) in super::super::owned_tokens(&code) {
+        if code.is_test(token) {
+            continue;
         }
-        while let Some((row, f)) = functions.next_if(|(_, f)| f.span.first <= token) {
-            owners.push((
-                f.span.last,
-                Handler {
-                    row,
-                    ..Handler::default()
-                },
-            ));
+        let state = &mut handlers[row as usize];
+        if state.active && token > state.until {
+            state.active = false;
         }
-        if let Some((_, state)) = owners.last_mut()
-            && !code.is_test(token)
-        {
-            if state.active && token > state.until {
-                state.active = false;
+        match file.language {
+            SourceLanguage::Rust => state.rust(&code, notes, token),
+            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
+                state.typescript(&code, notes, token)
             }
-            match file.language {
-                SourceLanguage::Rust => state.rust(&code, notes, token),
-                SourceLanguage::TypeScript
-                | SourceLanguage::Script
-                | SourceLanguage::JavaScript => state.typescript(&code, notes, token),
-                SourceLanguage::Go => state.go(&code, notes, &constants, token),
-                SourceLanguage::Python => Ok(()),
-            }?;
-        }
+            SourceLanguage::Go => state.go(&code, notes, &constants, token),
+            SourceLanguage::Python => Ok(()),
+        }?;
     }
     Ok(())
 }

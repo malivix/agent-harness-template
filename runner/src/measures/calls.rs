@@ -185,6 +185,24 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     Ok(())
 }
 
+/// Visit each function token once, in the innermost function that owns it.
+/// Advancing through the spans in source order keeps nested bodies separate.
+fn owned_tokens<'a>(
+    code: &'a crate::measures::marks::code::Code<'_>,
+) -> impl Iterator<Item = (u32, u32)> + 'a {
+    let mut functions = (0u32..).zip(&code.file.tree.functions).peekable();
+    let mut stack = Vec::<(u32, u32)>::new();
+    (0..code.len()).filter_map(move |token| {
+        while stack.last().is_some_and(|&(end, _)| end < token) {
+            stack.pop();
+        }
+        while let Some((row, f)) = functions.next_if(|(_, f)| f.span.first <= token) {
+            stack.push((f.span.last, row));
+        }
+        stack.last().map(|&(_, row)| (token, row))
+    })
+}
+
 fn products(project: &Project) -> impl Iterator<Item = Result<(&Arc<Path>, &FileRecord), Reason>> {
     project
         .records()

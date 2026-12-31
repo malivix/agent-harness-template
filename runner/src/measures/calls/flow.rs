@@ -70,24 +70,10 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
     }
     // Record assignments separately. A use of a shared item is a read unless
     // all occurrences just set it. Inner functions own their own assignments.
-    let mut functions = file.tree.functions.iter().enumerate().peekable();
-    let mut owners = Vec::<(u32, u32)>::new();
     let mut global_list = false;
     let mut reads = HashSet::new();
     let mut writes = Vec::new();
-    for token in 0..code.len() {
-        while owners.last().is_some_and(|o| o.0 < token) {
-            owners.pop();
-        }
-        while let Some((i, f)) = functions.next_if(|(_, f)| f.span.first <= token) {
-            owners.push((
-                f.span.last,
-                u32::try_from(i).map_err(|_size| Reason::TooLarge)?,
-            ));
-        }
-        let Some(&(_, row)) = owners.last() else {
-            continue;
-        };
+    for (token, row) in super::owned_tokens(&code) {
         if file.language == SourceLanguage::Python {
             if code.text(token) == "global" {
                 global_list = true;

@@ -1,0 +1,1 @@
+- broken-watch: **Proposed.** Report an alert, dashboard query or runbook reference when its last known producer goes away. Treat a move or another producer as continuing coverage. Leave computed names open. Match complete identifiers and keep query text and log payloads out of findings.

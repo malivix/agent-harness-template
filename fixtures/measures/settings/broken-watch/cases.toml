@@ -1,0 +1,17 @@
+# An unchanged alert still reads a metric after a rename or move.
+[any.fault]
+found = ["alerts/queue.yaml:1 = 1"]
+[any.fault.both]
+"alerts/queue.yaml" = "expr: queue_size > 100"
+[any.fault.base]
+"src/main.py" = "from prometheus_client import Gauge\nsize = Gauge('queue_size', 'pending jobs')"
+[any.fault.files]
+"src/main.py" = "from prometheus_client import Gauge\nsize = Gauge('pending_jobs', 'pending jobs')"
+
+[any.lookalike]
+[any.lookalike.both]
+"alerts/queue.yaml" = "expr: queue_size > 100"
+[any.lookalike.base]
+"src/main.py" = "from prometheus_client import Gauge\nsize = Gauge('queue_size', 'pending jobs')"
+[any.lookalike.files]
+"src/metrics.py" = "from prometheus_client import Gauge\nsize = Gauge('queue_size', 'pending jobs')"

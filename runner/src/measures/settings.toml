@@ -8,9 +8,9 @@ looks_at = "both"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["literals", "links", "formats", "base"]
+facts = ["literals", "tree", "formats", "documents", "base"]
 trust = "exact: for literal names; built names and generated suffixes (_total, _bucket) need a table"
 computes = "Collect literal metric, log-event and span names emitted at base and head and names used in alert, dashboard and runbook files; report used, emitted before, gone now; O(bytes)."
 threshold = "0"

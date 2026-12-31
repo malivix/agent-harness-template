@@ -30,7 +30,7 @@ struct Package {
     releases: Vec<Release>,
 }
 
-fn records(bytes: &[u8], today: &str) -> Result<BTreeMap<Key, Vec<u8>>, Reason> {
+pub(super) fn records(bytes: &[u8], today: &str) -> Result<BTreeMap<Key, Vec<u8>>, Reason> {
     let Object(list): Object<Export> =
         serde_json::from_slice(bytes).map_err(|_bad| Reason::UnknownForm)?;
     if list.format != 1 || list.packages.is_empty() || !list.complete {

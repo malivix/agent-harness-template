@@ -136,6 +136,27 @@ impl<'a> Past<'a> {
     }
 }
 
+/// Judge an adapter whose items are joined to the files of the real change.
+pub(crate) fn judge_lookup(
+    input: (&SharedReading, &ProjectFacts),
+    row: &Row,
+    evidence: &crate::adapters::Evidence,
+) -> Result<Judged, Reason> {
+    let limits = Limits::report(Instant::now() + LATE_TIME);
+    let commits = Err(Reason::UndeclaredFact);
+    let past = Past {
+        year: Err(Reason::UndeclaredFact),
+        fixes: Err(Reason::UndeclaredFact),
+    };
+    let parts = ViewParts {
+        evidence: std::slice::from_ref(evidence),
+        ..parts(input, &commits, past)
+    };
+    run::run(&parts, &[row], &limits)?
+        .pop()
+        .ok_or(Reason::NotBuilt)
+}
+
 /// Judges `rows`, none of which looks at past commits, on the reading of the run.
 #[cfg(test)]
 pub(crate) fn judge_rows(

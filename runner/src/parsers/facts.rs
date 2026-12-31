@@ -52,7 +52,17 @@ pub fn parse(
     let project = question.cell.project(question.when);
     let project = project.map_err(HarnessError::Usage)?;
     let declared = project.declared.as_ref().map_err(|reason| *reason);
-    let result = result(&evidence, (&project.catalog, declared), measure);
+    let result = if evidence.adapter == "outside_lists" {
+        let shared = question
+            .cell
+            .for_run(question.when)
+            .map_err(HarnessError::Usage)?;
+        result_with(&evidence, &project.catalog, measure, |row| {
+            crate::checks::measures::judge_lookup((shared, project), row, &evidence)
+        })
+    } else {
+        result(&evidence, (&project.catalog, declared), measure)
+    };
     question.cell.keep_evidence(evidence);
     Ok(result)
 }
@@ -62,10 +72,31 @@ pub fn parse(
 ///
 /// A finding is what is beyond the limit of its row, also when nobody knows whether it is new: then
 /// it says so. What cannot be judged is in `unread`, and then fewer items were examined than expected.
+#[must_use]
 pub fn result(
     evidence: &Evidence,
     (catalog, declared): (&Catalog, Result<&Declared, Reason>),
     measure: &str,
+) -> CheckOutput {
+    result_with(evidence, catalog, measure, |row| {
+        let entry = UNITS
+            .iter()
+            .find(|entry| entry.unit.name() == row.unit)
+            .ok_or(Reason::NotBuilt)?;
+        let beside = Beside {
+            evidence: Some(evidence),
+            declared,
+            ..Beside::NOTHING
+        };
+        Case::default().judge(row, entry.unit, beside)
+    })
+}
+
+fn result_with(
+    evidence: &Evidence,
+    catalog: &Catalog,
+    measure: &str,
+    judge: impl Fn(&crate::measures::Row) -> Result<Judged, Reason>,
 ) -> CheckOutput {
     let mut output = CheckOutput::default();
     let mut names: Vec<&str> = evidence.done.keys().map(String::as_str).collect();
@@ -74,18 +105,7 @@ pub fn result(
     names.dedup();
     for name in names {
         let row = catalog.find(name);
-        let unit = row.and_then(|row| UNITS.iter().find(|entry| entry.unit.name() == row.unit));
-        let judged = match (row, unit) {
-            (Some(row), Some(entry)) => {
-                let beside = Beside {
-                    evidence: Some(evidence),
-                    declared,
-                    ..Beside::NOTHING
-                };
-                Case::default().judge(row, entry.unit, beside)
-            }
-            _ => Err(Reason::NotBuilt),
-        };
+        let judged = row.ok_or(Reason::NotBuilt).and_then(&judge);
         match judged {
             Ok(judged) => {
                 let claim = row.map_or(Claim::Value, |row| row.text.claim);

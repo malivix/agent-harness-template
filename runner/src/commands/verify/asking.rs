@@ -66,9 +66,25 @@ pub(super) fn ask<'a>(
     let catalog = &cell.project(when).map_err(fault)?.catalog;
     let set = cell.sources().map_err(fault)?;
     let rows = catalog.rows().iter();
-    let is_asked = |row: &&Row| row.unit.0 == adapter && run::is_due(row, when);
+    let is_asked = |row: &&Row| {
+        row.unit.0 == adapter
+            && run::is_due(row, when)
+            && (adapter != "outside_lists" || row.is_built())
+    };
     let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
+    let packages = if adapter == "outside_lists" && !rows.is_empty() {
+        let read = cell.for_run(when).map_err(fault)?;
+        Some(crate::measures::release_items(
+            &read.formats,
+            read.base_formats.as_deref().unwrap_or_default(),
+        ))
+    } else {
+        None
+    };
     let items = |row: &MeasureId| {
+        if let Some(keys) = &packages {
+            return (row.0.to_owned(), keys.clone());
+        }
         let own = step.parse.reports.iter();
         let own = own.filter(|path| can_read(row.0, path));
         (

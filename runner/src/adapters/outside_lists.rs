@@ -1,9 +1,162 @@
-//! The adapter `outside_lists`.
-
-use super::NotBuiltAdapter;
-
-/// The adapter.
-pub(super) const ADAPTER: NotBuiltAdapter = NotBuiltAdapter("outside_lists");
+//! Offline lookups of the release dates in one complete local list.
 mod fetch;
+#[cfg(test)]
+mod tests;
 mod versions;
 pub(crate) use fetch::fetch_lists;
+pub(crate) use versions::day as release_day;
+
+use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room, project_root};
+use crate::engine::{answer::Reason, read_plain};
+use crate::exit::HarnessError;
+use crate::store::{self, Key, Snapshot, StoreFolder, codec::outside};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+pub(super) const ADAPTER: ReleaseDates = ReleaseDates;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ReleaseDates;
+
+impl Adapter for ReleaseDates {
+    fn name(&self) -> &'static str {
+        "outside_lists"
+    }
+
+    fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
+        let stamp = crate::clock::utc_time(crate::clock::now());
+        Ok(answer(request, &stamp[..10]))
+    }
+}
+
+enum Dates {
+    Saved(Snapshot),
+    Example(String, BTreeMap<Key, Vec<u8>>),
+}
+
+impl Dates {
+    fn open(root: &Path, today: &str) -> Result<Self, Reason> {
+        let (_, git) = crate::git::folders(root).ok_or(Reason::Unreadable)?;
+        let list = store::newest(&StoreFolder::below(&git), fetch::SOURCE)
+            .map_err(|_fault| Reason::Unreadable)?
+            .ok_or(Reason::NotRecorded)?;
+        if list.date.as_str() < today {
+            return Err(Reason::ListTooOld);
+        }
+        if list.date != today {
+            return Err(Reason::UnknownForm);
+        }
+        Ok(Self::Saved(list))
+    }
+
+    // Only the runner's planted cases have an explicit observation date.
+    fn example(root: &Path) -> Result<Self, Reason> {
+        let folder = root.join("release");
+        if !folder.symlink_metadata().is_ok_and(|info| info.is_dir()) {
+            return Err(Reason::Unreadable);
+        }
+        let date = read_plain(&folder.join("day"))?;
+        let today = std::str::from_utf8(&date)
+            .map_err(|_utf| Reason::NotText)?
+            .trim();
+        let data = read_plain(&folder.join("releases.json"))?;
+        Ok(Self::Example(
+            today.to_owned(),
+            fetch::records(&data, today)?,
+        ))
+    }
+
+    fn lookup(&self, row: &str, item: &str, name: &str) -> Result<EvidenceFact, Reason> {
+        let key = Key::of_name(name);
+        let (today, bytes) = match self {
+            Self::Saved(list) => (&list.date, list.rows.get(&key)),
+            Self::Example(today, rows) => (today, rows.get(&key).map(Vec::as_slice)),
+        };
+        let fields = outside::decode(bytes.ok_or(Reason::ItemLeftOut)?)
+            .map_err(|_bad| Reason::UnknownForm)?;
+        let [used, latest, eligible, stable, withdrawn] = fields.as_slice() else {
+            return Err(Reason::UnknownForm);
+        };
+        let target = match row {
+            "technical-lag" => latest,
+            "version-from-memory" => eligible,
+            _ => return Err(Reason::NotBuilt),
+        };
+        let bad = Reason::UnknownForm;
+        let observation = versions::day(today)?;
+        let selected = versions::day(used)?;
+        let stable = stable.parse::<bool>().map_err(|_bad| bad)?;
+        let withdrawn = withdrawn.parse::<bool>().map_err(|_bad| bad)?;
+        let present = stable && !withdrawn;
+        if selected > observation
+            || (!eligible.is_empty()
+                && (latest < eligible || observation - versions::day(eligible)? <= 7))
+            || (!latest.is_empty() && {
+                let age = observation - versions::day(latest)?;
+                age < 0 || (age > 7 && latest != eligible)
+            })
+            || (present && (used > latest || (observation - selected > 7 && used > eligible)))
+        {
+            return Err(bad);
+        }
+        if target.is_empty() {
+            return Err(Reason::NothingShown);
+        }
+        let days = i32::try_from(versions::day(target)? - selected).map_err(|_range| bad)?;
+        Ok(EvidenceFact {
+            row: row.to_owned(),
+            item: item.to_owned(),
+            name: Some(name.to_owned()),
+            path: None,
+            line: None,
+            unit: Some("days".into()),
+            value: f64::from(days),
+            base: None,
+            tries: None,
+            text: Some(format!("{today} {used} {target}")),
+        })
+    }
+}
+fn probe(root: &Path, id: &str, row: &str) -> Result<Vec<EvidenceFact>, Reason> {
+    let list = Dates::example(root)?;
+    let names = read_plain(&root.join("release/items"))?;
+    std::str::from_utf8(&names)
+        .map_err(|_utf| Reason::NotText)?
+        .lines()
+        .map(|name| list.lookup(row, id, name))
+        .collect()
+}
+
+fn answer(request: &Request, today: &str) -> Evidence {
+    let root = project_root(request);
+    let list = if request.tree.is_empty() && root == Path::new(&request.folder) {
+        Dates::example(root)
+    } else {
+        Dates::open(root, today)
+    };
+    let mut evidence = Evidence::begin(request, "registry-releases", "1");
+    for row in &request.rows {
+        let mut done = Vec::new();
+        for item in request.items.get(row).into_iter().flatten() {
+            let result = list
+                .as_ref()
+                .map_err(|r| *r)
+                .and_then(|dates| dates.lookup(row, item, item));
+            match result {
+                Ok(fact) => {
+                    evidence.facts.push(fact);
+                    done.push(item.clone());
+                }
+                Err(reason) => evidence.left_out.push(LeftOut::new(row, item, reason)),
+            }
+        }
+        evidence.done.insert(row.clone(), done);
+    }
+    for case in &request.probes {
+        let folder = Path::new(&request.folder).join(&case.folder);
+        if let Ok(facts) = probe(&folder, &case.id, &case.row) {
+            evidence.probe_facts.insert(case.id.clone(), facts);
+        }
+    }
+    evidence
+}

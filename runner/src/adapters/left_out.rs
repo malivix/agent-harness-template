@@ -17,7 +17,10 @@ pub struct LeftOut {
 }
 
 /// The reasons that an adapter or the check of its answer can give by their text.
-const REASONS: [Reason; 22] = [
+const REASONS: [Reason; 25] = [
+    Reason::ListTooOld,
+    Reason::NotRecorded,
+    Reason::UnclearLink,
     Reason::TooLarge,
     Reason::NotText,
     Reason::Unreadable,

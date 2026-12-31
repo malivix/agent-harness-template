@@ -355,3 +355,38 @@ Include one entry per package with its full release history. The supported publi
 The import keeps the publication date of each version and two comparison dates. One is the latest stable publication still available. The other is the latest such publication more than seven calendar days old. In the example, these are December 30 and March 29 respectively. The latest publication can be a maintenance update on an older release line.
 
 Use a single export covering the packages you need in all linked worktrees. Repeating an identical import is safe. Changes to dates, stability or withdrawal status for the same day are refused. A malformed export leaves the preceding list intact. An older list cannot establish today's release dates.
+
+### Compare package release dates
+
+After importing the list, add this step to `harness/gates.toml` in a project with a `measures` step.
+
+```toml
+[[scheduled]]
+id = "release-dates"
+program = "harness"
+args = ["adapter", "outside_lists"]
+parser = "facts"
+measure = "QM-63.lag"
+report_only = true
+timeout_s = 60
+```
+
+Add the matching entry to `harness/quality.toml`.
+
+```toml
+[[row]]
+qm = "QM-63.lag"
+step = "release-dates"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "no increase in days behind the latest stable publication"
+direction = "down"
+tool = "harness"
+```
+
+Run `harness verify release-dates measures`. Open the profile for each version and the maximum. The ordinary local command leaves this step out. A scheduled run that includes it needs a list imported on that UTC day.
+
+The number is the latest available stable publication date minus the selected version's date, in calendar days. Zero means the two dates match. A newer prerelease can give a negative value. The comparison uses today's list for both versions, so a new upstream release alone cannot make a change look worse. An increase for the same package in the same file is marked. New packages get a value only. A missing base, a renamed file or several possible previous versions can prevent a comparison.
+
+The check reads `Cargo.lock`, `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` and direct and indirect requirements in `go.mod`. It includes development packages. It ignores historical entries in `go.sum`. Go replacements and exclusions prevent a reliable comparison. For npm and pnpm, the lock must give an explicit public registry URL. A local registry choice alone cannot identify a public package. Missing dates leave gaps. If a date for a current version is missing, there is no maximum.

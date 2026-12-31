@@ -158,7 +158,7 @@ level = "weak"
 limit = { kind = "worse", bad = "above" }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "evidence"]
+facts = ["formats", "base", "change", "evidence"]
 trust = "exact: with a dated index; an old index is unknown"
 computes = "Date of the ideal version (named rule) minus date of the used one, maximum and list; O(packages)."
 threshold = "no worse for touched packages"

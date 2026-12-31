@@ -31,7 +31,7 @@ mod mutation;
 mod named_tests;
 mod operations;
 mod outside_lists;
-pub(crate) use outside_lists::fetch_lists;
+pub(crate) use outside_lists::{fetch_lists, release_day};
 pub(crate) mod overlay;
 mod runtime_checkers;
 mod service_rig;

@@ -7,7 +7,7 @@ mod compare;
 mod counts;
 mod imported;
 mod inventory;
-pub(crate) use inventory::{registry_name, valid_exclusion};
+pub(crate) use inventory::{registry, registry_name, valid_exclusion};
 mod known;
 mod names;
 mod optional;

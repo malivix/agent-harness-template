@@ -1,0 +1,51 @@
+[any.fault]
+items = ["golang/example.org/a@v1.0.0", "golang/example.org/a@v1.3.0"]
+found = ["lib/go.mod golang/example.org/a@v1.0.0 = 1096", "maximum lag in days = 1096"]
+[any.fault.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.3.0\n"
+[any.fault.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.0.0\n"
+"release/day" = "2025-01-31"
+"release/items" = "golang/example.org/a@v1.0.0\ngolang/example.org/a@v1.3.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-01-31","complete":true,"packages":[{"registry":"golang","name":"example.org/a","releases":[{"version":"v1.0.0","date":"2022-01-12","stable":true,"withdrawn":false},{"version":"v1.1.0","date":"2025-01-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-01-02","stable":true,"withdrawn":false},{"version":"v1.3.0","date":"2025-01-12","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.lookalike]
+items = ["golang/example.org/control@v1.3.0", "golang/example.org/control@v1.0.0"]
+found = ["lib/go.mod golang/example.org/control@v1.3.0 = 0", "maximum lag in days = 0"]
+[any.lookalike.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/control v1.0.0\n"
+[any.lookalike.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/control v1.3.0\n"
+"release/day" = "2025-01-31"
+"release/items" = "golang/example.org/control@v1.3.0\ngolang/example.org/control@v1.0.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-01-31","complete":true,"packages":[{"registry":"golang","name":"example.org/control","releases":[{"version":"v1.0.0","date":"2022-01-12","stable":true,"withdrawn":false},{"version":"v1.1.0","date":"2025-01-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-01-02","stable":true,"withdrawn":false},{"version":"v1.3.0","date":"2025-01-12","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.beyond]
+items = ["golang/example.org/a@v1.1.0", "golang/example.org/a@v1.2.0"]
+found = ["lib/go.mod golang/example.org/a@v1.1.0 = 11", "maximum lag in days = 11"]
+[any.beyond.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.2.0\n"
+[any.beyond.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.1.0\n"
+"release/day" = "2025-01-31"
+"release/items" = "golang/example.org/a@v1.1.0\ngolang/example.org/a@v1.2.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-01-31","complete":true,"packages":[{"registry":"golang","name":"example.org/a","releases":[{"version":"v1.0.0","date":"2022-01-12","stable":true,"withdrawn":false},{"version":"v1.1.0","date":"2025-01-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-01-02","stable":true,"withdrawn":false},{"version":"v1.3.0","date":"2025-01-12","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.within]
+items = ["golang/example.org/a@v1.2.0"]
+found = ["lib/go.mod golang/example.org/a@v1.2.0 = 10", "maximum lag in days = 10"]
+[any.within.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.2.0\n"
+[any.within.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/a v1.2.0\n"
+"release/day" = "2025-01-31"
+"release/items" = "golang/example.org/a@v1.2.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-01-31","complete":true,"packages":[{"registry":"golang","name":"example.org/a","releases":[{"version":"v1.0.0","date":"2022-01-12","stable":true,"withdrawn":false},{"version":"v1.1.0","date":"2025-01-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-01-02","stable":true,"withdrawn":false},{"version":"v1.3.0","date":"2025-01-12","stable":true,"withdrawn":false}]}]}
+'''

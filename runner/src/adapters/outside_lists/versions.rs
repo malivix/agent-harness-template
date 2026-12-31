@@ -25,7 +25,8 @@ pub(super) struct History<'a> {
     eligible: Option<&'a str>,
 }
 
-fn day(text: &str) -> Result<i64, Reason> {
+/// Validated whole calendar day for a release date.
+pub(crate) fn day(text: &str) -> Result<i64, Reason> {
     let unknown = Reason::UnknownForm;
     let parsed = text
         .parse::<toml::value::Datetime>()

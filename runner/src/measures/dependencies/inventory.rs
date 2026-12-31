@@ -51,7 +51,8 @@ struct Inventory {
     excluded: Set,
 }
 
-pub(super) fn registry(kind: &str, source: &str) -> bool {
+/// True when a lock entry uses the public package registry.
+pub(crate) fn registry(kind: &str, source: &str) -> bool {
     match kind {
         "cargo" => matches!(
             source,

@@ -62,6 +62,7 @@ mod named_tests;
 mod names;
 mod operations;
 mod outside_lists;
+pub(crate) use outside_lists::release_items;
 mod overlay;
 mod past_runs;
 mod paths;

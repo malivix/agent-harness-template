@@ -279,6 +279,80 @@ timeout_s = 30
     }
 
     #[test]
+    fn release_step_and_profile_read_the_same_lock_file() {
+        use harness_runner::clock;
+        let gate = r#"
+[[scheduled]]
+id = "release-dates"
+program = "harness"
+args = ["adapter", "outside_lists"]
+parser = "facts"
+measure = "QM-63.lag"
+report_only = true
+timeout_s = 60
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true
+"#;
+        let root = project_of(&format!("{GATES}{gate}"), |mut quality| {
+            quality.push_str(
+                r#"
+[[row]]
+qm = "QM-63.lag"
+step = "release-dates"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "no increase in days behind the latest stable publication"
+direction = "down"
+tool = "harness"
+"#,
+            );
+            quality
+        });
+        name_the_default_branch(&root);
+        let date = clock::utc_time(clock::now());
+        let list = serde_json::json!({
+            "format":1,"date":&date[..10],"complete":true,
+            "packages":[{"registry":"npm","name":"@scope/sample","releases":[
+                {"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false},
+                {"version":"2.0.0","date":"2024-03-01","stable":true,"withdrawn":false}
+            ]}]
+        });
+        write(&root, ".git/harness/releases.json", &list.to_string());
+        write(
+            &root,
+            "package-lock.json",
+            r#"{"lockfileVersion":3,"packages":{"node_modules/@scope/sample":{"version":"1.0.0","resolved":"https://registry.npmjs.org/@scope/sample/-/sample-1.0.0.tgz"}}}"#,
+        );
+        git(&root, &["add", "package-lock.json"]);
+        let (imported, notice, _) = verify(&root, &["fetch-lists"]);
+        assert_eq!(imported, Some(0), "{notice}");
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(!text.contains("warning[release-dates]"), "{text}");
+        let profiles = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
+        let mut files = profiles.filter_map(|run| {
+            std::fs::read_to_string(run.unwrap().path().join("profile.json")).ok()
+        });
+        let report: serde_json::Value =
+            serde_json::from_str(&files.next().expect("profile")).unwrap();
+        let rows = report["rows"].as_array().unwrap();
+        let lag = rows.iter().find(|r| r["row"] == "technical-lag").unwrap();
+        let found = lag["found"].as_array().unwrap();
+        let sample = found
+            .iter()
+            .find(|f| f["item"] == "npm/@scope/sample@1.0.0")
+            .unwrap();
+        assert_eq!(sample["value"]["text"], "1");
+        assert_eq!(sample["path"], "package-lock.json");
+    }
+
+    #[test]
     fn only_a_named_import_updates_release_dates() {
         use harness_runner::{clock, store};
         let root = project();

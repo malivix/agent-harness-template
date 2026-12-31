@@ -4,10 +4,17 @@
 use super::{Reason, Token, lexer};
 
 #[derive(Default)]
+enum Group {
+    #[default]
+    Ordinary,
+    Exists,
+    DistinctOn,
+}
+
+#[derive(Default)]
 struct Frame {
-    existence: bool,
+    group: Group,
     projection: bool,
-    distinct_on: bool,
 }
 
 #[derive(Default)]
@@ -28,19 +35,23 @@ pub(crate) fn query_patterns(text: &str) -> Result<Patterns, Reason> {
         let previous = tokens[..i].last();
         let rest = &tokens[i + 1..];
         if t.text == "(" {
+            let group = match &tokens[..i] {
+                [.., prior] if prior.is("exists") => Group::Exists,
+                [.., distinct, on] if distinct.is("distinct") && on.is("on") => Group::DistinctOn,
+                _ => Group::Ordinary,
+            };
             let nested = Frame {
-                existence: previous.is_some_and(|p| p.is("exists")),
+                group,
                 projection: false,
-                distinct_on: matches!(&tokens[..i], [.., distinct, on] if distinct.is("distinct") && on.is("on")),
             };
             stack.push(std::mem::replace(&mut frame, nested));
         } else if t.text == ")" {
-            if frame.distinct_on {
+            if matches!(frame.group, Group::DistinctOn) {
                 after_distinct = Some(i + 1);
             }
             frame = stack.pop().ok_or(Reason::UnknownForm)?;
         } else if t.is("select") {
-            frame.projection = !frame.existence;
+            frame.projection = !matches!(frame.group, Group::Exists);
         } else if t.is("from") || t.is("where") || t.is("group") || t.is("order") {
             frame.projection = false;
         }

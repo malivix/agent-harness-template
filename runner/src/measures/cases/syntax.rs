@@ -14,6 +14,8 @@ pub(super) const PATTERN: u16 = 4;
 pub(super) const DEFAULT: u16 = 5;
 pub(super) const UNSURE: u16 = 6;
 pub(super) const END: u16 = 7;
+pub(super) const CHAIN: u16 = 8;
+pub(super) const NEVER: i64 = 2;
 pub(super) const EMPTY: i64 = 1;
 
 fn value<'a>(code: &Code<'a>, token: u32) -> &'a str {
@@ -140,6 +142,26 @@ fn empty(code: &Code<'_>, block: &Node) -> bool {
             | ";"
             | "}"
     ) || (code.text(at) == "(" && code.text(at + 1) == ")")
+}
+
+/// A written assignment to never tests the type of this same subject.
+fn fallback(code: &Code<'_>, block: &Node, subject: u32) -> i64 {
+    let mut at = block.token;
+    while matches!(code.text(at), "{" | ":") {
+        at += 1;
+    }
+    if code.file.language == SourceLanguage::TypeScript
+        && code.is_name(subject)
+        && matches!(code.text(at), "const" | "let")
+        && code.text(at + 2) == ":"
+        && code.text(at + 3) == "never"
+        && code.text(at + 4) == "="
+        && code.text(at + 5) == code.text(subject)
+        && matches!(code.text(at + 6), ";" | "}")
+    {
+        return NEVER;
+    }
+    i64::from(empty(code, block))
 }
 
 fn pattern(code: &Code<'_>, notes: &mut Notes<'_>, first: u32, end: u32) -> Result<(), Reason> {
@@ -300,6 +322,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
             notes.add(OWNER, code.line(subject), Some(ty), 0)?;
         }
         if node.kind == NodeKind::If {
+            notes.add(CHAIN, code.line(node.token), None, 0)?;
             chain(&code, notes, i)?;
             continue;
         }
@@ -318,7 +341,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
                     DEFAULT,
                     code.line(branch.token),
                     None,
-                    i64::from(empty(&code, block)),
+                    fallback(&code, block, subject),
                 )?;
             } else {
                 pattern(&code, notes, branch.token, block.token)?;

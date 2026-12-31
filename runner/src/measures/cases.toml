@@ -46,9 +46,9 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "below" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "tree", "links", "literals", "base"]
+facts = ["types", "tree", "items", "literals", "base"]
 trust = "heuristic in the cheap form (places by variant names); the real form, one type check per type with an added variant, is exact for compile errors but belongs in CI"
 computes = "Places that name 2 or more variants of T; forced = match without default or with never; NV = forced / places; compare with the base; O(uses of the variants)."
 threshold = "NV of a changed type not below the base"

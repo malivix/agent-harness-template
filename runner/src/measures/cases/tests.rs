@@ -239,3 +239,5 @@ fn an_enum_of_strings_does_not_close_a_text_parameter() {
     let text = format!("{TS}{}", TS_SWITCH.replace("p: Part", "p: string"));
     clear(&judge(WILD, "app.ts", TS, &text));
 }
+
+mod probe;

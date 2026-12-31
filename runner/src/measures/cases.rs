@@ -1,4 +1,5 @@
 //! Decisions over finite types defined by the project.
+mod probe;
 mod syntax;
 
 use super::{Answers, MeasureId, Unit, UnitName, View, changed};
@@ -15,7 +16,7 @@ pub(super) struct Cases;
 const UNIT_NAME: UnitName = UnitName("cases");
 const WILD: MeasureId = MeasureId("catch-all-over-closed-type");
 const SILENT: MeasureId = MeasureId("silent-paths");
-const ROWS: [MeasureId; 2] = [WILD, SILENT];
+const ROWS: [MeasureId; 3] = [WILD, SILENT, probe::ROW];
 
 impl Unit for Cases {
     fn name(&self) -> UnitName {
@@ -97,6 +98,7 @@ impl Choices {
         let mut named = HashSet::new();
         let mut ty = None;
         let mut default = None;
+        let mut forced = true;
         let mut falls_off = false;
         for note in arms {
             match (note.kind, note.name) {
@@ -119,8 +121,12 @@ impl Choices {
                     }
                     named.insert(name);
                 }
+                (syntax::CHAIN, _) => forced = false,
                 (syntax::END, _) => falls_off = true,
-                (syntax::DEFAULT, _) => default = Some(note.value == syntax::EMPTY),
+                (syntax::DEFAULT, _) => {
+                    default = Some(note.value == syntax::EMPTY);
+                    forced = note.value == syntax::NEVER;
+                }
                 (syntax::UNSURE, _) => return Err(Reason::UnknownForm),
                 _ => {}
             }
@@ -140,6 +146,7 @@ impl Choices {
             named,
             all: Arc::clone(all),
             falls_off,
+            forced,
             default,
         }))
     }
@@ -150,6 +157,7 @@ struct Coverage {
     named: HashSet<NameId>,
     all: Arc<HashSet<NameId>>,
     falls_off: bool,
+    forced: bool,
     default: Option<bool>,
 }
 
@@ -227,10 +235,15 @@ fn decisions(project: &Project, work: &Work) -> Result<Vec<Decision>, Reason> {
 fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let work = view.work();
     let mut bases = Vec::new();
+    let mut prior_counts = Vec::new();
     for base in view.bases()? {
         let moves: HashMap<_, _> = changed::moves(view.sources()).collect();
         let mut sites = HashMap::new();
-        for mut prior in decisions(base, work)? {
+        let old = decisions(base, work)?;
+        if out.is_due(probe::ROW) {
+            prior_counts.push(probe::Counts::of(view, &old)?);
+        }
+        for mut prior in old {
             if let Some(new) = moves.get(prior.site.path.as_ref()) {
                 prior.site.path = Arc::clone(new);
             }
@@ -240,7 +253,10 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     }
     let head = view.head();
     let current = decisions(head, work)?;
-    for row in ROWS {
+    if out.is_due(probe::ROW) {
+        probe::answer(view, out, &current, &prior_counts)?;
+    }
+    for row in [WILD, SILENT] {
         if !out.is_due(row) {
             continue;
         }

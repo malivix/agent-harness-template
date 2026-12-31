@@ -1,0 +1,453 @@
+[rust.fault]
+found = ["lib.rs:1 Mode = 0 of 1 (0 %)"]
+[rust.fault.base]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+'''
+[rust.fault.files]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), _=>() } }
+'''
+
+[rust.lookalike]
+found = ["lib.rs:1 Mode = 1 of 1 (100 %)"]
+[rust.lookalike.base]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), _=>() } }
+'''
+[rust.lookalike.files]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+'''
+
+[rust.beyond]
+found = ["lib.rs:1 Mode = 10 of 11 (90.91 %)"]
+[rust.beyond.both]
+"others.rs" = '''
+use crate::Mode;
+fn plan1(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan2(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan3(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan4(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan5(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan6(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan7(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan8(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan9(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan10(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+'''
+[rust.beyond.base]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+mod others;
+'''
+[rust.beyond.files]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), _=>() } }
+mod others;
+'''
+
+[rust.within]
+found = ["lib.rs:1 Mode = 11 of 11 (100 %)"]
+[rust.within.both]
+"others.rs" = '''
+use crate::Mode;
+fn plan1(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan2(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan3(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan4(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan5(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan6(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan7(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan8(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan9(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+fn plan10(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+'''
+[rust.within.base]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn plan0(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+mod others;
+'''
+[rust.within.files]
+"lib.rs" = '''
+enum Mode { Dry, Wet, Auto }
+fn planned(m: Mode) { match m { Mode::Dry=>(), Mode::Wet=>(), Mode::Auto=>() } }
+mod others;
+'''
+
+[go.fault]
+found = ["modes.go:2 Mode = 0 of 1 (0 %)"]
+[go.fault.base]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+[go.fault.files]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; default: return } }
+'''
+
+[go.lookalike]
+found = ["modes.go:2 Mode = 1 of 1 (100 %)"]
+[go.lookalike.base]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; default: return } }
+'''
+[go.lookalike.files]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+
+[go.beyond]
+found = ["modes.go:2 Mode = 10 of 11 (90.91 %)"]
+[go.beyond.both]
+"others.go" = '''
+package pump
+func plan1(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan2(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan3(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan4(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan5(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan6(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan7(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan8(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan9(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan10(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+[go.beyond.base]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+[go.beyond.files]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; default: return } }
+'''
+
+[go.within]
+found = ["modes.go:2 Mode = 11 of 11 (100 %)"]
+[go.within.both]
+"others.go" = '''
+package pump
+func plan1(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan2(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan3(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan4(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan5(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan6(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan7(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan8(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan9(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+func plan10(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+[go.within.base]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func plan0(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+[go.within.files]
+"modes.go" = '''
+package pump
+type Mode int
+const ( Dry Mode = iota; Wet; Auto )
+func planned(m Mode) { switch m { case Dry: return; case Wet: return; case Auto: return } }
+'''
+
+[typescript.fault]
+found = ["modes.ts:1 Mode = 0 of 1 (0 %)"]
+[typescript.fault.base]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+[typescript.fault.files]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; default: return; } }
+'''
+
+[typescript.lookalike]
+found = ["modes.ts:1 Mode = 1 of 1 (100 %)"]
+[typescript.lookalike.base]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; default: return; } }
+'''
+[typescript.lookalike.files]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+
+[typescript.beyond]
+found = ["modes.ts:1 Mode = 10 of 11 (90.91 %)"]
+[typescript.beyond.both]
+"others.ts" = '''
+function plan1(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan2(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan3(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan4(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan5(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan6(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan7(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan8(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan9(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan10(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+[typescript.beyond.base]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+[typescript.beyond.files]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; default: return; } }
+'''
+
+[typescript.within]
+found = ["modes.ts:1 Mode = 11 of 11 (100 %)"]
+[typescript.within.both]
+"others.ts" = '''
+function plan1(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan2(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan3(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan4(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan5(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan6(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan7(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan8(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan9(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+function plan10(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+[typescript.within.base]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function plan0(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+[typescript.within.files]
+"modes.ts" = '''
+type Mode = 'dry' | 'wet' | 'auto';
+function planned(m: Mode) { switch(m) { case 'dry': case 'wet': return; case 'auto': return; } }
+'''
+
+[python.fault]
+found = ["modes.py:2 Mode = 0 of 1 (0 %)"]
+[python.fault.base]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+[python.fault.files]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case _: return 2
+'''
+
+[python.lookalike]
+found = ["modes.py:2 Mode = 1 of 1 (100 %)"]
+[python.lookalike.base]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case _: return 2
+'''
+[python.lookalike.files]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+
+[python.beyond]
+found = ["modes.py:2 Mode = 10 of 11 (90.91 %)"]
+[python.beyond.both]
+"others.py" = '''
+from modes import Mode
+def plan1(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan2(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan3(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan4(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan5(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan6(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan7(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan8(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan9(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan10(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+[python.beyond.base]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+[python.beyond.files]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case _: return 2
+'''
+
+[python.within]
+found = ["modes.py:2 Mode = 11 of 11 (100 %)"]
+[python.within.both]
+"others.py" = '''
+from modes import Mode
+def plan1(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan2(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan3(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan4(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan5(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan6(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan7(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan8(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan9(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+def plan10(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+[python.within.base]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def plan0(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''
+[python.within.files]
+"modes.py" = '''
+from enum import Enum
+class Mode(Enum):
+    DRY = 1
+    WET = 2
+    AUTO = 3
+def planned(m):
+    match m:
+        case Mode.DRY | Mode.WET: return 1
+        case Mode.AUTO: return 2
+'''

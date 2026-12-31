@@ -1,0 +1,1 @@
+- banned-types-and-calls: **Proposed.** Read qualified call and type bans from project declarations. Keep every ban in the merge bases for the duration of a change. Point out a new declaration with no known target separately from a new use. No names are banned by default.

@@ -1,7 +1,7 @@
 //! Maps in braces and lists in brackets.
 
 use super::scalar::Side;
-use super::{KEY_BYTES, Reader, Slot, is_break};
+use super::{Form, KEY_BYTES, Reader, Slot, is_break};
 use crate::engine::answer::Reason;
 
 impl Reader<'_> {
@@ -12,14 +12,15 @@ impl Reader<'_> {
             b'[' => self.flow_list(slot),
             b'{' => self.flow_map(slot),
             _ => {
+                let form = self.scalar_form();
                 let text = self.flow_text()?;
-                self.leaf(slot, text)
+                self.scalar(slot, text, form)
             }
         }
     }
 
     fn flow_map(&mut self, slot: Slot) -> Result<(), Reason> {
-        let map = self.enter(slot)?;
+        let map = self.enter(slot, Form::Map)?;
         self.cursor.bump(1);
         while !self.closes(b'}')? {
             let (start, line) = (self.cursor.place(), self.cursor.line());
@@ -35,7 +36,7 @@ impl Reader<'_> {
     }
 
     fn flow_list(&mut self, slot: Slot) -> Result<(), Reason> {
-        let list = self.enter(slot)?;
+        let list = self.enter(slot, Form::List)?;
         self.cursor.bump(1);
         while !self.closes(b']')? {
             let (start, line) = (self.cursor.place(), self.cursor.line());
@@ -52,16 +53,17 @@ impl Reader<'_> {
             } else if matches!(self.cursor.peek(), b'*' | b'[' | b'{') {
                 self.anchored(properties, |reader| reader.flow_node(item))?;
             } else {
+                let form = self.scalar_form();
                 let text = self.flow_text()?;
                 self.flow_skip()?;
                 if self.cursor.peek() == b':' {
                     // `[a: 1]` is a list with a map in it.
                     properties.of_key()?;
-                    let map = self.enter(item)?;
+                    let map = self.enter(item, Form::Map)?;
                     self.flow_pair(map, text, start, line)?;
                     self.depth -= 1;
                 } else {
-                    self.anchored(properties, |reader| reader.leaf(item, text))?;
+                    self.anchored(properties, |reader| reader.scalar(item, text, form))?;
                 }
             }
             self.flow_end(b']')?;

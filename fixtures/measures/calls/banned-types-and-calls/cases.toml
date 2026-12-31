@@ -1,0 +1,65 @@
+# Calls through renamed imports and unrelated local functions.
+
+[rust.fault]
+found = ["app.rs:2 = 1"]
+[rust.fault.base]
+"harness/declared.toml" = "[[ban]]\npath='std::env::current_dir'\nkind='call'\n"
+[rust.fault.files]
+"harness/declared.toml" = "[[ban]]\npath='std::env::current_dir'\nkind='call'\n"
+"app.rs" = "use std::env::current_dir as here;\nfn get(){let _=here();}"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"harness/declared.toml" = "[[ban]]\npath='std::env::current_dir'\nkind='call'\n"
+[rust.lookalike.files]
+"harness/declared.toml" = "[[ban]]\npath='std::env::current_dir'\nkind='call'\n"
+"app.rs" = "fn current_dir(){}\nfn get(){current_dir();}"
+
+[python.fault]
+found = ["app.py:2 = 1"]
+[python.fault.base]
+"harness/declared.toml" = "[[ban]]\npath='os.getcwd'\nkind='call'\n"
+[python.fault.files]
+"harness/declared.toml" = "[[ban]]\npath='os.getcwd'\nkind='call'\n"
+"app.py" = "from os import getcwd as cwd\nhere=cwd()"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"harness/declared.toml" = "[[ban]]\npath='os.getcwd'\nkind='call'\n"
+[python.lookalike.files]
+"harness/declared.toml" = "[[ban]]\npath='os.getcwd'\nkind='call'\n"
+"app.py" = "def getcwd(): return \".\"\nhere=getcwd()"
+
+[typescript.fault]
+found = ["app.ts:2 = 1"]
+[typescript.fault.base]
+"harness/declared.toml" = "[[ban]]\npath='node:path.join'\nkind='call'\n"
+[typescript.fault.files]
+"harness/declared.toml" = "[[ban]]\npath='node:path.join'\nkind='call'\n"
+"app.ts" = "import {join as combine} from \"node:path\";\nconst file=combine(\"a\",\"b\");"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"harness/declared.toml" = "[[ban]]\npath='node:path.join'\nkind='call'\n"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[[ban]]\npath='node:path.join'\nkind='call'\n"
+"app.ts" = "function join(a:string,b:string){return a+b;}\nconst file=join(\"a\",\"b\");"
+
+[go.fault]
+found = ["app.go:3 = 1"]
+[go.fault.base]
+"harness/declared.toml" = "[[ban]]\npath='fmt.Sprintf'\nkind='call'\n"
+[go.fault.files]
+"harness/declared.toml" = "[[ban]]\npath='fmt.Sprintf'\nkind='call'\n"
+"app.go" = "package app\nimport format \"fmt\"\nfunc Msg() string{return format.Sprintf(\"ok\")}"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"harness/declared.toml" = "[[ban]]\npath='fmt.Sprintf'\nkind='call'\n"
+[go.lookalike.files]
+"harness/declared.toml" = "[[ban]]\npath='fmt.Sprintf'\nkind='call'\n"
+"app.go" = "package app\nfunc Sprintf()string{return \"ok\"}\nfunc Msg()string{return Sprintf()}"

@@ -1,0 +1,1 @@
+- explicit-variant-share: **Proposed.** Estimate the fraction of decisions that would require an explicit answer for another value. Count a switch or match without a fallback and a written TypeScript assignment of the subject to never. Require two distinct named values per site. Compare exact fractions per type. Leave the compiler experiment separate.

@@ -26,6 +26,23 @@ impl<'a> Code<'a> {
         Self { file, tests }
     }
 
+    /// Each token and its innermost function, if any.
+    pub(in crate::measures) fn tokens_with_owner(
+        &self,
+    ) -> impl Iterator<Item = (u32, Option<u32>)> + '_ {
+        let mut functions = (0u32..).zip(&self.file.tree.functions).peekable();
+        let mut stack = Vec::<(u32, u32)>::new();
+        (0..self.len()).map(move |token| {
+            while stack.last().is_some_and(|&(end, _)| end < token) {
+                stack.pop();
+            }
+            while let Some((row, f)) = functions.next_if(|(_, f)| f.span.first <= token) {
+                stack.push((f.span.last, row));
+            }
+            (token, stack.last().map(|&(_, row)| row))
+        })
+    }
+
     pub(in crate::measures) fn len(&self) -> u32 {
         u32::try_from(self.file.tokens.len()).unwrap_or(u32::MAX)
     }

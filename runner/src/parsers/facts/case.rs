@@ -11,8 +11,8 @@ use crate::checks::change_view::fixes_of;
 use crate::config::declared::Declared;
 use crate::engine::answer::{Claim, Finding, Gap, LineRange, Origin, Outcome, Reason};
 use crate::engine::facts::{
-    ByteOrigin, Change, ChangeStatus, ChangedFile, FileLook, ObjectId, PathClass, SideSet,
-    SourceFile, SourceLanguage, SourceSet,
+    ByteOrigin, Change, ChangeStatus, ChangedFile, FileLook, ObjectId, SideSet, SourceFile,
+    SourceLanguage, SourceSet,
 };
 use crate::engine::{ByteSource, CommitFacts, CommitKind, History, Limits, ReadPlan, Work, read};
 use crate::exit::HarnessError;
@@ -56,6 +56,9 @@ pub struct Case {
     /// The messages of the commits of the change, newest first.
     #[serde(default)]
     pub commits: Vec<String>,
+    /// Patches of past commits in order, as path, removed text and added text per hunk.
+    #[serde(default)]
+    pub patches: Vec<crate::engine::Patch>,
     /// The commits before the change, oldest first. The last one is the merge base.
     #[serde(default)]
     pub past: Vec<CaseCommit>,
@@ -125,9 +128,16 @@ impl Case {
         };
         let reading = read(&set, &bytes, plan, &limits)?;
         let base_declared = self.base.as_ref().and_then(declared);
-        let declared = declared(&self.files);
-        let base_declared = base_declared.unwrap_or_else(|| Ok(Declared::default()));
-        let base_declared = base_declared.map(|own| [own]);
+        let head = declared(&self.files);
+        let local = head.is_some() || base_declared.is_some();
+        let base_declared = base_declared.transpose().map(|d| [d.unwrap_or_default()]);
+        // A case with its own declarations follows the same precedence as
+        // a checkout, including when the change removes the entire file.
+        let declared = local.then(|| {
+            let head = head.transpose()?.unwrap_or_default();
+            let bases = base_declared.as_ref().map_err(|why| *why)?;
+            Ok(head.beside(bases))
+        });
         let history = self.history();
         let year = self.year();
         let fixes = fixes_of(&case_commit::messages(&self.own, OWN), self.texts());
@@ -141,6 +151,7 @@ impl Case {
             bytes: &bytes,
             history: Ok(&history),
             year: Ok(&year),
+            patches: Some(&self.patches),
             fixes: self.with_base(&fixes),
             formats: Ok(&formats),
             base_formats: self.with_base(&base_formats[..]),
@@ -362,7 +373,7 @@ impl Case {
             let file = |side, text: &String| SourceFile {
                 path: Arc::clone(&shared),
                 language: SourceLanguage::of(&shared),
-                class: class_of(&shared),
+                class: crate::engine::class_of_path(&shared),
                 new_class: None,
                 hidden: false,
                 side,
@@ -486,20 +497,6 @@ const OWN: usize = 1 << 20;
 
 /// Enough for a file of a few hundred lines, and few enough that a unit that never ends stops.
 const CASE_STEPS: u64 = 10_000_000;
-
-/// A case names its tests by their folder or their file name.
-fn class_of(path: &Path) -> PathClass {
-    let name = path.to_string_lossy();
-    if name.starts_with("tests/") || name.contains("test_") || name.contains("_test.") {
-        PathClass::Test
-    } else if path.extension().is_some_and(|ending| ending == "md") {
-        PathClass::Document
-    } else if SourceLanguage::of(path).is_some() {
-        PathClass::Product
-    } else {
-        PathClass::Setting
-    }
-}
 
 /// The lines of `text` that do not stand anywhere in `other`. That is enough for a made case.
 fn other_lines(text: Option<&String>, other: Option<&String>) -> Vec<LineRange> {

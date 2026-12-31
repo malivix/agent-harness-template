@@ -93,7 +93,8 @@ pub(crate) fn run_units(
             (RowReport::silent(row.id), nothing)
         } else {
             let report = reports.remove(&row.id).ok_or(Reason::NotBuilt)?;
-            (report, scopes.of(row))
+            let covered = scopes.of(row, &report);
+            (report, covered)
         };
         Ok(judged(
             row,
@@ -128,13 +129,70 @@ fn run_unit(
     answered.unwrap_or_else(|_| Answers::new(rows).finish(Err(Reason::NotReported), view.work()))
 }
 
-fn judged(row: &Row, report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
-    let outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+fn exact_counts(sides: &crate::engine::answer::Sides) -> bool {
+    use crate::engine::answer::{BaseValue, Bound, PairKind};
+    sides.head.bound == Bound::Exact
+        && !sides.bases.is_empty()
+        && sides.bases.iter().all(|base| match base {
+            BaseValue::Known { value, pair, .. } => {
+                value.bound == Bound::Exact && *pair != PairKind::Guessed
+            }
+            BaseValue::Absent => true,
+            BaseValue::Unknown(_) => false,
+        })
+}
+
+fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
+    let mut outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+    if (!report.notes.is_empty() || !report.newly_missing.is_empty())
+        && let Outcome::Found { rows, open, .. } = &mut outcome
+    {
+        for (finding, newness) in rows {
+            // Only a comparison of individual members can establish that a
+            // gap is new when another gap disappears in the same change.
+            if let Some(&count) = report.newly_missing.get(&finding.place)
+                && open.is_empty()
+                && exact_counts(&finding.sides)
+            {
+                *newness = if count > 0 {
+                    Newness::New
+                } else {
+                    Newness::Old
+                };
+            }
+            if let Some(text) = report.notes.remove(&finding.place) {
+                finding.text = text;
+            }
+        }
+    }
     let crossings = match &outcome {
-        Outcome::Found { rows: found, .. } => {
+        Outcome::Found {
+            rows: found, open, ..
+        } => {
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
-                Claim::Value => limit.crossing(&finding.sides, &report.population),
+                Claim::Value => {
+                    if limit.kind == super::LimitKind::New
+                        && let Some(&count) = report.newly_missing.get(&finding.place)
+                    {
+                        return if matches!(newness, Newness::New | Newness::Old) {
+                            limit.edge(crate::engine::answer::Value::count(count))
+                        } else {
+                            Crossing::NotComparable
+                        };
+                    }
+                    let result = limit.crossing(&finding.sides, &report.population);
+                    let upper = &report.upper_population;
+                    if upper.is_empty()
+                        || (open.is_empty()
+                            && upper.len() == report.population.len()
+                            && limit.crossing(&finding.sides, upper) == result)
+                    {
+                        result
+                    } else {
+                        Crossing::NotComparable
+                    }
+                }
                 Claim::Presence | Claim::Absence => match newness {
                     Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
                     Newness::NotAsked | Newness::New | Newness::Old | Newness::NotKnown(_) => {
@@ -155,6 +213,10 @@ fn judged(row: &Row, report: RowReport, coverage: &Coverage, change: &Change) ->
         level: row.level(),
         outcome,
         crossings,
+        test_only: report.test_only,
+        declared_breaks: report.declared_breaks,
+        covered_by_default: report.covered_by_default,
+        startup: report.startup,
     }
 }
 

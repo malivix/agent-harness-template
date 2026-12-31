@@ -1,0 +1,1 @@
+- go-interface-reports: **Proposed.** A complete apidiff listing beside a Go package can confirm a matching top-level change in that package. Match by exported name and kind of change. Keep the saved review independent of the listing.

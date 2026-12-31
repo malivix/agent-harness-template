@@ -1,0 +1,1 @@
+- old-calls-after-a-move: **Proposed.** A repeated move needs three replacements of the same callee in one commit in the last year. Pair calls in order within a hunk when both sides have the same number. A later reverse move retires that direction. Look for an extra resolved call on a newly written line. Keep this estimate weak and on request.

@@ -10,7 +10,7 @@ use crate::engine::facts::{FactGroup, FactSet, SideSet};
 use crate::engine::{BitSet, CallLinks, Limits, NameUses, Project, Work};
 use crate::formats::FormatKind;
 use crate::measures::history::OF_YEAR;
-use crate::measures::{Row, Scope, ViewParts};
+use crate::measures::{Row, RowReport, Scope, ViewParts};
 
 /// Nobody looked at anything.
 pub(super) fn nothing(why: Reason) -> Coverage {
@@ -42,7 +42,7 @@ impl<'a> Scopes<'a> {
         }
     }
 
-    pub(super) fn of(&self, row: &Row) -> Coverage {
+    pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
         if row.text.scope == Scope::Evidence {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();
@@ -50,13 +50,14 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(|| nothing(Reason::ToolAbsent), |own| own.coverage(row));
         }
         let reading = self.parts.reading;
-        let head = self.side(row, SideSet::HEAD, &reading.head);
+        let head = self.side(row, report, SideSet::HEAD, &reading.head);
         let bases = if row.facts.has(FactGroup::Base) {
             match &reading.bases {
                 Err(reason) => BaseCoverage::Unknown(*reason),
                 Ok(bases) => {
                     let sides = bases.iter().enumerate();
-                    let sides = sides.map(|(at, base)| self.side(row, SideSet::base(at), base));
+                    let sides =
+                        sides.map(|(at, base)| self.side(row, report, SideSet::base(at), base));
                     BaseCoverage::Known(sides.collect())
                 }
             }
@@ -76,19 +77,31 @@ impl<'a> Scopes<'a> {
         Coverage::new(head, bases, origin)
     }
 
-    fn side(&self, row: &Row, side: SideSet, project: &Project) -> SideCoverage {
+    fn side(
+        &self,
+        row: &Row,
+        report: &RowReport,
+        side: SideSet,
+        project: &Project,
+    ) -> SideCoverage {
         match row.text.scope {
             // What a unit wants to read and cannot read, it names itself. A file that appeared
             // during the run is the one thing that it does not see.
             Scope::Run => SideCoverage::of_run(self.parts.reading.gaps.list.clone()),
             // `of` has answered for the items of an adapter.
             Scope::Evidence | Scope::Change | Scope::Users | Scope::Project => {
-                self.files(row, side, project)
+                self.files(row, report, side, project)
             }
         }
     }
 
-    fn files(&self, row: &Row, side: SideSet, project: &Project) -> SideCoverage {
+    fn files(
+        &self,
+        row: &Row,
+        report: &RowReport,
+        side: SideSet,
+        project: &Project,
+    ) -> SideCoverage {
         let reading = self.parts.reading;
         let set = &reading.sources;
         let mut gaps: Vec<Gap> = set.gaps.iter().chain(&reading.gaps.list).cloned().collect();
@@ -121,6 +134,18 @@ impl<'a> Scopes<'a> {
             }
         }
         let mut read = BitSet::default();
+        // A setting can be the only input. A successful parse cannot excuse a
+        // language gap or a later failed file read.
+        for &(seen, id) in &report.inputs {
+            if seen == side
+                && set
+                    .file(id)
+                    .is_some_and(|file| file.side.has(side) && file.language.is_none())
+            {
+                expected.insert(id.0);
+                read.insert(id.0);
+            }
+        }
         if row.facts.has(FactGroup::Documents) {
             self.documents(row, side, (&mut expected, &mut read), &mut gaps);
         }

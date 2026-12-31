@@ -1,0 +1,19 @@
+# Show an omitted key even when the file that contains it stayed the same.
+[any.fault]
+found = ["stage.example.toml:1 = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[environment]]\nname='stage'\nfile='stage.example.toml'\n[[environment]]\nname='live'\nfile='live.example.toml'"
+"stage.example.toml" = "TIMEOUT=10"
+[any.fault.base]
+"live.example.toml" = "TIMEOUT=20"
+[any.fault.files]
+"live.example.toml" = ""
+
+[any.lookalike]
+[any.lookalike.both]
+"harness/declared.toml" = "[[environment]]\nname='stage'\nfile='stage.example.toml'\n[[environment]]\nname='live'\nfile='live.example.toml'"
+"stage.example.toml" = "TIMEOUT=10"
+[any.lookalike.base]
+"live.example.toml" = "TIMEOUT=10"
+[any.lookalike.files]
+"live.example.toml" = "TIMEOUT=20"

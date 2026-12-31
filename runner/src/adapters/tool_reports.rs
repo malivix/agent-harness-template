@@ -8,6 +8,7 @@ use crate::exit::HarnessError;
 mod report;
 mod sarif;
 mod type_coverage;
+mod unused;
 
 pub(super) use report::{Fact, Form, REPORT, Seen, answer, text_of};
 pub(crate) use report::{base_of, can_read};
@@ -31,6 +32,7 @@ impl Adapter for ToolReports {
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
         Ok(answer(request, |row, report| match (row, report.form) {
             ("type-coverage", Form::Json) => type_coverage::read(&report.text),
+            ("type-and-lint-findings", Form::Text) => unused::read(report.tool, &report.text),
             (_, Form::Sarif) => sarif::read(row, &report.text),
             _ => Err(crate::engine::answer::Reason::UnknownForm),
         }))

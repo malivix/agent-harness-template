@@ -161,3 +161,109 @@ fn make_link(path: &Path) {
     std::fs::remove_file(path).unwrap();
     std::os::unix::fs::symlink("c.txt", path).unwrap();
 }
+
+#[test]
+fn patches_keep_separate_hunks_and_skip_non_source_files() {
+    let fixture = Fixture::new("edited_calls");
+    fixture.git_init();
+    let code = "a()\nb()\nc()\nd()\ne()\n";
+    for path in ["lib.py", "example.txt"] {
+        fixture.write(path, code);
+    }
+    fixture.commit("feat: call the helpers");
+    for path in ["lib.py", "example.txt"] {
+        fixture.write(path, &code.replace('a', "alpha").replace('e', "omega"));
+    }
+    let head = fixture.commit("refactor: use the long names");
+    let past = fresh_year(fixture.root(), &head);
+    let set = sources(fixture.root(), &head, Err(Reason::NoMergeBase));
+    let mut patches = Vec::new();
+    super::read_patches(&set, &past, &work(), &mut |at, patch| {
+        patches.push((at, patch.clone()));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        patches,
+        vec![(
+            0,
+            vec![
+                ("lib.py".into(), "a()\n".into(), "alpha()\n".into()),
+                ("lib.py".into(), "e()\n".into(), "omega()\n".into())
+            ]
+        )]
+    );
+}
+
+#[test]
+fn the_change_cannot_establish_its_own_migration() {
+    let fixture = Fixture::new("past_edits");
+    fixture.git_init();
+    fixture.write("app.py", &"from_here()\n".repeat(3));
+    fixture.commit("feat: call the helpers");
+    fixture.write("app.py", &"to_there()\n".repeat(3));
+    let base = fixture.commit("refactor: migrate the calls");
+    fixture.write("app.py", &"next_move()\n".repeat(3));
+    let head = fixture.commit("refactor: propose a new move");
+    let past = fresh_year(fixture.root(), &head);
+    let mut set = sources(fixture.root(), &head, Ok(vec![base.clone()]));
+    set.change.commits = crate::git::commits_to(fixture.root(), &base, &head).unwrap();
+    let mut changes = Vec::new();
+    super::read_patches(&set, &past, &work(), &mut |at, _| {
+        changes.push(at);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(changes, [1]);
+}
+
+#[test]
+fn branch_dates_include_added_lines_in_the_change() {
+    let fixture = Fixture::new("dated_switches");
+    fixture.git_init();
+    fixture.write("app.py", "def page():\n    return 1\n");
+    let base = fixture.commit("feat: start with a short page");
+    fixture.write(
+        "app.py",
+        "def page():\n    if wide_page: return 2\n    return 1\n",
+    );
+    fixture.write("other.py", "run()\n");
+    let head = fixture.commit("feat: support wide pages");
+    let past = fresh_year(fixture.root(), &head);
+    let mut set = sources(fixture.root(), &head, Ok(vec![base.clone()]));
+    set.change.commits = crate::git::commits_to(fixture.root(), &base, &head).unwrap();
+    let mut changes = Vec::new();
+    super::branch_lines(
+        &set,
+        &past,
+        &work(),
+        &[Path::new("app.py")].into(),
+        &mut |at, patch| {
+            changes.push((at, patch.clone()));
+            Ok(())
+        },
+    )
+    .unwrap();
+    changes.sort();
+    assert_eq!(
+        changes,
+        vec![
+            (
+                0,
+                vec![(
+                    "app.py".into(),
+                    String::new(),
+                    "    if wide_page: return 2\n".into()
+                )]
+            ),
+            (
+                1,
+                vec![(
+                    "app.py".into(),
+                    String::new(),
+                    "def page():\n    return 1\n".into()
+                )]
+            )
+        ]
+    );
+}

@@ -1,0 +1,37 @@
+# Two named errors reach one answer or two distinct answers.
+
+[rust.fault]
+found = ["app.rs:3 get = 1 of 2 (50 %)"]
+[rust.fault.base]
+[rust.fault.files]
+"app.rs" = "enum Fail{Timeout,Denied}\nfn read(x:bool)->Result<(),Fail>{if x{Err(Fail::Timeout)}else{Err(Fail::Denied)}}\npub fn get(x:bool)->u16{match read(x){Ok(())=>200,Err(_)=>500}}"
+
+[rust.lookalike]
+found = ["app.rs:3 get = 0 of 2 (0 %)"]
+[rust.lookalike.base]
+[rust.lookalike.files]
+"app.rs" = "enum Fail{Timeout,Denied}\nfn read(x:bool)->Result<(),Fail>{if x{Err(Fail::Timeout)}else{Err(Fail::Denied)}}\npub fn get(x:bool)->u16{match read(x){Ok(())=>200,Err(Fail::Timeout)=>503,Err(Fail::Denied)=>403}}"
+
+[go.fault]
+found = ["app.go:6 Get = 1 of 2 (50 %)"]
+[go.fault.base]
+[go.fault.files]
+"app.go" = "package app\nimport \"errors\"\nvar ErrTimeout=errors.New(\"slow\")\nvar ErrDenied=errors.New(\"denied\")\nfunc read(x bool)error{if x{return ErrTimeout};return ErrDenied}\nfunc Get(x bool)int{if err:=read(x);err!=nil{return 500};return 200}"
+
+[go.lookalike]
+found = ["app.go:6 Get = 0 of 2 (0 %)"]
+[go.lookalike.base]
+[go.lookalike.files]
+"app.go" = "package app\nimport \"errors\"\nvar ErrTimeout=errors.New(\"slow\")\nvar ErrDenied=errors.New(\"denied\")\nfunc read(x bool)error{if x{return ErrTimeout};return ErrDenied}\nfunc Get(x bool)error{return read(x)}"
+
+[typescript.fault]
+found = ["app.ts:4 get = 1 of 2 (50 %)"]
+[typescript.fault.base]
+[typescript.fault.files]
+"app.ts" = "class Timeout extends Error{}\nclass Denied extends Error{}\nfunction read(x:boolean){if(x)throw new Timeout();throw new Denied();}\nexport function get(x:boolean){try{return read(x);}catch(e){return 500;}}"
+
+[typescript.lookalike]
+found = ["app.ts:4 get = 0 of 2 (0 %)"]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"app.ts" = "class Timeout extends Error{}\nclass Denied extends Error{}\nfunction read(x:boolean){if(x)throw new Timeout();throw new Denied();}\nexport function get(x:boolean){try{return read(x);}catch(e){if(e instanceof Timeout)return 503;return 403;}}"

@@ -8,9 +8,9 @@ looks_at = "head"
 scope = "change"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "types", "links", "base"]
+facts = ["tree", "types", "items", "base"]
 trust = "heuristic: the subject type is guessed from the named arms; exact for Rust in its linter"
 computes = "For each match with a default arm whose named arms are variants of one project type, swallowed = variants - named; new against base; O(arms)."
 threshold = "new = 0 or a reason; outside types are allowed"
@@ -27,7 +27,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]
 trust = "heuristic: a missing else is most often right; the type of the subject is guessed from the arms"
@@ -46,9 +46,9 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "below" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "tree", "links", "literals", "base"]
+facts = ["types", "tree", "items", "literals", "base"]
 trust = "heuristic in the cheap form (places by variant names); the real form, one type check per type with an added variant, is exact for compile errors but belongs in CI"
 computes = "Places that name 2 or more variants of T; forced = match without default or with never; NV = forced / places; compare with the base; O(uses of the variants)."
 threshold = "NV of a changed type not below the base"
@@ -66,7 +66,7 @@ looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["literals", "types", "tree", "formats", "documents", "base", "change"]
 trust = "heuristic: a set is guessed from places that share values; short common words join unrelated sets"
@@ -84,7 +84,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "new", over = 0 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "types", "base"]
 trust = "heuristic: works only where a nested match or match on a pair over two own enums is written; other forms are not found and are unknown"

@@ -997,3 +997,27 @@ fn a_row_that_waits_for_the_project_names_that_alone() {
     };
     assert_eq!((why, open), (vec![Reason::NothingDeclared], vec![waits]));
 }
+
+#[test]
+fn a_link_ruled_out_on_either_side_leaves_no_doubt() {
+    let both = Coverage::new(
+        unlinked(),
+        BaseCoverage::Known(vec![unlinked()]),
+        Origin::Fresh,
+    );
+    let known = weighed(Vec::new(), Vec::new());
+    let result = compare(Claim::Absence, known.clone(), &both);
+    assert!(is_clear(&result), "{result:?}");
+    let doubt = weighed(Vec::new(), vec![place("a.rs").gap(Reason::UnclearLink)]);
+    assert!(matches!(
+        compare(Claim::Absence, doubt, &both),
+        Outcome::Unknown { .. }
+    ));
+    let missing = with_bases(vec![side(Read::Part, CLEAR)]);
+    assert!(!is_clear(&compare(Claim::Absence, known, &missing)));
+    assert!(!is_clear(&compare(
+        Claim::Absence,
+        found(Vec::new()),
+        &both
+    )));
+}

@@ -1,0 +1,21 @@
+# Only the destination moves. A link inside an example is harmless.
+[any.fault]
+found = ["docs/read.md:1 = 1"]
+[any.fault.both]
+"docs/read.md" = "[help](../help.md)"
+[any.fault.base]
+"help.md" = "# Help"
+[any.fault.files]
+"guide.md" = "# Help"
+
+[any.lookalike]
+[any.lookalike.base]
+"docs/read.md" = "# Help"
+[any.lookalike.files]
+"docs/read.md" = """
+[guide](../guide.md)
+~~~
+[example](../<name>.md)
+~~~
+"""
+"guide.md" = "# Help"

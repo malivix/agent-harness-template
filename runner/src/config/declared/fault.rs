@@ -10,6 +10,15 @@ impl Declared {
     /// The first fault, or `None`. A limit that is no number would never be passed, a date that
     /// is none would never end, and nobody would look at an entry for a row that does not exist.
     pub(super) fn fault(&self) -> Result<Option<String>, HarnessError> {
+        if !super::Environment::valid(&self.environments) {
+            return Ok(Some("each environment needs a distinct name and a distinct public example file inside the project".to_owned()));
+        }
+        if self.bans.iter().any(|ban| !ban.qualified()) {
+            return Ok(Some(
+                "a ban needs a qualified path such as os.getcwd or std::env::current_dir"
+                    .to_owned(),
+            ));
+        }
         let shares = self.services.iter().filter_map(|one| one.availability);
         if let Some(share) = { shares }.find(|share| !(*share > 0.0 && *share < 1.0)) {
             return Ok(Some(format!(

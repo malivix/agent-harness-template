@@ -1,0 +1,1 @@
+- config-checked-early: **Proposed.** Count each new application key once. A top-level read, a settings class or a call from a known startup function counts as an early read. Leave computed keys and uncertain call paths open. The startup share in the profile says nothing about tests using real settings. Keep runtime coverage unknown until there is test evidence.

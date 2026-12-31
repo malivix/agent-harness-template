@@ -1,0 +1,1 @@
+- swapped-arguments: **Proposed.** Compare positional names at a call with one certain target. Prefer exact exchanges. For similar names both positions must improve and the sum of the two gains in word overlap (Dice) must reach 0.6. Leave out explicit keywords, positions that a spread could shift, and callers named for a swap, reversal or transpose.

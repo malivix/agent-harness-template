@@ -64,9 +64,7 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
         } => {
             let found = standing::findings(row, judged);
             let found: Json = found.map(|one| finding(row, one)).collect();
-            let more = json!({
-                "outcome": "found", "bound": bound_name(*bound), "found": found, "open": gaps(open),
-            });
+            let more = found_fields(*bound, found, gaps(open));
             (more, Some(origin))
         }
         Outcome::Clear { examined, origin } => (
@@ -95,10 +93,40 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
         Outcome::NotHere => (json!({"outcome": "not here"}), None),
     };
     join(&mut all, more);
+    details(&mut all, judged);
     if let Some(Origin::Stored { oldest }) = origin {
         join(&mut all, json!({"stored_since": oldest}));
     }
     all
+}
+
+fn details(all: &mut Json, judged: &Judged) {
+    if let Some((part, whole)) = judged.startup {
+        join(
+            all,
+            json!({"startup":{"part":part,"whole":whole,"real_values":"unknown"}}),
+        );
+    }
+    for (field, places) in [
+        ("test_only", &judged.test_only),
+        ("declared_breaks", &judged.declared_breaks),
+        ("covered_by_default", &judged.covered_by_default),
+    ] {
+        if places.is_empty() {
+            continue;
+        }
+        let entries: Json = places
+            .iter()
+            .map(|place| {
+                json!({
+                    "path":place.path.as_deref().map(path_text),
+                    "lines":lines(place.lines),
+                    "item":place.name.as_deref(),
+                })
+            })
+            .collect();
+        all[field] = entries;
+    }
 }
 
 /// Puts the fields of `more` into `all`.
@@ -129,15 +157,15 @@ fn finding(row: &Row, (found, newness, standing): (&Finding, &Newness, Standing)
             Newness::NotAsked => "not asked",
         },
     });
+    if let Some(rule) = found.also_reported_by {
+        join(&mut all, json!({"also_reported_by": rule}));
+    }
     if let Newness::NotKnown(why) = newness {
         join(&mut all, json!({"new_open": gap(why)}));
     }
     if row.text.claim == Claim::Value {
-        let before: Json = found.sides.bases.iter().map(before).collect();
-        join(
-            &mut all,
-            json!({"value": value(found.sides.head), "before": before}),
-        );
+        all["before"] = found.sides.bases.iter().map(before).collect();
+        all["value"] = value(found.sides.head);
     }
     all
 }
@@ -195,4 +223,20 @@ pub(super) fn level(level: Level) -> &'static str {
         Level::Medium => "medium",
         Level::Strong => "strong",
     }
+}
+
+fn found_fields(bound: Bound, found: Json, open: Json) -> Json {
+    // json! serializes even an existing JSON value, duplicating every finding.
+    let mut fields = json!({"outcome": "found", "bound": bound_name(bound)});
+    fields["found"] = found;
+    fields["open"] = open;
+    fields
+}
+
+#[test]
+fn a_large_list_of_findings_moves_into_the_report_without_a_second_copy() {
+    let found = json!([{"item": "price"}]);
+    let first = found.as_array().unwrap().as_ptr();
+    let fields = found_fields(Bound::Exact, found, json!([]));
+    assert_eq!(fields["found"].as_array().unwrap().as_ptr(), first);
 }

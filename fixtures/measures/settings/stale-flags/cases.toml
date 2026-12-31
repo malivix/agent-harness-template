@@ -1,0 +1,49 @@
+# Retired temporary switches and explicitly permanent switches.
+
+[python.fault]
+found = ["app.py:2 = 1"]
+[python.fault.base]
+[python.fault.files]
+"app.py" = "def route():\n    if flags.enabled('wide_page'): return 2\n    return 1"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\nowner='maintainer'\nuntil='2000-01-02'"
+[python.lookalike]
+[python.lookalike.base]
+[python.lookalike.files]
+"app.py" = "def route():\n    if flags.enabled('wide_page'): return 2\n    return 1"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\npermanent=true"
+
+[rust.fault]
+found = ["app.rs:1 = 1"]
+[rust.fault.base]
+[rust.fault.files]
+"app.rs" = "pub fn route(flags: Flags)->u8{if flags.enabled(\"wide_page\"){2}else{1}}"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\nowner='maintainer'\nuntil='2000-01-02'"
+[rust.lookalike]
+[rust.lookalike.base]
+[rust.lookalike.files]
+"app.rs" = "pub fn route(flags: Flags)->u8{if flags.enabled(\"wide_page\"){2}else{1}}"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\npermanent=true"
+
+[go.fault]
+found = ["app.go:2 = 1"]
+[go.fault.base]
+[go.fault.files]
+"app.go" = "package app\nfunc Route() int { if flags.Enabled(\"wide_page\"){return 2}; return 1 }"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\nowner='maintainer'\nuntil='2000-01-02'"
+[go.lookalike]
+[go.lookalike.base]
+[go.lookalike.files]
+"app.go" = "package app\nfunc Route() int { if flags.Enabled(\"wide_page\"){return 2}; return 1 }"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\npermanent=true"
+
+[typescript.fault]
+found = ["app.ts:1 = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"app.ts" = "export function route(){return flags.wide_page ? 2 : 1;}"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\nowner='maintainer'\nuntil='2000-01-02'"
+[typescript.lookalike]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"app.ts" = "export function route(){return flags.wide_page ? 2 : 1;}"
+"harness/declared.toml" = "[[option]]\nname='wide_page'\nvalues=['on','off']\npermanent=true"

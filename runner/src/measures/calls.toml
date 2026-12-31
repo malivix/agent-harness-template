@@ -4,12 +4,13 @@
 name = "Used share of the options **(own)**"
 area = "Size and complexity"
 claim = "absence"
+looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "links", "literals", "types"]
+facts = ["tree", "links", "literals", "types", "base", "change"]
 trust = "heuristic: calls are joined by name and import; one computed value makes the function unknown"
 computes = "possible = product of the domain sizes of bool, enum and optional parameters; used = distinct tuples at product calls; share or unknown; O(calls)."
 threshold = "changed function with 8 or more possible and under half used: ask for one named choice"
@@ -64,9 +65,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "types", "links", "items", "base"]
+facts = ["tree", "types", "links", "items", "imports", "base"]
 trust = "heuristic: common coupling by a shared changeable global is found well; content, control and stamp need types"
 computes = "Classify each import edge by rules: assignment to a global of another module = common; write to a foreign private-by-convention field = content; literal flag that reaches a branch = control; else stamp or data; keep the worst; O(uses)."
 threshold = "no new edge of kind common or content"
@@ -83,7 +84,7 @@ looks_at = "head"
 scope = "users"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["literals", "links", "tree", "imports", "base"]
 trust = "heuristic: equal literals need not mean the same thing; order, timing, value and identity are not computable here"
@@ -102,7 +103,7 @@ looks_at = "head"
 scope = "users"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "types", "base"]
 trust = "heuristic: Go implements interfaces without naming them, so only method names can be compared there"
@@ -121,7 +122,7 @@ looks_at = "both"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["links", "tree", "base"]
 trust = "heuristic: equal sets of called names are no proof of equal work"
@@ -140,7 +141,7 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "literals", "base"]
 trust = "heuristic: one unseen or doubtful call makes it unknown; callbacks and trait methods are left out"
@@ -159,7 +160,7 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["links", "tree", "base"]
 trust = "heuristic: strict form is seldom wrong but needs one certain target; two functions with the same name make it unknown"
@@ -178,9 +179,9 @@ looks_at = "head"
 scope = "users"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "links", "settings", "base"]
+facts = ["imports", "links", "settings", "tree", "declared", "base"]
 trust = "approximate: resolved through imports and renames in a file; method calls on a value of a banned type need types, so Rust keeps its linter"
 computes = "Expand each called path by the imports of the file and look it up in the banned list; a list entry that names nothing known is itself a finding; O(references)."
 threshold = "0"
@@ -196,9 +197,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "go", "typescript"]
-facts = ["links", "tree", "types"]
+facts = ["links", "tree", "types", "base"]
 trust = "heuristic: error kinds are followed by name; boxed or text errors end in unknown"
 computes = "Set of error kinds that reach each entry point by a fixed point over the call graph, and the distinct outward results; EC = 1 - out / in; O(E x kinds / 64)."
 threshold = "change merges a retryable and a permanent failure: ask"
@@ -214,9 +215,9 @@ claim = "value"
 scope = "users"
 level = "medium"
 limit = { kind = "fixed", over = 100 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "literals", "def-use"]
+facts = ["links", "literals", "def-use", "tree", "imports", "types", "base"]
 trust = 'heuristic: the type of a variable is often unknown, then "unknown"'
 computes = "Find metric calls of known libraries, classify each label source as constant, enum or unbounded by name and origin (request, ID, path), multiply; O(calls)."
 threshold = "official advice: most metrics below 10, only a handful above, find another way above 100"
@@ -235,7 +236,7 @@ level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "text", "base"]
+facts = ["links", "text", "base", "declared", "imports"]
 trust = "approximate: own log wrappers must be declared"
 computes = "Log calls by name table / code lines x 1000; O(bytes)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"

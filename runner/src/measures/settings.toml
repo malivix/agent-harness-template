@@ -8,9 +8,9 @@ looks_at = "both"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["literals", "links", "formats", "base"]
+facts = ["literals", "tree", "formats", "documents", "base"]
 trust = "exact: for literal names; built names and generated suffixes (_total, _bucket) need a table"
 computes = "Collect literal metric, log-event and span names emitted at base and head and names used in alert, dashboard and runbook files; report used, emitted before, gone now; O(bytes)."
 threshold = "0"
@@ -27,9 +27,9 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
-facts = ["formats", "links", "tree", "base"]
+facts = ["imports", "links", "tree", "base"]
 trust = "heuristic: start path by name"
 computes = "List read sites of keys, mark those reached from the start function through name-based calls or in a settings class, share for new keys; the real-value share needs a rerun of tests and is unknown here; O(V+E)."
 threshold = "CE=1 for new keys; CT no worse"
@@ -46,13 +46,14 @@ looks_at = "head"
 scope = "project"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
+counted = { up_to = 0 }
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "links", "literals", "documents", "base"]
+facts = ["tree", "imports", "literals", "documents", "text", "base"]
 trust = "exact: for literal keys; built keys are unknown"
 computes = "Literal keys of environment and config reads minus keys in example files, manifests, workflows and docs, base subtracted, default lowers it; O(bytes)."
 threshold = "0 new"
-unknown_when = "doubtful links"
+unknown_when = "computed key, unread declaration or no merge base"
 fault = 'getenv("NEW_LIMIT") written nowhere'
 lookalike = "PATH, HOME and CI, set by the system"
 proof = "planted"
@@ -65,9 +66,9 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats", "history", "base"]
+facts = ["declared", "tree", "literals", "text", "history", "base"]
 trust = 'exact: for expiry; evaluation data absent, so "one value for all" is unknown'
 computes = "Read the declared flag list with owner and expiry, find both branches in code, age from line history; O(flags)."
 threshold = "every new flag has owner and expiry; none expired"
@@ -84,9 +85,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
+facts = ["text", "declared", "base"]
 trust = "exact: for files present; secrets and values set elsewhere are unseen"
 computes = "Flatten each environment file to key and type, outer join, report unmarked differences, never print values; O(keys)."
 threshold = "0 new unmarked"
@@ -103,9 +104,9 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["literals", "links", "formats", "base"]
+facts = ["literals", "imports", "tree", "formats", "declared", "text", "base"]
 trust = "heuristic: built names and outside partners; kinds by call tables"
 computes = "One pass collects (kind, name, read or write) from call tables and files, hash join, report new names with one side empty and not declared outside; O(bytes)."
 threshold = "0 new undeclared"
@@ -122,9 +123,9 @@ looks_at = "both"
 scope = "users"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["literals", "declared", "base"]
+facts = ["literals", "declared", "text", "base"]
 trust = "exact: for removed literal codes; changed meaning is shown as changed text only"
 computes = "Collect codes by a declared pattern at base and head and from the published list, report removed and unlisted ones; O(bytes)."
 threshold = "0 without a declared break"

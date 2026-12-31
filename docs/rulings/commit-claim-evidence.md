@@ -1,0 +1,1 @@
+- commit-claim-evidence: **Proposed.** Compare a commit's named changes with both sides of the branch diff and the functions they touch. Read the messages already collected with the change. A missing match is a cue to check the description. Ambiguous names and unread changes leave the answer open.

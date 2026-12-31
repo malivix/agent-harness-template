@@ -74,6 +74,7 @@ fn after(ask: impl FnOnce(&View<'_>)) -> Vec<RowReport> {
         reading: &reading,
         bytes: &NoBytes,
         history: Err(none),
+        patches: None,
         year: Err(none),
         fixes: Err(none),
         formats: Err(none),

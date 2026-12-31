@@ -65,9 +65,10 @@ pub use flow::{EdgeKind, FlowBlock, FlowEdge, FlowGraph, flow};
 pub use fuel::Fuel;
 pub use graph::Graph;
 pub use grouped::Grouped;
+pub(crate) use history::branch_lines;
 pub use history::{
-    CommitFacts, CommitKind, CommitLines, FileChange, FileLines, History, HistoryScope,
-    commit_lines, headers_before, history,
+    CommitFacts, CommitKind, CommitLines, FileChange, FileLines, History, HistoryScope, Patch,
+    VisitPatch, commit_lines, headers_before, history, read_patches,
 };
 pub use import_alias::ImportAlias;
 pub use lexer::{LineBreaks, Scanner, tokens};

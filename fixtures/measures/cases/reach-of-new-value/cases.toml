@@ -1,0 +1,16 @@
+[any.fault]
+found = ["schema.sql:1 Phase = 1"]
+[any.fault.base]
+"phase.ts" = "type Phase = 'queued' | 'started' | 'complete';"
+[any.fault.files]
+"phase.ts" = "type Phase = 'queued' | 'started' | 'complete' | 'archived';"
+[any.fault.both]
+"schema.sql" = "CREATE TABLE job (phase TEXT CHECK (phase IN ('queued','started','complete')));"
+
+[any.lookalike]
+[any.lookalike.base]
+"phase.ts" = "type Phase = 'queued' | 'started' | 'complete';"
+[any.lookalike.files]
+"phase.ts" = "type Phase = 'queued' | 'started' | 'complete' | 'archived';"
+[any.lookalike.both]
+"active.ts" = "function active(p: Phase) { switch(p) { case 'queued': case 'started': return true; default: return false; } }"

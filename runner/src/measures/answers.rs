@@ -18,15 +18,28 @@ impl<'a> Answers<'a> {
     #[must_use]
     pub fn new(rows: &[&'a Row]) -> Self {
         let rows = rows.iter().map(|&row| {
-            let report = RowReport {
-                row: row.id,
-                answers: RowAnswers::default(),
-                population: Vec::new(),
-            };
+            let report = RowReport::silent(row.id);
             (row, report)
         });
         Self {
             rows: rows.collect(),
+        }
+    }
+
+    /// One analysis may serve several rows. Keep its failure on the requested rows alone.
+    pub(super) fn answer_due(
+        &mut self,
+        rows: &[MeasureId],
+        run: impl FnOnce(&mut Self) -> Result<(), Reason>,
+    ) {
+        if rows.iter().any(|&row| self.is_due(row))
+            && let Err(why) = run(self)
+        {
+            for &row in rows {
+                if self.is_due(row) {
+                    self.unknown(row, Gap::whole(why));
+                }
+            }
         }
     }
 
@@ -40,6 +53,18 @@ impl<'a> Answers<'a> {
     pub(super) fn reads(&self, row: MeasureId, language: SourceLanguage) -> bool {
         let mut rows = self.rows.iter();
         rows.any(|(due, _)| due.id == row && due.reads(language))
+    }
+
+    /// Record a successful read of an input without a language record.
+    pub(super) fn inspected(
+        &mut self,
+        row: MeasureId,
+        side: crate::engine::facts::SideSet,
+        file: crate::engine::facts::FileId,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            report.inputs.push((side, file));
+        }
     }
 
     /// Says that `examined` more items were looked at. Every row needs it, also with 0.
@@ -81,6 +106,48 @@ impl<'a> Answers<'a> {
         });
     }
 
+    /// A helper kept alive by tests, separate from the unused names.
+    pub(super) fn test_only(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.test_only.push(place);
+        }
+    }
+
+    /// Keep a declared break visible without counting it as undeclared.
+    pub(super) fn declared_break(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.declared_breaks.push(place);
+        }
+    }
+
+    /// A fallback can answer the new case. Keep its location outside the findings.
+    pub(super) fn covered_by_default(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.covered_by_default.push(place);
+        }
+    }
+
+    /// A set can lose a member even if the total does not change.
+    pub(super) fn newly_missing(&mut self, row: MeasureId, place: &Place, count: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.newly_missing.insert(place.clone(), count);
+        }
+    }
+
+    /// Record the share even when every key was read at startup.
+    pub(super) fn startup(&mut self, row: MeasureId, part: u64, whole: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.startup = Some((part, whole));
+        }
+    }
+
+    /// Adds context for a measured value without changing its identity or rank.
+    pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
+        if let Some((_, report)) = self.find(row) {
+            report.notes.insert(place.clone(), text);
+        }
+    }
+
     /// Adds the values of places that the change does not touch. Together with those of
     /// [`Answers::value`] they are the population of a percentile. When the change touches no
     /// place at all, they show that the unit measured and had nothing to report.
@@ -88,6 +155,15 @@ impl<'a> Answers<'a> {
         if let Some((_, report)) = self.find(row) {
             report.population.extend(values);
             report.answers.others = report.population.len() as u64;
+        }
+    }
+
+    /// All places, including the changed ones. A lower bound with no known
+    /// upper bound contributes positive infinity to this comparison only.
+    pub(super) fn upper_population(&mut self, row: MeasureId, mut values: Vec<f64>) {
+        if let Some((_, report)) = self.find(row) {
+            values.sort_unstable_by(f64::total_cmp);
+            report.upper_population = values;
         }
     }
 

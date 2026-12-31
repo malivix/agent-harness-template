@@ -17,6 +17,8 @@ type Rows = &'static [(&'static str, &'static str)];
 
 /// Each folder of `fixtures/measures/`. A test names the ones that are missing here.
 const CASES: &[(&str, Rows)] = &[
+    cases!("calls": "error-collapse","banned-types-and-calls","card-glass","kind-of-coupling","connascence","henry-kafura","log-density","metric-label-series","pass-through-and-lone-interface","function-written-again","never-varying-parameter","swapped-arguments","used-share-of-options"),
+    cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths","state-event-table"),
     cases!("copies":
         "copy-left-behind",
         "near-copies",
@@ -75,6 +77,18 @@ const CASES: &[(&str, Rows)] = &[
         "pie-sensitivity",
         "self-witness-share",
         "subsuming-mutation-score"),
+    cases!("names":
+        "breaking-interface-change",
+        "claims-without-change",
+        "dead-document-references",
+        "definitions-to-open",
+        "doors-opened-unused",
+        "half-finished-move",
+        "orphans-of-change",
+        "repair-by-removal",
+        "stale-names-in-documents",
+        "unused-code",
+        "visibility-wider-than-use"),
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),
@@ -86,6 +100,7 @@ const CASES: &[(&str, Rows)] = &[
         "independent-review",
         "local-wait",
         "unknown-share"),
+    cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",

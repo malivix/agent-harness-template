@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-/// A function that must be tested harder.
+/// A project function identified by its source file and name.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CriticalFunction {

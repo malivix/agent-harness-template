@@ -56,12 +56,21 @@ pub(super) fn cell(
     (run_dir, changed): (&Path, &[PathBuf]),
 ) -> ReadingCell {
     let adapters = super::asking::adapters(planned);
-    let cell = ReadingCell::of_run(root, adapters).in_tier(options.tier, run_dir);
-    let cell = if options.passes == super::Passes::Reuse && !options.ci {
-        cell.with_store()
-    } else {
-        cell
-    };
+    // Asking for measures directly includes the extra rows. Keep the actual
+    // step plan, ledger tier and other checks of this local run unchanged.
+    let extra = !options.ci
+        && options.selection == super::Selection::Tier
+        && options.names_steps()
+        && options.filter.iter().any(|id| id == super::one::MEASURES);
+    let report_tier = if extra { Tier::Scheduled } else { options.tier };
+    let cell = ReadingCell::of_run(root, adapters).for_report(report_tier, run_dir);
+    let cell =
+        if options.tier == Tier::Scheduled && options.passes == super::Passes::Reuse && !options.ci
+        {
+            cell.with_store()
+        } else {
+            cell
+        };
     if options.staged || options.partial() || !root.join(".git").exists() {
         return cell;
     }

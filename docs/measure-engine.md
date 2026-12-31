@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 93 rows have code; every other row says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. Name the step directly with `harness verify measures` to include the checks for unfinished changes. A row without an implementation says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
 
@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. 93 rows have code today, and only 7 of them stand above weak.
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. In 0.9.0, 129 rows have code. Seven built rows keep an earlier level and six earned medium on [independent examples](research/unfinished-changes.md).
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -75,7 +75,7 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 A doubt that can hide something new makes the row unknown and is named. A doubt that can hide the old partner of one finding makes that finding "not known if new", and no other. When only old doubts are left, the row says **nothing new**: the change brought nothing, and what was unclear before is still unclear. The unit names each of them (`Answers::unknown_before`), because the list of unread files does not have an import without a target. "Nothing new" is not clear, and nothing may read it as a pass. An import that the unit ruled out is no doubt: with no other one the row is clear. Without a base nobody can weigh, so the strict table holds.
 
-These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`.
+The rows that weigh their doubts are `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`, `visibility-wider-than-use` and `doors-opened-unused`. The two visibility checks count a possible caller as a user. An unrelated call with an unknown target can be ruled out on either side. An unread file can still hide a use.
 
 **Some findings exist only beside the base**, such as a test that is gone. A row says so with `looks_at = "both"`. It is clear only when the head and every base were read.
 
@@ -252,6 +252,34 @@ Nearly all new rows are weak today. These stay weak for a known reason: all stat
 
 **Declarations.** `harness/declared.toml` holds what only the project knows: layers, critical functions, services, limits, tables, test systems, exceptions. A change cannot loosen its own rules, also not with a new entry for one place beside a limit for all places. Without an entry the row says that nothing is declared.
 
+The optional logging check counts calls to known logging libraries per thousand lines of code in each module. In TypeScript it counts the console methods `info`, `warn`, `error`, `debug` and `trace`. It skips ordinary console output such as `console.log`. A module with code and no log calls has a rate of zero. The check marks a rate only if it rose above the project's 95th percentile and at least 30 modules have code. A high rate alone does not mean there is a fault.
+
+To count calls to a project's own logging function, add its definition to `harness/declared.toml`. Calls must resolve to that function in that file. Built-in logging names work without an entry.
+
+```toml
+[[log_wrapper]]
+path = "src/events.py"
+function = "record_event"
+```
+
+To ask about a particular call or type, put its qualified name in `harness/declared.toml`. The optional check follows imports and aliases. For example, a project that passes working directories explicitly might flag calls that read the current directory.
+
+```toml
+[[ban]]
+path = "os.getcwd"
+kind = "call"
+
+[[ban]]
+path = "std::path::PathBuf"
+kind = "type"
+```
+
+Use the module path before any local rename. A ban already in the merge base still counts while the change that removes it is being checked. A new entry with no known target gets a separate finding. The check can miss indirect calls and inferred types. Keep language-specific linters for those cases.
+
+The optional metric label check estimates how many combinations of labels a call could send. A fixed route such as `/items/{id}` has one value. A user ID or a raw request path can create an unbounded number. The check reports at least 101 possible combinations for such a source because the limit is 100. This says nothing about the number of users or requests seen so far.
+
+The estimate multiplies the sizes of recognized label domains. It treats the usual HTTP methods as a set of nine. Custom methods, related labels and indirect assignments can make that estimate wrong. A source the check cannot classify stays unknown.
+
 ## 7. Adapters
 
 An adapter brings facts from another program: a coverage report, a database, a browser. It is a step in `harness/gates.toml` with `parser = "facts"`, so it has the time limit and the cleaning of every step. A project can write one in any language.
@@ -259,6 +287,22 @@ An adapter brings facts from another program: a coverage report, a database, a b
 The step names the adapter as its last argument, and in `reports` what an adapter reads. The runner has five adapters of its own. `test_reports`, `tool_reports`, `coverage` and `mutation` read reports, so their step needs `reports`. `harness verify mutants` needs no such step: it hands its `mutants.json` over itself. `overlay` runs the tests of the merge base on the new code and the new tests on the old code, so its step has none. It can run tests of Rust, Go and Python, not of TypeScript. No language pack has such a step yet: a project adds it, and without it these rows are not set up. `coverage` reads lcov (`.info`, `.lcov`) and the profile of Go (`.out`). Two steps of one tier cannot ask the same adapter, and such a step never reuses an old pass.
 
 **A report counts only for the run that wrote it.** A file from before the run says nothing about this change, also when no source file is newer: a deleted or renamed file leaves no time behind. The one exception is a step whose pass was reused for the same input: its report counts again. The same holds for the report of the merge base. A SARIF report must also name a file that the tool read, in `artifacts` or in a result. The settings of the tool and a finding of an earlier run do not count. The word of the tool that it ran is no proof. A log can hold the runs of several tools, and each must show this for itself. A row with rules of its own asks only the runs that had one of them on. In a JUnit report each suite must list as many tests as it says it had. A suite without tests that says 0, or says no number at all, is a package without tests and no gap.
+
+**Changes to public interfaces.** The scheduled profile compares declarations with the merge base. It checks which names disappeared and which signatures can no longer be called in the old way. An optional trailing argument in Python or TypeScript leaves old calls possible. A conventional breaking header such as `feat!:` or a final `BREAKING CHANGE:` trailer with an explanation announces a break for the change. Increasing a package’s major version covers that package alone. The profile lists these locations under `declared_breaks`. This is a weak estimate. The reader can miss inferred types, indirect exports and code generated by macros.
+
+**Removed declarations.** The scheduled profile points to the old declaration when code, settings or a guide still name it, or when a test using it disappears too. A new function with the same body can explain a rename. Common names can hide a deletion. When a current JUnit report lists the same test and file, the test still counts. Without a report the check describes only the source. It cannot say whether the test failed or why the change removed it.
+
+**Unused names and lost callers.** The scheduled profile separates new code that no entry point reaches from code that lost its last caller in the change. It treats mutually recursive functions as one group when a call disappears. The JSON profile lists helpers reached only by tests under `test_only` on `unused-code`. Registrations, dynamic calls and users in other packages can be hard to see. These estimates stay weak.
+
+The source comparison works without installing tools. A project that already writes a report can list it in the `reports` of its `tool_reports` step. The profile puts a matching diagnosis in `also_reported_by`. A saved review still applies when the same finding is seen without that report. Each text report must contain complete lines for one supported diagnostic format. A tool that writes no lines gives no evidence of what it checked. Use SARIF for mixed diagnostics.
+
+| Report ending | Supported output |
+| --- | --- |
+| `.vulture.txt` | Vulture unused names with a confidence percentage |
+| `.tsc.txt` | TypeScript TS6133 from `tsc --pretty false` in English |
+| `.deadcode.txt` | Go deadcode unreachable functions |
+| `.apidiff.txt` | Go `apidiff -incompatible` listing changed or removed top-level names. Put the report in the directory of the Go package it describes. |
+| `.sarif` | A single unused-name diagnosis at an unambiguous declaration, including Rust `dead_code` |
 
 **Code outside of functions counts for coverage too.** Python and TypeScript run it when they load a file. A changed statement there that no report knows is unknown. No report tells what the CRAP score was at the merge base, so only a new function can be marked as worse.
 

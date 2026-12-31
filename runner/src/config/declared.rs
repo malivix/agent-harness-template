@@ -1,13 +1,17 @@
 //! `harness/declared.toml`: what only the project knows, such as its layers and its services.
 
 mod allowed;
+mod ban;
 mod base;
 mod critical_function;
 mod data_rule;
 mod decision_table;
 mod declared_limit;
+mod environment;
+mod error_codes;
 mod fault;
 mod layers;
+mod partner;
 mod personal_data;
 mod project_option;
 mod service;
@@ -16,11 +20,15 @@ mod state_table;
 mod test_system;
 
 pub use allowed::Allowed;
+pub use ban::{Ban, BanKind};
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
+pub use environment::Environment;
+pub use error_codes::ErrorCodes;
 pub use layers::Layers;
+pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
 pub use service::Service;
@@ -47,6 +55,12 @@ pub struct Declared {
     /// Functions that must be tested harder.
     #[serde(rename = "critical")]
     pub criticals: Vec<CriticalFunction>,
+    /// Qualified types and calls the project asks the runner to flag.
+    #[serde(rename = "ban")]
+    pub bans: Vec<Ban>,
+    /// Functions the project uses to write log messages.
+    #[serde(rename = "log_wrapper")]
+    pub log_wrappers: Vec<CriticalFunction>,
     /// Services.
     #[serde(rename = "service")]
     pub services: Vec<Service>,
@@ -58,6 +72,14 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Identifier pattern and public list of released errors.
+    pub error_codes: Option<ErrorCodes>,
+    /// Environments whose public examples should agree.
+    #[serde(rename = "environment")]
+    pub environments: Vec<Environment>,
+    /// External readers and writers, accepted only at every merge base.
+    #[serde(rename = "partner")]
+    pub partners: Vec<Partner>,
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,

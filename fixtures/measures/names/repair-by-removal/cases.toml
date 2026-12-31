@@ -1,0 +1,79 @@
+[rust.fault]
+found = ["src/lib.rs:1 send_csv = 1"]
+[rust.fault.base]
+"src/lib.rs" = "pub fn send_csv() -> i32 { 3 }"
+"tests/csv.rs" = "#[test]\nfn csv() { assert_eq!(send_csv(), 3); }"
+"README.md" = "Run `send_csv()`."
+[rust.fault.files]
+"src/lib.rs" = ""
+"README.md" = "Run `send_csv()`."
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/lib.rs" = "pub fn send_csv() -> i32 { 3 }"
+"tests/csv.rs" = "#[test]\nfn csv() { assert_eq!(send_csv(), 3); }"
+"README.md" = "Run `send_csv()`."
+[rust.lookalike.files]
+"src/lib.rs" = "pub fn save_csv() -> i32 { 3 }"
+"tests/csv.rs" = "#[test]\nfn csv() { assert_eq!(save_csv(), 3); }"
+"README.md" = "Run `save_csv()`."
+
+[python.fault]
+found = ["reports.py:1 send_csv = 1"]
+[python.fault.base]
+"reports.py" = "def send_csv(): return 3"
+"tests/test_csv.py" = "def test_csv(): assert send_csv() == 3"
+"README.md" = "Run `send_csv()`."
+[python.fault.files]
+"reports.py" = ""
+"README.md" = "Run `send_csv()`."
+
+[python.lookalike]
+[python.lookalike.base]
+"reports.py" = "def send_csv(): return 3"
+"tests/test_csv.py" = "def test_csv(): assert send_csv() == 3"
+"README.md" = "Run `send_csv()`."
+[python.lookalike.files]
+"reports.py" = "def save_csv(): return 3"
+"tests/test_csv.py" = "def test_csv(): assert save_csv() == 3"
+"README.md" = "Run `save_csv()`."
+
+[go.fault]
+found = ["csv.go:2 SendCSV = 1"]
+[go.fault.base]
+"csv.go" = "package csv\nfunc SendCSV() int { return 3 }"
+"csv_test.go" = "package csv\nimport \"testing\"\nfunc TestCSV(t *testing.T){ if SendCSV()!=3 {t.Fail()} }"
+"README.md" = "Run `SendCSV()`."
+[go.fault.files]
+"csv.go" = "package csv\n"
+"README.md" = "Run `SendCSV()`."
+
+[go.lookalike]
+[go.lookalike.base]
+"csv.go" = "package csv\nfunc SendCSV() int { return 3 }"
+"csv_test.go" = "package csv\nimport \"testing\"\nfunc TestCSV(t *testing.T){ if SendCSV()!=3 {t.Fail()} }"
+"README.md" = "Run `SendCSV()`."
+[go.lookalike.files]
+"csv.go" = "package csv\nfunc SaveCSV() int { return 3 }"
+"csv_test.go" = "package csv\nimport \"testing\"\nfunc TestCSV(t *testing.T){ if SaveCSV()!=3 {t.Fail()} }"
+"README.md" = "Run `SaveCSV()`."
+
+[typescript.fault]
+found = ["csv.ts:1 sendCsv = 1"]
+[typescript.fault.base]
+"csv.ts" = "export function sendCsv(){ return 3; }"
+"csv.test.ts" = "test(\"csv\", () => expect(sendCsv()).toBe(3));"
+"README.md" = "Run `sendCsv()`."
+[typescript.fault.files]
+"csv.ts" = ""
+"README.md" = "Run `sendCsv()`."
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"csv.ts" = "export function sendCsv(){ return 3; }"
+"csv.test.ts" = "test(\"csv\", () => expect(sendCsv()).toBe(3));"
+"README.md" = "Run `sendCsv()`."
+[typescript.lookalike.files]
+"csv.ts" = "export function saveCsv(){ return 3; }"
+"csv.test.ts" = "test(\"csv\", () => expect(saveCsv()).toBe(3));"
+"README.md" = "Run `saveCsv()`."

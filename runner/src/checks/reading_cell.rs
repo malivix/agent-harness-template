@@ -40,8 +40,8 @@ pub struct ReadingCell {
     second: OnceLock<Box<Read>>,
     /// The answers of adapters that have passed their probes and checks.
     evidence: Mutex<Vec<Evidence>>,
-    /// True for the scheduled run, in which the rows are due that no other run asks for.
-    pub(super) is_scheduled: bool,
+    /// True for a scheduled run or a local request for the measures step.
+    pub(super) includes_scheduled: bool,
     /// Which files the run is about.
     tree: Option<FilesTree>,
     /// The folder with the logs and reports of the run.
@@ -83,18 +83,18 @@ impl ReadingCell {
             first: Read::default(),
             second: OnceLock::new(),
             evidence: Mutex::default(),
-            is_scheduled: false,
+            includes_scheduled: false,
             tree: None,
             run_dir: None,
             uses_store: false,
         }
     }
 
-    /// The same cell for a run of `tier` with the folder `run_dir`.
+    /// Select the rows due in the report and its output folder.
     #[must_use]
-    pub(crate) fn in_tier(self, tier: Tier, run_dir: &Path) -> Self {
+    pub(crate) fn for_report(self, tier: Tier, run_dir: &Path) -> Self {
         Self {
-            is_scheduled: tier == Tier::Scheduled,
+            includes_scheduled: tier == Tier::Scheduled,
             run_dir: Some(run_dir.to_path_buf()),
             ..self
         }
@@ -228,7 +228,16 @@ impl ReadingCell {
     pub fn for_run(&self, when: RunWhen) -> Result<&SharedReading, String> {
         let rows = self.project(when)?.catalog.rows().iter();
         let has_answer = |row: &&Row| {
-            let waits = row.facts.has(FactGroup::Evidence) && !row.facts.has(FactGroup::Fixtures);
+            // Source comparisons can use an existing report without requiring an adapter.
+            let waits = row.facts.has(FactGroup::Evidence)
+                && !row.facts.has(FactGroup::Fixtures)
+                && !matches!(
+                    row.id.0,
+                    "unused-code"
+                        | "orphans-of-change"
+                        | "repair-by-removal"
+                        | "breaking-interface-change"
+                );
             is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
         };
         self.for_rows(&rows.filter(has_answer).collect::<Vec<_>>())

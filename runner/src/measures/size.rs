@@ -11,6 +11,7 @@ use crate::engine::Notes;
 use crate::engine::answer::{Reason, Value};
 use crate::engine::facts::{FileText, FunctionFlags, ParameterKind};
 
+pub(super) use files::old_files;
 pub(super) use written::weight;
 
 /// The unit.

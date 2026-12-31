@@ -1,0 +1,1 @@
+- closed-choices: **Proposed.** Identify local sets by type and variant declarations. A type written on a simple parameter takes priority over inference from the named arms. A conflict between local definitions leaves the answer open. Compare newly uncovered members even if the total has stayed flat. Report the affected decision on request.

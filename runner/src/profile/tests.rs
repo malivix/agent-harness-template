@@ -60,6 +60,10 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         level,
         outcome,
         crossings: vec![Crossing::Beyond; count],
+        test_only: Vec::new(),
+        declared_breaks: Vec::new(),
+        covered_by_default: Vec::new(),
+        startup: None,
     }
 }
 
@@ -773,4 +777,200 @@ fn the_tables_hold_only_what_says_something() {
         "{page}"
     );
     assert!(!page.contains("| Databases |"), "{page}");
+}
+
+#[test]
+fn helpers_used_only_by_tests_stand_apart_from_unused_code() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("unused-code").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let code = "fn seed() {}\nfn clean() {}\npub fn run() { clean(); }\n#[test]\nfn smoke() { seed(); clean(); }";
+    let case = Case {
+        base: Some(std::collections::BTreeMap::new()),
+        files: [("lib.rs".to_owned(), code.to_owned())]
+            .into_iter()
+            .collect(),
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["test_only"],
+        serde_json::json!([{"path":"lib.rs","lines":[1,1],"item":"seed"}])
+    );
+}
+
+#[test]
+fn declared_breaks_have_places_but_reveal_no_commit_text() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("breaking-interface-change").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let files = |source: &str| {
+        [("lib.rs".to_owned(), source.to_owned())]
+            .into_iter()
+            .collect()
+    };
+    let case = Case {
+        base: Some(files("pub fn fold(a:i32) {} pub fn same() {}")),
+        files: files("pub fn fold() {} pub fn same() {}"),
+        commits: vec![String::from("feat!: unprinted_message")],
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["declared_breaks"],
+        serde_json::json!([{"path":"lib.rs","item":"fold","lines":[1,1]}])
+    );
+    assert!(!data.to_string().contains("unprinted_message"));
+}
+
+#[test]
+fn the_profile_names_a_fallback_without_counting_a_failure() {
+    use crate::parsers::facts::{Beside, Case};
+    let code = "function run(phase: Phase) {\n switch (phase) {case 'queued': case 'started': return 2; default: return 3;}\n}";
+    let files = |ty: &str| {
+        [
+            ("type.ts".to_owned(), ty.to_owned()),
+            ("choose.ts".to_owned(), code.to_owned()),
+        ]
+        .into_iter()
+        .collect()
+    };
+    let case = Case {
+        base: Some(files("type Phase = 'queued' | 'started' | 'complete';")),
+        files: files("type Phase = 'queued' | 'started' | 'complete' | 'archived';"),
+        ..Case::default()
+    };
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("reach-of-new-value").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["covered_by_default"],
+        serde_json::json!([{"path":"choose.ts","item":"Phase","lines":[2,2]}])
+    );
+    assert!(!data.to_string().contains("archived"));
+}
+
+#[test]
+fn one_new_pair_still_matters_when_another_is_repaired() {
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("state-event-table").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let side = |state: &str| {
+        let text = format!(
+            "enum State {{Up,Down}}\nenum Event {{Go,Stop}}\nfn step(s: State,e: Event){{match (s,e) {{(State::Up,Event::Go)=>(), (State::Down,Event::Go)=>(), (State::{state},Event::Stop)=>(),_=>()}}}}"
+        );
+        [("gate.rs".to_owned(), text)].into_iter().collect()
+    };
+    let case = Case {
+        base: Some(side("Up")),
+        files: side("Down"),
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    assert_eq!(answer.crossings, [Crossing::Beyond]);
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    assert_eq!(data["rows"][0]["found"][0]["worse"], "yes");
+}
+
+#[test]
+fn the_profile_separates_startup_from_evidence_of_real_values() {
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("config-checked-early").unwrap();
+    let unit = crate::measures::UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let profile = |code: &str| {
+        let case = Case {
+            files: [("run.py".to_owned(), code.to_owned())]
+                .into_iter()
+                .collect(),
+            base: Some(std::collections::BTreeMap::new()),
+            ..Case::default()
+        };
+        let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+        let mut buffer = Vec::new();
+        super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+        data["rows"][0].clone()
+    };
+    let code = "import os\nsize = os.getenv('QUEUE_SIZE','sample-default')\n";
+    let safe = profile(code);
+    assert_eq!(safe["outcome"], "clear");
+    assert_eq!(
+        safe["startup"],
+        serde_json::json!({"part":1,"whole":1,"real_values":"unknown"})
+    );
+    let mixed = profile(&format!(
+        "{code}def request():return os.getenv('OTHER_SIZE','sample-default')"
+    ));
+    assert_eq!(mixed["outcome"], "found");
+    assert_eq!(
+        mixed["startup"],
+        serde_json::json!({"part":1,"whole":2,"real_values":"unknown"})
+    );
+    assert!(!mixed.to_string().contains("sample-default"));
+    let unknown = profile("import os\ndef request(key):return os.getenv(key)");
+    assert!(unknown.get("startup").is_none());
+}
+
+#[test]
+fn a_default_only_key_is_counted_separately_from_a_required_key() {
+    let catalog = Catalog::load().unwrap();
+    for required in [0, 1] {
+        let mut hit = Finding::new(place("app.py", 1), "PAGE_SIZE");
+        hit.sides = Sides::head(Value::count(required));
+        let rows = [judged(
+            &catalog,
+            "undeclared-config-keys",
+            Level::Weak,
+            found(vec![(hit, Newness::New)]),
+        )];
+        assert_eq!(
+            made_worse(results(&rows, &catalog)),
+            usize::from(required > 0)
+        );
+    }
 }

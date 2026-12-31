@@ -1,0 +1,1 @@
+- temporary-patch-text: **Proposed.** Read source edits with the offline history reader only when a measure requests them. Keep patch text out of the store and report an unknown result if an edit exceeds the reader's memory allowance.

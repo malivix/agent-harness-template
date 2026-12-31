@@ -1,0 +1,113 @@
+# The 199 other functions include the helper. Only one signature is needed for two calls.
+
+[rust.fault]
+found = ["lib.rs:1 run = 18"]
+[rust.fault.base]
+"lib.rs" = "fn run() {  }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+[rust.fault.files]
+"lib.rs" = "fn run() { idle(); idle(); }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+
+[rust.lookalike]
+found = ["lib.rs:1 run = 8"]
+[rust.lookalike.base]
+"lib.rs" = "fn run() {  }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+[rust.lookalike.files]
+"lib.rs" = "fn run() { return; }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+
+[rust.beyond]
+found = ["lib.rs:1 run = 9"]
+[rust.beyond.base]
+"lib.rs" = "fn run() {  }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+[rust.beyond.files]
+"lib.rs" = "fn run() { return; ; }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+
+[rust.within]
+found = ["lib.rs:1 run = 8"]
+[rust.within.base]
+"lib.rs" = "fn run() {  }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+[rust.within.files]
+"lib.rs" = "fn run() { return ; }\nfn idle() {  }\nfn sample@001..198@() { return; }\n"
+
+[go.fault]
+found = ["bit.go:2 run = 17"]
+[go.fault.base]
+"bit.go" = "package bit\nfunc run() {  }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+[go.fault.files]
+"bit.go" = "package bit\nfunc run() { idle(); idle() }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+
+[go.lookalike]
+found = ["bit.go:2 run = 7"]
+[go.lookalike.base]
+"bit.go" = "package bit\nfunc run() {  }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+[go.lookalike.files]
+"bit.go" = "package bit\nfunc run() { return }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+
+[go.beyond]
+found = ["bit.go:2 run = 8"]
+[go.beyond.base]
+"bit.go" = "package bit\nfunc run() {  }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+[go.beyond.files]
+"bit.go" = "package bit\nfunc run() { return; }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+
+[go.within]
+found = ["bit.go:2 run = 7"]
+[go.within.base]
+"bit.go" = "package bit\nfunc run() {  }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+[go.within.files]
+"bit.go" = "package bit\nfunc run() { return }\nfunc idle() {  }\nfunc sample@001..198@() { return }\n"
+
+[typescript.fault]
+found = ["bit.ts:1 run = 17"]
+[typescript.fault.base]
+"bit.ts" = "function run() {  }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+[typescript.fault.files]
+"bit.ts" = "function run() { idle(); idle(); }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+
+[typescript.lookalike]
+found = ["bit.ts:1 run = 7"]
+[typescript.lookalike.base]
+"bit.ts" = "function run() {  }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+[typescript.lookalike.files]
+"bit.ts" = "function run() { return }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+
+[typescript.beyond]
+found = ["bit.ts:1 run = 8"]
+[typescript.beyond.base]
+"bit.ts" = "function run() {  }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+[typescript.beyond.files]
+"bit.ts" = "function run() { return; }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+
+[typescript.within]
+found = ["bit.ts:1 run = 7"]
+[typescript.within.base]
+"bit.ts" = "function run() {  }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+[typescript.within.files]
+"bit.ts" = "function run() { return }\nfunction idle() {  }\nfunction sample@001..198@() { return }\n"
+
+[python.fault]
+found = ["bit.py:1 run = 16"]
+[python.fault.base]
+"bit.py" = "def run(): pass\ndef idle(): pass\ndef sample@001..198@(): return\n"
+[python.fault.files]
+"bit.py" = "def run(): idle(); idle()\ndef idle(): pass\ndef sample@001..198@(): return\n"
+
+[python.lookalike]
+found = ["bit.py:1 run = 6"]
+[python.lookalike.base]
+"bit.py" = "def run(): pass\ndef idle(): pass\ndef sample@001..198@(): return\n"
+[python.lookalike.files]
+"bit.py" = "def run(): return\ndef idle(): pass\ndef sample@001..198@(): return\n"
+
+[python.beyond]
+found = ["bit.py:1 run = 7"]
+[python.beyond.base]
+"bit.py" = "def run(): pass\ndef idle(): pass\ndef sample@001..198@(): return\n"
+[python.beyond.files]
+"bit.py" = "def run(): return 2\ndef idle(): pass\ndef sample@001..198@(): return\n"
+
+[python.within]
+found = ["bit.py:1 run = 6"]
+[python.within.base]
+"bit.py" = "def run(): pass\ndef idle(): pass\ndef sample@001..198@(): return\n"
+[python.within.files]
+"bit.py" = "def run(): return\ndef idle(): pass\ndef sample@001..198@(): return\n"

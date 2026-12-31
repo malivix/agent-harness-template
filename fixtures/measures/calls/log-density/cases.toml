@@ -1,0 +1,145 @@
+# Each of the other 29 modules contains code without logging.
+
+[rust.fault]
+found = ["app.rs = 2000"]
+[rust.fault.both]
+"peer@01..29@.rs" = "fn peer() {}"
+[rust.fault.base]
+"app.rs" = "fn start() {}"
+[rust.fault.files]
+"app.rs" = "fn start() { log::info!(\"here\"); log::info!(\"here\"); }"
+
+[rust.lookalike]
+found = ["app.rs = 0"]
+[rust.lookalike.both]
+"peer@01..29@.rs" = "fn peer() {}"
+[rust.lookalike.base]
+"app.rs" = "fn start() {}"
+[rust.lookalike.files]
+"app.rs" = "fn start() { println!(\"here\"); }"
+
+[rust.beyond]
+found = ["app.rs = 1000"]
+[rust.beyond.both]
+"peer@01..29@.rs" = "fn peer() {}"
+[rust.beyond.base]
+"app.rs" = "fn start() {}"
+[rust.beyond.files]
+"app.rs" = "fn start() { log::info!(\"here\"); }"
+
+[rust.within]
+found = ["app.rs = 1000"]
+[rust.within.both]
+"peer@01..29@.rs" = "fn peer() {}"
+[rust.within.base]
+"app.rs" = "fn start() { log::info!(\"there\"); }"
+[rust.within.files]
+"app.rs" = "fn start() { log::info!(\"here\"); }"
+
+[python.fault]
+found = ["app.py = 1000"]
+[python.fault.both]
+"peer@01..29@.py" = "value=1"
+[python.fault.base]
+"app.py" = "import logging\nvalue=1"
+[python.fault.files]
+"app.py" = "import logging\nlogging.info(\"here\"); logging.info(\"here\")"
+
+[python.lookalike]
+found = ["app.py = 0"]
+[python.lookalike.both]
+"peer@01..29@.py" = "value=1"
+[python.lookalike.base]
+"app.py" = "import logging\nvalue=1"
+[python.lookalike.files]
+"app.py" = "print(\"here\")"
+
+[python.beyond]
+found = ["app.py = 500"]
+[python.beyond.both]
+"peer@01..29@.py" = "value=1"
+[python.beyond.base]
+"app.py" = "import logging\nvalue=1"
+[python.beyond.files]
+"app.py" = "import logging\nlogging.info(\"here\")"
+
+[python.within]
+found = ["app.py = 500"]
+[python.within.both]
+"peer@01..29@.py" = "value=1"
+[python.within.base]
+"app.py" = "import logging\nlogging.info(\"there\")"
+[python.within.files]
+"app.py" = "import logging\nlogging.info(\"here\")"
+
+[go.fault]
+found = ["app.go = 500"]
+[go.fault.both]
+"peer@01..29@.go" = "package app\nfunc peer@n@() {}"
+[go.fault.base]
+"app.go" = "package app\nfunc start(){}"
+[go.fault.files]
+"app.go" = "package app\nimport \"log\"\nfunc start(){log.Print(\"here\"); log.Print(\"here\")}\nvar ready=true"
+
+[go.lookalike]
+found = ["app.go = 0"]
+[go.lookalike.both]
+"peer@01..29@.go" = "package app\nfunc peer@n@() {}"
+[go.lookalike.base]
+"app.go" = "package app\nfunc start(){}"
+[go.lookalike.files]
+"app.go" = "package app\nimport \"fmt\"\nfunc start(){fmt.Println(\"here\")}"
+
+[go.beyond]
+found = ["app.go = 250"]
+[go.beyond.both]
+"peer@01..29@.go" = "package app\nfunc peer@n@() {}"
+[go.beyond.base]
+"app.go" = "package app\nfunc start(){}"
+[go.beyond.files]
+"app.go" = "package app\nimport \"log\"\nfunc start(){log.Print(\"here\")}\nvar ready=true"
+
+[go.within]
+found = ["app.go = 250"]
+[go.within.both]
+"peer@01..29@.go" = "package app\nfunc peer@n@() {}"
+[go.within.base]
+"app.go" = "package app\nimport \"log\"\nfunc start(){log.Print(\"there\")}\nvar ready=true"
+[go.within.files]
+"app.go" = "package app\nimport \"log\"\nfunc start(){log.Print(\"here\")}\nvar ready=true"
+
+[typescript.fault]
+found = ["app.ts = 1000"]
+[typescript.fault.both]
+"peer@01..29@.ts" = "export const id=1;"
+[typescript.fault.base]
+"app.ts" = "import pino from 'pino';\nconst log=pino();"
+[typescript.fault.files]
+"app.ts" = "import pino from 'pino';\nconst log=pino(); log.info('here'); log.info('here');"
+
+[typescript.lookalike]
+found = ["app.ts = 0"]
+[typescript.lookalike.both]
+"peer@01..29@.ts" = "export const id=1;"
+[typescript.lookalike.base]
+"app.ts" = "import pino from 'pino';\nconst log=pino();"
+[typescript.lookalike.files]
+"app.ts" = "console.log('here');"
+
+[typescript.beyond]
+found = ["app.ts = 500"]
+[typescript.beyond.both]
+"peer@01..29@.ts" = "export const id=1;"
+[typescript.beyond.base]
+"app.ts" = "import pino from 'pino';\nconst log=pino();"
+[typescript.beyond.files]
+"app.ts" = "import pino from 'pino';\nconst log=pino(); log.info('here');"
+
+[typescript.within]
+found = ["app.ts = 500"]
+[typescript.within.both]
+"peer@01..29@.ts" = "export const id=1;"
+[typescript.within.base]
+"app.ts" = "import pino from 'pino';\nconst log=pino(); log.info('there');"
+[typescript.within.files]
+"app.ts" = "import pino from 'pino';\nconst log=pino(); log.info('here');"

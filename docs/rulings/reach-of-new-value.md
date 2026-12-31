@@ -1,0 +1,1 @@
+- reach-of-new-value: **Proposed.** When a type gains a member, check lists that name at least two distinct earlier members. Treat a stored spelling and its member name as the same value. Show decisions with a fallback separately. Shared words can join unrelated lists, so keep this estimate weak.

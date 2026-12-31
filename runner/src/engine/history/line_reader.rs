@@ -13,6 +13,41 @@ pub(super) fn lines(
     header: &Header,
     log: &mut LogReader<impl BufRead>,
 ) -> Result<CommitLines, Reason> {
+    let mut pairs: Vec<(RawFile, FileLines)> = read(log)?;
+    pairs.sort_unstable_by(|(left, _), (right, _)| left.path.cmp(&right.path));
+    Ok(CommitLines {
+        id: header.id,
+        files: pairs.into_iter().map(|(_, lines)| lines).collect(),
+    })
+}
+
+pub(super) enum Edit {
+    Added,
+    Removed,
+}
+
+/// Consume a patch once, keeping only the facts of the caller.
+pub(super) trait Changes: Default {
+    type Cost: Default;
+    fn begin(&mut self, _path: &std::path::Path) {}
+    fn line(&mut self, edit: Edit, bytes: &[u8], cost: &mut Self::Cost) -> Result<(), Reason>;
+}
+
+impl Changes for FileLines {
+    type Cost = ();
+    fn line(&mut self, edit: Edit, bytes: &[u8], (): &mut ()) -> Result<(), Reason> {
+        let lines = match edit {
+            Edit::Added => &mut self.added,
+            Edit::Removed => &mut self.removed,
+        };
+        lines.push(Self::hash(bytes));
+        Ok(())
+    }
+}
+
+pub(super) fn read<T: Changes>(
+    log: &mut LogReader<impl BufRead>,
+) -> Result<Vec<(RawFile, T)>, Reason> {
     let raw = log.raw_files()?;
     let mut files = Vec::with_capacity(raw.len());
     if !raw.is_empty() {
@@ -22,20 +57,16 @@ pub(super) fn lines(
         }
         patch(&raw, log, &mut files)?;
     }
-    let mut pairs: Vec<(RawFile, FileLines)> = raw.into_iter().zip(files).collect();
-    pairs.sort_unstable_by(|(left, _), (right, _)| left.path.cmp(&right.path));
-    Ok(CommitLines {
-        id: header.id,
-        files: pairs.into_iter().map(|(_, lines)| lines).collect(),
-    })
+    Ok(raw.into_iter().zip(files).collect())
 }
 
-fn patch(
+fn patch<T: Changes>(
     raw: &[RawFile],
     log: &mut LogReader<impl BufRead>,
-    files: &mut Vec<FileLines>,
+    files: &mut Vec<T>,
 ) -> Result<(), Reason> {
     // Parts of the last file that are still to come.
+    let mut cost = T::Cost::default();
     let mut parts = 0;
     let mut is_binary = false;
     // A zero byte stands before the next commit. Lines with one are read as part of a hunk.
@@ -44,7 +75,7 @@ fn patch(
         if line.starts_with(b"diff --git ") {
             if parts == 0 {
                 let file = raw.get(files.len()).ok_or(Reason::Unreadable)?;
-                files.push(FileLines::default());
+                files.push(T::default());
                 is_binary = false;
                 // A file that becomes a link is shown as deleted and then as new.
                 parts = if file.status == ChangeStatus::TypeChanged {
@@ -56,14 +87,19 @@ fn patch(
             parts -= 1;
         } else if let Some(sizes) = line.strip_prefix(b"@@ -") {
             let (removed, added) = hunk_sizes(sizes)?;
+            let path = &raw
+                .get(files.len().saturating_sub(1))
+                .ok_or(Reason::Unreadable)?
+                .path;
             let file = files.last_mut().ok_or(Reason::Unreadable)?;
-            hunk(removed, added, log, file)?;
+            file.begin(path);
+            hunk(removed, added, log, file, &mut cost)?;
             if is_binary {
-                *file = FileLines::default();
+                *file = T::default();
             }
         } else if line.starts_with(b"Binary files ") {
             // Git counts no line of a link that became such a file, or the reverse, and shows it.
-            *files.last_mut().ok_or(Reason::Unreadable)? = FileLines::default();
+            *files.last_mut().ok_or(Reason::Unreadable)? = T::default();
             is_binary = true;
         }
     }
@@ -86,11 +122,12 @@ fn hunk_sizes(text: &[u8]) -> Result<(u64, u64), Reason> {
     Ok((size(old)?, size(new.ok_or(Reason::Unreadable)?)?))
 }
 
-fn hunk(
+fn hunk<T: Changes>(
     mut removed: u64,
     mut added: u64,
     log: &mut LogReader<impl BufRead>,
-    file: &mut FileLines,
+    file: &mut T,
+    cost: &mut T::Cost,
 ) -> Result<(), Reason> {
     while removed > 0 || added > 0 {
         match log.line()?.split_first() {
@@ -100,11 +137,11 @@ fn hunk(
             }
             Some((b'-', line)) if removed > 0 => {
                 removed -= 1;
-                file.removed.push(FileLines::hash(line));
+                file.line(Edit::Removed, line, cost)?;
             }
             Some((b'+', line)) if added > 0 => {
                 added -= 1;
-                file.added.push(FileLines::hash(line));
+                file.line(Edit::Added, line, cost)?;
             }
             // "\ No newline at end of file" stands after the line that it is about.
             Some((b'\\', _)) => {}

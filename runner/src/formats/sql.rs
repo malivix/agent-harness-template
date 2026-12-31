@@ -164,5 +164,49 @@ fn text(tokens: &[Token<'_>]) -> String {
     text
 }
 
+/// One list per SQL membership expression. Never join separate predicates.
+/// A subquery gets its values elsewhere. A parameter in a literal list
+/// makes that list uncertain.
+pub(crate) fn membership(text: &str) -> Result<Vec<Vec<String>>, Reason> {
+    let tokens = lexer::tokens(text)?;
+    let mut groups = Vec::new();
+    let mut at = 0;
+    while let Some(token) = tokens.get(at) {
+        at += 1;
+        if !token.is("in") || tokens.get(at).is_none_or(|next| next.text != "(") {
+            continue;
+        }
+        at += 1;
+        if tokens
+            .get(at)
+            .is_some_and(|next| next.is("select") || next.is("with"))
+        {
+            continue;
+        }
+        let mut group = Vec::new();
+        loop {
+            let item = tokens.get(at).ok_or(Reason::UnknownForm)?;
+            let raw = item.text;
+            if let Some(quoted) = raw.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+                group.push(quoted.replace("''", "'"));
+            } else if raw.bytes().all(|b| b.is_ascii_digit()) {
+                group.push(raw.to_owned());
+            } else {
+                return Err(Reason::UnknownForm);
+            }
+            at += 1;
+            let separator = tokens.get(at).ok_or(Reason::UnknownForm)?;
+            at += 1;
+            match separator.text {
+                ")" => break,
+                "," => {}
+                _ => return Err(Reason::UnknownForm),
+            }
+        }
+        groups.push(group);
+    }
+    Ok(groups)
+}
+
 #[cfg(test)]
 mod tests;

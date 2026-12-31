@@ -55,6 +55,13 @@ impl<'a> View<'a> {
         &self.parts.reading.gaps.files
     }
 
+    /// The file list and its contents have no gaps outside the language readers.
+    pub(super) fn all_files_available(&self) -> bool {
+        self.list_gaps().next().is_none()
+            && self.unread_files().is_empty()
+            && self.sources().modules.is_empty()
+    }
+
     /// The files of all sides.
     #[must_use]
     pub fn sources(&self) -> &'a SourceSet {
@@ -71,6 +78,17 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn bytes(&self) -> &'a dyn ByteSource {
         self.parts.bytes
+    }
+
+    /// Read one source once and charge for the bytes inspected.
+    pub(super) fn read_text(
+        &self,
+        file: &crate::engine::facts::SourceFile,
+    ) -> Result<String, Reason> {
+        let mut bytes = Vec::new();
+        self.bytes().read(file, &mut bytes)?;
+        self.work().draw(bytes.len() as u64)?;
+        String::from_utf8(bytes).map_err(|_encoding| Reason::NotText)
     }
 
     /// The project at each merge base, usually one.
@@ -115,6 +133,30 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::History], self.parts.year)
     }
 
+    /// Visit past edits in any order. The newest commit has position zero.
+    pub(super) fn patches(&self, take: &mut crate::engine::VisitPatch<'_>) -> Result<(), Reason> {
+        let past = self.year()?;
+        if let Some(patches) = self.parts.patches {
+            for (at, patch) in patches.iter().rev().enumerate() {
+                take(at, patch)?;
+            }
+            return Ok(());
+        }
+        crate::engine::read_patches(self.sources(), past, self.work(), take)
+    }
+
+    /// For dating branch lines, include first additions and the change itself.
+    pub(super) fn branch_lines(
+        &self,
+        paths: &std::collections::BTreeSet<&std::path::Path>,
+        take: &mut crate::engine::VisitPatch<'_>,
+    ) -> Result<(), Reason> {
+        if self.parts.patches.is_some() {
+            return self.patches(take);
+        }
+        crate::engine::branch_lines(self.sources(), self.year()?, self.work(), paths, take)
+    }
+
     /// The `fix` commits of the change without a test, each with the start of its ID and its
     /// header.
     ///
@@ -148,6 +190,15 @@ impl<'a> View<'a> {
         self.work.given(&[FactGroup::Base], self.parts.base_formats)
     }
 
+    /// Some rows recognize built-in names even when the project adds none.
+    pub(super) fn optional_declarations(&self) -> Result<Option<&'a Declared>, Reason> {
+        self.work.need(FactGroup::Declared)?;
+        match self.parts.declared {
+            Err(Reason::NothingDeclared) => Ok(None),
+            _ => self.declared().map(Some),
+        }
+    }
+
     /// What the project declares.
     ///
     /// # Errors
@@ -176,11 +227,15 @@ impl<'a> View<'a> {
     ///
     /// As [`View::bases`], and [`Reason::ToolAbsent`] when no step asks it.
     pub fn evidence(&self, adapter: &str) -> Result<&'a Evidence, Reason> {
-        self.work.need(FactGroup::Evidence)?;
-        let mut all = self.parts.evidence.iter();
-        let found = all.find(|evidence| evidence.adapter == adapter);
+        let found = self.optional_evidence(adapter)?;
         self.work
             .given(&[FactGroup::Evidence], found.ok_or(Reason::ToolAbsent))
+    }
+
+    /// Optional corroboration for a row that also reads the source directly.
+    pub(super) fn optional_evidence(&self, adapter: &str) -> Result<Option<&'a Evidence>, Reason> {
+        self.work.need(FactGroup::Evidence)?;
+        Ok(self.parts.evidence.iter().find(|e| e.adapter == adapter))
     }
 
     /// This run and past runs. A record names the session that wrote it.

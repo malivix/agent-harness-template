@@ -1,0 +1,1 @@
+- function-written-again: **Proposed.** Ask whether a new function could reuse an existing one when it calls at least four fifths of the existing function's uncommon helpers. Require three distinct helpers in the existing function. Ignore names used by over one twentieth of product functions. Equal names alone cannot prove equal work.

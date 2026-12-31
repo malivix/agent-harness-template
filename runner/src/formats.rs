@@ -13,7 +13,9 @@ mod rows;
 mod settings;
 mod side;
 mod sql;
+pub(crate) use sql::membership;
 mod style;
+pub(crate) use settings::{SettingType, published_texts, setting_types};
 mod yaml;
 
 pub use format_file::FormatFile;

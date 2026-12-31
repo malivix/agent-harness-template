@@ -1,0 +1,1 @@
+- named-measures: **Proposed.** Naming `measures` in a local `harness verify` asks the engine for the extra rows too. It leaves the step list and gate record alone. A plain run, a pre-commit check and pull request CI keep their usual selection. The scheduled job still runs only where the project enables one.

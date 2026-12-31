@@ -1,0 +1,1 @@
+- declaration-removed: **Proposed.** Report a deleted declaration when a reference survives or a test for it disappears too. Show the old location. Discount matching new bodies. A complete current test report can show that a test still runs. Leave its old result and the reason for the deletion open.

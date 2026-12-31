@@ -1,0 +1,1 @@
+- henry-kafura: **Proposed.** Count one flow per parameter sent between two project functions and one back for a result the caller uses. Count each shared variable once per direction. Multiply the number of code lines by the square of the product of the two flow counts. Leave unclear calls open.

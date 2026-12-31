@@ -4,6 +4,8 @@ mod json;
 mod lines;
 mod node;
 mod toml;
+mod types;
+pub(crate) use types::{SettingType, setting_types};
 
 use std::sync::Arc;
 
@@ -13,6 +15,22 @@ use crate::engine::{Fuel, Work};
 pub(super) use json::parse as json;
 pub(super) use node::{Node, Value};
 pub(super) use toml::parse as toml;
+
+/// A flat public list. Keep the line of each identifier and its decoded text.
+pub(crate) fn published_texts(text: &str) -> Result<Vec<SettingEntry>, Reason> {
+    let parsed = toml(text)?;
+    if parsed.fields().is_empty() {
+        return Ok(Vec::new());
+    }
+    if parsed
+        .fields()
+        .iter()
+        .any(|(_, node)| node.text().is_none_or(|s| s.trim().is_empty()))
+    {
+        return Err(Reason::UnknownForm);
+    }
+    flat(&parsed, text)
+}
 
 /// A name repeats all names around it. In the public projects of the tests they take at most 6
 /// times the text, and a deep file with long names must not fill the memory.

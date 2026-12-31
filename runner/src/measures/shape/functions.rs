@@ -129,6 +129,20 @@ pub(in crate::measures) fn bases<'a>(view: &View<'a>) -> Result<&'a [Project], R
     Ok(bases)
 }
 
+/// Build the same project index for both the current code and its bases.
+pub(in crate::measures) fn index_sides<'a, T>(
+    view: &View<'a>,
+    build: impl Fn(&'a Project, &crate::engine::Work) -> Result<T, Reason>,
+) -> Result<(T, Vec<T>), Reason> {
+    let work = view.work();
+    let head = build(view.head(), work)?;
+    let old = bases(view)?
+        .iter()
+        .map(|base| build(base, work))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((head, old))
+}
+
 /// The value is the same at each merge base.
 pub(in crate::measures) fn is_unchanged(bases: &[BaseValue], now: Value) -> bool {
     let mut bases = bases.iter();
@@ -204,14 +218,14 @@ impl Before<'_> {
 }
 
 /// Where a function of the head stood at a merge base.
-enum Old {
+pub(in crate::measures) enum Old {
     At(RowRef, PairKind),
     Absent,
     Unknown,
 }
 
 /// The function of the head at `now`, at the merge base with this number.
-fn old(base: &Project, at: usize, now: RowRef, file: &SourceFile) -> Old {
+pub(in crate::measures) fn old(base: &Project, at: usize, now: RowRef, file: &SourceFile) -> Old {
     if file.side.has(SideSet::base(at)) {
         return Old::At(now, PairKind::Same);
     }

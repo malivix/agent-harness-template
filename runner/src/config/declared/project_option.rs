@@ -11,6 +11,9 @@ pub struct ProjectOption {
     /// Its values.
     #[serde(default)]
     pub values: Vec<String>,
+    /// An enduring switch with no planned removal.
+    #[serde(default)]
+    pub permanent: bool,
     /// Who removes it.
     pub owner: Option<String>,
     /// The date on which it ends, `YYYY-MM-DD`.

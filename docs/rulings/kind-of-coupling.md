@@ -1,0 +1,1 @@
+- kind-of-coupling: **Proposed.** Keep the strongest use of each imported module. Ask about new writes to shared state or a private field with a known owner. A field write outranks shared state, then a flag selecting a branch, a whole record and plain data. Leave ambiguous targets open.

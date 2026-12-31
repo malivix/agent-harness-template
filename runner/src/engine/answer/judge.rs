@@ -159,7 +159,9 @@ impl Case<'_> {
             && self.old_gaps.is_empty()
             && (self.is_weighed || self.head.is_linked())
             && self.base_fault().is_none()
-            && sides.iter().all(SideCoverage::is_whole)
+            && sides
+                .iter()
+                .all(|side| side.is_whole() || (self.is_weighed && side.is_read()))
             && self.has_scope()
     }
 

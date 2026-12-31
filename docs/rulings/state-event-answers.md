@@ -1,0 +1,1 @@
+- state-event-answers: **Proposed.** Compare the actual pairs of states and events at each merge base. Report how many lack an answer now and count only newly unanswered pairs against the limit. A named ignore or a refusal answers the pair. An empty default leaves it unanswered.

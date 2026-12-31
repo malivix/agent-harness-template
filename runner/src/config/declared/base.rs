@@ -9,7 +9,7 @@ impl Declared {
     /// there, also when the change edits or removes it. When two bases have different entries for
     /// one thing, both count, so the stricter one does. A limit of a base for all places, `*`, also
     /// holds for a place that the change names itself.
-    pub(super) fn beside(self, bases: &[Self]) -> Self {
+    pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
         let is_for_all = |row: &str| {
             let mut limits = bases.iter().flat_map(|base| &base.limits);
@@ -20,10 +20,26 @@ impl Declared {
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
+            error_codes: bases
+                .iter()
+                .find_map(|b| b.error_codes.clone())
+                .or(self.error_codes),
             criticals: counted(
                 self.criticals,
                 bases,
                 |of| &of.criticals,
+                |one| [&one.path, &one.function],
+            ),
+            bans: counted(
+                self.bans,
+                bases,
+                |of| &of.bans,
+                |one| [&one.path, one.kind.word()],
+            ),
+            log_wrappers: counted(
+                self.log_wrappers,
+                bases,
+                |of| &of.log_wrappers,
                 |one| [&one.path, &one.function],
             ),
             services: counted(
@@ -40,6 +56,12 @@ impl Declared {
                 |of| &of.personal,
                 |one| [&one.field, ""],
             ),
+            environments: counted(
+                self.environments,
+                bases,
+                |of| &of.environments,
+                |one| [&one.name, ""],
+            ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
@@ -55,6 +77,7 @@ impl Declared {
                 |one| [&one.store, &one.name],
             ),
             test_systems: in_each(bases, |of| &of.test_systems),
+            partners: in_each(bases, |of| &of.partners),
             allowed: in_each(bases, |of| &of.allowed),
         }
     }

@@ -81,7 +81,7 @@ fn broken(fault: &str) -> CheckOutput {
 
 /// The run that the checks belong to.
 pub(crate) fn when_of(ctx: &CheckContext<'_>) -> RunWhen {
-    if ctx.reading.is_some_and(|cell| cell.is_scheduled) {
+    if ctx.reading.is_some_and(|cell| cell.includes_scheduled) {
         RunWhen::Schedule
     } else if ctx.ci {
         RunWhen::Ci
@@ -196,6 +196,7 @@ fn parts<'a>(
         reading: &shared.reading,
         bytes: &shared.bytes,
         history: commits.as_ref().map_err(|reason| *reason),
+        patches: None,
         year: past.year,
         fixes: past.fixes,
         formats: Ok(&shared.formats),

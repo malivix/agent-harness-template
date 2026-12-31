@@ -1,0 +1,18 @@
+# The same name in a guide and in a list of changes.
+[any.fault]
+found = ["README.md:1 to_label = 1"]
+[any.fault.both]
+"README.md" = "Call `to_label`."
+[any.fault.base]
+"lib.rs" = "pub fn to_label() {}"
+[any.fault.files]
+"lib.rs" = "pub fn label() {}"
+
+[any.lookalike]
+[any.lookalike.both]
+"README.md" = "Call `label`."
+[any.lookalike.base]
+"lib.rs" = "pub fn to_label() {}"
+[any.lookalike.files]
+"lib.rs" = "pub fn label() {}"
+"CHANGELOG.md" = "Removed `to_label`."

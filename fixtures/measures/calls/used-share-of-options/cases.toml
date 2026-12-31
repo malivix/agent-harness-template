@@ -1,0 +1,47 @@
+[rust.fault]
+found = ["src/lib.rs:1 paint = 1"]
+[rust.fault.base]
+[rust.fault.files]
+"src/lib.rs" = "fn paint(r: bool, g: bool, b: bool) {}\nfn run(){paint(true,false,true);paint(false,true,true);}"
+
+[rust.lookalike]
+is_unknown = true
+[rust.lookalike.base]
+[rust.lookalike.files]
+"src/lib.rs" = "pub fn paint(r: bool, g: bool, b: bool) {}"
+
+[typescript.fault]
+found = ["index.ts:1 paint = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"index.ts" = "function paint(r: boolean, g: boolean, b: boolean) {}\npaint(true,false,true);paint(false,true,true);"
+
+[typescript.lookalike]
+is_unknown = true
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"index.ts" = "export function paint(r: boolean, g: boolean, b: boolean) {}"
+
+[python.fault]
+found = ["ink.py:1 _paint = 1"]
+[python.fault.base]
+[python.fault.files]
+"ink.py" = "def _paint(r: bool, g: bool, b: bool): pass\n_paint(True,False,True)\n_paint(False,True,True)\n"
+
+[python.lookalike]
+is_unknown = true
+[python.lookalike.base]
+[python.lookalike.files]
+"ink.py" = "def paint(r: bool, g: bool, b: bool): pass\n"
+
+[go.fault]
+found = ["ink.go:2 paint = 1"]
+[go.fault.base]
+[go.fault.files]
+"ink.go" = "package ink\nfunc paint(r bool, g bool, b bool) {}\nfunc run(){paint(true,false,true);paint(false,true,true)}"
+
+[go.lookalike]
+is_unknown = true
+[go.lookalike.base]
+[go.lookalike.files]
+"ink.go" = "package ink\nfunc Paint(r bool, g bool, b bool) {}"

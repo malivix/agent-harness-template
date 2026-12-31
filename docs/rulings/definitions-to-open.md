@@ -1,0 +1,1 @@
+- definitions-to-open: **Proposed.** Count the function and each directly named project definition once. Count types in full and functions by signature. Include the body of a called function when it appears to write shared state or has an error exit. Show uncertain names separately and withhold the ranking if missing information could change it.

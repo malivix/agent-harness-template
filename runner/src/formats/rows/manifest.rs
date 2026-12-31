@@ -36,6 +36,8 @@ pub struct Manifest {
     pub searched: Vec<TargetKind>,
     /// Paths with a name in `exports` (`./client`) and `imports` (`#client`) of `package.json`.
     pub path_names: Vec<PathName>,
+    /// Function names exposed as Python commands and entry points.
+    pub handlers: Vec<String>,
     /// Folders from which Python looks for modules, as written.
     pub source_folders: Vec<String>,
     /// What the members of a Cargo workspace take from it: `[workspace.package]` and
@@ -60,6 +62,7 @@ impl Manifest {
             entries: Vec::new(),
             searched: Vec::new(),
             path_names: Vec::new(),
+            handlers: Vec::new(),
             source_folders: Vec::new(),
             shared: None,
         }

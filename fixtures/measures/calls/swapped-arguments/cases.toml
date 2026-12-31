@@ -1,0 +1,44 @@
+[rust.fault]
+found = ["draw.rs:3 resize = 1"]
+[rust.fault.base]
+"draw.rs" = "fn resize(width:u32,height:u32) {}\nfn render(width:u32,height:u32){\n    resize(width,height);\n}"
+[rust.fault.files]
+"draw.rs" = "fn resize(width:u32,height:u32) {}\nfn render(width:u32,height:u32){\n    resize(height,width);\n}"
+
+[rust.lookalike]
+[rust.lookalike.base]
+[rust.lookalike.files]
+"draw.rs" = "fn resize(width:u32,height:u32) {}\nfn transpose(width:u32,height:u32){\n    resize(height,width);\n}"
+
+[typescript.fault]
+found = ["index.ts:2 resize = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"index.ts" = "function resize(width:number,height:number) {}\nfunction show(srcWidth:number,srcHeight:number){ resize(srcHeight,srcWidth); }"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"index.ts" = "function resize(width:number,height:number) {}\nfunction show(srcWidth:number,srcHeight:number){ resize(srcWidth,srcHeight); }"
+
+[python.fault]
+found = ["draw.py:3 resize = 1"]
+[python.fault.base]
+[python.fault.files]
+"draw.py" = "def resize(width,height): pass\ndef show(width,height):\n    resize(height,width)\n"
+
+[python.lookalike]
+[python.lookalike.base]
+[python.lookalike.files]
+"draw.py" = "def resize(width,height): pass\ndef show(width,height):\n    resize(height=height,width=width)\n"
+
+[go.fault]
+found = ["draw.go:3 resize = 1"]
+[go.fault.base]
+[go.fault.files]
+"draw.go" = "package draw\nfunc resize(width int,height int){}\nfunc show(width int,height int){resize(height,width)}"
+
+[go.lookalike]
+[go.lookalike.base]
+[go.lookalike.files]
+"draw.go" = "package draw\nfunc resize(width int,height int){}\nfunc swap(width int,height int){resize(height,width)}"

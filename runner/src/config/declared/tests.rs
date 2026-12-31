@@ -174,3 +174,99 @@ fn a_file_with_a_fault_is_an_error_at_both_places() {
         assert!(at_base.contains("at the merge base"), "{at_base}");
     }
 }
+
+#[test]
+fn a_log_wrapper_names_both_a_file_and_a_function() {
+    let text = "[[log_wrapper]]\npath='src/log.rs'\nfunction='record'\n";
+    let expected = toml::from_str::<Declared>(text).unwrap();
+    toml::from_str::<Declared>("[[log_wrapper]]\nfunction='record'").unwrap_err();
+    let beside = counted(text, "");
+    assert_eq!(beside, expected);
+}
+#[test]
+fn a_ban_requires_a_qualified_name_and_a_known_kind() {
+    for path in [
+        "os.getcwd",
+        "std::path::PathBuf",
+        "@pkg/name.Client",
+        "example.org/app/pkg.Do",
+    ] {
+        let text = format!("[[ban]]\nkind='call'\npath='{path}'");
+        Declared::parse(Some(&text), std::path::Path::new("declared.toml")).unwrap();
+    }
+    for rule in [
+        "[[ban]]\npath='os.getcwd'",
+        "[[ban]]\nkind='type'",
+        "[[ban]]\nkind='module'\npath='os.getcwd'",
+    ] {
+        assert!(toml::from_str::<Declared>(rule).is_err(), "{rule}");
+    }
+    for path in ["", "  ", "stray", "os.", "foo..bar", "::", "a::", "a b.c"] {
+        let text = format!("[[ban]]\nkind='call'\npath='{path}'");
+        assert!(
+            Declared::parse(Some(&text), std::path::Path::new("declared.toml")).is_err(),
+            "{text}"
+        );
+    }
+}
+#[test]
+fn a_ban_at_either_base_still_applies_and_keeps_its_kind() {
+    let read = |kind: &str| {
+        toml::from_str::<Declared>(&format!("[[ban]]\npath='lib.Handle'\nkind='{kind}'")).unwrap()
+    };
+    let first = read("call");
+    let second = read("type");
+    let old = Declared::default().beside(&[first.clone(), second.clone()]);
+    assert_ne!(old, first);
+    assert_ne!(old, second);
+    assert_eq!(first.clone().beside(&[first, second]), old);
+}
+
+#[test]
+fn a_change_cannot_make_an_existing_temporary_switch_permanent() {
+    let old = "[[option]]\nname='wide_page'\nuntil='2000-01-02'";
+    let new = "[[option]]\nname='wide_page'\npermanent=true";
+    let active = counted(old, new);
+    assert_eq!(active.options[0].until.as_deref(), Some("2000-01-02"));
+}
+
+#[test]
+fn the_base_keeps_its_choice_of_environment_file() {
+    let old = "[[environment]]\nname='stage'\nfile='stage.example.json'";
+    let own = "[[environment]]\nname='stage'\nfile='other.example.json'";
+    let answer = counted(old, own);
+    assert_eq!(answer, toml::from_str::<Declared>(old).unwrap());
+}
+#[test]
+fn environment_examples_have_distinct_names_and_safe_paths() {
+    let path = std::path::Path::new(super::FILE);
+    let valid = "[[environment]]\nname='stage'\nfile='stage.example.json'\n";
+    Declared::parse(Some(valid), path).unwrap();
+    for file in [
+        ".env",
+        ".env.local",
+        "data/production.json",
+        "examples/.env",
+        "../stage.example.json",
+        "/tmp/x.example.yml",
+    ] {
+        let text = format!("[[environment]]\nname='stage'\nfile='{file}'");
+        Declared::parse(Some(&text), path).unwrap_err();
+    }
+    for extra in [
+        valid.replace("stage.example", "other.example"),
+        valid.replace("'stage'", "'other'"),
+    ] {
+        Declared::parse(Some(&format!("{valid}{extra}")), path).unwrap_err();
+    }
+}
+
+#[test]
+fn a_new_outside_partner_waits_for_the_base() {
+    let partner = "[[partner]]\nkind='topic'\nname='order.paid'\nside='read'";
+    assert_eq!(counted("", partner), Declared::default());
+    assert_eq!(
+        counted(partner, ""),
+        toml::from_str::<Declared>(partner).unwrap()
+    );
+}

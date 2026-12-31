@@ -1,0 +1,1 @@
+- card-glass: **Proposed.** Count distinct project functions called, excluding the function itself. Count inputs apart from the receiver and one output for a returned value, including a tuple. Show the structural and data components with their sum. Leave the rank open when unclear calls could change it.

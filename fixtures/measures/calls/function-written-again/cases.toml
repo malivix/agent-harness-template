@@ -1,0 +1,53 @@
+# Two users out of forty keep the shared names at the five percent boundary.
+
+[rust.fault]
+found = ["lib.rs:1 fresh = 1"]
+[rust.fault.base]
+"lib.rs" = "fn load() {  }\nfn read_sheet() {  }\nfn check() {  }\nfn old() { load(); read_sheet(); check(); }\nfn other@001..035@() {  }\n"
+[rust.fault.files]
+"lib.rs" = "fn fresh() { read_sheet(); load(); check(); }\nfn load() {  }\nfn read_sheet() {  }\nfn check() {  }\nfn old() { load(); read_sheet(); check(); }\nfn other@001..035@() {  }\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"lib.rs" = "fn load() {  }\nfn read_sheet() {  }\nfn check() {  }\nfn old() { load(); read_sheet(); check(); }\nfn other@001..035@() {  }\n"
+[rust.lookalike.files]
+"lib.rs" = "fn fresh() { old(); read_sheet(); load(); check(); }\nfn load() {  }\nfn read_sheet() {  }\nfn check() {  }\nfn old() { load(); read_sheet(); check(); }\nfn other@001..035@() {  }\n"
+
+[python.fault]
+found = ["sheet.py:1 fresh = 1"]
+[python.fault.base]
+"sheet.py" = "def load(): pass\ndef read_sheet(): pass\ndef check(): pass\ndef old(): load(); read_sheet(); check();\ndef other@001..035@(): pass\n"
+[python.fault.files]
+"sheet.py" = "def fresh(): read_sheet(); load(); check();\ndef load(): pass\ndef read_sheet(): pass\ndef check(): pass\ndef old(): load(); read_sheet(); check();\ndef other@001..035@(): pass\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"sheet.py" = "def load(): pass\ndef read_sheet(): pass\ndef check(): pass\ndef old(): load(); read_sheet(); check();\ndef other@001..035@(): pass\n"
+[python.lookalike.files]
+"sheet.py" = "def fresh(): old(); read_sheet(); load(); check();\ndef load(): pass\ndef read_sheet(): pass\ndef check(): pass\ndef old(): load(); read_sheet(); check();\ndef other@001..035@(): pass\n"
+
+[go.fault]
+found = ["sheet.go:2 fresh = 1"]
+[go.fault.base]
+"sheet.go" = "package sheet\nfunc load() {  }\nfunc read_sheet() {  }\nfunc check() {  }\nfunc old() { load(); read_sheet(); check(); }\nfunc other@001..035@() {  }\n"
+[go.fault.files]
+"sheet.go" = "package sheet\nfunc fresh() { read_sheet(); load(); check(); }\nfunc load() {  }\nfunc read_sheet() {  }\nfunc check() {  }\nfunc old() { load(); read_sheet(); check(); }\nfunc other@001..035@() {  }\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"sheet.go" = "package sheet\nfunc load() {  }\nfunc read_sheet() {  }\nfunc check() {  }\nfunc old() { load(); read_sheet(); check(); }\nfunc other@001..035@() {  }\n"
+[go.lookalike.files]
+"sheet.go" = "package sheet\nfunc fresh() { old(); read_sheet(); load(); check(); }\nfunc load() {  }\nfunc read_sheet() {  }\nfunc check() {  }\nfunc old() { load(); read_sheet(); check(); }\nfunc other@001..035@() {  }\n"
+
+[typescript.fault]
+found = ["sheet.ts:1 fresh = 1"]
+[typescript.fault.base]
+"sheet.ts" = "function load() {  }\nfunction read_sheet() {  }\nfunction check() {  }\nfunction old() { load(); read_sheet(); check(); }\nfunction other@001..035@() {  }\n"
+[typescript.fault.files]
+"sheet.ts" = "function fresh() { read_sheet(); load(); check(); }\nfunction load() {  }\nfunction read_sheet() {  }\nfunction check() {  }\nfunction old() { load(); read_sheet(); check(); }\nfunction other@001..035@() {  }\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"sheet.ts" = "function load() {  }\nfunction read_sheet() {  }\nfunction check() {  }\nfunction old() { load(); read_sheet(); check(); }\nfunction other@001..035@() {  }\n"
+[typescript.lookalike.files]
+"sheet.ts" = "function fresh() { old(); read_sheet(); load(); check(); }\nfunction load() {  }\nfunction read_sheet() {  }\nfunction check() {  }\nfunction old() { load(); read_sheet(); check(); }\nfunction other@001..035@() {  }\n"

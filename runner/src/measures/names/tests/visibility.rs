@@ -112,3 +112,32 @@ fn a_new_caller_can_be_the_only_reason_for_an_export() {
     let outcome = judge(WIDE, Some(&[]), &new);
     assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
 }
+
+#[test]
+fn a_public_module_does_not_count_as_a_caller_of_every_item() {
+    let manifest = (
+        "Cargo.toml",
+        "[package]\nname = 'demo'\nversion = '0.1.0'\npublish = false\n",
+    );
+    let lib = ("src/lib.rs", "pub mod bit;");
+    let private = ("src/bit.rs", "fn dial() {}");
+    let new = [manifest, lib, ("src/bit.rs", "pub fn dial() {}")];
+    let before = [manifest, lib, private];
+    for (row, old) in [(OPENED, &before[..]), (WIDE, &before[..2])] {
+        let outcome = judge(row, Some(old), &new);
+        assert!(matches!(outcome, Outcome::Found { .. }), "{outcome:?}");
+    }
+}
+
+#[test]
+fn unchanged_overloads_are_neither_new_nor_widened() {
+    let class = (
+        "common.ts",
+        "export class Log { put(x: string): void; put(x: number): void; put(x: unknown) {} }",
+    );
+    let after = [class, ("helper.ts", "function prepare() {}")];
+    for row in [OPENED, WIDE] {
+        let outcome = judge(row, Some(&[class]), &after);
+        assert!(matches!(outcome, Outcome::Clear { .. }), "{outcome:?}");
+    }
+}

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
 use crate::engine::facts::{
-    FileId, FileRecord, FunctionFlags, Item, ItemKind, NameId, PathClass, RowRef, SourceLanguage,
-    Visibility,
+    FileId, FileRecord, FunctionFlags, ImportForm, Item, ItemKind, NameId, PathClass, RowRef,
+    SourceLanguage, Visibility,
 };
 use crate::engine::{EntryKind, NameUses, Project};
 use crate::measures::{Answers, MeasureId, View, changed};
@@ -120,6 +120,9 @@ impl<'a> Side<'a> {
             work.draw(1)?;
             let record = project.record(missing.from).ok_or(Reason::PartUnread)?;
             let import = &record.imports[missing.import as usize];
+            if import.form == ImportForm::Module {
+                continue;
+            }
             let names = import.names.of(&record.import_names);
             if import.hands_on && names.is_empty() {
                 complete = false;
@@ -139,6 +142,9 @@ impl<'a> Side<'a> {
             }
             let record = project.record(edge.from).ok_or(Reason::PartUnread)?;
             let import = &record.imports[edge.import as usize];
+            if import.form == ImportForm::Module {
+                continue;
+            }
             let names = import.names.of(&record.import_names);
             if names.is_empty() {
                 all.insert(edge.to);
@@ -297,6 +303,10 @@ fn compare<'a>(
             continue;
         }
         out.looked(row, 1);
+        // At least one base has exactly these same declarations.
+        if !changed::is_changed(file) {
+            continue;
+        }
         let mut tests = HashSet::new();
         for function in &record.functions {
             view.work().draw(1)?;

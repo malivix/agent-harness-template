@@ -270,3 +270,30 @@ fn a_format_gap_must_not_erase_a_known_unrelated_problem() {
         "{out:?}"
     );
 }
+#[test]
+fn an_interface_method_is_not_a_call_with_a_dynamic_name() {
+    for contract in [
+        (
+            "client.ts",
+            "interface Stream { subscribe(key: string): void; }",
+        ),
+        (
+            "feed.go",
+            "package events\ntype Stream interface { Subscribe(key string) }",
+        ),
+    ] {
+        missing(run(&[SEND, contract]), "app.py", 2, "order.paid");
+    }
+}
+#[test]
+fn an_injected_settings_object_can_supply_both_ends() {
+    let getter = ("api.py", "def read(settings):return settings.get('LIMIT')");
+    missing(run(&[getter]), "api.py", 1, "LIMIT");
+    quiet(&run(&[
+        getter,
+        (
+            "store.ts",
+            "export function write(config: Config){config.set('LIMIT', 5);}",
+        ),
+    ]));
+}

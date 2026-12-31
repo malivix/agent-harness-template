@@ -66,7 +66,8 @@ fn call(owner: &str, word: &str) -> Option<(Kind, Side)> {
             "set" | "setdefault" | "put" | "insert",
         )
         | (_, "setenv" | "setvar" | "putenv" | "setconfig") => (Setting, Write),
-        (_, "getconfig" | "readconfig") => (Setting, Read),
+        ("config" | "cfg" | "settings" | "viper", "get" | "getstring" | "getbool" | "getint")
+        | (_, "getconfig" | "readconfig") => (Setting, Read),
         (_, "createtable" | "writetable") => (Table, Write),
         (_, "readtable" | "fromtable") => (Table, Read),
         (_, "readcolumn") => (Column, Read),
@@ -123,6 +124,13 @@ pub(super) fn read(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         return Ok(());
     }
     let code = Code::new(file);
+    // Method declarations in structural interfaces also look like calls.
+    let declared = file
+        .tree
+        .functions
+        .iter()
+        .map(|f| f.name)
+        .collect::<std::collections::HashSet<_>>();
     for at in 0..code.len() {
         if !code.is_name(at) || code.is_test(at) {
             continue;
@@ -147,7 +155,7 @@ pub(super) fn read(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         if owner == "env" && next == "=" && code.text(at.wrapping_sub(4)) == "process" {
             save(&code, at, (Setting, Write), Some(name), notes)?;
         }
-        if next != "(" {
+        if next != "(" || declared.contains(&at) {
             continue;
         }
         let word = name.to_ascii_lowercase().replace('_', "");

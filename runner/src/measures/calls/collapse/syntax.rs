@@ -2,6 +2,7 @@
 use super::{FileText, Notes, Reason};
 use crate::engine::facts::{SourceLanguage, TokenKind};
 use crate::measures::marks::code::Code;
+use std::collections::HashSet;
 
 pub(super) const RAISE: u16 = 75;
 pub(super) const PATTERN: u16 = 76;
@@ -48,6 +49,7 @@ fn result(code: &Code<'_>, mut start: u32) -> Option<String> {
 
 #[derive(Default)]
 struct Handler {
+    row: u32,
     until: u32,
     active: bool,
     pending: bool,
@@ -64,9 +66,17 @@ fn named<'a>(code: &Code<'a>, start: u32) -> Option<&'a str> {
         && !matches!(name, "Error" | "Box" | "String"))
     .then_some(name)
 }
-fn go_error(name: &str) -> bool {
-    name.strip_prefix("Err")
-        .is_some_and(|s| s.starts_with(char::is_uppercase))
+fn error_type(name: &str) -> bool {
+    name.starts_with(char::is_uppercase)
+        && ["Error", "Err", "Failure", "Fail"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+fn go_error(name: &str, constants: &HashSet<&str>) -> bool {
+    constants.contains(name)
+        || name
+            .strip_prefix("Err")
+            .is_some_and(|s| s.starts_with(char::is_uppercase))
         || name.ends_with("Error")
 }
 
@@ -107,17 +117,20 @@ impl Handler {
         self.pending = true;
         notes.add(PATTERN, row, name, 0)
     }
-    fn rust(
-        &mut self,
-        code: &Code<'_>,
-        notes: &mut Notes<'_>,
-        row: u32,
-        i: u32,
-    ) -> Result<(), Reason> {
+    fn rust(&mut self, code: &Code<'_>, notes: &mut Notes<'_>, i: u32) -> Result<(), Reason> {
+        let row = self.row;
         let word = code.text(i);
         let next = code.text(i + 1);
         let prior = code.text(i.wrapping_sub(1));
 
+        if !self.active
+            && error_type(word)
+            && next == "::"
+            && matches!(prior, "return" | "{" | "}" | "=>" | ";")
+            && !matches!(code.text(i + 3), "=>" | "|")
+        {
+            notes.add(RAISE, row, named(code, i), 0)?;
+        }
         if word == "map_err" && next == "(" {
             let start = i + 2;
             self.begin(notes, row, code.close(i + 1))?;
@@ -139,9 +152,7 @@ impl Handler {
             if !self.pending
                 && code.text(i.wrapping_sub(2)) == "::"
                 && prior.starts_with(char::is_uppercase)
-                && ["Error", "Err", "Failure", "Fail"]
-                    .iter()
-                    .any(|suffix| code.text(i.wrapping_sub(3)).ends_with(suffix))
+                && error_type(code.text(i.wrapping_sub(3)))
             {
                 self.pattern(notes, row, Some(prior))?;
             }
@@ -155,13 +166,8 @@ impl Handler {
         }
         Ok(())
     }
-    fn typescript(
-        &mut self,
-        code: &Code<'_>,
-        notes: &mut Notes<'_>,
-        row: u32,
-        i: u32,
-    ) -> Result<(), Reason> {
+    fn typescript(&mut self, code: &Code<'_>, notes: &mut Notes<'_>, i: u32) -> Result<(), Reason> {
+        let row = self.row;
         let word = code.text(i);
         let next = code.text(i + 1);
 
@@ -173,10 +179,17 @@ impl Handler {
             };
             self.begin(notes, row, code.close(brace))?;
         }
+        if !self.active && word == "return" && error_type(next) && code.text(i + 2) == "." {
+            notes.add(RAISE, row, named(code, i + 1), 0)?;
+        }
+        if word == "case" && error_type(next) && !self.active {
+            notes.add(HANDLER, row, None, 0)?;
+            self.pattern(notes, row, named(code, i + 1))?;
+        }
         if self.active && matches!(word, "instanceof" | "case") {
             self.pattern(notes, row, named(code, i + 1))?;
         }
-        if self.active && matches!(word, "return" | "throw") {
+        if (self.active || self.pending) && matches!(word, "return" | "throw") {
             self.reply(code, notes, row, i + 1)?;
         } else if word == "throw" {
             let kind = named(code, i + 1 + u32::from(next == "new"));
@@ -188,9 +201,10 @@ impl Handler {
         &mut self,
         code: &Code<'_>,
         notes: &mut Notes<'_>,
-        row: u32,
+        constants: &HashSet<&str>,
         i: u32,
     ) -> Result<(), Reason> {
+        let row = self.row;
         let word = code.text(i);
         let next = code.text(i + 1);
         let prior = code.text(i.wrapping_sub(1));
@@ -202,7 +216,12 @@ impl Handler {
         {
             self.begin(notes, row, code.close(brace))?;
         }
-        if go_error(word) && matches!(prior, "case" | "==" | ",") && self.active {
+        if go_error(word, constants)
+            && (prior == "case" || (matches!(prior, "==" | ",") && self.active))
+        {
+            if !self.active {
+                notes.add(HANDLER, row, None, 0)?;
+            }
             self.pattern(notes, row, Some(word))?;
         }
         if word == "return" {
@@ -216,7 +235,7 @@ impl Handler {
                 {
                     break;
                 }
-                if go_error(value) {
+                if go_error(value, constants) {
                     return notes.add(RAISE, row, Some(value), 0);
                 }
                 if value == "errors" && code.text(j + 2) == "New" {
@@ -225,25 +244,6 @@ impl Handler {
             }
         }
         Ok(())
-    }
-    fn read(
-        &mut self,
-        code: &Code<'_>,
-        notes: &mut Notes<'_>,
-        row: u32,
-        i: u32,
-    ) -> Result<(), Reason> {
-        if self.active && i > self.until {
-            self.active = false;
-        }
-        match code.file.language {
-            SourceLanguage::Rust => self.rust(code, notes, row, i),
-            SourceLanguage::TypeScript | SourceLanguage::Script | SourceLanguage::JavaScript => {
-                self.typescript(code, notes, row, i)
-            }
-            SourceLanguage::Go => self.go(code, notes, row, i),
-            SourceLanguage::Python => Ok(()),
-        }
     }
 }
 
@@ -255,19 +255,44 @@ pub(in crate::measures::calls) fn note(
         return Ok(());
     }
     let code = Code::new(file);
+    // Typed constants can carry errors without an Err prefix on each value.
+    let mut constants = HashSet::new();
+    if file.language == SourceLanguage::Go {
+        for i in 0..code.len() {
+            if code.is_name(i) && error_type(code.text(i + 1)) && code.text(i + 2) == "=" {
+                constants.insert(code.text(i));
+            }
+        }
+    }
     let mut functions = (0u32..).zip(&file.tree.functions).peekable();
-    let mut owners = Vec::<(u32, u32, Handler)>::new();
+    let mut owners = Vec::<(u32, Handler)>::new();
     for token in 0..code.len() {
         while owners.last().is_some_and(|own| own.0 < token) {
             owners.pop();
         }
         while let Some((row, f)) = functions.next_if(|(_, f)| f.span.first <= token) {
-            owners.push((f.span.last, row, Handler::default()));
+            owners.push((
+                f.span.last,
+                Handler {
+                    row,
+                    ..Handler::default()
+                },
+            ));
         }
-        if let Some((_, row, state)) = owners.last_mut()
+        if let Some((_, state)) = owners.last_mut()
             && !code.is_test(token)
         {
-            state.read(&code, notes, *row, token)?;
+            if state.active && token > state.until {
+                state.active = false;
+            }
+            match file.language {
+                SourceLanguage::Rust => state.rust(&code, notes, token),
+                SourceLanguage::TypeScript
+                | SourceLanguage::Script
+                | SourceLanguage::JavaScript => state.typescript(&code, notes, token),
+                SourceLanguage::Go => state.go(&code, notes, &constants, token),
+                SourceLanguage::Python => Ok(()),
+            }?;
         }
     }
     Ok(())

@@ -182,3 +182,19 @@ fn a_catch_with_a_dynamic_result_is_open() {
     let body = "class Timeout extends Error{}\nclass InvalidInput extends Error{}\nfunction load(n:number){if(n<1)throw new Timeout();throw new InvalidInput();}\nexport function read(n:number, interpret:any){try{return load(n);}catch(e){return interpret(e);}}";
     uncertain(&run(&[("api.ts", body)]));
 }
+
+#[test]
+fn rust_can_return_an_error_value_directly() {
+    let body = "enum ParseError{Timeout,Denied}\nfn read(x:bool)->ParseError{if x{return ParseError::Timeout;} ParseError::Denied}\npub fn get(x:bool)->u16{match read(x){ParseError::Timeout=>503,ParseError::Denied=>503}}";
+    check(run(&[("lib.rs", body)]), "get", 2, 1, Retry::Ask);
+}
+#[test]
+fn typescript_can_switch_on_an_error_enum() {
+    let body = "enum ParseError{Timeout,Denied}\nfunction read(x:boolean):ParseError{if(x)return ParseError.Timeout;return ParseError.Denied;}\nexport function get(x:boolean){const e=read(x);switch(e){case ParseError.Timeout:return {status:500,message:'later'};case ParseError.Denied:return {status:500,message:'refused'};}}";
+    check(run(&[("lib.ts", body)]), "get", 2, 2, Retry::Quiet);
+}
+#[test]
+fn go_typed_constants_can_implement_error() {
+    let body = "package api\ntype ParseError int\nconst(Timeout ParseError=1;Denied ParseError=2)\nfunc (e ParseError) Error()string{return \"bad\"}\nfunc read(x bool)ParseError{if x{return Timeout};return Denied}\nfunc Get(x bool)int{switch read(x){case Timeout:return 500;case Denied:return 500};panic(\"unknown\")}";
+    check(run(&[("api.go", body)]), "Get", 2, 1, Retry::Ask);
+}

@@ -17,6 +17,8 @@ pub struct Finding {
     pub at_base: Vec<BaseMatch>,
     /// One plain line for people.
     pub text: String,
+    /// Optional diagnosis at the same site, separate from the text used to match saved reviews.
+    pub also_reported_by: Option<&'static str>,
 }
 
 impl Finding {
@@ -29,6 +31,7 @@ impl Finding {
             links: LinkCount::default(),
             at_base: Vec::new(),
             text: text.into(),
+            also_reported_by: None,
         }
     }
 }

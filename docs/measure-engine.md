@@ -262,7 +262,7 @@ The step names the adapter as its last argument, and in `reports` what an adapte
 
 **Unused names and lost callers.** The scheduled profile separates new code that no entry point reaches from code that lost its last caller in the change. It treats mutually recursive functions as one group when a call disappears. The JSON profile lists helpers reached only by tests under `test_only` on `unused-code`. Registrations, dynamic calls and users in other packages can be hard to see. These estimates stay weak.
 
-The source comparison works without installing tools. A project that already writes a report can list it in the `reports` of its `tool_reports` step. A matching diagnosis is included with the finding. The following text formats accept complete lines of unused-name diagnostics only. A tool that writes no lines gives no evidence of what it checked. Use SARIF for mixed diagnostics.
+The source comparison works without installing tools. A project that already writes a report can list it in the `reports` of its `tool_reports` step. The profile puts a matching diagnosis in `also_reported_by`. A saved review still applies when the same finding is seen without that report. The following text formats accept complete lines of unused-name diagnostics only. A tool that writes no lines gives no evidence of what it checked. Use SARIF for mixed diagnostics.
 
 | Report ending | Supported output |
 | --- | --- |

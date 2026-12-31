@@ -468,9 +468,7 @@ fn compare(
                     "the change removed the last route to this name"
                 };
                 let mut hit = Finding::new(place, message);
-                if let Some(rule) = reports.at(&file.path, item.lines.first, name) {
-                    hit.text = format!("{message} ({rule} also reports it)");
-                }
+                hit.also_reported_by = reports.at(&file.path, item.lines.first, name);
                 hit.at_base = vec![BaseMatch::NotThere; old.len()];
                 out.finding(row, hit);
             }

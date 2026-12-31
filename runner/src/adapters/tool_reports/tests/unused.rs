@@ -88,7 +88,7 @@ fn existing_reports_are_matched_to_the_right_definition() {
         };
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].1, Newness::New);
-        assert!(rows[0].0.text.contains(rule), "{rows:?}");
+        assert_eq!(rows[0].0.also_reported_by, Some(rule), "{rows:?}");
     }
 }
 
@@ -102,7 +102,7 @@ fn an_orphan_needs_a_former_caller_even_when_the_report_names_it() {
     let Outcome::Found { rows, .. } = check("function lost() {} lost();") else {
         panic!()
     };
-    assert!(rows[0].0.text.contains("TS6133"), "{rows:?}");
+    assert_eq!(rows[0].0.also_reported_by, Some("TS6133"), "{rows:?}");
     assert!(matches!(check(head), Outcome::Clear { .. }));
     let live = result(
         "unused-code",
@@ -167,7 +167,31 @@ fn facts_from_a_stale_or_missing_report_are_never_used() {
     );
     assert_eq!(evidence.left_out[0].reason(), Reason::OldReport);
     let got = result("unused-code", "core.py", "", "def _lost(): pass", &evidence);
-    if let Outcome::Found { rows, .. } = got {
-        assert!(!rows[0].0.text.contains("vulture"));
-    }
+    let Outcome::Found { rows, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0.also_reported_by, None);
+}
+
+#[test]
+fn an_optional_report_preserves_the_key_of_a_saved_review() {
+    use crate::ledger::verdicts::FindingKey;
+    use crate::measures::MeasureId;
+
+    let fixture = Fixture::new("stable_unused_review");
+    fixture.write("read.tsc.txt", TSC);
+    let mut evidence = ask(&fixture, "tool_reports", LINT, &["report:read.tsc.txt"]);
+    let key = |report: &Evidence| {
+        let row = MeasureId("unused-code");
+        let answer = result(row.0, "core.ts", "", "function lost() {}", report);
+        let Outcome::Found { rows, .. } = answer else {
+            panic!("{answer:?}")
+        };
+        assert_eq!(rows.len(), 1);
+        FindingKey::new(row, &rows[0].0)
+    };
+    let with_report = key(&evidence);
+    evidence.facts.clear();
+    assert_eq!(key(&evidence), with_report);
 }

@@ -143,6 +143,9 @@ fn finding(row: &Row, (found, newness, standing): (&Finding, &Newness, Standing)
             Newness::NotAsked => "not asked",
         },
     });
+    if let Some(rule) = found.also_reported_by {
+        join(&mut all, json!({"also_reported_by": rule}));
+    }
     if let Newness::NotKnown(why) = newness {
         join(&mut all, json!({"new_open": gap(why)}));
     }

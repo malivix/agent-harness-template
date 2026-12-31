@@ -34,6 +34,28 @@ pub(super) fn read(file: &FormatFile<'_>, work: &Work, into: &mut Formats) -> Re
 
 /// The nodes of `file`.
 pub(super) fn tree(file: &FormatFile<'_>, work: &Work) -> Result<YamlTree, Reason> {
+    parse(file, work, None).map(|(tree, _)| tree)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Form {
+    Plain,
+    Text,
+    List,
+    Map,
+}
+/// Preserve syntax only for example comparisons. Other rows need no extra storage.
+pub(super) fn with_forms(
+    file: &FormatFile<'_>,
+    work: &Work,
+) -> Result<(YamlTree, Vec<Form>), Reason> {
+    parse(file, work, Some(Vec::new()))
+}
+fn parse(
+    file: &FormatFile<'_>,
+    work: &Work,
+    forms: Option<Vec<Form>>,
+) -> Result<(YamlTree, Vec<Form>), Reason> {
     let mut after_returns = file.text.split('\r').skip(1);
     let has_lone_return = after_returns.any(|rest| !rest.starts_with('\n'));
     if has_lone_return || file.text.chars().any(is_refused) {
@@ -42,6 +64,7 @@ pub(super) fn tree(file: &FormatFile<'_>, work: &Work) -> Result<YamlTree, Reaso
     let mut reader = Reader {
         cursor: Cursor::new(file.text),
         nodes: Vec::new(),
+        forms,
         anchors: HashMap::new(),
         copies: Fuel::new(COPY_STEPS.saturating_add(4 * file.text.len() as u64)),
         depth: 0,
@@ -49,10 +72,13 @@ pub(super) fn tree(file: &FormatFile<'_>, work: &Work) -> Result<YamlTree, Reaso
     reader.stream()?;
     // Many small files with many copies cost as much as large ones.
     work.draw(reader.copies.spent())?;
-    Ok(YamlTree {
-        path: Arc::clone(file.path),
-        nodes: reader.nodes,
-    })
+    Ok((
+        YamlTree {
+            path: Arc::clone(file.path),
+            nodes: reader.nodes,
+        },
+        reader.forms.unwrap_or_default(),
+    ))
 }
 
 /// Signs that YAML forbids, or that only YAML 1.1 takes for a line break.
@@ -125,6 +151,7 @@ impl<'a> Properties<'a> {
 struct Reader<'a> {
     cursor: Cursor<'a>,
     nodes: Vec<YamlNode>,
+    forms: Option<Vec<Form>>,
     /// The nodes below each anchor of this document, with the anchored one.
     anchors: HashMap<&'a str, Range<usize>>,
     /// Copies of a copy grow fast, so all of them together stay in proportion to the file.
@@ -214,10 +241,13 @@ impl<'a> Reader<'a> {
             return self.anchored(outer, |reader| reader.block_list(slot, start.1, indent));
         }
         let first_line = self.cursor.line();
+        let form = self.scalar_form();
         let text = match self.cursor.peek() {
             b'|' | b'>' => {
                 let text = self.block_scalar(around.indent)?;
-                return self.anchored(one_of(outer, own)?, |reader| reader.leaf(slot, text));
+                return self.anchored(one_of(outer, own)?, |reader| {
+                    reader.scalar(slot, text, Form::Text)
+                });
             }
             b'*' | b'[' | b'{' => {
                 let anchor = one_of(outer, own)?;
@@ -235,7 +265,9 @@ impl<'a> Reader<'a> {
             own.of_key()?;
             return self.anchored(outer, |reader| reader.block_map(slot, start.1, text));
         }
-        self.anchored(one_of(outer, own)?, |reader| reader.leaf(slot, text))
+        self.anchored(one_of(outer, own)?, |reader| {
+            reader.scalar(slot, text, form)
+        })
     }
 
     /// Reads a map from the `:` after its first key.
@@ -246,7 +278,7 @@ impl<'a> Reader<'a> {
             can_nest: false,
         };
         let mut line = self.cursor.line();
-        let map = self.enter(slot)?;
+        let map = self.enter(slot, Form::Map)?;
         let mut key = first;
         loop {
             self.cursor.bump(1);
@@ -287,7 +319,7 @@ impl<'a> Reader<'a> {
             takes_list: false,
             can_nest: true,
         };
-        let list = self.enter(slot)?;
+        let list = self.enter(slot, Form::List)?;
         loop {
             let item = Slot {
                 parent: Some(list),
@@ -405,6 +437,9 @@ impl<'a> Reader<'a> {
                 copy.saturating_add(u32::try_from(distance).unwrap_or(u32::MAX))
             });
             self.nodes.push(node);
+            if let Some(forms) = &mut self.forms {
+                forms.push(forms[index]);
+            }
         }
         if let Some(node) = self.nodes.get_mut(copy as usize) {
             node.parent = slot.parent;
@@ -415,20 +450,35 @@ impl<'a> Reader<'a> {
     }
 
     fn leaf(&mut self, slot: Slot, text: String) -> Result<(), Reason> {
-        self.push(slot, Some(SettingText::new(text))).map(|_| ())
+        self.scalar(slot, text, Form::Plain)
+    }
+
+    fn scalar_form(&self) -> Form {
+        match self.cursor.peek() {
+            b'"' | b'\'' => Form::Text,
+            _ => Form::Plain,
+        }
+    }
+
+    fn scalar(&mut self, slot: Slot, text: String, form: Form) -> Result<(), Reason> {
+        self.push(slot, Some(SettingText::new(text)), form)
+            .map(|_| ())
     }
 
     /// Adds a map or a list and goes one level down.
-    fn enter(&mut self, slot: Slot) -> Result<u32, Reason> {
+    fn enter(&mut self, slot: Slot, form: Form) -> Result<u32, Reason> {
         self.depth += 1;
         if self.depth > Limits::DEPTH {
             return Err(Reason::TooDeep);
         }
-        self.push(slot, None)
+        self.push(slot, None, form)
     }
 
-    fn push(&mut self, slot: Slot, value: Option<SettingText>) -> Result<u32, Reason> {
+    fn push(&mut self, slot: Slot, value: Option<SettingText>, form: Form) -> Result<u32, Reason> {
         let index = self.next_index()?;
+        if let Some(forms) = &mut self.forms {
+            forms.push(form);
+        }
         self.nodes.push(YamlNode {
             parent: slot.parent,
             key: slot.key,

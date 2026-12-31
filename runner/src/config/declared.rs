@@ -7,6 +7,7 @@ mod critical_function;
 mod data_rule;
 mod decision_table;
 mod declared_limit;
+mod environment;
 mod fault;
 mod layers;
 mod personal_data;
@@ -22,6 +23,7 @@ pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
+pub use environment::Environment;
 pub use layers::Layers;
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
@@ -66,6 +68,9 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Environments whose public examples should agree.
+    #[serde(rename = "environment")]
+    pub environments: Vec<Environment>,
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,

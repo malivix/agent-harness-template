@@ -15,6 +15,7 @@ mod side;
 mod sql;
 pub(crate) use sql::membership;
 mod style;
+pub(crate) use settings::{SettingType, setting_types};
 mod yaml;
 
 pub use format_file::FormatFile;

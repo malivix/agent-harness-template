@@ -93,7 +93,8 @@ pub(crate) fn run_units(
             (RowReport::silent(row.id), nothing)
         } else {
             let report = reports.remove(&row.id).ok_or(Reason::NotBuilt)?;
-            (report, scopes.of(row))
+            let covered = scopes.of(row, &report);
+            (report, covered)
         };
         Ok(judged(
             row,

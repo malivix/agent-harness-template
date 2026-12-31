@@ -103,8 +103,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             out.finding(ROW, hit);
         }
     }
-    let complete = |p: &Project| p.records().iter().all(|r| r.gaps.is_empty());
-    if view.all_files_available() && complete(view.head()) && bases.iter().all(complete) {
+    if super::complete(view, bases) {
         out.weighed(ROW);
     }
     Ok(())

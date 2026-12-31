@@ -4,6 +4,8 @@ mod json;
 mod lines;
 mod node;
 mod toml;
+mod types;
+pub(crate) use types::{SettingType, setting_types};
 
 use std::sync::Arc;
 

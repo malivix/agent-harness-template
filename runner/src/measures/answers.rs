@@ -55,6 +55,18 @@ impl<'a> Answers<'a> {
         rows.any(|(due, _)| due.id == row && due.reads(language))
     }
 
+    /// Record a successful read of an input without a language record.
+    pub(super) fn inspected(
+        &mut self,
+        row: MeasureId,
+        side: crate::engine::facts::SideSet,
+        file: crate::engine::facts::FileId,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            report.inputs.push((side, file));
+        }
+    }
+
     /// Says that `examined` more items were looked at. Every row needs it, also with 0.
     pub fn looked(&mut self, row: MeasureId, examined: u64) {
         if let Some((_, report)) = self.find(row) {

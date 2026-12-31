@@ -229,3 +229,34 @@ fn a_change_cannot_make_an_existing_temporary_switch_permanent() {
     let active = counted(old, new);
     assert_eq!(active.options[0].until.as_deref(), Some("2000-01-02"));
 }
+
+#[test]
+fn the_base_keeps_its_choice_of_environment_file() {
+    let old = "[[environment]]\nname='stage'\nfile='stage.example.json'";
+    let own = "[[environment]]\nname='stage'\nfile='other.example.json'";
+    let answer = counted(old, own);
+    assert_eq!(answer, toml::from_str::<Declared>(old).unwrap());
+}
+#[test]
+fn environment_examples_have_distinct_names_and_safe_paths() {
+    let path = std::path::Path::new(super::FILE);
+    let valid = "[[environment]]\nname='stage'\nfile='stage.example.json'\n";
+    Declared::parse(Some(valid), path).unwrap();
+    for file in [
+        ".env",
+        ".env.local",
+        "data/production.json",
+        "examples/.env",
+        "../stage.example.json",
+        "/tmp/x.example.yml",
+    ] {
+        let text = format!("[[environment]]\nname='stage'\nfile='{file}'");
+        Declared::parse(Some(&text), path).unwrap_err();
+    }
+    for extra in [
+        valid.replace("stage.example", "other.example"),
+        valid.replace("'stage'", "'other'"),
+    ] {
+        Declared::parse(Some(&format!("{valid}{extra}")), path).unwrap_err();
+    }
+}

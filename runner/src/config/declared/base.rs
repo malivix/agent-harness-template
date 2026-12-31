@@ -52,6 +52,12 @@ impl Declared {
                 |of| &of.personal,
                 |one| [&one.field, ""],
             ),
+            environments: counted(
+                self.environments,
+                bases,
+                |of| &of.environments,
+                |one| [&one.name, ""],
+            ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
             // Without the unit: another one must not make it a new limit.
             limits: counted(

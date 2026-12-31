@@ -85,9 +85,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
+facts = ["text", "declared", "base"]
 trust = "exact: for files present; secrets and values set elsewhere are unseen"
 computes = "Flatten each environment file to key and type, outer join, report unmarked differences, never print values; O(keys)."
 threshold = "0 new unmarked"

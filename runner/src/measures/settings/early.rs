@@ -200,8 +200,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         .count() as u64;
     let mut known = !new.incomplete;
     let bases = view.bases()?;
-    let read = |project: &Project| project.records().iter().all(|r| r.gaps.is_empty());
-    let complete = view.all_files_available() && read(view.head()) && bases.iter().all(read);
+    let complete = super::complete(view, bases);
     for (name, (access, place)) in new.reads {
         if access == Access::Doubtful || new.incomplete || !complete {
             out.unknown(ROW, place.gap(Reason::UnclearLink));

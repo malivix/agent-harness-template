@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 pub struct RowReport {
     /// The row.
     pub row: MeasureId,
+    /// Non-source inputs parsed directly by the unit on each side.
+    pub(super) inputs: Vec<(crate::engine::facts::SideSet, crate::engine::facts::FileId)>,
     /// The answers for `judge`.
     pub answers: RowAnswers,
     /// The values of the whole project, rising. Only a percentile needs them. For `judge`,
@@ -36,6 +38,7 @@ impl RowReport {
     pub(super) fn silent(row: MeasureId) -> Self {
         Self {
             row,
+            inputs: Vec::new(),
             answers: RowAnswers::default(),
             population: Vec::new(),
             upper_population: Vec::new(),

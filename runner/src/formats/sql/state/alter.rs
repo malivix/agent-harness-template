@@ -38,7 +38,7 @@ impl Schema {
                 end(at)?;
                 return self.rename(&from, to, work);
             }
-            return self
+            let added = self
                 .tables
                 .get_mut(&from)
                 .ok_or(Reason::UnknownForm)?
@@ -50,7 +50,14 @@ impl Schema {
                         statement,
                         generations: self.generations.entry(from.clone()).or_default(),
                     },
-                );
+                )?;
+            if let Some(name) = added {
+                let column = &self.tables[&from].columns[&name];
+                if let Some(parent) = self.parent(column)? {
+                    self.references.insert(column.original.clone(), parent);
+                }
+            }
+            return Ok(());
         }
         if at.eat(&["drop", "index"]) {
             let index = relation(at)?;
@@ -109,7 +116,7 @@ impl Table {
         at: &mut Steps<'_, '_>,
         work: &Work,
         definition: &mut Definition<'_>,
-    ) -> Result<(), Reason> {
+    ) -> Result<Option<String>, Reason> {
         if at.eat(&["add", "column"]) {
             let name = identifier(at)?;
             if self.columns.contains_key(&name) {
@@ -125,8 +132,8 @@ impl Table {
                 return Err(Reason::UnknownForm);
             }
             column.original.record(definition.generations);
-            self.columns.insert(name, column);
-            return Ok(());
+            self.columns.insert(name.clone(), column);
+            return Ok(Some(name));
         }
         let rename = at.eat(&["rename", "column"]);
         if !rename && !at.eat(&["drop", "column"]) {
@@ -163,7 +170,7 @@ impl Table {
                     key.name.clone_from(&to);
                 }
             }
-            return Ok(());
+            return Ok(None);
         }
         end(at)?;
         if rename
@@ -174,7 +181,7 @@ impl Table {
             return Err(Reason::UnknownForm);
         }
         self.columns.remove(&from).ok_or(Reason::UnknownForm)?;
-        Ok(())
+        Ok(None)
     }
 
     fn unreferenced_in_predicates(&self, name: &str) -> Result<(), Reason> {

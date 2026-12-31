@@ -13,6 +13,8 @@ mod columns;
 use columns::FieldId;
 pub(crate) use columns::schema_columns;
 mod index;
+mod lookup;
+pub(crate) use lookup::unindexed;
 mod overlap;
 use index::Index;
 pub(crate) use overlap::{SqlFinding, overlaps};
@@ -72,6 +74,7 @@ struct Schema {
     owners: BTreeMap<Relation, Relation>,
     created: usize,
     generations: BTreeMap<Relation, BTreeMap<String, usize>>,
+    references: BTreeMap<FieldId, FieldId>,
 }
 
 #[derive(Debug, Default)]
@@ -84,6 +87,7 @@ struct Table {
 struct Column {
     source: Place,
     original: FieldId,
+    reference: Option<(Relation, String)>,
     kind: String,
     key: Constraint,
     required: bool,
@@ -120,7 +124,12 @@ impl Schema {
             for column in table.columns.values_mut() {
                 column.original.record(generations);
             }
-            self.tables.insert(name, table);
+            self.tables.insert(name.clone(), table);
+            for field in self.tables[&name].columns.values() {
+                if let Some(parent) = self.parent(field)? {
+                    self.references.insert(field.original.clone(), parent);
+                }
+            }
             return Ok(());
         }
         if at.eat(&["create", "schema"]) {
@@ -132,6 +141,19 @@ impl Schema {
             return self.create_index(&mut at, statement);
         }
         self.change(&mut at, work, statement)
+    }
+
+    // Resolve the referenced field at creation. Its spelling can change.
+    fn parent(&self, field: &Column) -> Result<Option<FieldId>, Reason> {
+        let Some((table, key)) = &field.reference else {
+            return Ok(None);
+        };
+        let target = self
+            .tables
+            .get(table)
+            .and_then(|t| t.columns.get(key))
+            .ok_or(Reason::UnknownForm)?;
+        Ok(Some(target.original.clone()))
     }
 }
 
@@ -170,13 +192,14 @@ impl Table {
 impl Column {
     fn read(
         at: &mut Steps<'_, '_>,
-        relation: &Relation,
+        target: &Relation,
         name: &str,
         statement: &SqlStatement,
     ) -> Result<Self, Reason> {
         let mut column = Self {
             source: Place::lines(&statement.path, statement.lines),
-            original: FieldId(relation.clone(), name.to_owned(), 0),
+            original: FieldId(target.clone(), name.to_owned(), 0),
+            reference: None,
             kind: at
                 .peek()
                 .ok_or(Reason::UnknownForm)?
@@ -206,6 +229,12 @@ impl Column {
                 if column.key == Constraint::None {
                     column.key = Constraint::Unique;
                 }
+            } else if at.eat(&["references"]) && column.reference.is_none() {
+                let parent = relation(at)?;
+                let mut key = Steps::new(at.group()?.ok_or(Reason::UnknownForm)?);
+                let field = identifier(&mut key)?;
+                alter::end(&key)?;
+                column.reference = Some((parent, field));
             } else if !at.eat(&["null"]) {
                 return Err(Reason::UnknownForm);
             }

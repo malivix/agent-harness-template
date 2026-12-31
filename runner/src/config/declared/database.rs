@@ -6,6 +6,16 @@ use serde::Deserialize;
 
 use super::BuildInput;
 
+/// A pre-existing exemption from checking index coverage on a small table.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SmallTable {
+    /// Declared database name.
+    pub database: String,
+    /// Relation with schema if qualified.
+    pub table: String,
+}
+
 /// One history of schema changes in a project.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]

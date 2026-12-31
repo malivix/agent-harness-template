@@ -22,6 +22,19 @@ Each set contained ten overlaps and twenty similar changes that should stay clea
 
 Schema creation and a hash index accounted for the unanswered cases. The revised reader also distinguishes null placement and included columns. The fresh set supports medium confidence in this narrow comparison. It does not measure usefulness on real changes.
 
+## Other SQL checks
+
+Another author supplied three faults and three similar controls for each of four checks. We placed the SQL and declarations beside unrelated public code and read them without running the projects. The answers matched on Linux and Apple silicon. An unresolved control would have counted as a miss.
+
+| Question | Faults found | Controls clear |
+| --- | ---: | ---: |
+| Does a filter, join or foreign key lack an index starting with a matching column? | 3 | 3 |
+| Does a query use one of the three patterns? | 3 | 3 |
+| Does a personal column lack a stated purpose or retention period? | 3 | 3 |
+| Do the declared writers lack coordination for a rule that needs it? | 3 | 3 |
+
+These four checks remain weak. They cannot establish actual query cost, the contents of a column, or whether the application uses the named protection at runtime.
+
 ## Work limit
 
 An earlier estimate charged a column rename for every table. Doubling a synthetic history from 100 to 200 independent tables roughly quadrupled the estimate. The runner now charges for the statement and the affected indexes. A regression test checks growth and verifies that a small budget interrupts the comparison.

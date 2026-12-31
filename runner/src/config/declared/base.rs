@@ -12,12 +12,10 @@ impl Declared {
     pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
+        let codes = bases.iter().find_map(|b| b.error_codes.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
-            error_codes: bases
-                .iter()
-                .find_map(|b| b.error_codes.clone())
-                .or(self.error_codes),
+            error_codes: codes.or(self.error_codes),
             criticals: counted(
                 self.criticals,
                 bases,
@@ -44,6 +42,7 @@ impl Declared {
             ),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
+            small_tables: shared_entries(bases, |d| &d.small_tables),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
             personal: counted(
                 self.personal,

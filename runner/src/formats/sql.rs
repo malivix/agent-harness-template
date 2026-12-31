@@ -17,7 +17,7 @@ mod names;
 mod patterns;
 pub(crate) use patterns::query_patterns;
 mod state;
-pub(crate) use state::{SqlFinding, overlaps, schema_columns};
+pub(crate) use state::{SqlFinding, overlaps, schema_columns, unindexed};
 
 use std::sync::Arc;
 
@@ -178,6 +178,20 @@ pub(crate) fn declared_query(text: &str) -> bool {
         tokens.pop();
     }
     if !tokens.first().is_some_and(|t| t.is("select")) || tokens.iter().any(|t| t.text == ";") {
+        return false;
+    }
+    let unfinished = |t: &Token<'_>| {
+        (t.form == Form::Sign && t.text != ")")
+            || clause::is_reserved(t.word())
+            || ["where", "having", "join", "as", "from", "order", "group"]
+                .iter()
+                .any(|word| t.is(word))
+    };
+    if tokens.last().is_none_or(unfinished)
+        || tokens
+            .windows(2)
+            .any(|w| w[1].text == ")" && unfinished(&w[0]) && !matches!(w[0].text, "*" | "("))
+    {
         return false;
     }
     match read_one(&tokens) {

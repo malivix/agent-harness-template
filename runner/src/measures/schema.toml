@@ -27,9 +27,9 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "base"]
+facts = ["formats", "declared", "base"]
 trust = "heuristic: size and selectivity are unknown; ORM queries are unread"
 computes = "Build table and index state from migrations, read equality, range and join columns of new queries, look for an index whose first column is one of them; foreign keys likewise; O(queries + indexes)."
 threshold = "no new unanswered pair"

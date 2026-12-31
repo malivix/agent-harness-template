@@ -12,6 +12,9 @@ use crate::formats::{Formats, SqlFinding, SqlStatement, overlaps};
 mod coordination;
 #[cfg(test)]
 mod coordination_tests;
+mod lookup;
+#[cfg(test)]
+mod lookup_tests;
 #[cfg(test)]
 mod pattern_tests;
 mod patterns;
@@ -35,15 +38,18 @@ impl Unit for Schema {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            REDUNDANT | patterns::ROW | privacy::ROW | coordination::ROW
+            REDUNDANT | patterns::ROW | privacy::ROW | coordination::ROW | lookup::ROW
         )
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[REDUNDANT], |rows| {
-            compare(view, rows, REDUNDANT, |_, sql| overlaps(sql, view.work()))
+            compare(view, rows, REDUNDANT, |_, sql, _| {
+                overlaps(sql, view.work())
+            })
         });
         out.answer_due(&[privacy::ROW], |rows| privacy::answer(view, rows));
+        out.answer_due(&[lookup::ROW], |rows| lookup::answer(view, rows));
         out.answer_due(&[coordination::ROW], |rows| {
             coordination::answer(view, rows)
         });
@@ -74,6 +80,8 @@ struct History<'a> {
 }
 
 struct Inputs<'a> {
+    queries: Vec<&'a SqlStatement>,
+    query_gap: Option<Gap>,
     histories: HashMap<&'a Path, History<'a>>,
     statements: HashMap<&'a Path, Vec<&'a SqlStatement>>,
 }
@@ -93,6 +101,9 @@ impl<'a> Inputs<'a> {
             .map(|d| (Path::new(&d.migrations), History::default()))
             .collect();
         let mut statements: HashMap<_, Vec<_>> = HashMap::new();
+        let mut files = BTreeSet::new();
+        let mut queries = Vec::new();
+        let mut query_gap = None;
         view.work().draw(
             (formats.statements.len() + formats.gaps.len() + view.sources().files.len()) as u64,
         )?;
@@ -101,6 +112,15 @@ impl<'a> Inputs<'a> {
                 continue;
             }
             let Some(history) = file.path.parent().and_then(|dir| histories.get_mut(dir)) else {
+                if row != lookup::ROW || !file.class.may_get_finding() {
+                    continue;
+                }
+                if file.hidden {
+                    query_gap = Some(Gap::file(&file.path, Reason::HiddenByGit));
+                } else {
+                    files.insert(file.path.as_ref());
+                    out.inspected(row, side, id);
+                }
                 continue;
             };
             let order = sequence(&file.path);
@@ -116,12 +136,20 @@ impl<'a> Inputs<'a> {
         for gap in formats.gaps.iter().filter(|g| is_sql(&g.path)) {
             if let Some(history) = gap.path.parent().and_then(|dir| histories.get_mut(dir)) {
                 history.gap = Some(gap.clone());
+            } else if files.contains(gap.path.as_ref()) {
+                query_gap = Some(gap.clone());
             }
         }
         for stmt in &formats.statements {
-            statements.entry(stmt.path.as_ref()).or_default().push(stmt);
+            if files.contains(stmt.path.as_ref()) {
+                queries.push(stmt);
+            } else {
+                statements.entry(stmt.path.as_ref()).or_default().push(stmt);
+            }
         }
         Ok(Self {
+            queries,
+            query_gap,
             histories,
             statements,
         })
@@ -130,7 +158,7 @@ impl<'a> Inputs<'a> {
     fn read<T>(
         &self,
         db: &Database,
-        inspect: &impl Fn(&Database, &[&SqlStatement]) -> Checked<T>,
+        inspect: &impl Fn(&Database, &[&SqlStatement], &[&SqlStatement]) -> Checked<T>,
     ) -> Result<(u64, Vec<SqlFinding<T>>), Gap> {
         let path = Path::new(&db.migrations);
         if db.dialect != "postgresql" {
@@ -154,7 +182,10 @@ impl<'a> Inputs<'a> {
                 .ok_or_else(|| Gap::file(&(*file).into(), Reason::PartUnread))?;
             statements.extend_from_slice(input);
         }
-        inspect(db, &statements).map_err(|why| Gap::file(&path.into(), why))
+        if let Some(gap) = &self.query_gap {
+            return Err(gap.clone());
+        }
+        inspect(db, &statements, &self.queries).map_err(|why| Gap::file(&path.into(), why))
     }
 }
 
@@ -164,7 +195,7 @@ fn compare<T: Ord>(
     view: &View<'_>,
     out: &mut Answers<'_>,
     row: MeasureId,
-    inspect: impl Fn(&Database, &[&SqlStatement]) -> Checked<T>,
+    inspect: impl Fn(&Database, &[&SqlStatement], &[&SqlStatement]) -> Checked<T>,
 ) -> Result<(), Reason> {
     let dbs = &view.declared()?.databases;
     if dbs.is_empty() {

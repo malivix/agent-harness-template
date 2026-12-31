@@ -18,7 +18,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let prior = rules.entry(entry.field.as_str()).or_insert(true);
         *prior &= complete;
     }
-    compare(view, out, ROW, |db, sql| {
+    compare(view, out, ROW, |db, sql, _| {
         let columns = schema_columns(sql, view.work())?;
         let examined = columns.len() as u64;
         let mut hits = Vec::new();

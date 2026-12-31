@@ -15,13 +15,13 @@ pub(super) struct Index {
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct Scope {
-    method: Method,
+    pub(super) method: Method,
     pub(super) included: Vec<String>,
     pub(super) predicate: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum Method {
+pub(super) enum Method {
     Btree,
     Hash,
 }

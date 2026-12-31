@@ -2,7 +2,7 @@
 
 use super::{Place, Reason, Relation, Schema, SqlStatement, Work};
 
-#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct FieldId(pub(super) Relation, pub(super) String, pub(super) usize);
 
 impl FieldId {

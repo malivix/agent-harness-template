@@ -68,3 +68,26 @@ fn incomplete_or_conflicting_declarations_are_unknown() {
         );
     }
 }
+
+#[test]
+fn unfinished_queries_do_not_establish_coordination() {
+    for ending in [
+        "total <",
+        "total =",
+        "total > 0 AND",
+        "",
+        "total IN",
+        "total BETWEEN",
+        "title ILIKE",
+        "total LIMIT",
+    ] {
+        let query = RULE.replace("total < 0", ending);
+        let answer = check(&format!(
+            "{query}kind='unique'\nguard='constraint'\nevidence='limited'\n"
+        ));
+        assert!(
+            matches!(&answer, Outcome::Unknown {why,..} if why.contains(&Reason::UnknownForm)),
+            "{query}: {answer:?}"
+        );
+    }
+}

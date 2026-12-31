@@ -30,7 +30,7 @@ pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
-pub use database::Database;
+pub use database::{Database, SmallTable};
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
@@ -111,6 +111,9 @@ pub struct Declared {
     /// Ordered SQL histories. The runner reads statements without executing them.
     #[serde(rename = "database")]
     pub databases: Vec<Database>,
+    /// Small tables for which a scan is acceptable at every merge base.
+    #[serde(rename = "small_table")]
+    pub small_tables: Vec<SmallTable>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
     /// Only exclusions present at every merge base count.

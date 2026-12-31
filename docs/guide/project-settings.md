@@ -254,6 +254,22 @@ The profile points out overlapping nonunique indexes. For example, an index on `
 
 The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
 
+## Check filters, joins and foreign keys
+
+With one declared PostgreSQL database, `harness verify measures` compares simple `SELECT` queries in other SQL files with the final state of the migrations. It checks each side of an inner join, direct equality and range filters, and the child column of an inline `REFERENCES` clause.
+
+An index on `(team, day)` can answer a filter on `team`. A filter on `day` alone has no matching leading column. The check recognizes a primary or unique key and considers a hash index only for equality. It leaves unsupported expressions and uncertain partial indexes open. Only a query plan can show which index the database will use.
+
+For a small lookup table where scans are acceptable, add an entry to `harness/declared.toml` in advance. It must already be present at every merge base.
+
+```toml
+[[small_table]]
+database = "app"
+table = "public.regions"
+```
+
+Use the same schema qualification as the migration. A change adding this entry cannot exempt its own query.
+
 ## Describe why a column holds personal data
 
 The same migration history lets `harness verify measures` check for fields that need a purpose and a retention period. It reads names from the schema without opening a database or reading stored rows.
@@ -288,6 +304,8 @@ evidence = "post_balance"
 For `unique`, `nonnegative-sum` and `foreign-key-with-delete`, record a `constraint`, `transaction-lock` or `single-writer` and name it in `evidence`. If writers can update independently, state `guard = "none"` and omit the evidence. That combination draws attention to a rule that concurrent writes could break.
 
 The `growing-set` kind covers adding elements to a set that never removes any. It can omit a guard. A missing kind, a guard without its name, or an unreadable query leaves the result unknown. The runner cannot confirm that a declared lock is held at runtime.
+
+An existing rule keeps the settings from the merge base for this comparison. If you change the guard on a rule, later changes will see it once the update has merged.
 
 ## Check query patterns
 

@@ -290,3 +290,28 @@ fn database_history_keeps_the_existing_migration_directory() {
     read(&format!("{original}{}", original.replace("app", "copy"))).unwrap_err();
     read(&original.replace("version=16", "version=0")).unwrap_err();
 }
+
+#[test]
+fn a_declared_message_has_a_distinct_local_history() {
+    let config = "[[message]]\nname='item'\npath='item.avsc'\nlevel='full-transitive'\nretained=['v1.avsc']\nstored=true\n";
+    let good: Declared = toml::from_str(config).unwrap();
+    assert_eq!(good.fault().unwrap(), None);
+    for bad in [
+        config.repeat(2),
+        config.replace("v1.avsc", "../item.avsc"),
+        config.replace("v1.avsc", "item.avsc"),
+        config.replace("item.avsc", "item.txt"),
+        config.replace("v1.avsc", "v1.proto"),
+        config.replace("full-transitive", "sometimes"),
+    ] {
+        assert!(
+            toml::from_str::<Declared>(&bad).is_err()
+                || toml::from_str::<Declared>(&bad)
+                    .unwrap()
+                    .fault()
+                    .unwrap()
+                    .is_some(),
+            "{bad}"
+        );
+    }
+}

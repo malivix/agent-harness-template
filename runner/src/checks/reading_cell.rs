@@ -241,6 +241,7 @@ impl ReadingCell {
                     | "repair-by-removal"
                     | "breaking-interface-change"
                     | "breaking-contract"
+                    | "message-schema-compatibility"
                     | "blocking-migration"
             );
         is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
@@ -396,7 +397,11 @@ mod tests {
     fn comparison_needs_the_source_even_when_no_tool_runs() {
         let cell = ReadingCell::new("not-used".into(), None, FactSet::ALL, Vec::new());
         let catalog = crate::measures::Catalog::load().unwrap();
-        for row in ["breaking-contract", "blocking-migration"] {
+        for row in [
+            "breaking-contract",
+            "blocking-migration",
+            "message-schema-compatibility",
+        ] {
             let measure = catalog.find(row).unwrap();
             assert!(cell.has_answer(measure, RunWhen::Schedule), "{row}");
             assert!(!cell.has_answer(measure, RunWhen::Verify));

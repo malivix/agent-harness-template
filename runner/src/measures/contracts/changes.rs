@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 mod api;
 mod named;
-mod scalar;
+pub(super) mod scalar;
 
 pub(super) const ROW: MeasureId = MeasureId("breaking-contract");
 type ResultOf<T> = Result<T, Reason>;
@@ -246,7 +246,7 @@ fn unique<'a, T: 'a>(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Direction {
+pub(super) enum Direction {
     Input,
     Output,
 }

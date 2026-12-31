@@ -1,7 +1,11 @@
 //! An old input must fit the new reader. A new output must fit the old reader.
 use super::{BTreeMap, Direction, Reason, ResultOf};
 
-pub(super) fn tighter(direction: Direction, old: &str, new: &str) -> ResultOf<bool> {
+pub(in crate::measures::contracts) fn tighter(
+    direction: Direction,
+    old: &str,
+    new: &str,
+) -> ResultOf<bool> {
     let (a, b) = match direction {
         Direction::Input => (old, new),
         Direction::Output => (new, old),
@@ -10,7 +14,9 @@ pub(super) fn tighter(direction: Direction, old: &str, new: &str) -> ResultOf<bo
     let (right, limits) = parts(b)?;
     let accepts_null = |word: &str| word.split('|').any(|w| w == "null");
     if (accepts_null(left) || values.get("nullable") == Some(&"true"))
-        && !(accepts_null(right) || limits.get("nullable") == Some(&"true"))
+        && !(accepts_null(right)
+            || matches!(right, "any" | "true")
+            || limits.get("nullable") == Some(&"true"))
     {
         return Ok(true);
     }

@@ -3,6 +3,20 @@ use super::{
     Comparison, Contract, ContractField, Direction, Reason, ResultOf, Version, View, unique,
 };
 
+fn matched<'a>(
+    out: &mut Comparison,
+    types: &super::BTreeMap<&str, &'a super::ContractType>,
+    name: &str,
+    missing: &'static str,
+) -> Option<&'a super::ContractType> {
+    out.owner = name.into();
+    let current = types.get(name).copied();
+    if current.is_none() {
+        out.note(name, 1, missing);
+    }
+    current
+}
+
 pub(super) fn protobuf(
     view: &View<'_>,
     before: &Version<'_>,
@@ -17,13 +31,12 @@ pub(super) fn protobuf(
     let types = unique(&new.types, |t| &t.name)?;
     let saved = crate::formats::reservations(&view.read_text(before.source)?, work)?;
     for item in &old.types {
-        out.owner = item.name.as_str().into();
-        let Some(now) = types.get(item.name.as_str()) else {
-            out.note(
-                &item.name,
-                1,
-                "A named message or enum is no longer available to earlier clients.",
-            );
+        let Some(now) = matched(
+            out,
+            &types,
+            &item.name,
+            "A named message or enum is no longer available to earlier clients.",
+        ) else {
             continue;
         };
         work.draw((item.fields.len() + now.fields.len()) as u64)?;
@@ -135,13 +148,12 @@ pub(super) fn graphql(
     }
     let types = unique(&new.types, |t| &t.name)?;
     for item in &old.types {
-        out.owner = item.name.as_str().into();
-        let Some(now) = types.get(item.name.as_str()) else {
-            out.note(
-                &item.name,
-                1,
-                "A type available to earlier GraphQL clients is missing.",
-            );
+        let Some(now) = matched(
+            out,
+            &types,
+            &item.name,
+            "A type available to earlier GraphQL clients is missing.",
+        ) else {
             continue;
         };
         let role = roles.types.get(&item.name);

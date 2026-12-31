@@ -16,6 +16,7 @@ pub(super) fn tool(path: &Path) -> Option<&'static str> {
         .rsplit('.')
         .next()?
     {
+        "messages" => Some("messages"),
         "semver" => Some("semver"),
         "buf" => Some("buf"),
         "apidiff" => Some("apidiff"),
@@ -37,6 +38,7 @@ pub(super) fn read(tool: Option<&str>, text: &str) -> Result<Seen, Reason> {
         return semver(text);
     }
     let parse = match tool {
+        Some("messages") => message,
         Some("buf") => buf,
         Some("apidiff") => apidiff,
         Some("vulture") => vulture,
@@ -274,5 +276,43 @@ fn semver(text: &str) -> Result<Seen, Reason> {
     Ok(Seen {
         facts,
         ..Seen::default()
+    })
+}
+
+/// A result belongs to one ordered pair of exact schema versions.
+fn message(line: &str) -> Result<Fact, Reason> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Record {
+        tool: String,
+        writer: String,
+        reader: String,
+        result: String,
+    }
+    let Ok(data) = serde_json::from_str::<Record>(line) else {
+        return Err(Reason::UnknownForm);
+    };
+    let digest = |s: &str| {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    };
+    if !digest(&data.reader)
+        || !digest(&data.writer)
+        || !matches!(
+            (data.tool.as_str(), data.result.as_str()),
+            ("avro-1.12.1", "compatible" | "incompatible") | ("jsonschema-4.25.1", "incompatible")
+        )
+    {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(Fact {
+        name: format!(
+            "{}:{}:{}:{}",
+            data.tool, data.writer, data.reader, data.result
+        ),
+        unit: Some("schema-pair"),
+        value: 1.0,
+        ..Fact::default()
     })
 }

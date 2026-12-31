@@ -3,7 +3,7 @@
 
 mod contract;
 pub(crate) use contract::graphql_roles;
-pub(crate) use contract::reservations;
+pub(crate) use contract::{proto3, reservations};
 mod document;
 mod format_file;
 mod format_kind;

@@ -238,3 +238,4 @@ fn ambiguous_scalars_and_no_responses_do_not_raise_the_level() {
 
 #[cfg(test)]
 mod changes;
+mod messages;

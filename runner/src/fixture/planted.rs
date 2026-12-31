@@ -20,7 +20,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("builds": "shipped-size", "script-size", "builds-per-target", "reproducible-build", "undeclared-build-inputs", "setup-idempotence", "destroyed-stateful-parts", "infrastructure-drift"),
     cases!("calls": "error-collapse","banned-types-and-calls","card-glass","kind-of-coupling","connascence","henry-kafura","log-density","metric-label-series","pass-through-and-lone-interface","function-written-again","never-varying-parameter","swapped-arguments","used-share-of-options"),
     cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths","state-event-table"),
-    cases!("contracts": "breaking-contract","rest-design-rules","richardson-level"),
+    cases!("contracts": "message-schema-compatibility","breaking-contract","rest-design-rules","richardson-level"),
     cases!("copies":
         "copy-left-behind",
         "near-copies",

@@ -1205,3 +1205,38 @@ Run `harness verify measures` and look for breaking contract changes in the prof
 These are estimates. The check cannot establish what clients actually send or use. External references, alternative schemas such as `oneOf`, changed GraphQL roots, incomplete documents and missing history can leave the result open. Each finding points to a line in the current file. A short identifier keeps decisions about different fields separate without copying their contents.
 
 A current [tool report](#bring-a-report-into-the-measures) can confirm a finding. For Buf, supply a file such as `changes.buf.txt` with the JSON lines from `buf breaking --error-format json`. The reader recognizes field deletions and simple type changes. For Rust, place `changes.semver.txt` beside the crate manifest. The separate public interface check reads the plain standard output of cargo-semver-checks 0.52 for removed public functions in `src/lib.rs`. A Go listing such as `changes.apidiff.txt` belongs beside the Go files for its package. The runner does not launch these tools.
+
+## Keep stored messages readable
+
+Use `harness verify measures` to check a declared message family. For example, a consumer that reads saved events needs to handle every older format.
+
+```toml
+[[message]]
+name = "events"
+path = "events.avsc"
+level = "backward-transitive"
+retained = ["releases/v1.avsc"]
+stored = true
+```
+
+The previous version is the copy of `path` at the merge base. List additional earlier files in `retained`, oldest first. The runner reads those files from the merge base too. Here version 1 is the retained file, version 2 is the previous version and version 3 is the proposed change. Missing history can leave the result open. An earlier declaration of the same name takes priority over a change to it.
+
+- `backward` checks that new readers accept older messages.
+- `forward` checks that older readers accept new messages.
+- `full` checks both directions.
+- Add `-transitive` to any level to compare every pair of retained versions. Setting `stored = true` also applies that rule. Otherwise the check compares only the previous and proposed versions.
+
+For self-contained `.proto` messages, the check compares field numbers, declared types and cardinality. It follows local message types, maps and open enums. Unresolved imports and `oneof` groups leave the check open. A field that disappears can still be skipped when reading the data. A number change under the same name is a failure. The separate client check also covers callers that still use a removed name.
+
+For `.schema.json`, the runner compares simple object properties, required fields, arrays, scalar types, bounds and choices. It cannot determine compatibility for all JSON Schemas. Use a valid synthetic example to demonstrate a break the structural check cannot decide.
+
+For Avro records (`.avsc`), use [the report helper](../../tools/message_checks.py) with Apache Avro 1.12.1 in a trusted step. It takes exact file bytes for the writer and reader, in that order. Write one line for each distinct ordered pair. For example, a backward check between two versions uses `avro(previous, current)`. A full comparison also needs `avro(current, previous)`.
+
+```python
+from message_checks import avro
+
+with open("changes.messages.txt", "w", encoding="utf-8") as report:
+    report.write(avro(previous, current))
+```
+
+The same helper offers `rejected(writer, reader, example)` with jsonschema 4.25.1 for a JSON Schema 2020-12 counterexample. It produces a line only if the writer permits the example and the reader rejects it. Only use synthetic data. Reports contain version identifiers, input hashes and outcomes. Supply the completed `.messages.txt` file through [tool reports](#bring-a-report-into-the-measures) in the same verification run. Missing, duplicate or unmatched Avro evidence cannot confirm a passing comparison.

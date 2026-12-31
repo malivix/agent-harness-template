@@ -21,7 +21,7 @@ mod idl;
 mod open_api;
 mod proto;
 pub(crate) use graphql::graphql_roles;
-pub(crate) use proto::reservations;
+pub(crate) use proto::{proto3, reservations};
 mod schema;
 mod view;
 

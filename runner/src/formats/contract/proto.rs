@@ -12,6 +12,15 @@ pub(super) fn read(text: &str, work: &Work) -> Result<Rows, Reason> {
     Ok(parse(text, work, None)?.rows)
 }
 
+/// Only an explicit proto3 declaration establishes open enum behavior.
+pub(crate) fn proto3(text: &str) -> Result<bool, Reason> {
+    let mut words = Words::new(text, Idl::Protobuf)?;
+    Ok(words.eat("syntax")
+        && words.eat("=")
+        && matches!(words.next().text, "\"proto3\"" | "'proto3'")
+        && words.eat(";"))
+}
+
 pub(crate) fn reservations(text: &str, work: &Work) -> Result<Reserved, Reason> {
     parse(text, work, Some(Reserved::new()))?
         .reserved

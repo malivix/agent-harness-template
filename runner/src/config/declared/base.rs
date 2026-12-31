@@ -41,6 +41,7 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
+            messages: counted(self.messages, bases, |d| &d.messages, |m| [&m.name, ""]),
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),

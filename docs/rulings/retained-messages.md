@@ -1,0 +1,1 @@
+- retained-messages: **Proposed.** Read the previous message schema and earlier snapshots at the merge base. Compare every retained pair for stored messages. Keep the two reading directions separate and match tool reports by ordered schema hashes.

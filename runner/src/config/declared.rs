@@ -15,6 +15,7 @@ mod environment;
 mod error_codes;
 mod fault;
 mod layers;
+mod message;
 mod partner;
 mod personal_data;
 mod project_option;
@@ -36,6 +37,7 @@ pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
 pub use error_codes::ErrorCodes;
 pub use layers::Layers;
+pub use message::{Compatibility, Message};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
@@ -108,6 +110,9 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Schemas that need to remain compatible with released messages.
+    #[serde(rename = "message")]
+    pub messages: Vec<Message>,
     /// Ordered SQL histories. The runner reads statements without executing them.
     #[serde(rename = "database")]
     pub databases: Vec<Database>,

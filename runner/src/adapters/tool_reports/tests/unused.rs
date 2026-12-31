@@ -400,3 +400,81 @@ fn buf_type_changes_must_agree_in_both_directions() {
     assert_eq!(check("int64", "string"), None);
     assert_eq!(check("string", "repeated string"), None);
 }
+
+#[test]
+fn avro_is_bound_to_the_exact_writer_and_reader() {
+    let fixture = Fixture::new("avro_evidence");
+    let file = "read.messages.txt";
+    let old = r#"{"type":"record","name":"Item","fields":[]}"#;
+    let new = r#"{"type":"record","name":"Item","fields":[{"name":"tag","type":"string"}]}"#;
+    let line = |a: &str, b: &str| {
+        let digest = |s: &str| crate::sha256::hex(s.as_bytes());
+        format!(
+            "{}\n",
+            serde_json::json!({"writer":digest(a),"reader":digest(b),"tool":"avro-1.12.1","result":"incompatible"})
+        )
+    };
+    let files = |schema: &str| {
+        [
+            ("item.avsc".to_owned(), schema.to_owned()),
+            (
+                "harness/declared.toml".to_owned(),
+                "[[message]]\nname='event'\npath='item.avsc'\nlevel='backward'".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect()
+    };
+    let case = Case {
+        base: Some(files(old)),
+        files: files(new),
+        ..Case::default()
+    };
+    let check = |data: &str| {
+        fixture.write(file, data);
+        let facts = ask(
+            &fixture,
+            "tool_reports",
+            LINT,
+            &["report:read.messages.txt"],
+        );
+        judged_case("message-schema-compatibility", &case, &facts)
+    };
+    let text = line(old, new);
+    let broken = check(&text);
+    assert!(
+        matches!(&broken,Outcome::Found{rows,open,..} if rows.len()==1&&open.is_empty()),
+        "{broken:?}"
+    );
+    let mut both = case.clone();
+    for set in [&mut both.files, both.base.as_mut().unwrap()] {
+        let config = set.get_mut("harness/declared.toml").unwrap();
+        *config = config.replace("backward", "full");
+    }
+    fixture.write(file, &text);
+    let partial = ask(
+        &fixture,
+        "tool_reports",
+        LINT,
+        &["report:read.messages.txt"],
+    );
+    let known = judged_case("message-schema-compatibility", &both, &partial);
+    assert!(
+        matches!(&known,Outcome::Found{rows,open,..} if rows.len()==1&&!open.is_empty()),
+        "{known:?}"
+    );
+    for data in [
+        line(new, old),
+        line(old, &format!("{new} ")),
+        text.repeat(2),
+        text.trim_end().to_owned(),
+        text.replace("avro-1.12.1", "avro-0"),
+        text.replace("incompatible", "unknown"),
+    ] {
+        let got = check(&data);
+        assert!(
+            matches!(got, Outcome::Unknown { .. } | Outcome::NoneNew { .. }),
+            "{got:?}"
+        );
+    }
+}

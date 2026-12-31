@@ -1,0 +1,1 @@
+- stale-flags: **Proposed.** A temporary switch still used in a product branch needs an owner and an inclusive last day in UTC. Allow permanent switches explicitly. Keep the existing declaration at the merge base. Report how many branches use the flag. Date the first site only when its line has a unique addition in the available history. Leave live rollout unknown.

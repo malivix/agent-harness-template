@@ -66,9 +66,9 @@ looks_at = "head"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats", "history", "base"]
+facts = ["declared", "tree", "literals", "text", "history", "base"]
 trust = 'exact: for expiry; evaluation data absent, so "one value for all" is unknown'
 computes = "Read the declared flag list with owner and expiry, find both branches in code, age from line history; O(flags)."
 threshold = "every new flag has owner and expiry; none expired"

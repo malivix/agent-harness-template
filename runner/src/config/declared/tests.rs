@@ -221,3 +221,11 @@ fn a_ban_at_either_base_still_applies_and_keeps_its_kind() {
     assert_ne!(old, second);
     assert_eq!(first.clone().beside(&[first, second]), old);
 }
+
+#[test]
+fn a_change_cannot_make_an_existing_temporary_switch_permanent() {
+    let old = "[[option]]\nname='wide_page'\nuntil='2000-01-02'";
+    let new = "[[option]]\nname='wide_page'\npermanent=true";
+    let active = counted(old, new);
+    assert_eq!(active.options[0].until.as_deref(), Some("2000-01-02"));
+}

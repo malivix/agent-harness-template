@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: the owner
 Date: 2026-12-26
 
-How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. 93 rows have code; every other row says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
+How the runner computes the measures of the [full list](research/measures-full.md). Waves 1 to 3 are built: the engine reads the files and joins imports, names and calls. The step `measures` of `harness verify` runs it and only reports. Name the step directly with `harness verify measures` to include the checks for unfinished changes. A row without an implementation says "not built yet". The store of past commits is used by a local scheduled run and by no other (section 5). What belongs to waves 4 to 7 is a plan, also where this page says "is". The [experiments](research/measure-engine-experiments.md) have their decision rules fixed before any run. A later file in [rulings](rulings/) wins over this text.
 
 Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has the first run of the built engine), **[E]** estimate. Speed was never measured on Linux or with a cold file cache; the store ran there once, in a container.
 

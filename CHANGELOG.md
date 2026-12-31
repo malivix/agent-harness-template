@@ -4,7 +4,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 ## 0.9.0 (2026-12-31)
 
-Run [the extra checks](docs/guide/project-settings.md#check-for-unfinished-changes) once with `harness verify scheduled --step measures`. They also run in an existing scheduled measures step. A plain `harness verify` leaves them out.
+Run [the extra checks](docs/guide/project-settings.md#check-for-unfinished-changes) once with `harness verify measures`. They also run in an existing scheduled measures step. A plain `harness verify` leaves them out.
 
 - Renamed a function? Find old names in guides, broken links and public interfaces that callers may still need.
 - Added a value or an event? Find lists and decisions that may have missed it.

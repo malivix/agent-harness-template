@@ -15,7 +15,6 @@ use crate::formats::{self, FormatKind, Formats};
 use crate::git::{self, FilesTree};
 use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
 use crate::store::{Store, StoreMode};
-use crate::verify::plan::Tier;
 
 /// The size of the store above which old tables are dropped. A year of 5,000 commits takes about
 /// 5 MB.
@@ -40,8 +39,8 @@ pub struct ReadingCell {
     second: OnceLock<Box<Read>>,
     /// The answers of adapters that have passed their probes and checks.
     evidence: Mutex<Vec<Evidence>>,
-    /// True for the scheduled run, in which the rows are due that no other run asks for.
-    pub(super) is_scheduled: bool,
+    /// True for a scheduled run or a local request for the measures step.
+    pub(super) includes_scheduled: bool,
     /// Which files the run is about.
     tree: Option<FilesTree>,
     /// The folder with the logs and reports of the run.
@@ -83,18 +82,18 @@ impl ReadingCell {
             first: Read::default(),
             second: OnceLock::new(),
             evidence: Mutex::default(),
-            is_scheduled: false,
+            includes_scheduled: false,
             tree: None,
             run_dir: None,
             uses_store: false,
         }
     }
 
-    /// The same cell for a run of `tier` with the folder `run_dir`.
+    /// Select the rows due in the report and its output folder.
     #[must_use]
-    pub(crate) fn in_tier(self, tier: Tier, run_dir: &Path) -> Self {
+    pub(crate) fn for_report(self, includes_scheduled: bool, run_dir: &Path) -> Self {
         Self {
-            is_scheduled: tier == Tier::Scheduled,
+            includes_scheduled,
             run_dir: Some(run_dir.to_path_buf()),
             ..self
         }

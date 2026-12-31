@@ -279,6 +279,23 @@ tool = "harness"
         assert!(!lines.contains("request_hash"), "{lines}");
     }
 
+    #[test]
+    fn naming_measures_includes_extra_rows_without_starting_other_steps() {
+        let root = project();
+        write(&root, "in/lint.sarif", &log(""));
+        write(&root, "in/lint.base.sarif", &log(""));
+        let has_extra = |steps: &[&str]| {
+            let (path, text) = profile_of(&root, steps);
+            assert!(text.contains("verify passed"), "{text}");
+            let json = std::fs::read_to_string(path).unwrap();
+            json.contains(r#""row":"stable-error-codes""#)
+        };
+        assert!(!has_extra(&[]));
+        std::fs::remove_dir_all(root.join("out")).unwrap();
+        assert!(has_extra(&["measures"]));
+        assert!(!root.join("out").exists());
+    }
+
     /// The run of a tier has no list, so the row of the adapter keeps what it found.
     #[test]
     fn what_an_adapter_found_is_named_where_no_list_is() {

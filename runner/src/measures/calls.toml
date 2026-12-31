@@ -197,7 +197,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "go", "typescript"]
 facts = ["links", "tree", "types"]
 trust = "heuristic: error kinds are followed by name; boxed or text errors end in unknown"

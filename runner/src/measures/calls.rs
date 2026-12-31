@@ -2,6 +2,7 @@
 mod again;
 mod arguments;
 mod ban;
+mod collapse;
 mod complexity;
 mod coupling;
 mod density;
@@ -48,6 +49,7 @@ impl Unit for Calls {
             || row == meaning::ROW
             || row == coupling::ROW
             || row == ban::ROW
+            || row == collapse::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)?;
@@ -58,7 +60,8 @@ impl Unit for Calls {
         forward::note(file, notes)?;
         meaning::note(file, notes)?;
         coupling::note(file, notes)?;
-        ban::note(file, notes)
+        ban::note(file, notes)?;
+        collapse::note(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[swap::ROW], |rows| swap::answer(view, rows));
@@ -75,6 +78,7 @@ impl Unit for Calls {
         out.answer_due(&[meaning::ROW], |rows| meaning::answer(view, rows));
         out.answer_due(&[coupling::ROW], |rows| coupling::answer(view, rows));
         out.answer_due(&[ban::ROW], |rows| ban::answer(view, rows));
+        out.answer_due(&[collapse::ROW], |rows| collapse::answer(view, rows));
         out.answer_due(&ROWS, |rows| answer(view, rows));
         Ok(())
     }

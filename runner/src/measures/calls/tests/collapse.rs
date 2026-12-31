@@ -1,0 +1,184 @@
+//! How many distinct error cases a caller can distinguish.
+use crate::engine::answer::{Amount, Bound, Outcome, Reason};
+use crate::measures::shape::tests::judged;
+
+const ROW: &str = "error-collapse";
+type Files<'a> = &'a [(&'a str, &'a str)];
+fn run(files: Files<'_>) -> Outcome {
+    judged(ROW, files, Some(&[])).outcome
+}
+#[derive(Clone, Copy)]
+enum Retry {
+    Ask,
+    Quiet,
+}
+fn check(out: Outcome, name: &str, inputs: u64, outputs: u64, question: Retry) {
+    let Outcome::Found { rows, open, .. } = out else {
+        panic!("{out:?}")
+    };
+    assert!(open.is_empty(), "{open:?}");
+    let [(hit, _)] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(hit.place.name.as_deref(), Some(name));
+    assert_eq!(hit.sides.head.bound, Bound::Exact);
+    assert_eq!(
+        hit.sides.head.amount,
+        Amount::Share {
+            part: inputs - outputs,
+            whole: inputs
+        }
+    );
+    assert!(
+        hit.text.contains(&inputs.to_string()) && hit.text.contains(&outputs.to_string()),
+        "{hit:?}"
+    );
+    assert_eq!(
+        hit.text.contains('?'),
+        matches!(question, Retry::Ask),
+        "{hit:?}"
+    );
+}
+fn uncertain(out: &Outcome) {
+    assert!(
+        matches!(out,Outcome::Unknown{why,..} if why.contains(&Reason::UnclearLink)),
+        "{out:?}"
+    );
+}
+
+const RUST: &str = "enum Fail {Timeout,Denied}\nfn read(ok:bool)->Result<(),Fail>{if ok{Err(Fail::Timeout)}else{Err(Fail::Denied)}}";
+#[test]
+fn rust_maps_two_errors_to_one_status() {
+    let body =
+        format!("{RUST}\npub fn fetch(ok:bool)->u16{{match read(ok){{Ok(())=>200,Err(_)=>500}}}}");
+    check(run(&[("src/lib.rs", &body)]), "fetch", 2, 1, Retry::Ask);
+}
+#[test]
+fn rust_keeps_error_messages_apart_on_a_shared_status() {
+    let body = format!(
+        "{RUST}\npub fn fetch(ok:bool)->(u16,&'static str){{match read(ok){{Ok(())=>(200,\"ok\"),Err(Fail::Timeout)=>(500,\"slow\"),Err(Fail::Denied)=>(500,\"refused\")}}}}"
+    );
+    check(run(&[("lib.rs", &body)]), "fetch", 2, 2, Retry::Quiet);
+}
+#[test]
+fn the_same_input_twice_counts_once() {
+    let body = "enum Problem{Timeout,Denied}\nfn load(n:i32)->Result<(),Problem>{match n{0=>Err(Problem::Timeout),1=>Err(Problem::Timeout),_=>Err(Problem::Denied)}}\npub fn get(n:i32)->Result<(),u16>{load(n).map_err(|_|500)}";
+    check(run(&[("lib.rs", body)]), "get", 2, 1, Retry::Ask);
+}
+#[test]
+fn an_unmodified_result_can_pass_through_many_functions() {
+    let body = format!(
+        "{RUST}\nfn middle(ok:bool)->Result<(),Fail>{{read(ok)}}\npub fn fetch(ok:bool)->Result<(),Fail>{{middle(ok)}}"
+    );
+    check(run(&[("lib.rs", &body)]), "fetch", 2, 2, Retry::Quiet);
+}
+#[test]
+fn a_recursive_group_reaches_a_fixed_set() {
+    let body = "enum Problem{Timeout,Denied}\nfn one(n:i32)->Result<(),Problem>{if n<1{Err(Problem::Timeout)}else{two(n-1)}}\nfn two(n:i32)->Result<(),Problem>{if n<1{Err(Problem::Denied)}else{one(n-1)}}\npub fn get(n:i32)->u16{match one(n){Ok(())=>200,Err(_)=>503}}";
+    check(run(&[("lib.rs", body)]), "get", 2, 1, Retry::Ask);
+}
+#[test]
+fn named_go_errors_reach_a_single_return() {
+    let body = "package api\nimport \"errors\"\nvar ErrTimeout=errors.New(\"t\")\nvar ErrForbidden=errors.New(\"f\")\nfunc load(slow bool)error{if slow{return ErrTimeout};return ErrForbidden}\nfunc Read(slow bool)int{if err:=load(slow); err!=nil{return 500};return 200}";
+    check(run(&[("api.go", body)]), "Read", 2, 1, Retry::Ask);
+}
+#[test]
+fn go_may_hand_the_actual_error_back() {
+    let body = "package api\nimport \"errors\"\nvar ErrTimeout=errors.New(\"t\")\nvar ErrForbidden=errors.New(\"f\")\nfunc load(slow bool)error{if slow{return ErrTimeout};return ErrForbidden}\nfunc Read(slow bool)error{return load(slow)}";
+    check(run(&[("api.go", body)]), "Read", 2, 2, Retry::Quiet);
+}
+#[test]
+fn typescript_catches_two_named_errors() {
+    let body = "class Timeout extends Error{}\nclass InvalidInput extends Error{}\nfunction load(n:number){if(n<1)throw new Timeout();throw new InvalidInput();}\nexport function read(n:number){try{return load(n);}catch(e){return 500;}}";
+    check(run(&[("api.ts", body)]), "read", 2, 1, Retry::Ask);
+}
+#[test]
+fn typescript_can_choose_different_outward_results() {
+    let body = "class Timeout extends Error{}\nclass InvalidInput extends Error{}\nfunction load(n:number){if(n<1)throw new Timeout();throw new InvalidInput();}\nexport function read(n:number){try{return load(n);}catch(e){if(e instanceof Timeout)return 503;return 400;}}";
+    check(run(&[("api.ts", body)]), "read", 2, 2, Retry::Quiet);
+}
+#[test]
+fn two_bad_inputs_do_not_imply_a_retry_question() {
+    let body = "class MissingField extends Error{}\nclass InvalidField extends Error{}\nfunction load(n:number){if(n<1)throw new MissingField();throw new InvalidField();}\nexport function read(n:number){try{return load(n);}catch(e){return 400;}}";
+    check(run(&[("api.ts", body)]), "read", 2, 1, Retry::Quiet);
+}
+#[test]
+fn three_in_and_two_out_gives_an_exact_third() {
+    let body = "enum Issue{Timeout,Denied,Missing}\nfn load(n:i32)->Result<(),Issue>{match n{0=>Err(Issue::Timeout),1=>Err(Issue::Denied),_=>Err(Issue::Missing)}}\npub fn fetch(n:i32)->u16{match load(n){Ok(())=>200,Err(Issue::Timeout)=>500,Err(Issue::Denied)=>500,Err(Issue::Missing)=>404}}";
+    check(run(&[("lib.rs", body)]), "fetch", 3, 2, Retry::Ask);
+}
+#[test]
+fn a_string_error_does_not_establish_a_finite_domain() {
+    uncertain(&run(&[(
+        "api.ts",
+        "function load(){throw 'bad';}\nexport function read(){try{return load();}catch(e){return 400;}}",
+    )]));
+}
+#[test]
+fn an_unknown_source_prevents_a_definite_result() {
+    uncertain(&run(&[(
+        "api.ts",
+        "export function read(service:any){try{return service.load();}catch(e){return 500;}}",
+    )]));
+}
+#[test]
+fn ordinary_results_are_not_errors() {
+    let out = run(&[("lib.rs", "pub fn max(a:i32,b:i32)->i32{if a>b{a}else{b}}")]);
+    assert!(
+        matches!(out, Outcome::NotHere | Outcome::Clear { .. }),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn matching_an_ordinary_enum_is_not_an_error_handler() {
+    let body =
+        "enum Color{Red,Blue}\npub fn code(c:Color)->i32{match c{Color::Red=>1,Color::Blue=>2}}";
+    assert!(matches!(run(&[("lib.rs", body)]), Outcome::NotHere));
+}
+#[test]
+fn a_box_erases_the_type() {
+    uncertain(&run(&[(
+        "lib.rs",
+        "pub fn read()->Result<(),Box<dyn std::error::Error>>{Err(Box::new(std::fmt::Error))}",
+    )]));
+}
+#[test]
+fn go_replies_include_the_second_value() {
+    let body = "package api\nimport \"errors\"\nvar ErrTimeout=errors.New(\"t\")\nvar ErrForbidden=errors.New(\"f\")\nfunc load(slow bool)error{if slow{return ErrTimeout};return ErrForbidden}\nfunc Read(slow bool)(int,string){err:=load(slow);switch err{case ErrTimeout:return 500,\"slow\";case ErrForbidden:return 500,\"denied\"};return 200,\"ok\"}";
+    check(run(&[("api.go", body)]), "Read", 2, 2, Retry::Quiet);
+}
+#[test]
+fn retryable_errors_may_share_their_own_reply() {
+    let body = "enum Issue{Timeout,Busy,Denied}\nfn load(n:i32)->Result<(),Issue>{match n{0=>Err(Issue::Timeout),1=>Err(Issue::Busy),_=>Err(Issue::Denied)}}\npub fn fetch(n:i32)->u16{match load(n){Ok(())=>200,Err(Issue::Timeout)|Err(Issue::Busy)=>503,Err(Issue::Denied)=>403}}";
+    check(run(&[("lib.rs", body)]), "fetch", 3, 2, Retry::Quiet);
+}
+#[test]
+fn a_reply_made_in_a_helper_stays_merged() {
+    let body = format!(
+        "{RUST}\nfn middle(ok:bool)->u16{{match read(ok){{Ok(())=>200,Err(_)=>500}}}}\npub fn get(ok:bool)->u16{{middle(ok)}}"
+    );
+    check(run(&[("lib.rs", &body)]), "get", 2, 1, Retry::Ask);
+}
+#[test]
+fn changing_an_error_source_reaches_an_unchanged_entry() {
+    let head =
+        format!("{RUST}\npub fn fetch(ok:bool)->u16{{match read(ok){{Ok(())=>200,Err(_)=>500}}}}");
+    let base = head.replace("Err(Fail::Timeout)", "Ok(())");
+    check(
+        judged(ROW, &[("lib.rs", &head)], Some(&[("lib.rs", &base)])).outcome,
+        "fetch",
+        2,
+        1,
+        Retry::Ask,
+    );
+    assert!(matches!(
+        judged(ROW, &[("lib.rs", &head)], Some(&[("lib.rs", &head)])).outcome,
+        Outcome::NotHere
+    ));
+}
+#[test]
+fn a_catch_with_a_dynamic_result_is_open() {
+    let body = "class Timeout extends Error{}\nclass InvalidInput extends Error{}\nfunction load(n:number){if(n<1)throw new Timeout();throw new InvalidInput();}\nexport function read(n:number, interpret:any){try{return load(n);}catch(e){return interpret(e);}}";
+    uncertain(&run(&[("api.ts", body)]));
+}

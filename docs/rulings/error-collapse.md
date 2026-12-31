@@ -1,0 +1,1 @@
+- error-collapse: **Proposed.** Compare named failures reaching public functions with the replies a caller can distinguish, including different literal messages on one status. Ask about retries only when a temporary and a permanent failure share a reply. Leave doubtful links, text errors and unclear mappings open.

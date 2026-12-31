@@ -11,6 +11,7 @@ use super::{
 use crate::checks::CheckOutput;
 use crate::config::gates::Action;
 use crate::config::quality::Stage;
+use crate::engine::answer::Reason;
 use crate::message::{Place, Problem, count};
 use crate::mutants::{MutantReport, Words};
 use crate::parsers::evidence;
@@ -337,8 +338,7 @@ fn of_output(
                 let log = format!("full log: {}", short_path(end.log));
                 problems.extend(last.map(|problem| problem.note(log)));
             } else if output.missed() > 0 && output.expected != Some(0) && !is_measures(end) {
-                result = format!("{result}, not all read");
-                problems.push(unread(end, output));
+                problems.push(incomplete_report(end, output, &mut result));
             } else if all.is_empty() {
                 result.clear();
             }
@@ -356,6 +356,41 @@ fn of_output(
 /// The step `measures` says in its own words what it did not read.
 fn is_measures(end: &StepEnd<'_>) -> bool {
     matches!(&end.step.action, Action::Check(id) if id == crate::checks::measures::ID)
+}
+
+fn incomplete_report(end: &StepEnd<'_>, output: &CheckOutput, result: &mut String) -> Problem {
+    let missing = output
+        .unread
+        .iter()
+        .filter(|gap| gap.reason == Reason::NoEligibleRelease)
+        .count();
+    if missing == 0 {
+        result.push_str(", not all read");
+        return unread(end, output);
+    }
+    if output.findings.is_empty() {
+        result.clear();
+    } else {
+        result.push_str(", ");
+    }
+    result.push_str("release comparison unavailable");
+    let reason = Reason::NoEligibleRelease.text();
+    let mut problem = if missing as u64 == output.missed() {
+        let mut only = Problem::new(&end.step.id, reason);
+        only.notes = unread_lines(output)
+            .into_iter()
+            .map(|line| line.replacen(reason, "affected", 1))
+            .collect();
+        only
+    } else {
+        let mut mixed = Problem::new(&end.step.id, "some comparisons are unavailable");
+        mixed.notes = unread_lines(output);
+        mixed
+    };
+    problem
+        .notes
+        .push(format!("full log: {}", short_path(end.log)));
+    problem.help("check the listed reasons and compare again with a current list once a stable release qualifies")
 }
 
 fn unread(end: &StepEnd<'_>, output: &CheckOutput) -> Problem {

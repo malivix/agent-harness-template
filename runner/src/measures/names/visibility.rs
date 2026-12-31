@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
 use crate::engine::facts::{
-    FileId, FileRecord, FunctionFlags, ImportForm, Item, ItemKind, NameId, PathClass, RowRef,
-    SourceLanguage, Visibility,
+    FileId, FileRecord, FunctionFlags, ImportForm, ImportName, Item, ItemKind, NameId, PathClass,
+    RowRef, SourceLanguage, Visibility,
 };
 use crate::engine::{EntryKind, NameUses, Project};
 use crate::measures::{Answers, MeasureId, View, changed};
@@ -118,13 +118,12 @@ impl<'a> Side<'a> {
         let mut uncertain = HashSet::new();
         for missing in &graph.unresolved {
             work.draw(1)?;
-            let record = project.record(missing.from).ok_or(Reason::PartUnread)?;
-            let import = &record.imports[missing.import as usize];
-            if import.form == ImportForm::Module {
+            let Some(Imported { hands_on, names }) =
+                imported(project, missing.from, missing.import)?
+            else {
                 continue;
-            }
-            let names = import.names.of(&record.import_names);
-            if import.hands_on && names.is_empty() {
+            };
+            if hands_on && names.is_empty() {
                 complete = false;
             }
             for name in names {
@@ -140,12 +139,9 @@ impl<'a> Side<'a> {
             if !edge.hands_on {
                 continue;
             }
-            let record = project.record(edge.from).ok_or(Reason::PartUnread)?;
-            let import = &record.imports[edge.import as usize];
-            if import.form == ImportForm::Module {
+            let Some(Imported { names, .. }) = imported(project, edge.from, edge.import)? else {
                 continue;
-            }
-            let names = import.names.of(&record.import_names);
+            };
             if names.is_empty() {
                 all.insert(edge.to);
             }
@@ -378,4 +374,20 @@ fn library_roots<'a>(view: &View<'_>, project: &'a Project) -> Result<HashSet<&'
         }
     }
     Ok(roots)
+}
+
+struct Imported<'a> {
+    hands_on: bool,
+    names: &'a [ImportName],
+}
+
+/// A Rust module declaration creates a module. Only an import of its
+/// contents can make the items inside available by another path.
+fn imported(project: &Project, from: FileId, row: u32) -> Result<Option<Imported<'_>>, Reason> {
+    let record = project.record(from).ok_or(Reason::PartUnread)?;
+    let import = record.imports.get(row as usize).ok_or(Reason::PartUnread)?;
+    Ok((import.form != ImportForm::Module).then(|| Imported {
+        hands_on: import.hands_on,
+        names: import.names.of(&record.import_names),
+    }))
 }

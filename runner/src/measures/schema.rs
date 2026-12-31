@@ -1,6 +1,195 @@
-//! The unit `schema`. Its rows stand in `measures/schema.toml`.
+//! Ordered SQL migrations in a declared project directory.
 
-use super::{NotBuiltUnit, UnitName};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 
-/// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("schema"));
+use super::{Answers, MeasureId, Unit, UnitName, View};
+use crate::config::declared::Database;
+use crate::engine::answer::{BaseMatch, Finding, Gap, Reason};
+use crate::engine::facts::SideSet;
+use crate::formats::{Formats, Overlap, SqlStatement, overlaps};
+
+#[cfg(test)]
+mod tests;
+
+pub(super) const UNIT: Schema = Schema;
+const REDUNDANT: MeasureId = MeasureId("redundant-index");
+
+#[derive(Debug)]
+pub(super) struct Schema;
+
+impl Unit for Schema {
+    fn name(&self) -> UnitName {
+        UnitName("schema")
+    }
+
+    fn builds(&self, row: MeasureId) -> bool {
+        row == REDUNDANT
+    }
+
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[REDUNDANT], |rows| answer(view, rows));
+        Ok(())
+    }
+}
+
+fn is_sql(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("sql"))
+}
+
+fn sequence(path: &Path) -> Option<u64> {
+    let stem = path.file_stem()?.to_str()?;
+    let (number, _) = stem.split_once(['_', '-']).unwrap_or((stem, ""));
+    number
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| number.parse().ok())
+        .flatten()
+}
+
+#[derive(Default)]
+struct History<'a> {
+    files: BTreeMap<u64, &'a Path>,
+    gap: Option<Gap>,
+}
+
+struct Inputs<'a> {
+    histories: HashMap<&'a Path, History<'a>>,
+    statements: HashMap<&'a Path, Vec<&'a SqlStatement>>,
+}
+
+impl<'a> Inputs<'a> {
+    fn collect(
+        view: &View<'a>,
+        out: &mut Answers<'_>,
+        dbs: &'a [Database],
+        formats: &'a Formats,
+        side: SideSet,
+    ) -> Result<Self, Reason> {
+        let mut histories: HashMap<_, _> = dbs
+            .iter()
+            .map(|d| (Path::new(&d.migrations), History::default()))
+            .collect();
+        let mut statements: HashMap<_, Vec<_>> = HashMap::new();
+        view.work().draw(
+            (formats.statements.len() + formats.gaps.len() + view.sources().files.len()) as u64,
+        )?;
+        for (id, file) in view.sources().numbered() {
+            if !file.side.has(side) || !is_sql(&file.path) {
+                continue;
+            }
+            let Some(history) = file.path.parent().and_then(|dir| histories.get_mut(dir)) else {
+                continue;
+            };
+            let order = sequence(&file.path);
+            if file.hidden
+                || !file.class.may_get_finding()
+                || order.is_none_or(|n| history.files.insert(n, file.path.as_ref()).is_some())
+            {
+                history.gap = Some(Gap::file(&file.path, Reason::UnknownForm));
+            } else {
+                out.inspected(REDUNDANT, side, id);
+            }
+        }
+        for gap in formats.gaps.iter().filter(|g| is_sql(&g.path)) {
+            if let Some(history) = gap.path.parent().and_then(|dir| histories.get_mut(dir)) {
+                history.gap = Some(gap.clone());
+            }
+        }
+        for stmt in &formats.statements {
+            statements.entry(stmt.path.as_ref()).or_default().push(stmt);
+        }
+        Ok(Self {
+            histories,
+            statements,
+        })
+    }
+
+    fn read(&self, db: &Database, view: &View<'_>) -> Result<(u64, Vec<Overlap>), Gap> {
+        let path = Path::new(&db.migrations);
+        if db.dialect != "postgresql" {
+            return Err(Gap::whole(Reason::UnknownForm));
+        }
+        let history = self
+            .histories
+            .get(path)
+            .ok_or_else(|| Gap::whole(Reason::NothingDeclared))?;
+        if let Some(gap) = &history.gap {
+            return Err(gap.clone());
+        }
+        if history.files.is_empty() {
+            return Err(Gap::whole(Reason::PartUnread));
+        }
+        let mut statements = Vec::new();
+        for file in history.files.values() {
+            let input = self
+                .statements
+                .get(file)
+                .ok_or_else(|| Gap::file(&(*file).into(), Reason::PartUnread))?;
+            statements.extend_from_slice(input);
+        }
+        overlaps(&statements, view.work()).map_err(|why| Gap::file(&path.into(), why))
+    }
+}
+
+fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let dbs = &view.declared()?.databases;
+    if dbs.is_empty() {
+        return Err(Reason::NothingDeclared);
+    }
+    let formats = view.base_formats().unwrap_or_default();
+    let head = Inputs::collect(view, out, dbs, view.formats()?, SideSet::HEAD)?;
+    let mut bases = Vec::new();
+    for (n, f) in formats.iter().enumerate() {
+        bases.push(Inputs::collect(view, out, dbs, f, SideSet::base(n))?);
+    }
+    // A name or path can recur when valid declarations from different
+    // revisions are combined. Keep independent histories usable.
+    let mut names = HashMap::new();
+    let mut paths = HashMap::new();
+    view.work().draw(dbs.len() as u64)?;
+    for db in dbs {
+        *names.entry(&db.name).or_insert(0usize) += 1;
+        *paths.entry(&db.migrations).or_insert(0usize) += 1;
+    }
+    for db in dbs {
+        if names[&db.name] > 1 || paths[&db.migrations] > 1 {
+            out.unknown(REDUNDANT, Gap::whole(Reason::UnknownForm));
+            continue;
+        }
+        let (examined, found) = match head.read(db, view) {
+            Ok(known) => known,
+            Err(gap) => {
+                out.unknown(REDUNDANT, gap);
+                continue;
+            }
+        };
+        out.looked(REDUNDANT, examined);
+        if found.is_empty() {
+            continue;
+        }
+        let previous: Vec<_> = bases
+            .iter()
+            .map(|b| {
+                b.read(db, view).map(|(_, hits)| {
+                    hits.into_iter()
+                        .map(|hit| hit.identity)
+                        .collect::<BTreeSet<_>>()
+                })
+            })
+            .collect();
+        for hit in found {
+            let mut finding = Finding::new(hit.place, &hit.message);
+            finding.at_base = previous
+                .iter()
+                .map(|b| match b {
+                    Ok(known) => BaseMatch::from(known.contains(&hit.identity)),
+                    Err(gap) => BaseMatch::NotKnown(gap.clone()),
+                })
+                .collect();
+            out.finding(REDUNDANT, finding);
+        }
+    }
+    Ok(())
+}

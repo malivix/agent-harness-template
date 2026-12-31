@@ -236,6 +236,24 @@ E042 = "Unknown item"
 
 With these declarations in place, a change that calls `os.getcwd()`, replaces a number with a string in one example and removes `E042` from the program and the table produces three separate findings. Fix each cause and rerun the same command.
 
+## Compare indexes after migrations
+
+Add a database to `harness/declared.toml` and run `harness verify measures`.
+
+```toml
+[[database]]
+name = "app"
+dialect = "postgresql"
+version = 16
+migrations = "db/changes"
+```
+
+Give each database a distinct name and directory. The major version is optional for index comparisons. Put the SQL files directly in the directory. Use names such as `1.sql`, `2-add.sql` and `10_index.sql`. The runner reads them in numeric order without connecting to a database. Keep the same name and directory across a change so it can compare the two histories.
+
+The profile points out overlapping nonunique indexes. For example, an index on `(team)` shares its leading column with one on `(team, day)`. It compares the table, method, predicate text, included columns, direction and null placement. Check the actual query plans and index sizes before deciding what to keep.
+
+The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
+
 ## Check workflows, build files and text colors
 
 Run `harness verify measures` and open the latest `profile.md`. These checks are optional.

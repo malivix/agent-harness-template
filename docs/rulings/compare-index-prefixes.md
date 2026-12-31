@@ -1,0 +1,1 @@
+- compare-index-prefixes: **Proposed.** Compare nonunique indexes on the same relation only when their method, predicate, included columns, direction and null placement agree. A matching prefix suggests reviewing query plans. It does not establish that dropping an index is safe.

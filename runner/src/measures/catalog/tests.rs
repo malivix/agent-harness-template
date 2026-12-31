@@ -70,10 +70,11 @@ fn a_row_knows_its_unit_and_its_facts() {
 }
 
 /// Independent planted faults that met the medium rule in December 2026.
-const PLANTED: [&str; 7] = [
+const PLANTED: [&str; 8] = [
     "broken-watch",
     "dead-document-references",
     "environment-differences",
+    "redundant-index",
     "slsa-level",
     "stable-error-codes",
     "stale-flags",

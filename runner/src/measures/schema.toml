@@ -46,13 +46,13 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "base"]
+facts = ["formats", "declared", "base"]
 trust = "exact: for migrations fully read"
 computes = "Sort final index column lists for each table, compare neighbours for prefix with equal method, order, predicate and no uniqueness; O(k log k)."
 threshold = "0 new"
-unknown_when = "input unread"
+unknown_when = "no migration directory declared, ambiguous order, unsupported SQL or incomplete history"
 fault = "Index (a) beside (a,b)"
 lookalike = "Unique (a) beside (a,b); (b) beside (a,b)"
 proof = "planted"

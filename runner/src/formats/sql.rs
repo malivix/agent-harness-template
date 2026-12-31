@@ -14,6 +14,8 @@ mod clause;
 mod define;
 mod lexer;
 mod names;
+mod state;
+pub(crate) use state::{Overlap, overlaps};
 
 use std::sync::Arc;
 

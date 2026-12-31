@@ -8,6 +8,7 @@ mod build_target;
 mod contrast;
 mod critical_function;
 mod data_rule;
+mod database;
 mod decision_table;
 mod declared_limit;
 mod environment;
@@ -29,6 +30,7 @@ pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
+pub use database::Database;
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
@@ -106,6 +108,9 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Ordered SQL histories. The runner reads statements without executing them.
+    #[serde(rename = "database")]
+    pub databases: Vec<Database>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
     /// Only exclusions present at every merge base count.

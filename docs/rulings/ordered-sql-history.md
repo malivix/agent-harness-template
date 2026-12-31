@@ -1,0 +1,1 @@
+- ordered-sql-history: **Proposed.** Read only the numbered SQL files directly inside each declared migration directory in numerical order. Keep the directory and dialect known at the merge base. A duplicate number, unsupported statement or conflicting identity leaves the history open. Never execute a migration.

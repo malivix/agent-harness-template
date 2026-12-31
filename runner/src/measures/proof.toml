@@ -69,3 +69,11 @@ level = "medium"
 experiment = "X6"
 shown = "10 of 10 faults found, 0 of 20 false"
 date = "2026-12-31"
+
+# The fresh set after adding schema names and index options.
+# See docs/research/overlapping-indexes.md for both attempts.
+[redundant-index]
+level = "medium"
+experiment = "X6"
+shown = "10 of 10 faults found, 0 of 20 false"
+date = "2026-12-31"

@@ -1,0 +1,17 @@
+[any.fault]
+found = ["db/2.sql:1 = 1"]
+[any.fault.base]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE items(a INTEGER, b INTEGER);\nCREATE INDEX pair ON items(a,b);\n"
+[any.fault.files]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE items(a INTEGER, b INTEGER);\nCREATE INDEX pair ON items(a,b);\n"
+"db/2.sql" = "CREATE INDEX shorter ON items(a);\n"
+
+[any.lookalike.base]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE items(a INTEGER, b INTEGER);\nCREATE INDEX pair ON items(a,b);\n"
+[any.lookalike.files]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE items(a INTEGER, b INTEGER);\nCREATE INDEX pair ON items(a,b);\n"
+"db/2.sql" = "CREATE INDEX suffix ON items(b);\nCREATE UNIQUE INDEX pinned ON items(a);\n"

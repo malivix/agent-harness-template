@@ -43,6 +43,7 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
+            databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
             personal: counted(
                 self.personal,

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .build_reports import write_report
+    from .build_reports import check_revisions, write_report
 else:
-    from build_reports import write_report
+    from build_reports import check_revisions, write_report
 
 
 @dataclass(frozen=True)
@@ -127,16 +127,8 @@ def record(job, result):
 
 
 def collect(head, bases, check):
-    require(isinstance(bases, dict) and 1 <= len(bases) <= 4)
-    require(isinstance(head, str) and len(head) in (40, 64))
-    require(
-        all(
-            isinstance(oid, str)
-            and len(oid) == len(head)
-            and re.fullmatch("[0-9a-f]+", oid)
-            for oid in [head, *bases]
-        )
-    )
+    require(isinstance(bases, dict))
+    check_revisions(head, bases)
     pairs = set.intersection(*(combinations(data) for data in bases.values()))
     require(pairs)
     rows = []

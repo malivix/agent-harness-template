@@ -1,6 +1,6 @@
 //! Per-page receipts from the trusted esbuild export. No project command runs here.
 use super::{
-    BAD, BTreeMap, BTreeSet, Deserialize, Path, Reason, Records, component, receipt, revisions,
+    BAD, BTreeMap, BTreeSet, Deserialize, Path, Reason, Records, component, published, revisions,
 };
 
 #[derive(Deserialize)]
@@ -142,9 +142,7 @@ fn check_outputs(builds: &[Build]) -> Result<(), Reason> {
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    super::ready(root, "scripts.pending")?;
-    let report: Report = receipt(root, "scripts.json")?;
-    super::ready(root, "scripts.pending")?;
+    let report: Report = published(root, "scripts")?;
     revisions(head, bases, &report.head, &report.bases)?;
     if report.format != 1 || !report.complete {
         return Err(BAD);

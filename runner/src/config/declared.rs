@@ -3,6 +3,7 @@
 mod allowed;
 mod ban;
 mod base;
+mod build_input;
 mod build_target;
 mod contrast;
 mod critical_function;
@@ -23,6 +24,7 @@ mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
+pub use build_input::BuildInput;
 pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
@@ -101,6 +103,9 @@ pub struct Declared {
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,
+    /// Project files read by a named build step.
+    #[serde(rename = "build_input")]
+    pub build_inputs: Vec<BuildInput>,
     /// Compiler targets and the options allowed on each.
     #[serde(rename = "build_target")]
     pub build_targets: Vec<BuildTarget>,

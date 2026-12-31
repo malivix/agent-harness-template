@@ -1,7 +1,7 @@
 //! Equality of two clean builds of the same artifact and source revision.
 use super::{
-    BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes, component, digest, grouped, ready,
-    receipt, revisions, version,
+    BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes, component, digest, grouped,
+    published, revisions, version,
 };
 
 #[derive(Deserialize)]
@@ -99,15 +99,10 @@ fn compare(
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    ready(root, "repeat.pending")?;
-    let report: Report = receipt(root, "repeat.json")?;
-    ready(root, "repeat.pending")?;
+    let report: Report = published(root, "repeat")?;
     let prior = revisions(head, bases, &report.head, &report.bases)?;
-    if report.format != 1
-        || report.producer != "repeat-builds/1"
-        || !report.complete
-        || !(1..=8192).contains(&report.artifacts.len())
-    {
+    super::supported(report.format, &report.producer, "repeat-builds/1")?;
+    if !report.complete || !(1..=8192).contains(&report.artifacts.len()) {
         return Err(BAD);
     }
     grouped(

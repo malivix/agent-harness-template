@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .build_reports import write_report
+    from .build_reports import check_revisions, write_report
 else:
-    from build_reports import write_report
+    from build_reports import check_revisions, write_report
 
 
 @dataclass(frozen=True)
@@ -101,20 +101,8 @@ def pair(first, second, used):
 
 
 def collect(head, bases, build):
-    require(
-        isinstance(bases, list)
-        and 1 <= len(bases) <= 4
-        and len(set(bases)) == len(bases)
-    )
-    require(isinstance(head, str) and len(head) in (40, 64))
-    require(
-        all(
-            isinstance(oid, str)
-            and len(oid) == len(head)
-            and re.fullmatch("[0-9a-f]+", oid)
-            for oid in [head, *bases]
-        )
-    )
+    require(isinstance(bases, list))
+    check_revisions(head, bases)
     revisions = {head, *bases}
     groups = {}
     used = set()

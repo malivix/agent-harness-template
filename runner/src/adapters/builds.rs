@@ -13,6 +13,8 @@ fn ready(root: &Path, marker: &str) -> Result<(), Reason> {
 }
 
 mod answer;
+mod inputs;
+pub(crate) use inputs::Observation;
 mod repeat;
 mod scripts;
 mod targets;
@@ -28,7 +30,7 @@ const SCRIPT: &str = "script-size";
 const ROW: &str = "shipped-size";
 const BAD: Reason = Reason::UnknownForm;
 type Sizes = (u64, Vec<u64>);
-type Records = BTreeMap<String, Result<Sizes, Reason>>;
+type Records<T = Sizes> = BTreeMap<String, Result<T, Reason>>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,6 +146,23 @@ fn receipt<T: serde::de::DeserializeOwned>(root: &Path, file: &str) -> Result<T,
     serde_json::from_slice(&read_plain(&path)?).map_err(|_error| BAD)
 }
 
+// A failed build blocks reuse of an older report for the same revisions.
+fn published<T: serde::de::DeserializeOwned>(root: &Path, stem: &str) -> Result<T, Reason> {
+    let pending = format!("{stem}.pending");
+    ready(root, &pending)?;
+    let data = receipt(root, &format!("{stem}.json"))?;
+    ready(root, &pending)?;
+    Ok(data)
+}
+
+fn supported(format: u32, producer: &str, wanted: &str) -> Result<(), Reason> {
+    if format == 1 && producer == wanted {
+        Ok(())
+    } else {
+        Err(BAD)
+    }
+}
+
 fn revisions<'a>(
     head: &str,
     bases: &'a [String],
@@ -189,13 +208,13 @@ fn digest(text: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn grouped<T>(
+fn grouped<T, V>(
     head: &str,
     prior: &BTreeSet<&str>,
     files: Vec<T>,
     key: impl Fn(&T) -> (&str, &str),
-    compare: impl Fn(&BTreeMap<String, T>) -> Result<Sizes, Reason>,
-) -> Result<Records, Reason> {
+    compare: impl Fn(&BTreeMap<String, T>) -> Result<V, Reason>,
+) -> Result<Records<V>, Reason> {
     let mut items = BTreeMap::new();
     for file in files {
         let (revision, item) = key(&file);
@@ -212,3 +231,5 @@ fn grouped<T>(
         .map(|(item, artifacts)| (item, compare(&artifacts)))
         .collect())
 }
+#[cfg(test)]
+mod inputs_tests;

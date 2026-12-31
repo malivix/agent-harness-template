@@ -1,5 +1,5 @@
 //! Read per-target compiler receipts from a trusted build service.
-use super::{BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes, receipt, revisions};
+use super::{BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes, published, revisions};
 use crate::config::declared::BuildTarget;
 
 #[derive(Deserialize)]
@@ -81,15 +81,10 @@ fn compare(
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    super::ready(root, "targets.pending")?;
-    let report: Report = receipt(root, "targets.json")?;
-    super::ready(root, "targets.pending")?;
+    let report: Report = published(root, "targets")?;
     let prior = revisions(head, bases, &report.head, &report.bases)?;
-    if report.format != 1
-        || report.producer != "target-builds/1"
-        || !report.complete
-        || !(1..=40_960).contains(&report.checks.len())
-    {
+    super::supported(report.format, &report.producer, "target-builds/1")?;
+    if !report.complete || !(1..=40_960).contains(&report.checks.len()) {
         return Err(BAD);
     }
     let mut items = BTreeMap::new();

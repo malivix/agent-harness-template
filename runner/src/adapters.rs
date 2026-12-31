@@ -21,6 +21,7 @@ mod room;
 mod bench;
 mod browser;
 mod builds;
+pub(crate) use builds::Observation;
 mod counted_copy;
 mod coverage;
 mod data_rows;

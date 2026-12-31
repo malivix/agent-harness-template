@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .build_reports import write_report
+    from .build_reports import check_revisions, write_report
 else:
-    from build_reports import write_report
+    from build_reports import check_revisions, write_report
 
 
 class Reports(unittest.TestCase):
@@ -30,3 +30,16 @@ class Reports(unittest.TestCase):
                 self.assertEqual(
                     json.loads((root / f"{name}.json").read_bytes()), {"v": value}
                 )
+
+    def test_revision_sets_have_one_object_format_and_no_duplicates(self):
+        for size in (40, 64):
+            check_revisions("a" * size, ["b" * size])
+            for bases in (
+                [],
+                ["missing"],
+                ["F" * size],
+                ["b" * size] * 2,
+                ["a" * (104 - size)],
+            ):
+                with self.assertRaises(ValueError):
+                    check_revisions("a" * size, bases)

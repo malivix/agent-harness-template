@@ -69,6 +69,7 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),
             reproducible: shared_entries(bases, |d| &d.reproducible),
             // Without the unit: another one must not make it a new limit.

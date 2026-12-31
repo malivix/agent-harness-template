@@ -52,7 +52,10 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if matches!(row.id.0, "builds-per-target" | "reproducible-build") {
+                    if matches!(
+                        row.id.0,
+                        "builds-per-target" | "reproducible-build" | "undeclared-build-inputs"
+                    ) {
                         let count = self
                             .parts
                             .base_declared

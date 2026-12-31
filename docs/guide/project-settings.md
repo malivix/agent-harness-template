@@ -714,3 +714,34 @@ Use strings for identifiers and an ordered list of settings covering the whole r
 The helper hashes each file with SHA-256. It accepts nonempty files up to 4 GiB each. It replaces the run, directory and user identifiers with numbers local to the pair. An interrupted export leaves `repeat.pending` until the next successful export.
 
 Run `harness verify builds measures` in the clean checkout. It compares the two digests for each revision in `repeat.json`. A 1 means the two outputs matched and a 0 means they differed. The check reports a drop from 1 at every base to 0 now. The profile keeps the other values. A change to the recorded settings leaves the comparison open. A new output starts counting once all the best merge bases list it. The check relies on the builder for the actual conditions and covers only the pairs it tested.
+
+## Check which files a build uses
+
+List the project files a step may read in `harness/declared.toml`. Keep the paths sorted and distinct. An empty list means the step should read no project inputs. Use letters, digits, dot, underscore, plus and dash for the step and each path component. Use slashes between components. Avoid a leading dash, absolute paths and dot segments.
+
+```toml
+[[build_input]]
+step = "package"
+inputs = ["src/app.py", "version.txt"]
+```
+
+The check uses the list that all best merge bases agree on. A changed list starts counting after it reaches the base. Another step can still give a result when one list is missing or disputed.
+
+Use trusted copies of [the input helper](../../tools/build_inputs.py) and [the writer](../../tools/build_reports.py) with Python 3.11 or newer outside the checkout. The build service supplies `complete_project_reads` in this example. It must observe all file reads of a successful build, including subprocesses, and resolve them to the original project files. Exclude toolchain files outside the project and files created by the step. Stop on ambiguous paths or incomplete records. A compiler dependency list alone may miss reads.
+
+```python
+from build_inputs import Step, export, reads
+
+def records():
+    for revision in dict.fromkeys([head, *bases]):
+        files = complete_project_reads(revision, "package")
+        yield Step(revision, "package", settings, reads(files))
+
+export(builds, head, bases, records)
+```
+
+Pass full commit IDs for the clean checkout and its best merge bases as `head` and `bases`. Use the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds` for `builds`. Set `settings` to an ordered list of strings describing the target, toolchain versions, options and recipe. Leave out paths specific to a run and all secrets. An interruption leaves `inputs.pending` until the next successful export.
+
+When complete reads are unavailable, use `omissions(candidates, build)` from the same helper in place of `reads(files)`. Give it project paths and a function that builds a fresh disposable copy of that revision on every call. A call with `None` builds the complete tree. A call with a path omits only that file. Return the complete normalized output as nonempty bytes, including member names for archives. If a failed build unambiguously identifies the removed file, raise `Missing(path)` from the helper. Let other errors stop the export. The helper repeats every build including the baseline and rejects inconsistent results.
+
+Run `harness verify builds measures` in the clean checkout. It reads `inputs.json` without executing the build. Complete records can reveal an undeclared read or a declared file that went unused in this run. Omission trials can show a changed build, but cannot establish that a file was never read. The report keeps that gap visible. It compares each step and file with earlier results gathered the same way. A problem already present at any base stays in the profile.

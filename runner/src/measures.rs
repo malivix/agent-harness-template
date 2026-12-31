@@ -36,7 +36,7 @@ mod word_list;
 mod bench;
 mod browser;
 mod builds;
-pub(crate) use builds::{budgets, target_items};
+pub(crate) use builds::{budgets, input_items, target_items};
 mod calls;
 mod cases;
 mod contracts;

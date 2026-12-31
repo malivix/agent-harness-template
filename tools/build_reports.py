@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import re
 import stat
 import tempfile
 from pathlib import Path
@@ -13,9 +14,24 @@ def require(ok):
         raise ValueError("unusable build report destination or payload")
 
 
+def check_revisions(head, bases):
+    """Check all full commit IDs before asking the build service for work."""
+    require(1 <= len(bases) <= 4)
+    require(isinstance(head, str) and len(head) in (40, 64))
+    require(
+        all(
+            isinstance(oid, str)
+            and len(oid) == len(head)
+            and re.fullmatch("[0-9a-f]+", oid)
+            for oid in [head, *bases]
+        )
+    )
+    require(len(set(bases)) == len(bases))
+
+
 def write_report(folder, name, prepare):
     """Publish a complete trusted build result under a per-report lock."""
-    require(name in ("scripts", "targets", "repeat"))
+    require(name in ("scripts", "targets", "repeat", "inputs"))
     require(stat.S_ISDIR(folder.lstat().st_mode))
     fd = os.open(
         folder / f"{name}.lock",

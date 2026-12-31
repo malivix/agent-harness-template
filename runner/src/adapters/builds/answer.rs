@@ -6,12 +6,13 @@ use super::{
 use super::{REPEAT, SCRIPT, TARGETS, repeat, scripts, targets};
 use crate::git;
 
-type Reader = fn(&Path, &str, &[String]) -> Result<Records, Reason>;
+type Reader<T = Sizes> = fn(&Path, &str, &[String]) -> Result<Records<T>, Reason>;
+type Encode<T> = fn(&str, &str, &str, &T) -> Result<EvidenceFact, Reason>;
 
-fn example(root: &Path, read: Reader) -> Result<Records, Reason> {
+fn example<T>(root: &Path, read: Reader<T>) -> Result<Records<T>, Reason> {
     read(&root.join("example"), "head", &["base".into()])
 }
-pub(super) fn data(request: &Request, read: Reader) -> Result<Records, Reason> {
+pub(super) fn data<T>(request: &Request, read: Reader<T>) -> Result<Records<T>, Reason> {
     let root = project_root(request);
     if request.tree.is_empty() && root == Path::new(&request.folder) {
         return example(root, read);
@@ -71,9 +72,10 @@ fn fact(row: &str, item: &str, name: &str, (now, before): &Sizes) -> Result<Evid
         line: None,
     })
 }
-fn response(
+fn response<T>(
+    encode: Encode<T>,
     row: &str,
-    records: &Result<Records, Reason>,
+    records: &Result<Records<T>, Reason>,
     name: &str,
 ) -> Result<EvidenceFact, Reason> {
     let input = records.as_ref().map_err(|reason| *reason)?;
@@ -82,15 +84,21 @@ fn response(
         .ok_or(Reason::ItemLeftOut)?
         .as_ref()
         .map_err(|why| *why)?;
-    fact(row, name, name, sizes)
+    encode(row, name, name, sizes)
 }
-fn respond(request: &Request, row: &str, read: Reader, answer: &mut Evidence) {
+fn respond<T>(
+    request: &Request,
+    row: &str,
+    read: Reader<T>,
+    encode: Encode<T>,
+    answer: &mut Evidence,
+) {
     if let Some(items) = request.items.get(row) {
         let done = answer.done.entry(row.to_owned()).or_default();
         if !items.is_empty() {
             let records = data(request, read);
             for name in items {
-                match response(row, &records, name) {
+                match response(encode, row, &records, name) {
                     Ok(result) => {
                         done.push(name.clone());
                         answer.facts.push(result);
@@ -105,7 +113,7 @@ fn respond(request: &Request, row: &str, read: Reader, answer: &mut Evidence) {
         if let Ok(artifacts) = example(&root.join(&probe.folder), read) {
             let facts = artifacts
                 .iter()
-                .filter_map(|(name, sizes)| fact(row, &probe.id, name, sizes.as_ref().ok()?).ok())
+                .filter_map(|(name, sizes)| encode(row, &probe.id, name, sizes.as_ref().ok()?).ok())
                 .collect();
             answer.probe_facts.insert(probe.id.clone(), facts);
         }
@@ -124,8 +132,15 @@ impl Adapter for Builds {
             (TARGETS, targets::load as Reader),
             (REPEAT, repeat::load as Reader),
         ] {
-            respond(request, row, read, &mut answer);
+            respond(request, row, read, fact, &mut answer);
         }
+        respond(
+            request,
+            "undeclared-build-inputs",
+            super::inputs::load,
+            super::inputs::encode,
+            &mut answer,
+        );
         Ok(answer)
     }
 }

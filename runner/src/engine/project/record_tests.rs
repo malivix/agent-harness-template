@@ -276,17 +276,21 @@ fn a_part_that_was_not_read_is_a_gap_and_marks_its_function() {
 
 #[test]
 fn twice_the_input_costs_at_most_2_2_times_the_steps() {
+    // Pair each size with the same starting layout. Independent groups of eight
+    // sometimes compared a lucky short search with an unlucky long one.
+    let starts = std::array::from_fn::<_, 32, _>(|_| NameTable::default());
     let steps = |times: usize| {
         let rows = (0..times)
             .map(|row| format!("fn f{row}(a) {{ if a {{ g{row}(a.b.c.d, {row}); }} }}\n"));
         let text = rows.collect::<Vec<_>>().concat();
-        // The start value of the hash is random, so one table alone can be lucky.
-        let steps = (0..8).map(|_| {
-            let mut names = NameTable::default();
-            add(&text, &mut names).unwrap();
-            names.steps()
-        });
-        steps.sum::<u64>()
+        starts
+            .iter()
+            .map(|start| {
+                let mut names = start.clone();
+                add(&text, &mut names).unwrap();
+                names.steps()
+            })
+            .sum::<u64>()
     };
     let (one, two) = (steps(1_000), steps(2_000));
     assert!(two * 10 <= one * 22, "{one} {two}");

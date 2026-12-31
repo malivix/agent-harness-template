@@ -213,3 +213,56 @@ fn a_current_junit_record_can_keep_a_generated_test_alive() {
     let kept = check("feature.py");
     assert!(matches!(kept, Outcome::Clear { .. }), "{kept:?}");
 }
+
+const API: &str = "- Api: changed from func(int, int) int to func(int) int\n";
+
+#[test]
+fn a_go_diagnosis_is_about_one_package_and_one_symbol() {
+    let fixture = Fixture::new("existing_go_api");
+    let name = "core/check.apidiff.txt";
+    assert!(super::super::can_read(LINT, name));
+    fixture.write(name, API);
+    let mut evidence = ask(
+        &fixture,
+        "tool_reports",
+        LINT,
+        &["report:core/check.apidiff.txt"],
+    );
+    assert_eq!(evidence.left_out, []);
+    assert_eq!(evidence.facts.len(), 1);
+    let item = "report:core/check.apidiff.txt";
+    evidence.facts[0].item = item.to_owned();
+    evidence.done.insert(LINT.to_owned(), vec![item.to_owned()]);
+    let check = |path: &str, symbol: &str, report: &Evidence| {
+        let a = "package core\nfunc Api(n, step int) int { return n }".replace("Api", symbol);
+        let b = "package core\nfunc Api(n int) int { return n }".replace("Api", symbol);
+        let answer = result("breaking-interface-change", path, &a, &b, report);
+        let Outcome::Found { rows, .. } = answer else {
+            panic!("{answer:?}")
+        };
+        assert_eq!(rows.len(), 1);
+        rows[0].0.also_reported_by
+    };
+    assert_eq!(check("core/a.go", "Api", &evidence), Some("apidiff"));
+    assert_eq!(check("other/a.go", "Api", &evidence), None);
+    assert_eq!(check("core/a.go", "Api2", &evidence), None);
+    evidence.done.clear();
+    assert_eq!(check("core/a.go", "Api", &evidence), None);
+}
+
+#[test]
+fn an_incomplete_api_listing_cannot_confirm_a_change() {
+    for (text, reason) in [
+        ("", Reason::NothingShown),
+        (API.trim_end(), Reason::ReportCut),
+        ("- Api: changed from func(int) to \n", Reason::UnknownForm),
+        ("Api: removed\n", Reason::UnknownForm),
+        ("- Api: removed\ntrailing diagnostic\n", Reason::UnknownForm),
+    ] {
+        assert_eq!(
+            fault(LINT, "scan.apidiff.txt", text),
+            Some(reason),
+            "{text:?}"
+        );
+    }
+}

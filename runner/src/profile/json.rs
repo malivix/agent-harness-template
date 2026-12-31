@@ -95,9 +95,14 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
         Outcome::NotHere => (json!({"outcome": "not here"}), None),
     };
     join(&mut all, more);
-    if !judged.test_only.is_empty() {
-        let helpers: Json = judged
-            .test_only
+    for (field, places) in [
+        ("test_only", &judged.test_only),
+        ("declared_breaks", &judged.declared_breaks),
+    ] {
+        if places.is_empty() {
+            continue;
+        }
+        let entries: Json = places
             .iter()
             .map(|place| {
                 json!({
@@ -107,7 +112,7 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
                 })
             })
             .collect();
-        join(&mut all, json!({"test_only":helpers}));
+        join(&mut all, json!({(field):entries}));
     }
     if let Some(Origin::Stored { oldest }) = origin {
         join(&mut all, json!({"stored_since": oldest}));

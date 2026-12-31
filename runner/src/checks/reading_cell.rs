@@ -233,7 +233,10 @@ impl ReadingCell {
                 && !row.facts.has(FactGroup::Fixtures)
                 && !matches!(
                     row.id.0,
-                    "unused-code" | "orphans-of-change" | "repair-by-removal"
+                    "unused-code"
+                        | "orphans-of-change"
+                        | "repair-by-removal"
+                        | "breaking-interface-change"
                 );
             is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
         };

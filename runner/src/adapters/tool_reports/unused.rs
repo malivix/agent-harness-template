@@ -16,6 +16,7 @@ pub(super) fn tool(path: &Path) -> Option<&'static str> {
         .rsplit('.')
         .next()?
     {
+        "apidiff" => Some("apidiff"),
         "vulture" => Some("vulture"),
         "deadcode" => Some("deadcode"),
         "tsc" => Some("tsc"),
@@ -25,6 +26,7 @@ pub(super) fn tool(path: &Path) -> Option<&'static str> {
 
 pub(super) fn read(tool: Option<&str>, text: &str) -> Result<Seen, Reason> {
     let parse = match tool {
+        Some("apidiff") => apidiff,
         Some("vulture") => vulture,
         Some("tsc") => typescript,
         Some("deadcode") => go,
@@ -121,4 +123,38 @@ fn go(text: &str) -> Result<Fact, Reason> {
     number(column)?;
     let name = func.rsplit('.').next().ok_or(Reason::UnknownForm)?;
     fact(path, line, "deadcode", name)
+}
+
+/// Only the exported name and the kind of break are evidence. Do not copy
+/// arbitrary signatures or diagnostics from the report into the profile.
+fn apidiff(line: &str) -> Result<Fact, Reason> {
+    let bad = Reason::UnknownForm;
+    let (name, reason) = line
+        .strip_prefix("- ")
+        .and_then(|s| s.split_once(": "))
+        .ok_or(bad)?;
+    if !name.starts_with(char::is_uppercase)
+        || !name.chars().all(|c| c == '_' || c.is_alphanumeric())
+    {
+        return Err(bad);
+    }
+    let change = if reason == "removed" {
+        "removed"
+    } else if let Some((old, new)) = reason
+        .strip_prefix("changed from ")
+        .and_then(|s| s.split_once(" to "))
+        && !old.trim().is_empty()
+        && !new.trim().is_empty()
+        && old != new
+    {
+        "changed"
+    } else {
+        return Err(bad);
+    };
+    Ok(Fact {
+        name: format!("apidiff:{change}:{name}"),
+        words: "apidiff reports an incompatible declaration".to_owned(),
+        value: 1.0,
+        ..Fact::default()
+    })
 }

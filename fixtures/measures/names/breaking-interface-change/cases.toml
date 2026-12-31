@@ -1,0 +1,55 @@
+[rust.fault]
+found = ["src/lib.rs:1 scale = 1"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname='sizes'\nversion='1.0.0'\n"
+[rust.fault.base]
+"src/lib.rs" = "pub fn scale(n: u32, by: u32) -> u32 { n * by }"
+[rust.fault.files]
+"src/lib.rs" = "pub fn scale(n: u32) -> u32 { n * 2 }"
+
+[rust.lookalike.base]
+"src/lib.rs" = "pub fn scale(n: u32, by: u32) -> u32 { n * by }"
+[rust.lookalike.files]
+"src/lib.rs" = "pub fn scale(value: u32, by: u32) -> u32 { value * by }"
+
+[go.fault]
+found = ["sizes.go:2 Scale = 1"]
+[go.fault.both]
+"go.mod" = "module example.org/sizes\n\ngo 1.22\n"
+[go.fault.base]
+"sizes.go" = "package sizes\nfunc Scale(n, by int) int { return n * by }"
+[go.fault.files]
+"sizes.go" = "package sizes\nfunc Scale(n int) int { return 2 * n }"
+
+[go.lookalike.base]
+"sizes.go" = "package sizes\nfunc Scale(n, by int) int { return n * by }"
+[go.lookalike.files]
+"scale.go" = "package sizes\nfunc Scale(n, by int) int { return by * n }"
+
+[python.fault]
+found = ["sizes.py:1 scale = 1"]
+[python.fault.both]
+"pyproject.toml" = "[project]\nname='sizes'\nversion='1.0.0'\n"
+[python.fault.base]
+"sizes.py" = "def scale(n, by): return n * by"
+[python.fault.files]
+"sizes.py" = "def scale(n): return n * 2"
+
+[python.lookalike.base]
+"sizes.py" = "def scale(n): return n * 2"
+[python.lookalike.files]
+"sizes.py" = "def scale(n, by=2): return n * by"
+
+[typescript.fault]
+found = ["index.ts:1 scale = 1"]
+[typescript.fault.both]
+"package.json" = '{"name":"sizes","version":"1.0.0"}'
+[typescript.fault.base]
+"index.ts" = "export function scale(n: number, by: number) { return n * by; }"
+[typescript.fault.files]
+"index.ts" = "export function scale(n: number) { return n * 2; }"
+
+[typescript.lookalike.base]
+"index.ts" = "export function scale(n: number) { return n * 2; }"
+[typescript.lookalike.files]
+"index.ts" = "export function scale(n: number, by?: number) { return n * (by ?? 2); }"

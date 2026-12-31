@@ -179,6 +179,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         outcome,
         crossings,
         test_only: report.test_only,
+        declared_breaks: report.declared_breaks,
     }
 }
 

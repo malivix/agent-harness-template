@@ -84,6 +84,13 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a declared break visible without counting it as undeclared.
+    pub(super) fn declared_break(&mut self, row: MeasureId, place: Place) {
+        if let Some((_, report)) = self.find(row) {
+            report.declared_breaks.push(place);
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

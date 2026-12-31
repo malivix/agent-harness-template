@@ -46,9 +46,9 @@ looks_at = "both"
 scope = "users"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "tree", "types", "base"]
+facts = ["items", "tree", "types", "base", "change", "formats", "evidence"]
 trust = "approximate: signatures as written; inferred types, trait bounds, re-exports and default types need a compiler tool, so an added-only result is not proof of no break"
 computes = "Sorted merge of (path, kind, normalised signature) of base and head; removed, or changed without a compatible form = break; allowed when the version or a trailer declares it; O(items log items)."
 threshold = "0 undeclared breaks"

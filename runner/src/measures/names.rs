@@ -3,6 +3,7 @@
 mod claims;
 mod definitions;
 mod documents;
+mod interface;
 mod mentions;
 mod reach;
 mod removal;
@@ -27,6 +28,7 @@ const ROWS: &[(MeasureId, Answer)] = &[
     (claims::ROW, claims::answer),
     (definitions::ROW, definitions::answer),
     (documents::ROW, documents::answer),
+    (interface::ROW, interface::answer),
     (removal::ROW, removal::answer),
     (stale::ROW, stale::answer),
 ];
@@ -49,7 +51,8 @@ impl Unit for Names {
     ) -> Result<(), Reason> {
         definitions::note(file, notes)?;
         reach::note(file, notes)?;
-        removal::note(file, notes)
+        removal::note(file, notes)?;
+        interface::note(file, notes)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {

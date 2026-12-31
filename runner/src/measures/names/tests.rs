@@ -90,6 +90,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "unused-code",
         "orphans-of-change",
         "repair-by-removal",
+        "breaking-interface-change",
         "definitions-to-open",
     ] {
         let row = catalog.find(id).unwrap();
@@ -349,6 +350,7 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
 }
 
 mod definitions;
+mod interface;
 mod reach;
 mod removal;
 mod visibility;

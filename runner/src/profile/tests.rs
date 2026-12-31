@@ -61,6 +61,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         outcome,
         crossings: vec![Crossing::Beyond; count],
         test_only: Vec::new(),
+        declared_breaks: Vec::new(),
     }
 }
 
@@ -806,4 +807,39 @@ fn helpers_used_only_by_tests_stand_apart_from_unused_code() {
         entry["test_only"],
         serde_json::json!([{"path":"lib.rs","lines":[1,1],"item":"seed"}])
     );
+}
+
+#[test]
+fn declared_breaks_have_places_but_reveal_no_commit_text() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("breaking-interface-change").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let files = |source: &str| {
+        [("lib.rs".to_owned(), source.to_owned())]
+            .into_iter()
+            .collect()
+    };
+    let case = Case {
+        base: Some(files("pub fn fold(a:i32) {} pub fn same() {}")),
+        files: files("pub fn fold() {} pub fn same() {}"),
+        commits: vec![String::from("feat!: unprinted_message")],
+        ..Case::default()
+    };
+    let answer = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &answer)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    assert_eq!(
+        entry["declared_breaks"],
+        serde_json::json!([{"path":"lib.rs","item":"fold","lines":[1,1]}])
+    );
+    assert!(!data.to_string().contains("unprinted_message"));
 }

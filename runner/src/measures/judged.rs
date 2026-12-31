@@ -14,6 +14,8 @@ pub struct Judged {
     pub outcome: Outcome,
     /// Helpers that tests reach but no product entry point reaches. These are not findings.
     pub test_only: Vec<Place>,
+    /// Incompatible changes explicitly announced by the project.
+    pub declared_breaks: Vec<Place>,
     /// For each entry of `Outcome::Found` whether it is beyond the limit. Empty otherwise.
     pub crossings: Vec<Crossing>,
 }

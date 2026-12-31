@@ -19,6 +19,8 @@ pub struct RowReport {
     pub upper_population: Vec<f64>,
     /// Helpers that tests reach but no product entry point reaches. These are not findings.
     pub test_only: Vec<Place>,
+    /// Incompatible changes explicitly announced by the project.
+    pub declared_breaks: Vec<Place>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
 }
@@ -33,6 +35,7 @@ impl RowReport {
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
             test_only: Vec::new(),
+            declared_breaks: Vec::new(),
         }
     }
 }

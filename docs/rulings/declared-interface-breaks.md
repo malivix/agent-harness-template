@@ -1,0 +1,1 @@
+- declared-interface-breaks: **Proposed.** Compare public declarations at each merge base. A conventional breaking header or final breaking trailer announces the break for the change. A larger major version announces it only for the package with that manifest. Keep announced locations separate from unannounced breaks. Start with a weak estimate on request.

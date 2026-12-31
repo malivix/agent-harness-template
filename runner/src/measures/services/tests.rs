@@ -97,3 +97,4 @@ fn an_invalid_current_declaration_is_not_a_complete_graph() {
     assert!(matches!(got.outcome, Outcome::Unknown { .. }), "{got:?}");
 }
 mod cycles;
+mod slack;

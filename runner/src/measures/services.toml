@@ -39,17 +39,17 @@ lookalike = "requests.get(url, timeout=5), httpx.get(url) with its default of 5 
 proof = "judged"
 
 [time-budget-inversion]
-name = "Time budget inversion **(variant)**"
+name = "Time left after attempts and waits in milliseconds"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
-limit = { kind = "new", over = 0 }
-run = "verify"
+limit = { kind = "new", under = 0 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "literals", "links", "declared", "base"]
-trust = "heuristic: values set at deploy time are unknown, and a link with an unknown part is not judged"
-computes = "For each link with known caller limit, callee limit, attempts and waits compute the slack and print negatives; O(E)."
+facts = ["declared", "base"]
+trust = "heuristic: assumes the declared attempts, timeouts and waits apply at runtime"
+computes = "Subtract all attempt timeouts and waits from the caller allowance for each declared synchronous call. A shared deadline caps the total. Compare the same named pair at each revision."
 threshold = "0 new inverted links"
 unknown_when = "nothing declared; doubtful links"
 fault = "Caller 5 s, callee 3 s with 3 attempts: slack -4"

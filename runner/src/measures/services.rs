@@ -11,6 +11,7 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 mod cycles;
 mod neighbors;
 mod ownership;
+mod slack;
 #[cfg(test)]
 mod tests;
 
@@ -23,11 +24,12 @@ impl Unit for Services {
         UnitName("services")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, neighbors::ROW | cycles::ROW)
+        matches!(row, neighbors::ROW | cycles::ROW | slack::ROW)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[neighbors::ROW], |a| neighbors::answer(view, a));
         out.answer_due(&[cycles::ROW], |a| view.remaining(|v| cycles::answer(v, a)));
+        out.answer_due(&[slack::ROW], |a| view.remaining(|v| slack::answer(v, a)));
         Ok(())
     }
 }

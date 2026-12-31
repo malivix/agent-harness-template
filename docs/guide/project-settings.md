@@ -1301,3 +1301,9 @@ A call waits for a response unless it sets `asynchronous = true`. In the example
 To check table ownership, add `sql_root` to each service that creates or uses tables. Give each a separate directory relative to the project root, such as `sql_root = "db/stock"`. Include both the table definitions and queries in the indexed files. A simple `CREATE TABLE stock.items` in that directory identifies the owner. A query in another service's directory that reads or writes `stock.items` appears at its first use. The check compares unquoted names including the schema. It does not resolve a database search path.
 
 The check reads static `.sql` files. Overlapping directories, missing files, unsupported definitions, uncertain owners and changes to existing directory assignments leave a gap in the report. With no SQL directories on either side, only waiting calls are checked. Neither check connects to a service.
+
+### Time left after retries
+
+The optional report shows the time left in milliseconds for each declared call that waits. Set `deadline_ms` on the calling service. A call such as `{ to = "stock", timeout_ms = 3000, tries = 3, wait_ms = 200 }` allows three attempts including the first and 200 milliseconds of total delay. A caller with 5,000 milliseconds has 4,200 milliseconds too little. The report marks a new call with a shortfall or an existing call whose time left went from zero or positive to negative. If all calls send messages without waiting, this check does not apply.
+
+Use `shared_deadline = true` only if the caller's deadline stops all attempts and delays. The time left then bottoms out at zero. For one attempt the wait defaults to zero. Missing waits for repeated attempts, duplicate synchronous calls to the same destination and unknown destinations leave the comparison open. These values describe settings. They do not measure actual response times.

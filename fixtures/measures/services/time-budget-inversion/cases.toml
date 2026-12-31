@@ -1,0 +1,111 @@
+[rust.fault]
+found = ["harness/declared.toml:1 a->b slack ms = -4000"]
+[rust.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[rust.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=3000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[rust.lookalike]
+found = ["harness/declared.toml:1 a->b slack ms = 4000"]
+[rust.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[rust.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=10000\ncalls=[{to='b',timeout_ms=2000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[rust.beyond]
+found = ["harness/declared.toml:1 a->b slack ms = -1"]
+[rust.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[rust.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=3}]\n[[service]]\nname='b'\n"
+
+[rust.within]
+found = ["harness/declared.toml:1 a->b slack ms = 0"]
+[rust.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[rust.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=2}]\n[[service]]\nname='b'\n"
+
+[python.fault]
+found = ["harness/declared.toml:1 a->b slack ms = -4000"]
+[python.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[python.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=3000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[python.lookalike]
+found = ["harness/declared.toml:1 a->b slack ms = 4000"]
+[python.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[python.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=10000\ncalls=[{to='b',timeout_ms=2000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[python.beyond]
+found = ["harness/declared.toml:1 a->b slack ms = -1"]
+[python.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[python.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=3}]\n[[service]]\nname='b'\n"
+
+[python.within]
+found = ["harness/declared.toml:1 a->b slack ms = 0"]
+[python.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[python.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=2}]\n[[service]]\nname='b'\n"
+
+[go.fault]
+found = ["harness/declared.toml:1 a->b slack ms = -4000"]
+[go.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[go.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=3000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[go.lookalike]
+found = ["harness/declared.toml:1 a->b slack ms = 4000"]
+[go.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[go.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=10000\ncalls=[{to='b',timeout_ms=2000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[go.beyond]
+found = ["harness/declared.toml:1 a->b slack ms = -1"]
+[go.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[go.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=3}]\n[[service]]\nname='b'\n"
+
+[go.within]
+found = ["harness/declared.toml:1 a->b slack ms = 0"]
+[go.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[go.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=2}]\n[[service]]\nname='b'\n"
+
+[typescript.fault]
+found = ["harness/declared.toml:1 a->b slack ms = -4000"]
+[typescript.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[typescript.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=3000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[typescript.lookalike]
+found = ["harness/declared.toml:1 a->b slack ms = 4000"]
+[typescript.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=10000\ncalls=[{to='b',timeout_ms=2000,tries=3,wait_ms=0}]\n[[service]]\nname='b'\n"
+
+[typescript.beyond]
+found = ["harness/declared.toml:1 a->b slack ms = -1"]
+[typescript.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[typescript.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=3}]\n[[service]]\nname='b'\n"
+
+[typescript.within]
+found = ["harness/declared.toml:1 a->b slack ms = 0"]
+[typescript.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2500,tries=2,wait_ms=0}]\n[[service]]\nname='b'\n"
+[typescript.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ndeadline_ms=5000\ncalls=[{to='b',timeout_ms=2499,tries=2,wait_ms=2}]\n[[service]]\nname='b'\n"

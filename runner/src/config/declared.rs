@@ -42,7 +42,7 @@ pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
 pub use service::Service;
-pub use service_call::ServiceCall;
+pub use service_call::{DeadlineMode, ServiceCall};
 pub use state_table::StateTable;
 pub use test_system::TestSystem;
 

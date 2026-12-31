@@ -1,7 +1,7 @@
 //! Check returned identities and dates before comparing either side of the change.
 use super::{MeasureId, Reason};
 use crate::adapters::{Evidence, EvidenceFact, release_day};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub(super) struct Reading<'a> {
     pub(super) value: f64,
@@ -71,70 +71,38 @@ impl<'a> Readings<'a> {
         row: MeasureId,
         items: &[String],
     ) -> Result<Self, Reason> {
-        let wanted: HashSet<_> = items.iter().map(String::as_str).collect();
-        let done = answer.done.get(row.0).map_or(&[][..], Vec::as_slice);
-        let probe = answer.tree.is_empty() && answer.request.is_empty() && done.len() == 1;
-        let mut pending: HashSet<_> = done.iter().map(String::as_str).collect();
         let bad = Reason::UnknownForm;
-        if pending.len() != done.len()
-            || !answer.complete
-            || answer
-                .more_items
-                .get(row.0)
-                .is_some_and(|more| !more.is_empty())
-        {
-            return Err(bad);
-        }
         let stamp = crate::clock::utc_time(crate::clock::now());
         let mut observed = None;
         let mut targets = HashMap::new();
-        let mut result = HashMap::new();
-        for left in answer.left_out_of(row.0) {
-            if left.item == crate::adapters::LeftOut::WHOLE_ROW {
-                return Err(left.reason());
-            }
-            if !wanted.contains(left.item.as_str())
-                || result
-                    .insert(left.item.as_str(), Err(left.reason()))
-                    .is_some()
-            {
-                return Err(bad);
-            }
-        }
-        for fact in answer.facts_of(row.0) {
-            let name = fact.name.as_deref().ok_or(bad)?;
-            let valid = if probe {
-                fact.item == done[0]
-            } else {
-                fact.item == name && pending.remove(name)
-            };
-            if !valid || !wanted.contains(name) {
-                return Err(bad);
-            }
-            let record = Reading::parse(fact)?;
-            if row == super::direct::ROW
-                && release_day(record.observed)? - release_day(record.target)? <= 7
-            {
-                return Err(bad);
-            }
-            if !answer.tree.is_empty() && record.observed != &stamp[..10] {
-                return Err(Reason::ListTooOld);
-            }
-            let (package, _) = name.rsplit_once('@').ok_or(bad)?;
-            if observed
-                .replace(record.observed)
-                .is_some_and(|old| old != record.observed)
-                || targets
-                    .insert(package, record.target)
-                    .is_some_and(|old| old != record.target)
-                || result.insert(name, Ok(record)).is_some()
-            {
-                return Err(bad);
-            }
-        }
-        if (!probe && !pending.is_empty()) || result.len() != wanted.len() {
-            return Err(Reason::ItemLeftOut);
-        }
+        let result = crate::measures::package_records::read(
+            answer,
+            row,
+            items,
+            Reason::ItemLeftOut,
+            |name, fact| {
+                let record = Reading::parse(fact)?;
+                if row == super::direct::ROW
+                    && release_day(record.observed)? - release_day(record.target)? <= 7
+                {
+                    return Err(bad);
+                }
+                if !answer.tree.is_empty() && record.observed != &stamp[..10] {
+                    return Err(Reason::ListTooOld);
+                }
+                let (package, _) = name.rsplit_once('@').ok_or(bad)?;
+                if observed
+                    .replace(record.observed)
+                    .is_some_and(|old| old != record.observed)
+                    || targets
+                        .insert(package, record.target)
+                        .is_some_and(|old| old != record.target)
+                {
+                    return Err(bad);
+                }
+                Ok(record)
+            },
+        )?;
         let records = Self(result, observed);
         records.check_other(answer, row)?;
         Ok(records)

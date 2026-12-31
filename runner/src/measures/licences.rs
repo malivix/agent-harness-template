@@ -4,7 +4,7 @@ use crate::engine::answer::{Finding, Gap, Place, Reason};
 mod scope;
 use crate::engine::facts::{ChangeStatus, SideSet};
 use scope::Scope;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -117,45 +117,16 @@ fn policy(view: &View<'_>, count: usize) -> Result<String, Reason> {
     policy.ok_or(Reason::NothingDeclared)
 }
 
-type Records<'a> = BTreeMap<&'a str, Result<Option<&'a str>, Reason>>;
+type Records<'a> = HashMap<&'a str, Result<Option<&'a str>, Reason>>;
 
 fn read<'a>(view: &View<'a>, policy: &str) -> Result<Records<'a>, Reason> {
     let report = view.evidence(NAME.0)?;
     let bad = Reason::UnknownForm;
-    let done = report.done.get(ROW.0).map_or(&[][..], Vec::as_slice);
-    let probe = report.request.is_empty() && report.tree.is_empty() && done.len() == 1;
-    let mut pending: BTreeSet<_> = done.iter().map(String::as_str).collect();
-    if pending.len() != done.len()
-        || !report.complete
-        || report.more_items.get(ROW.0).is_some_and(|v| !v.is_empty())
-    {
-        return Err(bad);
-    }
-    let mut expected: BTreeSet<_> = super::release_items(view.formats()?, &[])
-        .into_iter()
-        .collect();
-    let mut result = Records::new();
-    for left in report.left_out_of(ROW.0) {
-        if left.item == crate::adapters::LeftOut::WHOLE_ROW {
-            return Err(left.reason());
-        }
-        if !expected.remove(left.item.as_str()) {
-            return Err(bad);
-        }
-        result.insert(&left.item, Err(left.reason()));
-    }
-    for fact in report.facts_of(ROW.0) {
-        let key = fact.name.as_deref().ok_or(bad)?;
-        let item = if probe {
-            fact.item == done[0]
-        } else {
-            fact.item == key && pending.remove(key)
-        };
+    let items = super::release_items(view.formats()?, &[]);
+    super::package_records::read(report, ROW, &items, Reason::NotReported, |_key, fact| {
         let expr = fact.text.as_deref().ok_or(bad)?;
         view.work().draw(1 + expr.len() as u64)?;
-        if !item
-            || !expected.remove(key)
-            || fact.unit.as_deref() != Some(policy)
+        if fact.unit.as_deref() != Some(policy)
             || fact.base.is_some()
             || fact.path.is_some()
             || fact.line.is_some()
@@ -171,12 +142,8 @@ fn read<'a>(view: &View<'a>, policy: &str) -> Result<Records<'a>, Reason> {
             1.0 => Some(expr),
             _ => return Err(bad),
         };
-        result.insert(key, Ok(conflict));
-    }
-    if (!probe && !pending.is_empty()) || !expected.is_empty() {
-        return Err(Reason::NotReported);
-    }
-    Ok(result)
+        Ok(conflict)
+    })
 }
 #[cfg(test)]
 mod tests;

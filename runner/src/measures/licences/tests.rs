@@ -238,3 +238,27 @@ fn licence_gaps_distinguish_unknown_origins_without_repeating_the_url() {
         "{paths}"
     );
 }
+
+#[test]
+fn the_same_version_cannot_be_both_missing_and_reported() {
+    let (case, mut report) = sample();
+    report
+        .left_out
+        .push(LeftOut::new(ROW, PACKAGE, Reason::ItemLeftOut));
+    let judged = answer(&case, &report);
+    assert!(
+        matches!(judged.outcome, Outcome::Unknown { .. }),
+        "{judged:?}"
+    );
+}
+
+#[test]
+fn repeated_package_answers_cannot_count_as_success() {
+    let (case, mut report) = sample();
+    report.facts.push(report.facts[0].clone());
+    let judged = answer(&case, &report);
+    assert!(
+        matches!(judged.outcome, Outcome::Unknown { .. }),
+        "{judged:?}"
+    );
+}

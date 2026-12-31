@@ -41,3 +41,24 @@ fn ordered_records_keep_the_head_first_and_refuse_pending_writes() {
     temp.write("inputs.pending", "pending");
     assert_eq!(read(&temp, &report), Err(Reason::NotRecorded));
 }
+
+#[test]
+fn setup_records_cannot_answer_a_read_request_or_switch_images() {
+    let temp = Fixture::new("setup-identity");
+    let mut report = record();
+    report["producer"] = json!("setup-runs/1");
+    for check in report["checks"].as_array_mut().unwrap() {
+        check["observation"] = json!({"kind":"setup","changes":["changed:config"],"image_sha256":"a".repeat(64),"counts":[1,1]});
+    }
+    let read_setup = |data: &Value| {
+        temp.write("setup.json", &data.to_string());
+        super::inputs::setup(temp.root(), "head", &["a".into(), "b".into()])?
+            .remove("pack")
+            .unwrap()
+    };
+    read_setup(&report).unwrap();
+    report["checks"][0]["observation"]["image_sha256"] = json!("b".repeat(64));
+    assert_eq!(read_setup(&report), Err(Reason::UnclearLink));
+    report["producer"] = json!("build-inputs/1");
+    read(&temp, &report).unwrap_err();
+}

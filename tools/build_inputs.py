@@ -1,14 +1,13 @@
 """Publish project reads or controlled omissions from an isolated builder."""
 
 import hashlib
-import json
-import re
-from dataclasses import asdict, dataclass
+from copy import deepcopy
+from dataclasses import dataclass
 
 if __package__:
-    from .build_reports import check_revisions, require, write_report
+    from .build_reports import _paths, require, step_report, write_report
 else:
-    from build_reports import check_revisions, require, write_report
+    from build_reports import _paths, require, step_report, write_report
 
 
 class Missing(Exception):
@@ -21,24 +20,6 @@ class Step:
     step: str
     settings: list[str]
     observation: dict
-
-
-def _part(text):
-    return text not in (".", "..") and re.fullmatch(
-        r"[a-zA-Z0-9._+][a-zA-Z0-9._+-]*", text
-    )
-
-
-def _paths(files):
-    require(isinstance(files, (list, tuple)))
-    for path in files:
-        require(
-            isinstance(path, str)
-            and len(path) <= 512
-            and all(_part(p) for p in path.split("/"))
-        )
-    require(len(set(files)) <= 8192)
-    return sorted(set(files))
 
 
 def reads(project_inputs):
@@ -87,34 +68,11 @@ def _validate(obs):
 
 
 def _report(head, bases, build):
-    check_revisions(head, bases)
-    ids = set()
-    checks = []
-    for item in build():
-        require(item.revision in [head, *bases])
-        key = (item.step, item.revision)
-        require(key not in ids and len(ids) < 40960)
-        ids.add(key)
-        require(len(item.step) <= 128 and _part(item.step))
-        require(
-            isinstance(item.settings, list)
-            and item.settings
-            and all(isinstance(s, str) and s.strip() for s in item.settings)
-        )
+    def unpack(item):
         _validate(item.observation)
-        row = asdict(item)
-        settings = json.dumps(row.pop("settings"), separators=(",", ":")).encode()
-        row["settings_sha256"] = hashlib.sha256(settings).hexdigest()
-        checks.append(row)
-    require(checks)
-    return {
-        "format": 1,
-        "producer": "build-inputs/1",
-        "complete": True,
-        "head": head,
-        "bases": sorted(bases),
-        "checks": checks,
-    }
+        return deepcopy(item.observation)
+
+    return step_report(head, bases, build, "build-inputs/1", unpack)
 
 
 def export(folder, head, bases, build):

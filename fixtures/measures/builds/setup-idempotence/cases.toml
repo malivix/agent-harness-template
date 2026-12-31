@@ -1,0 +1,15 @@
+[any.fault]
+items = ["install"]
+found = ["install:changed:settings.txt = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[setup]]\nstep='install'\nallow_restarts=['worker']\n"
+[any.fault.files]
+"example/setup.json" = '{"format":1,"producer":"setup-runs/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"install","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"setup","image_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","counts":[1,1],"changes":["changed:settings.txt","restart:worker"]}},{"revision":"base","step":"install","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"setup","image_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","counts":[1,1],"changes":["restart:worker"]}}]}'
+
+[any.lookalike]
+items = ["install"]
+found = []
+[any.lookalike.both]
+"harness/declared.toml" = "[[setup]]\nstep='install'\nallow_restarts=['worker']\n"
+[any.lookalike.files]
+"example/setup.json" = '{"format":1,"producer":"setup-runs/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"install","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"setup","image_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","counts":[1,1],"changes":["restart:worker"]}},{"revision":"base","step":"install","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"setup","image_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","counts":[1,1],"changes":["restart:worker"]}}]}'

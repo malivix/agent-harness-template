@@ -54,7 +54,10 @@ impl<'a> Scopes<'a> {
                 |own| {
                     if matches!(
                         row.id.0,
-                        "builds-per-target" | "reproducible-build" | "undeclared-build-inputs"
+                        "builds-per-target"
+                            | "reproducible-build"
+                            | "undeclared-build-inputs"
+                            | "setup-idempotence"
                     ) {
                         let count = self
                             .parts

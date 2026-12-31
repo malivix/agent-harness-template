@@ -9,13 +9,15 @@ const RULE: &str = "[[build_input]]\nstep='pack'\ninputs=['src/app']\n";
 fn reads(inputs: &[&str]) -> Value {
     json!({"kind":"reads","used":inputs})
 }
-fn evaluate(policy: &str, head: Value, base: Value) -> Judged {
+pub(super) fn trial(
+    (id, step, unit): (&str, &str, &str),
+    policy: &str,
+    change: &str,
+    head: Value,
+    base: Value,
+) -> Judged {
     let case = Case {
-        files: [(
-            "harness/declared.toml".into(),
-            "[[build_input]]\nstep='pack'\ninputs=['version.txt']".into(),
-        )]
-        .into(),
+        files: [("harness/declared.toml".into(), change.into())].into(),
         base: Some([("harness/declared.toml".into(), policy.into())].into()),
         ..Case::default()
     };
@@ -26,12 +28,12 @@ fn evaluate(policy: &str, head: Value, base: Value) -> Judged {
         ..Request::default()
     };
     let mut report = Evidence::begin(&req, "artifacts", "1");
-    report.done.insert(ID.into(), vec!["pack".into()]);
+    report.done.insert(id.into(), vec![step.into()]);
     report.facts.push(EvidenceFact {
-        row: ID.into(),
-        item: "pack".into(),
-        name: Some("pack".into()),
-        unit: Some("inputs".into()),
+        row: id.into(),
+        item: step.into(),
+        name: Some(step.into()),
+        unit: Some(unit.into()),
         value: 1.,
         base: None,
         text: Some(Value::Array(vec![head, base]).to_string()),
@@ -41,7 +43,7 @@ fn evaluate(policy: &str, head: Value, base: Value) -> Judged {
     });
     let catalog = Catalog::load().unwrap();
     case.judge(
-        catalog.find(ID).unwrap(),
+        catalog.find(id).unwrap(),
         &super::UNIT,
         Beside {
             evidence: Some(&report),
@@ -49,6 +51,16 @@ fn evaluate(policy: &str, head: Value, base: Value) -> Judged {
         },
     )
     .unwrap()
+}
+
+fn evaluate(policy: &str, head: Value, base: Value) -> Judged {
+    trial(
+        (ID, "pack", "inputs"),
+        policy,
+        "[[build_input]]\nstep='pack'\ninputs=['version.txt']",
+        head,
+        base,
+    )
 }
 
 #[test]

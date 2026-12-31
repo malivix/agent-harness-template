@@ -11,12 +11,6 @@ impl Declared {
     /// holds for a place that the change names itself.
     pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
-        let is_for_all = |row: &str| {
-            let mut limits = bases.iter().flat_map(|base| &base.limits);
-            limits.any(|limit| limit.row == row && limit.place == "*")
-        };
-        let mut own_limits = self.limits;
-        own_limits.retain(|limit| !is_for_all(&limit.row));
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
@@ -69,12 +63,13 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            setups: shared_entries(bases, |d| &d.setups),
             build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),
             reproducible: shared_entries(bases, |d| &d.reproducible),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
-                own_limits,
+                local_limits(self.limits, bases),
                 bases,
                 |of| &of.limits,
                 |one| [&one.row, &one.place],
@@ -92,6 +87,19 @@ impl Declared {
             allowed: in_each(bases, |of| &of.allowed),
         }
     }
+}
+
+fn local_limits(
+    limits: Vec<super::DeclaredLimit>,
+    bases: &[Declared],
+) -> Vec<super::DeclaredLimit> {
+    let is_for_all = |row: &str| {
+        let mut prior = bases.iter().flat_map(|base| &base.limits);
+        prior.any(|limit| limit.row == row && limit.place == "*")
+    };
+    let mut own_limits = limits;
+    own_limits.retain(|limit| !is_for_all(&limit.row));
+    own_limits
 }
 
 fn targets(head: Vec<super::BuildTarget>, bases: &[Declared]) -> Vec<super::BuildTarget> {

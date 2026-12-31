@@ -141,6 +141,13 @@ impl Adapter for Builds {
             super::inputs::encode,
             &mut answer,
         );
+        respond(
+            request,
+            "setup-idempotence",
+            super::inputs::setup,
+            super::inputs::encode,
+            &mut answer,
+        );
         Ok(answer)
     }
 }

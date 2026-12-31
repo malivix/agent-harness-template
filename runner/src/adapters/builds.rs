@@ -155,6 +155,33 @@ fn published<T: serde::de::DeserializeOwned>(root: &Path, stem: &str) -> Result<
     Ok(data)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckReport<T> {
+    format: u32,
+    producer: String,
+    complete: bool,
+    head: String,
+    bases: Vec<String>,
+    checks: Vec<T>,
+}
+
+fn checked<'a, T: serde::de::DeserializeOwned>(
+    root: &Path,
+    stem: &str,
+    producer: &str,
+    head: &str,
+    bases: &'a [String],
+) -> Result<(BTreeSet<&'a str>, Vec<T>), Reason> {
+    let report: CheckReport<T> = published(root, stem)?;
+    let prior = revisions(head, bases, &report.head, &report.bases)?;
+    supported(report.format, &report.producer, producer)?;
+    if !report.complete || !(1..=40_960).contains(&report.checks.len()) {
+        return Err(BAD);
+    }
+    Ok((prior, report.checks))
+}
+
 fn supported(format: u32, producer: &str, wanted: &str) -> Result<(), Reason> {
     if format == 1 && producer == wanted {
         Ok(())

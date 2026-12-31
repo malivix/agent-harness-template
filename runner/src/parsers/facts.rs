@@ -122,8 +122,12 @@ fn result_with(
         let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
         done += if evidence.adapter == "builds" {
             let count = checked_builds(name, items, evidence, &mut output.unread, start);
-            if name == "reproducible-build" {
-                distinguish_repeat_gaps(&mut output.unread[start..]);
+            if let Some(label) = match name {
+                "reproducible-build" => Some("repeat build"),
+                "setup-idempotence" => Some("setup"),
+                _ => None,
+            } {
+                distinguish_build_gaps(label, &mut output.unread[start..]);
             }
             count
         } else {
@@ -140,11 +144,10 @@ fn result_with(
 
 // A package can lack both a size and a repeat comparison. Keep the two
 // missing results distinct when gaps are deduplicated across measures.
-fn distinguish_repeat_gaps(gaps: &mut [Gap]) {
+fn distinguish_build_gaps(label: &str, gaps: &mut [Gap]) {
     for gap in gaps {
         if !gap.path.as_os_str().is_empty() {
-            gap.path =
-                std::path::PathBuf::from(format!("repeat build: {}", gap.path.display())).into();
+            gap.path = std::path::PathBuf::from(format!("{label}: {}", gap.path.display())).into();
         }
     }
 }

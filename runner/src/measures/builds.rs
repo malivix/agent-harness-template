@@ -18,14 +18,19 @@ impl Unit for Builds {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, SIZE | SCRIPT | REPEAT | inputs::ROW | targets::ROW)
+        matches!(
+            row,
+            SIZE | SCRIPT | REPEAT | inputs::SETUP | inputs::ROW | targets::ROW
+        )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[targets::ROW], |out| targets::measure(view, out));
         for row in [SIZE, SCRIPT, REPEAT] {
             out.answer_due(&[row], |out| measure(row, view, out));
         }
-        out.answer_due(&[inputs::ROW], |out| inputs::measure(view, out));
+        for row in [inputs::ROW, inputs::SETUP] {
+            out.answer_due(&[row], |out| inputs::measure(row, view, out));
+        }
         Ok(())
     }
 }
@@ -270,3 +275,5 @@ mod tests;
 pub(crate) use targets::target_items;
 #[cfg(test)]
 mod inputs_tests;
+#[cfg(test)]
+mod setup_tests;

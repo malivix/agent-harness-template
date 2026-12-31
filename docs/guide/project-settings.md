@@ -745,3 +745,40 @@ Pass full commit IDs for the clean checkout and its best merge bases as `head` a
 When complete reads are unavailable, use `omissions(candidates, build)` from the same helper in place of `reads(files)`. Give it project paths and a function that builds a fresh disposable copy of that revision on every call. A call with `None` builds the complete tree. A call with a path omits only that file. Return the complete normalized output as nonempty bytes, including member names for archives. If a failed build unambiguously identifies the removed file, raise `Missing(path)` from the helper. Let other errors stop the export. The helper repeats every build including the baseline and rejects inconsistent results.
 
 Run `harness verify builds measures` in the clean checkout. It reads `inputs.json` without executing the build. Complete records can reveal an undeclared read or a declared file that went unused in this run. Omission trials can show a changed build, but cannot establish that a file was never read. The report keeps that gap visible. It compares each step and file with earlier results gathered the same way. A problem already present at any base stays in the profile.
+
+## Check whether setup changes anything the second time
+
+Name each setup in `harness/declared.toml`. List only the restarts you expect on every run. Use distinct names in sorted order. The runner uses the declaration that every best merge base agrees on. A new exemption in the change cannot silence its own warning.
+
+```toml
+[[setup]]
+step = "prepare"
+allow_restarts = ["worker"]
+```
+
+Use trusted copies of [the setup helper](../../tools/setup_runs.py) and [the writer](../../tools/build_reports.py) outside the checkout with Python 3.11 or newer and Git. The build service must supply a fresh, isolated instance for each job and reuse that instance for both passes. Run the same setup with the same settings on each pass. Raise an error on failure, incomplete output or a change outside the supported scope.
+
+```python
+from setup_runs import Job, Snapshot, export, file
+
+def jobs():
+    for revision in dict.fromkeys([head, *bases]):
+        with fresh_instance(image_sha256, revision) as instance:
+            def run(instance=instance):
+                restarts = instance.apply_setup()
+                files = {
+                    path: file(contents, mode)
+                    for path, contents, mode in instance.regular_files()
+                }
+                return Snapshot(files, restarts)
+
+            yield Job(revision, "prepare", settings, image_sha256, run)
+
+export(builds, head, bases, jobs)
+```
+
+In this example the service implements `fresh_instance`, `apply_setup` and `regular_files`. Return a complete snapshot of the managed regular files after each successful pass. Each file has a relative path, contents as bytes and an integer mode. Return distinct restart names for that pass. Keep the scope fixed across revisions. Use the same naming rules as for build inputs. The comparison covers file additions, removals, content, executable bits and reported restarts. It cannot verify service state, ownership or other permission bits. An allowed restart never hides a file change.
+
+Pass the starting image's lowercase SHA-256 digest and an ordered list of settings covering the environment, scope and setup options. Supply the full commit ID of the clean checkout and the list of full best merge base IDs. Use its existing `$(git rev-parse --absolute-git-dir)/harness/builds` directory as `builds`. The helper compares numbered temporary files containing digests and executable bits. It publishes only the changes and comparison metadata. If the job stops early, `setup.pending` blocks the previous report.
+
+Run `harness verify builds measures` in the clean checkout. It reads `setup.json` without executing setup. Each warning names the job, action and item and shows the number of unapproved changes on the second pass. Earlier changes stay in the profile. A missing result or a different starting image or settings leaves that comparison open.

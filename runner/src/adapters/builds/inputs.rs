@@ -1,20 +1,7 @@
-//! Trusted, revision-bound records of complete project reads or controlled omissions.
-use super::{
-    BAD, BTreeMap, Deserialize, EvidenceFact, Path, Reason, Records, digest, grouped, published,
-    revisions, supported,
-};
+//! Revision-bound observations of project inputs and repeated setup.
+use super::{BAD, BTreeMap, Deserialize, EvidenceFact, Path, Reason, Records, digest, grouped};
 use crate::config::declared::BuildInput;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Report {
-    format: u32,
-    producer: String,
-    complete: bool,
-    head: String,
-    bases: Vec<String>,
-    checks: Vec<Check>,
-}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Check {
@@ -27,6 +14,11 @@ struct Check {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Observation {
+    Setup {
+        image_sha256: String,
+        counts: [usize; 2],
+        changes: Vec<String>,
+    },
     Reads {
         used: Vec<String>,
     },
@@ -37,16 +29,39 @@ pub(crate) enum Observation {
 }
 
 impl Observation {
-    pub(crate) fn used(&self) -> &[String] {
+    pub(crate) fn items(&self) -> &[String] {
         match self {
+            Self::Setup { changes, .. } => changes,
             Self::Reads { used } | Self::Omission { used, .. } => used,
         }
     }
-    pub(crate) fn valid(&self) -> bool {
-        if !BuildInput::paths(self.used()) {
+    pub(crate) fn compatible(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Setup {
+                    image_sha256: a, ..
+                },
+                Self::Setup {
+                    image_sha256: b, ..
+                },
+            ) => a == b,
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+    pub(crate) fn valid(&self, unit: &str) -> bool {
+        if let Self::Setup {
+            image_sha256,
+            counts,
+            changes,
+        } = self
+        {
+            return unit == "setup" && digest(image_sha256) && valid_changes(*counts, changes);
+        }
+        if unit != "inputs" || !BuildInput::paths(self.items()) {
             return false;
         }
         match self {
+            Self::Setup { .. } => false,
             Self::Reads { .. } => true,
             Self::Omission { used, unchanged } => {
                 (1..=8192).contains(&(used.len() + unchanged.len()))
@@ -57,7 +72,54 @@ impl Observation {
     }
 }
 
+fn valid_changes([first, second]: [usize; 2], changes: &[String]) -> bool {
+    if first > 8192
+        || second > 8192
+        || changes.len() > 8192
+        || changes.windows(2).any(|p| p[0] >= p[1])
+    {
+        return false;
+    }
+    let mut names = std::collections::BTreeSet::new();
+    let mut before = std::collections::BTreeSet::new();
+    let mut after = std::collections::BTreeSet::new();
+    let (mut added, mut removed, mut changed) = (0, 0, 0);
+    for key in changes {
+        let Some((action, name)) = key.split_once(':') else {
+            return false;
+        };
+        match action {
+            "restart" if BuildInput::valid_step(name) => continue,
+            "added" => added += 1,
+            "removed" => removed += 1,
+            "changed" => changed += 1,
+            _ => return false,
+        }
+        if action != "added" {
+            before.insert(name);
+        }
+        if action != "removed" {
+            after.insert(name);
+        }
+        if !BuildInput::path(name) || !names.insert(name) {
+            return false;
+        }
+    }
+    let consistent = |files: &std::collections::BTreeSet<&str>| {
+        files.iter().all(|path| {
+            path.match_indices('/')
+                .all(|(index, _)| !files.contains(&path[..index]))
+        })
+    };
+    consistent(&before)
+        && consistent(&after)
+        && first + added == second + removed
+        && changed + removed <= first
+        && first + added <= 8192
+}
+
 fn compare(
+    unit: &str,
     head: &str,
     bases: &[String],
     records: &BTreeMap<String, Check>,
@@ -70,12 +132,11 @@ fn compare(
     for id in std::iter::once(head).chain(bases.iter().map(String::as_str)) {
         let check = records.get(id).ok_or(Reason::NoBaseReport)?;
         if check.settings_sha256 != current.settings_sha256
-            || std::mem::discriminant(&check.observation)
-                != std::mem::discriminant(&current.observation)
+            || !check.observation.compatible(&current.observation)
         {
             return Err(Reason::UnclearLink);
         }
-        if !check.observation.valid() {
+        if !check.observation.valid(unit) {
             return Err(BAD);
         }
         observations.push(&check.observation);
@@ -84,18 +145,25 @@ fn compare(
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records<String>, Reason> {
-    let report: Report = published(root, "inputs")?;
-    let prior = revisions(head, bases, &report.head, &report.bases)?;
-    supported(report.format, &report.producer, "build-inputs/1")?;
-    if !report.complete || !(1..=40_960).contains(&report.checks.len()) {
-        return Err(BAD);
-    }
+    read(root, head, bases, "inputs", "build-inputs/1")
+}
+pub(super) fn setup(root: &Path, head: &str, bases: &[String]) -> Result<Records<String>, Reason> {
+    read(root, head, bases, "setup", "setup-runs/1")
+}
+fn read(
+    root: &Path,
+    head: &str,
+    bases: &[String],
+    unit: &str,
+    producer: &str,
+) -> Result<Records<String>, Reason> {
+    let (prior, checks) = super::checked::<Check>(root, unit, producer, head, bases)?;
     grouped(
         head,
         &prior,
-        report.checks,
+        checks,
         |c| (&c.revision, &c.step),
-        |checks| compare(head, bases, checks),
+        |checks| compare(unit, head, bases, checks),
     )
 }
 pub(super) fn encode<T: AsRef<str>>(
@@ -113,7 +181,14 @@ pub(super) fn encode<T: AsRef<str>>(
         item: item.into(),
         name: Some(name.into()),
         value: 1.,
-        unit: Some("inputs".into()),
+        unit: Some(
+            if row == "setup-idempotence" {
+                "setup"
+            } else {
+                "inputs"
+            }
+            .into(),
+        ),
         text: Some(text.into()),
         base: None,
         path: None,

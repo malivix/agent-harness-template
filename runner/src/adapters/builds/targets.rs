@@ -1,17 +1,6 @@
 //! Read per-target compiler receipts from a trusted build service.
-use super::{BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes, published, revisions};
+use super::{BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes};
 use crate::config::declared::BuildTarget;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Report {
-    format: u32,
-    producer: String,
-    complete: bool,
-    head: String,
-    bases: Vec<String>,
-    checks: Vec<Check>,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,14 +70,9 @@ fn compare(
 }
 
 pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
-    let report: Report = published(root, "targets")?;
-    let prior = revisions(head, bases, &report.head, &report.bases)?;
-    super::supported(report.format, &report.producer, "target-builds/1")?;
-    if !report.complete || !(1..=40_960).contains(&report.checks.len()) {
-        return Err(BAD);
-    }
+    let (prior, checks) = super::checked::<Check>(root, "targets", "target-builds/1", head, bases)?;
     let mut items = BTreeMap::new();
-    for check in report.checks {
+    for check in checks {
         if check.revision != head && !prior.contains(check.revision.as_str()) {
             return Err(Reason::OtherTree);
         }
@@ -100,7 +84,7 @@ pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records,
     }
     Ok(items
         .into_iter()
-        .map(|(key, checks)| (key, compare(head, bases, &checks)))
+        .map(|(key, group)| (key, compare(head, bases, &group)))
         .collect())
 }
 

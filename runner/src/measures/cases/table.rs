@@ -148,11 +148,11 @@ impl Matrix {
         (&self.site.path, self.line, self.site.owner)
     }
 
-    fn place(&self, project: &Project, shared: bool) -> Place {
+    fn place(&self, project: &Project, at_location: usize) -> Place {
         let place = Place::lines(&self.site.path, LineRange::one(self.line));
         let name = |id| project.name(id);
         let owner = self.site.owner.map(name);
-        if !shared {
+        if at_location == 1 {
             return match owner {
                 Some(owner) => place.named(owner),
                 None => place,
@@ -309,7 +309,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             });
         }
         out.looked(ROW, 1);
-        let place = now.place(view.head(), locations[&now.location()] > 1);
+        let place = now.place(view.head(), locations[&now.location()]);
         out.newly_missing(ROW, &place, count);
         out.explain(
             ROW,

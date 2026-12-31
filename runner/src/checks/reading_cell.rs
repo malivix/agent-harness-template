@@ -15,6 +15,7 @@ use crate::formats::{self, FormatKind, Formats};
 use crate::git::{self, FilesTree};
 use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
 use crate::store::{Store, StoreMode};
+use crate::verify::plan::Tier;
 
 /// The size of the store above which old tables are dropped. A year of 5,000 commits takes about
 /// 5 MB.
@@ -91,9 +92,9 @@ impl ReadingCell {
 
     /// Select the rows due in the report and its output folder.
     #[must_use]
-    pub(crate) fn for_report(self, includes_scheduled: bool, run_dir: &Path) -> Self {
+    pub(crate) fn for_report(self, tier: Tier, run_dir: &Path) -> Self {
         Self {
-            includes_scheduled,
+            includes_scheduled: tier == Tier::Scheduled,
             run_dir: Some(run_dir.to_path_buf()),
             ..self
         }

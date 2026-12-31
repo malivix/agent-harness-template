@@ -62,13 +62,15 @@ pub(super) fn cell(
         && options.selection == super::Selection::Tier
         && options.names_steps()
         && options.filter.iter().any(|id| id == super::one::MEASURES);
-    let scheduled = options.tier == Tier::Scheduled;
-    let cell = ReadingCell::of_run(root, adapters).for_report(scheduled || extra, run_dir);
-    let cell = if scheduled && options.passes == super::Passes::Reuse && !options.ci {
-        cell.with_store()
-    } else {
-        cell
-    };
+    let report_tier = if extra { Tier::Scheduled } else { options.tier };
+    let cell = ReadingCell::of_run(root, adapters).for_report(report_tier, run_dir);
+    let cell =
+        if options.tier == Tier::Scheduled && options.passes == super::Passes::Reuse && !options.ci
+        {
+            cell.with_store()
+        } else {
+            cell
+        };
     if options.staged || options.partial() || !root.join(".git").exists() {
         return cell;
     }

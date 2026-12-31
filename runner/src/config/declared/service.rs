@@ -21,6 +21,10 @@ pub struct Service {
     pub retry_budget: Option<u64>,
     /// The promised share of answered calls, below 1.
     pub availability: Option<f64>,
+    /// Number of replicas of this dependency. One when absent.
+    pub replicas: Option<u32>,
+    /// Whether failures of different replicas are independent.
+    pub independent_replicas: Option<bool>,
     /// The services that it calls.
     #[serde(default)]
     pub calls: Vec<ServiceCall>,

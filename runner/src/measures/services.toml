@@ -60,14 +60,14 @@ proof = "smoke"
 name = "Availability bound from hard dependencies"
 area = "Services and API"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "project"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared", "formats", "links"]
-trust = "approximate: assumes independence and declared numbers; hard or optional must be declared"
-computes = "Union of distinct hard dependencies reachable from an entry, product of declared availabilities with replicas; O(V+E)."
+facts = ["declared", "base"]
+trust = "approximate: assumes independent services and declared availability. Multiple replicas require a failure model"
+computes = "Multiply the entry availability by that of each distinct required dependency, allowing for replicas. Compare with the declared target."
 threshold = "A_max >= SLO; otherwise ask when a new hard dependency appears"
 unknown_when = "nothing declared; doubtful links"
 fault = "SLO 99.9 % with two hard services at 99.9 %: 99.8 %"

@@ -1317,3 +1317,21 @@ Use `tries` for the total attempts or `retries` for additional attempts. If both
 A destination may set `retry_budget` to cap additional attempts across all its callers for one starting request. This cap leaves the first attempt for every invocation intact, including invocations caused by earlier retries. When several paths reach one service, the report adds their calls before dividing by the total without retries. It compares the ratio with the same pair at each earlier revision.
 
 The calculation assumes every listed call happens, including optional calls and messages. A reachable cycle, unknown attempt count or excessive product leaves that part of the result open. The numbers describe a possible load under the declared settings. They do not measure traffic.
+
+### Availability of a request
+
+Set `entry = true` on a starting service. Its `availability` is the promised share of requests it answers on its own. Set `availability` on each required dependency too, using a fraction strictly between zero and one. For a service with more than one replica, declare `replicas` and set `independent_replicas` to true for independent failures or false for shared failures. The entry share already covers the entry's replicas.
+
+To give the starting service a target, add a limit to `harness/declared.toml`.
+
+```toml
+[[limit]]
+row = "availability-bound"
+place = "orders"
+unit = "share"
+value = 0.999
+```
+
+The optional report multiplies the entry share by the share for every distinct required dependency, assuming services fail independently. Two services at 99.9% each give about 99.8% together. Multiple paths to the same database count once. An optional path adds nothing. With independent replicas, the dependency works if at least one replica works.
+
+A named target takes precedence over `*` in the same revision. The comparison keeps earlier requirements. A removed entry with a target leaves a gap. Rounding near the target can leave a comparison undecided. Without a target, a newly required dependency prompts a question. The estimate describes the model and does not measure uptime.

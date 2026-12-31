@@ -8,6 +8,7 @@ use crate::engine::{
 };
 use std::{collections::HashMap, path::Path, sync::Arc};
 
+mod availability;
 mod cycles;
 mod neighbors;
 mod ownership;
@@ -28,7 +29,7 @@ impl Unit for Services {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            neighbors::ROW | cycles::ROW | slack::ROW | retries::ROW
+            neighbors::ROW | cycles::ROW | slack::ROW | retries::ROW | availability::ROW
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -37,6 +38,9 @@ impl Unit for Services {
         out.answer_due(&[slack::ROW], |a| view.remaining(|v| slack::answer(v, a)));
         out.answer_due(&[retries::ROW], |a| {
             view.remaining(|v| retries::answer(v, a))
+        });
+        out.answer_due(&[availability::ROW], |a| {
+            view.remaining(|v| availability::answer(v, a))
         });
         Ok(())
     }

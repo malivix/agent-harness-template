@@ -171,7 +171,7 @@ fn judge_items(
 fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
     let mut criterion = row.text.limit.clone();
     criterion.under = Some(minimum);
-    if row.id.0 == "slsa-level" {
+    if row.id.0 == "slsa-level" || criterion.kind == super::LimitKind::Declared {
         criterion.kind = super::LimitKind::Fixed;
     }
     criterion

@@ -1,0 +1,1 @@
+- new-value-output: **Proposed.** Give the lists that can miss a new value one source file’s byte allowance for their combined findings and fallbacks. Count the path and name before copying them. Report an unknown answer when too many types or places match. An unread settings file, contract or SQL file also leaves the answer open. Exclude generated and vendored lists.

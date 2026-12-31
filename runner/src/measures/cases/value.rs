@@ -4,7 +4,9 @@ use super::{
     Answers, BaseMatch, Choices, Finding, Gap, Key, LineRange, MeasureId, NameId, PathClass, Place,
     Project, Reason, UNIT_NAME, View, Work, syntax,
 };
-use crate::formats::ContractKind;
+use crate::engine::Limits;
+use crate::engine::facts::SideSet;
+use crate::formats::{ContractKind, FormatKind};
 pub(super) use lists::read as lists;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -96,9 +98,24 @@ struct Search<'a, 'b, 'c> {
     head: &'a Project,
     work: &'b Work,
     out: &'b mut Answers<'c>,
+    remaining: usize,
 }
 
-impl Search<'_, '_, '_> {
+// Budget one file of output across all readers. Allow for the fixed fields
+// of a profile entry, plus the escaped path and two copies of the type name.
+const ENTRY_BYTES: usize = 1024;
+
+impl<'a> Search<'a, '_, '_> {
+    fn reserve(&mut self, path: &Path, ty: &str) -> Result<(), Reason> {
+        let bytes = path
+            .as_os_str()
+            .len()
+            .saturating_add(ty.len().saturating_mul(2));
+        let cost = ENTRY_BYTES.saturating_add(bytes.saturating_mul(6));
+        self.remaining = self.remaining.checked_sub(cost).ok_or(Reason::TooLarge)?;
+        Ok(())
+    }
+
     fn site<'s>(
         &mut self,
         path: &std::sync::Arc<Path>,
@@ -114,6 +131,10 @@ impl Search<'_, '_, '_> {
             };
             self.work.draw(members.len() as u64)?;
             for member in members {
+                if seen.len() >= Limits::FILE_BYTES / ENTRY_BYTES && !seen.contains_key(&member.key)
+                {
+                    return Err(Reason::TooLarge);
+                }
                 let hits = seen.entry(member.key).or_default();
                 if member.added {
                     hits.new.insert(member.name);
@@ -132,6 +153,7 @@ impl Search<'_, '_, '_> {
                 continue;
             }
             let ty = self.head.name(key.1);
+            self.reserve(path, ty)?;
             let place = Place::lines(path, LineRange::one(line)).named(ty);
             if fallback.is_some() {
                 self.out.covered_by_default(ROW, place);
@@ -186,8 +208,45 @@ impl Search<'_, '_, '_> {
         Ok(())
     }
 
+    fn paths(&mut self, formats: &crate::formats::Formats) -> Result<HashSet<&'a Path>, Reason> {
+        self.work.draw(formats.gaps.len() as u64)?;
+        let gaps: HashMap<_, _> = formats.gaps.iter().map(|g| (g.path.as_ref(), g)).collect();
+        let mut paths = HashSet::new();
+        for (id, file) in self.head.sources().numbered() {
+            self.work.draw(1)?;
+            if !file.side.has(SideSet::HEAD) || !file.class.may_get_finding() || file.look.is_link()
+            {
+                continue;
+            }
+            let kind = FormatKind::of(&file.path);
+            if !matches!(
+                kind,
+                Some(
+                    FormatKind::Contract
+                        | FormatKind::Setting
+                        | FormatKind::Sql
+                        | FormatKind::Document
+                )
+            ) {
+                continue;
+            }
+            if let Some(&gap) = gaps.get(file.path.as_ref()) {
+                // Coverage already includes unread documents.
+                if kind != Some(FormatKind::Document) {
+                    self.out.unknown(ROW, gap.clone());
+                }
+            } else {
+                paths.insert(file.path.as_ref());
+                self.out.inspected(ROW, SideSet::HEAD, id);
+            }
+        }
+        Ok(paths)
+    }
+
     fn formats(&mut self, formats: &crate::formats::Formats) -> Result<(), Reason> {
-        for contract in &formats.contracts {
+        let paths = self.paths(formats)?;
+        let eligible = |path: &Path| paths.contains(path);
+        for contract in formats.contracts.iter().filter(|c| eligible(&c.path)) {
             for ty in &contract.types {
                 self.work.draw(1 + ty.fields.len() as u64)?;
                 // Protocol Buffers keeps the integer tag as the written type of an
@@ -205,7 +264,7 @@ impl Search<'_, '_, '_> {
                 self.site(&contract.path, ty.line, members, None)?;
             }
         }
-        for statement in &formats.statements {
+        for statement in formats.statements.iter().filter(|f| eligible(&f.path)) {
             self.work.draw(statement.text.len() as u64)?;
             match crate::formats::membership(&statement.text) {
                 Ok(groups) => {
@@ -221,7 +280,7 @@ impl Search<'_, '_, '_> {
                 Err(why) => self.out.unknown(ROW, Gap::file(&statement.path, why)),
             }
         }
-        for file in &formats.settings {
+        for file in formats.settings.iter().filter(|f| eligible(&f.path)) {
             let group = |e: &crate::formats::SettingEntry| {
                 e.name
                     .rsplit_once('.')
@@ -243,7 +302,7 @@ impl Search<'_, '_, '_> {
                 }
             }
         }
-        for doc in &formats.documents {
+        for doc in formats.documents.iter().filter(|f| eligible(&f.path)) {
             for para in &doc.paragraphs {
                 self.work.draw(para.text.len() as u64)?;
                 for sentence in para
@@ -275,6 +334,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         head,
         work,
         out,
+        remaining: Limits::FILE_BYTES,
     };
     search.code()?;
     search.formats(view.formats()?)

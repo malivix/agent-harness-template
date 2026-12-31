@@ -207,3 +207,49 @@ fn contracts_can_restrict_a_new_member_without_using_a_sql_constraint() {
     let text = r#"{"type": "object", "properties": {"queued":{"type":"number"},"started":{"type":"number"}}}"#;
     clear(&run(BEFORE, AFTER, "event.schema.json", text, text));
 }
+
+#[test]
+fn shared_spellings_cannot_expand_into_unbounded_findings_or_defaults() {
+    let aliases = |declaration: &str| {
+        (0..96)
+            .map(|n| declaration.replace("Phase", &format!("Phase{n}")))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    for text in [
+        "const listN = ['queued','started'];",
+        "function fN(p: Phase0) { switch(p) {case 'queued': case 'started': return 2; default: return 3;} }",
+    ] {
+        let listing = (0..96)
+            .map(|n| text.replace('N', &n.to_string()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let answer = run(
+            &aliases(BEFORE),
+            &aliases(AFTER),
+            "list.ts",
+            &listing,
+            &listing,
+        );
+        assert!(matches!(answer.outcome, Outcome::Unknown { ref why, .. }
+            if why.contains(&crate::engine::answer::Reason::TooLarge)));
+        assert!(answer.covered_by_default.len() < 96 * 96);
+    }
+}
+
+#[test]
+fn broken_settings_do_not_prove_that_all_lists_include_a_new_member() {
+    let broken = r#"{"allowed":["queued","started""#;
+    let answer = run(BEFORE, AFTER, "config.json", broken, broken);
+    assert!(
+        matches!(answer.outcome, Outcome::Unknown { .. }),
+        "{answer:?}"
+    );
+}
+
+#[test]
+fn vendored_settings_neither_create_findings_nor_hide_missing_input() {
+    for text in [r#"{"allowed":["queued","started"]}"#, "{"] {
+        clear(&run(BEFORE, AFTER, "vendor/config.json", text, text));
+    }
+}

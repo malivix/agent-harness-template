@@ -152,6 +152,9 @@ report_only = true
         // Open edits count, and their commit has the same files.
         write(&root, "src/a.py", "def one():\n    return 3\n");
         write(&root, "src/new.py", "def two():\n    return 2\n");
+        // FilesTree treats writes in the last 10 ms as possible edits during the run.
+        // Let both edits age past that margin, as in the FilesTree tests.
+        std::thread::sleep(std::time::Duration::from_millis(30));
         assert_eq!(verify(&root, &[]).0, Some(0));
         let open = last(&root);
         assert_ne!(open["tree"], first["tree"]);

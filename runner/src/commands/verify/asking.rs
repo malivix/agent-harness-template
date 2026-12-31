@@ -50,6 +50,30 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
     }
 }
 
+fn requested_rows(
+    project: &crate::checks::ProjectFacts,
+    adapter: &str,
+    when: crate::measures::RunWhen,
+) -> Vec<MeasureId> {
+    let rows = project.catalog.rows().iter();
+    let selected = |id: &str| {
+        let declares = |d: &crate::config::declared::Declared| d.limits.iter().any(|l| l.row == id);
+        project
+            .base_declared
+            .as_ref()
+            .is_ok_and(|bases| bases.iter().any(declares))
+            || project.declared.as_ref().is_ok_and(declares)
+    };
+    let specific = adapter == "builds" && (selected("shipped-size") || selected("script-size"));
+    let is_asked = |row: &&Row| {
+        row.unit.0 == adapter
+            && run::is_due(row, when)
+            && (!specific || selected(row.id.0))
+            && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
+    };
+    rows.filter(is_asked).map(|row| row.id).collect()
+}
+
 /// Asks the adapter of `step` about all rows of its unit that are due. `None` for a step that
 /// asks nothing. Until the answer is read, the rows of the adapter count as failed.
 ///
@@ -74,30 +98,29 @@ pub(super) fn ask<'a>(
     };
     let when = when_of(input.context);
     let project = cell.project(when).map_err(fault)?;
-    let catalog = &project.catalog;
     let set = cell.sources().map_err(fault)?;
-    let rows = catalog.rows().iter();
-    let is_asked = |row: &&Row| {
-        row.unit.0 == adapter
-            && run::is_due(row, when)
-            && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
-    };
-    let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
+    let rows = requested_rows(project, adapter, when);
     let packages = if matches!(adapter, "outside_lists" | "licences") && !rows.is_empty() {
         Some(cell.for_run(when).map_err(fault)?)
     } else {
         None
     };
     let items = |row: &MeasureId| {
-        if row.0 == "shipped-size" {
+        if adapter == "builds" {
             let keys = project
                 .base_declared
                 .as_deref()
                 .map_err(|why| *why)
-                .and_then(crate::measures::budgets)
+                .and_then(|bases| crate::measures::budgets(bases, *row))
                 .map_or_else(
                     |_reason| Vec::new(),
-                    |limits| limits.into_keys().map(str::to_owned).collect(),
+                    |limits| {
+                        limits
+                            .into_iter()
+                            .filter(|(_, l)| l.is_ok())
+                            .map(|(name, _)| name.to_owned())
+                            .collect()
+                    },
                 );
             return (row.0.to_owned(), keys);
         }

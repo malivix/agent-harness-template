@@ -114,12 +114,134 @@ fn the_checkout_must_still_match_the_requested_revision() {
     let report = json!({"format":1,"complete":true,"head":head,"bases":[base],"artifacts":[entry(&head,5),entry(&base,3)]});
     root.write(&format!("{output}/sizes.json"), &report.to_string());
     assert_eq!(
-        super::answer::data(&request).unwrap_err(),
+        super::answer::data(&request, load).unwrap_err(),
         crate::engine::answer::Reason::OtherTree
     );
-    super::answer::data(&crate::adapters::Request {
-        tree: head,
-        ..request
-    })
+    super::answer::data(
+        &crate::adapters::Request {
+            tree: head,
+            ..request
+        },
+        load,
+    )
     .unwrap();
+}
+
+fn scripts() -> Value {
+    let build = |revision: &str, raw: u64| {
+        json!({
+            "revision":revision, "settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020",
+            "options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},
+            "files":[{"path":format!("{revision}.js"),"raw":raw,"gzip":46,"sha256":format!("{raw:064x}")},
+            {"path":"shared.mjs","raw":200,"gzip":90,"sha256":"b".repeat(64)}],
+            "pages":[{"entry":"app.ts","files":[0,1]},{"entry":"other.ts","files":[1]}]
+        })
+    };
+    json!({"format":1,"complete":true,"head":"head","bases":["a","b"],
+        "builds":[build("head",100),build("a",80),build("b",89)]})
+}
+
+fn page(temp: &Fixture, data: &Value, key: &str) -> Option<super::Sizes> {
+    temp.write("scripts.json", &data.to_string());
+    super::scripts::load(temp.root(), "head", &["a".into(), "b".into()])
+        .ok()?
+        .get(key)?
+        .clone()
+        .ok()
+}
+
+#[test]
+fn shared_outputs_and_changed_filenames_keep_their_page() {
+    let dir = Fixture::new("scripts-shared");
+    let mut data = scripts();
+    assert_eq!(page(&dir, &data, "app.ts#raw"), Some((300, vec![280, 289])));
+    assert_eq!(
+        page(&dir, &data, "app.ts#gzip"),
+        Some((136, vec![136, 136]))
+    );
+    data["builds"][1]["pages"][0]["files"] = Value::Null;
+    assert!(page(&dir, &data, "app.ts#raw").is_none());
+    assert_eq!(
+        page(&dir, &data, "other.ts#raw"),
+        Some((200, vec![200, 200]))
+    );
+}
+
+#[test]
+fn every_build_uses_the_same_tools_and_settings() {
+    let dir = Fixture::new("scripts-settings");
+    for (field, val) in [
+        ("bundler", json!("other")),
+        ("version", json!("0.25.0")),
+        ("target", json!("es5")),
+        ("options", json!([])),
+        ("compressor", json!("other")),
+        ("flags", json!(["-8"])),
+    ] {
+        let mut data = scripts();
+        data["builds"][2]["settings"][field] = val;
+        assert!(page(&dir, &data, "app.ts#gzip").is_none(), "{field}");
+    }
+}
+
+#[test]
+fn a_repeated_or_unlisted_file_cannot_change_a_size() {
+    let dir = Fixture::new("scripts-names");
+    for val in [json!([1, 1]), json!([0, 2]), json!([])] {
+        let mut data = scripts();
+        data["builds"][0]["pages"][0]["files"] = val;
+        assert!(page(&dir, &data, "app.ts#raw").is_none());
+    }
+    for (key, val) in [
+        ("path", json!("shared.mjs")),
+        ("path", json!("../out.js")),
+        ("raw", json!(u64::MAX)),
+        ("sha256", json!("short")),
+    ] {
+        let mut data = scripts();
+        data["builds"][0]["files"][0][key] = val;
+        assert!(page(&dir, &data, "app.ts#raw").is_none(), "{key}");
+    }
+    for (key, val) in [
+        ("complete", json!(false)),
+        ("head", json!("wrong")),
+        ("bases", json!(["b", "a"])),
+    ] {
+        let mut data = scripts();
+        data[key] = val;
+        assert!(page(&dir, &data, "app.ts#raw").is_none(), "{key}");
+    }
+}
+
+#[test]
+fn the_same_output_cannot_have_two_lengths() {
+    let dir = Fixture::new("scripts-consistency");
+    let mut data = scripts();
+    data["builds"][1]["files"][0]["sha256"] = data["builds"][0]["files"][0]["sha256"].clone();
+    assert!(page(&dir, &data, "app.ts#raw").is_none());
+}
+#[test]
+fn repeated_unsupported_settings_and_impossible_transfers_are_unknown() {
+    let dir = Fixture::new("scripts-format");
+    for (field, val) in [("version", "latest"), ("compressor", "bad-gzip unknown")] {
+        let mut data = scripts();
+        for build in data["builds"].as_array_mut().unwrap() {
+            build["settings"][field] = json!(val);
+        }
+        assert!(page(&dir, &data, "app.ts#raw").is_none());
+    }
+    for value in [1, 10_000_000] {
+        let mut data = scripts();
+        data["builds"][0]["files"][0]["gzip"] = json!(value);
+        assert!(page(&dir, &data, "app.ts#gzip").is_none());
+    }
+}
+
+#[test]
+fn an_interrupted_rebuild_invalidates_the_last_export() {
+    let dir = Fixture::new("scripts-interrupted");
+    let data = scripts();
+    assert!(page(&dir, &data, "app.ts#raw").is_some());
+    dir.write("scripts.pending", "pending");
+    assert!(page(&dir, &data, "app.ts#raw").is_none());
 }

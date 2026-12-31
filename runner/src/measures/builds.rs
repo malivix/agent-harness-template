@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: Builds = Builds;
 const NAME: UnitName = UnitName("builds");
+const SCRIPT: MeasureId = MeasureId("script-size");
 const SIZE: MeasureId = MeasureId("shipped-size");
 #[derive(Debug)]
 pub(super) struct Builds;
@@ -16,83 +17,121 @@ impl Unit for Builds {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == SIZE
+        matches!(row, SIZE | SCRIPT)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.looked(SIZE, 0);
-        let bases = view.base_declared()?;
-        let limits = budgets(bases)?;
-        view.work()
-            .draw(bases.iter().map(|base| base.limits.len() as u64).sum())?;
-        let items: Vec<_> = limits.keys().map(|p| (*p).to_owned()).collect();
-        let data = package_records::read(
-            view.evidence(NAME.0)?,
-            SIZE,
-            &items,
-            Reason::NotReported,
-            |_, fact| sizes(fact, bases.len()),
-        )?;
-        for (name, limit) in limits {
-            view.work().draw(1)?;
-            let record = data.get(name).ok_or(Reason::NotReported)?;
-            let (now, prior) = match record {
-                Err(why) => {
-                    out.unresolved_item(SIZE, gap(name, *why));
-                    continue;
-                }
-                Ok(pair) => pair,
-            };
-            let place = Place::project().named(name);
-            let before = prior
-                .iter()
-                .map(|prev| format!("{prev} ({:+})", i128::from(*now) - i128::from(*prev)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let text =
-                format!("{now} bytes, budget {limit} bytes, previous sizes and changes {before}");
-            out.explain(SIZE, &place, text);
-            if *now <= limit {
-                out.informational(SIZE, &place);
-            }
-            out.looked(SIZE, 1);
-            let values = prior
-                .iter()
-                .map(|b| BaseValue::same(Value::count(*b)))
-                .collect();
-            out.value(
-                SIZE,
-                place,
-                Sides {
-                    head: Value::count(*now),
-                    bases: values,
-                },
-                Rests::OnPlace,
-            );
+        for row in [SIZE, SCRIPT] {
+            out.answer_due(&[row], |out| measure(row, view, out));
         }
         Ok(())
     }
 }
 
-fn one(base: &Declared) -> Result<BTreeMap<&str, u64>, Reason> {
-    let mut limits = BTreeMap::new();
-    for limit in base.limits.iter().filter(|l| l.row == SIZE.0) {
-        let size = whole_number(limit.value).ok_or(Reason::UnknownForm)?;
-        if limit.unit != "bytes"
-            || !valid_name(&limit.place)
-            || limits.insert(limit.place.as_str(), size).is_some()
-        {
-            return Err(Reason::UnknownForm);
+fn measure(row: MeasureId, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    out.looked(row, 0);
+    let bases = view.base_declared()?;
+    let limits = budgets(bases, row)?;
+    view.work()
+        .draw(bases.iter().map(|base| base.limits.len() as u64).sum())?;
+    let items: Vec<_> = limits
+        .iter()
+        .filter(|(_, l)| l.is_ok())
+        .map(|(p, _)| (*p).to_owned())
+        .collect();
+    let data = if items.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        package_records::read(
+            view.evidence(NAME.0)?,
+            row,
+            &items,
+            Reason::NotReported,
+            |_, fact| sizes(fact, bases.len()),
+        )?
+    };
+    for (name, limit) in limits {
+        view.work().draw(1)?;
+        let limit = match limit {
+            Ok(valid) => valid,
+            Err(why) => {
+                out.unresolved_item(row, gap(name, why));
+                continue;
+            }
+        };
+        let record = data.get(name).ok_or(Reason::NotReported)?;
+        let (now, prior) = match record {
+            Err(why) => {
+                out.unresolved_item(row, gap(name, *why));
+                continue;
+            }
+            Ok(pair) => pair,
+        };
+        let place = Place::project().named(name);
+        let before = prior
+            .iter()
+            .map(|prev| format!("{prev} ({:+})", i128::from(*now) - i128::from(*prev)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let (label, within) = if row == SCRIPT {
+            (
+                "allowed growth",
+                prior.iter().any(|b| now.saturating_sub(*b) <= limit),
+            )
+        } else {
+            ("budget", *now <= limit)
+        };
+        let text =
+            format!("{now} bytes, {label} {limit} bytes, previous sizes and changes {before}");
+        out.explain(row, &place, text);
+        if within {
+            out.informational(row, &place);
         }
+        out.looked(row, 1);
+        let values = prior
+            .iter()
+            .map(|b| BaseValue::same(Value::count(*b)))
+            .collect();
+        out.value(
+            row,
+            place,
+            Sides {
+                head: Value::count(*now),
+                bases: values,
+            },
+            Rests::OnPlace,
+        );
     }
-    if limits.is_empty() {
-        return Err(Reason::NothingDeclared);
+    Ok(())
+}
+type Budgets<'a> = BTreeMap<&'a str, Result<u64, Reason>>;
+
+fn one(base: &Declared, row: MeasureId) -> Budgets<'_> {
+    let mut limits = BTreeMap::new();
+    for limit in base.limits.iter().filter(|l| l.row == row.0) {
+        let amount = whole_number(limit.value)
+            .filter(|_| limit.unit == "bytes" && valid_name(&limit.place, row))
+            .ok_or(Reason::UnknownForm);
+        limits
+            .entry(limit.place.as_str())
+            .and_modify(|v| *v = Err(Reason::UnknownForm))
+            .or_insert(amount);
     }
-    Ok(limits)
+    limits
 }
 
-fn valid_name(name: &str) -> bool {
+fn valid_name(name: &str, row: MeasureId) -> bool {
+    let name = if row == SCRIPT {
+        let Some((entry, "raw" | "gzip")) = name.rsplit_once('#') else {
+            return false;
+        };
+        entry
+    } else {
+        if !name.contains('/') {
+            return false;
+        }
+        name
+    };
     name.len() <= 512
-        && name.contains('/')
         && name.split('/').all(|part| {
             !matches!(part, "" | "." | "..")
                 && part
@@ -101,13 +140,22 @@ fn valid_name(name: &str) -> bool {
         })
 }
 
-pub(crate) fn budgets(bases: &[Declared]) -> Result<BTreeMap<&str, u64>, Reason> {
+pub(crate) fn budgets(bases: &[Declared], row: MeasureId) -> Result<Budgets<'_>, Reason> {
     let (first, others) = bases.split_first().ok_or(Reason::NoMergeBase)?;
-    let limits = one(first)?;
+    let mut limits = one(first, row);
     for base in others {
-        if one(base)? != limits {
-            return Err(Reason::UnclearLink);
+        let policy = one(base, row);
+        for &name in policy.keys() {
+            limits.entry(name).or_insert(Err(Reason::UnclearLink));
         }
+        for (name, amount) in &mut limits {
+            if policy.get(name) != Some(amount) {
+                *amount = Err(Reason::UnclearLink);
+            }
+        }
+    }
+    if limits.is_empty() {
+        return Err(Reason::NothingDeclared);
     }
     Ok(limits)
 }

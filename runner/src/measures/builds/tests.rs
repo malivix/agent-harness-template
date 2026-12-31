@@ -146,3 +146,137 @@ fn a_missing_target_keeps_its_own_name_and_preserves_a_known_size() {
     assert_eq!(open.len(), 1);
     assert!(open[0].path.ends_with(other), "{open:?}");
 }
+
+fn script_sample() -> (Case, Evidence) {
+    let (mut case, mut data) = sample();
+    let policy = |suffix: &str| {
+        LIMIT
+            .replace(ROW, "script-size")
+            .replace(ITEM, &format!("src/app.ts#{suffix}"))
+            .replace("100", "8")
+    };
+    case.base = Some([(RULE.into(), policy("raw") + &policy("gzip"))].into());
+    case.files
+        .insert(RULE.into(), policy("raw").replace('8', "500"));
+    let names = ["src/app.ts#raw", "src/app.ts#gzip"];
+    data.done
+        .insert("script-size".into(), names.map(String::from).to_vec());
+    for name in names {
+        let mut fact = data.facts[0].clone();
+        fact.row = "script-size".into();
+        fact.item = name.into();
+        fact.name = Some(name.into());
+        data.facts.push(fact);
+    }
+    (case, data)
+}
+
+fn scripts(case: &Case, data: &Evidence) -> Judged {
+    let catalog = Catalog::load().unwrap();
+    case.judge(
+        catalog.find("script-size").unwrap(),
+        &super::UNIT,
+        Beside {
+            evidence: Some(data),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn raw_and_compressed_growth_have_independent_boundary_marks() {
+    let (case, mut data) = script_sample();
+    for index in [1, 2] {
+        data.facts[index].value = 102.;
+        let judged = scripts(&case, &data);
+        let Outcome::Found { rows, open, .. } = &judged.outcome else {
+            panic!("{judged:?}")
+        };
+        assert_eq!(rows.len(), 2);
+        assert!(open.is_empty(), "{open:?}");
+        for ((value, _), mark) in rows.iter().zip(&judged.crossings) {
+            let exceeds = value.place.name.as_deref() == data.facts[index].name.as_deref();
+            assert_eq!(
+                *mark,
+                if exceeds {
+                    Crossing::ByUnit
+                } else {
+                    Crossing::NoMark
+                }
+            );
+            assert_eq!(
+                value.sides.head,
+                Value::count(if exceeds { 102 } else { 101 })
+            );
+        }
+        data.facts[index].value = 101.;
+    }
+}
+
+#[test]
+fn script_growth_requires_a_dimension_and_a_previous_policy() {
+    let (mut case, data) = script_sample();
+    for rule in ["", LIMIT, "app.ts", "src/app.ts#brotli", "../app.ts#raw"] {
+        case.base = Some(
+            [(
+                RULE.into(),
+                LIMIT.replace(ROW, "script-size").replace(ITEM, rule),
+            )]
+            .into(),
+        );
+        let judged = scripts(&case, &data);
+        assert!(
+            matches!(judged.outcome, Outcome::Unknown { .. }),
+            "{judged:?}"
+        );
+    }
+}
+
+#[test]
+fn conflicting_help_allowances_do_not_hide_the_app() {
+    use crate::config::declared::{Declared, DeclaredLimit};
+    let limit = |place: &str, value| DeclaredLimit {
+        place: place.into(),
+        unit: "bytes".into(),
+        row: "script-size".into(),
+        value,
+    };
+    let base = |help| Declared {
+        limits: vec![limit("app.ts#raw", 0.), limit("help.ts#raw", help)],
+        ..Declared::default()
+    };
+    let bases = [base(1.), base(2.)];
+    let stable = super::budgets(&bases, super::SCRIPT).unwrap();
+    assert_eq!(stable["app.ts#raw"], Ok(0));
+    assert_eq!(stable["help.ts#raw"], Err(Reason::UnclearLink));
+}
+
+#[test]
+fn an_invalid_allowance_names_the_page_even_without_a_report() {
+    let (mut case, mut data) = script_sample();
+    case.base = Some(
+        [(
+            RULE.into(),
+            LIMIT
+                .replace(ROW, "script-size")
+                .replace(ITEM, "app.ts#raw")
+                .replace("bytes", "kB"),
+        )]
+        .into(),
+    );
+    data.left_out.push(LeftOut::new(
+        "script-size",
+        LeftOut::WHOLE_ROW,
+        Reason::NotReported,
+    ));
+    let judged = scripts(&case, &data);
+    let Outcome::Unknown { open, .. } = judged.outcome else {
+        panic!("unexpected value")
+    };
+    assert!(
+        open.iter()
+            .any(|g| g.path.ends_with("app.ts#raw") && g.reason == Reason::UnknownForm),
+        "{open:?}"
+    );
+}

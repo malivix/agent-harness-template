@@ -570,3 +570,63 @@ tool = "harness"
 ```
 
 Run `harness verify builds` to see overruns. Run `harness verify builds measures` for a profile with all sizes. The ordinary local command leaves this step out.
+
+## Check how much JavaScript a page loads
+
+Use the [size check](#run-the-size-check) above for pages, packages or both. Add a separate allowance for each size you want to compare in `harness/declared.toml`.
+
+```toml
+[[limit]]
+row = "script-size"
+place = "src/app.ts#raw"
+unit = "bytes"
+value = 2048
+
+[[limit]]
+row = "script-size"
+place = "src/app.ts#gzip"
+unit = "bytes"
+value = 512
+```
+
+These limits allow growth from the previous sizes. The step reports a page only when it exceeds its allowance against every best merge base. Equality is within the allowance. Each allowance must already agree at those bases. If they disagree for one page, the others still get a comparison.
+
+### Prepare a page report
+
+Use a trusted build of each revision with the same esbuild version, target and options. In a separate store, put the esbuild metafile at `<commit>/meta.json` and the final files at their output paths relative to that commit folder. Keep the files unchanged until export finishes. Use regular files and the same path characters as for packages.
+
+Write `index.json` at the root of the store. Replace the example IDs with full commit IDs. List the current build first, then all best merge bases in ascending ID order.
+
+```json
+{
+  "format": 1, "complete": true,
+  "head": "HEAD_ID", "bases": ["BASE_ID"],
+  "builds": [
+    {
+      "revision": "HEAD_ID", "version": "0.27.4", "target": "es2020",
+      "options": ["--bundle", "--minify", "--format=esm"],
+      "entries": {"src/app.ts": ["src/app.ts"]}
+    },
+    {
+      "revision": "BASE_ID", "version": "0.27.4", "target": "es2020",
+      "options": ["--bundle", "--minify", "--format=esm"],
+      "entries": {"src/app.ts": ["src/app.ts"]}
+    }
+  ]
+}
+```
+
+Use the original source entry as the page name. For each revision, list that entry and any other entry modules the page loads initially. The exporter follows their static imports automatically. Omit a page if it didn't exist at that revision. A lazy chunk can also have an esbuild entry point, so take the list from the page's actual startup configuration. The exporter trusts the build to identify the roots, settings, revisions and outputs accurately.
+
+From the clean checkout, run a trusted copy of [the exporter](../../tools/script_sizes.py) with Python 3.11 or newer and the system gzip.
+
+```sh
+builds="$(git rev-parse --absolute-git-dir)/harness/builds"
+mkdir -p "$builds"
+uv run --offline --no-project --python 3.13 python -I /trusted/tools/script_sizes.py /store/index.json "$builds" &&
+  harness verify builds measures
+```
+
+The exporter follows static JavaScript imports. Shared files count once per page. Each file is compressed separately with `gzip -9 -n -c`. Dynamic imports, CSS and images are outside this comparison. An unsupported static reference, missing output or ambiguous entry leaves the page open. An interrupted export leaves a marker that blocks reuse of the previous report. Rerun the exporter after fixing the build.
+
+The local `scripts.json` records file names, digests, lengths and page membership. The runner compares those receipts for matching settings. It does not rebuild or run the scripts. The check cannot establish what a browser loaded at runtime.

@@ -6,12 +6,14 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 mod answer;
+mod scripts;
 #[cfg(test)]
 mod tests;
 
 pub(super) const ADAPTER: Builds = Builds;
 #[derive(Debug)]
 pub(super) struct Builds;
+const SCRIPT: &str = "script-size";
 const ROW: &str = "shipped-size";
 const BAD: Reason = Reason::UnknownForm;
 type Sizes = (u64, Vec<u64>);

@@ -364,7 +364,7 @@ fn comparison(end: &StepEnd<'_>) -> Option<&'static str> {
     }
     match crate::config::gates::adapter_of(&end.step.action)?.name() {
         "licences" => Some("licence"),
-        "builds" => Some("package size"),
+        "builds" => Some("build size"),
         _ => None,
     }
 }
@@ -375,15 +375,15 @@ fn comparison_problem(end: &StepEnd<'_>, output: &CheckOutput, what: &str) -> Pr
         .notes
         .push(format!("full log: {}", short_path(end.log)));
     let has = |reason| output.unread.iter().any(|gap| gap.reason == reason);
-    let help = if what == "package size" {
+    let help = if what == "build size" {
         if has(Reason::NothingDeclared) {
-            "check the package byte budget in harness/declared.toml at each merge base"
+            "check the byte budget or script allowance in harness/declared.toml at each merge base"
         } else if has(Reason::UnclearLink) {
-            "compare the compiler, options, target, format and budget at every merge base"
+            "compare the compiler, compressor, options, target, format and limits at every merge base"
         } else if has(Reason::OtherTree) {
             "use a clean checkout of the commit that supplied the artifacts"
         } else {
-            "check the build manifest and final package for the current commit and every merge base"
+            "check the build report and final files for the current commit and every merge base"
         }
     } else if has(Reason::NothingDeclared) {
         "check licence_allow in harness/declared.toml at each merge base"

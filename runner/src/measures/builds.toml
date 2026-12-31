@@ -83,7 +83,7 @@ level = "medium"
 limit = { kind = "declared" }
 run = "ci"
 languages = ["typescript"]
-facts = ["evidence", "base"]
+facts = ["evidence", "declared", "base"]
 trust = "exact: for the same bundler; compressed size needs a tool or crate"
 computes = "Build both ends, raw bytes from the file, compressed by one fixed tool, for each entry page; O(bytes)."
 threshold = "no worse than base + declared allowance"

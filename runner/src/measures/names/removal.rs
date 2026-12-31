@@ -16,6 +16,7 @@ pub(super) const ROW: MeasureId = MeasureId("repair-by-removal");
 type Key = (SourceLanguage, NameId);
 const TITLE: u16 = 3;
 const USE: u16 = 4;
+const GUARD: u16 = 5;
 
 pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     if !matches!(
@@ -31,6 +32,39 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
             notes.add(USE, 0, Some(name), 0)?;
         }
     }
+    if file.file.class == PathClass::Test {
+        guards(file, notes)?;
+    }
+    Ok(())
+}
+
+/// Standalone tests can check a result with an if followed by a throw.
+/// Count calls inside that condition only. Setup beside it is no check.
+fn guards(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+    use crate::engine::facts::{Keyword, Operator};
+    use crate::measures::marks::code::Code;
+
+    let code = Code::new(file);
+    let mut at = 0;
+    while at < code.len() {
+        let start = at;
+        at += 1;
+        if !code.is_word(start, Keyword::If) || !code.is(at, Operator::ParenOpen) {
+            continue;
+        }
+        let end = code.close(at);
+        let body = end + 1;
+        let first = body + u32::from(code.is(body, Operator::BraceOpen));
+        if !code.is_word(first, Keyword::Throw) {
+            continue;
+        }
+        for token in at + 1..end {
+            if code.is_name(token) && code.is(token + 1, Operator::ParenOpen) {
+                notes.add(GUARD, code.line(token), Some(code.text(token)), 0)?;
+            }
+        }
+        at = body;
+    }
     Ok(())
 }
 
@@ -40,6 +74,7 @@ struct Index {
     order: Vec<Key>,
     bodies: HashMap<Key, BodyKey>,
     users: HashSet<Key>,
+    guards: HashSet<Key>,
     tests: HashMap<Key, Vec<(Key, FileId)>>,
     declarations: HashMap<Key, Option<Place>>,
 }
@@ -105,7 +140,9 @@ fn index(view: &View<'_>, project: &Project) -> Result<Index, Reason> {
         for note in record.notes_of(UnitName("names")) {
             work.draw(1)?;
             let Some(name) = note.name else { continue };
-            if note.kind == TITLE {
+            if note.kind == GUARD {
+                side.guards.insert(key(name));
+            } else if note.kind == TITLE {
                 title = Some(key(name));
                 side.names.insert(key(name));
             } else if note.kind == USE
@@ -217,16 +254,17 @@ fn collect(
             item.place = None;
         }
         item.count += 1;
-        item.test_gone &= tests.iter().any(|&(name, file)| {
-            if now.names.contains(&name) {
-                return false;
-            }
-            let path = view
-                .sources()
-                .file(file)
-                .and_then(|source| source.path.to_str());
-            !path.is_some_and(|path| ran.contains(&(path, view.head().name(name.1))))
-        });
+        item.test_gone &= (before.guards.contains(&key) && !now.guards.contains(&key))
+            || tests.iter().any(|&(name, file)| {
+                if now.names.contains(&name) {
+                    return false;
+                }
+                let path = view
+                    .sources()
+                    .file(file)
+                    .and_then(|source| source.path.to_str());
+                !path.is_some_and(|path| ran.contains(&(path, view.head().name(name.1))))
+            });
     }
     Ok(())
 }

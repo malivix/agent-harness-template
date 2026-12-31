@@ -148,3 +148,15 @@ fn a_deleted_feature_can_still_have_users_in_a_tsx_component() {
     );
     assert!(removed(&[source, view], &[view]).contains("code"));
 }
+
+#[test]
+fn a_script_can_lose_one_standalone_check_while_another_stays() {
+    let source = ("export.ts", "export function export_table(){ return 42; }");
+    let file = "export.test.ts";
+    let kept = "if (lib.load() !== 1) throw Error();";
+    let now = [(file, kept)];
+    let old = format!("{kept}\nif (lib.export_table() !== 42) throw Error();");
+    assert!(removed(&[source, (file, &old)], &now).contains("test"));
+    let setup = format!("lib.export_table();\n{kept}");
+    clear(&[source, (file, &setup)], &now);
+}

@@ -103,7 +103,7 @@ looks_at = "head"
 scope = "users"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "types", "base"]
 trust = "heuristic: Go implements interfaces without naming them, so only method names can be compared there"

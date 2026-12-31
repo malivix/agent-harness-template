@@ -1,0 +1,1 @@
+- pass-through-and-lone-interface: **Proposed.** Ask about a new function whose only work is forwarding every argument to a project function in the same order. Also ask when an interface first has at most one known implementation. In Go compare method names, which can miss differences in signatures.

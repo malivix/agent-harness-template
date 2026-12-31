@@ -1,0 +1,49 @@
+# The wrapper and the one-implementation contract are separate findings.
+
+[rust.fault]
+found = ["app.rs:1 Port = 1", "app.rs:5 copy = 1"]
+[rust.fault.base]
+[rust.fault.files]
+"app.rs" = "trait Port {fn send(&self);}\nstruct A;\nimpl Port for A {fn send(&self) {}}\nfn twice(x:i32)->i32{x*2}\nfn copy(x:i32)->i32{twice(x)}"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+[rust.lookalike.files]
+"app.rs" = "trait Port {fn send(&self);}\nstruct A;\nimpl Port for A {fn send(&self) {}}\nfn twice(x:i32)->i32{x*2}\nstruct B;\nimpl Port for B {fn send(&self){}}\nfn copy(x:i32)->i32{twice(x)+1}"
+
+[python.fault]
+found = ["app.py:2 Port = 1", "app.py:7 copy = 1"]
+[python.fault.base]
+[python.fault.files]
+"app.py" = "from typing import Protocol\nclass Port(Protocol):\n    def send(self): ...\nclass A(Port):\n    def send(self): pass\ndef twice(x): return x*2\ndef copy(x): return twice(x)"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+[python.lookalike.files]
+"app.py" = "from typing import Protocol\nclass Port(Protocol):\n    def send(self): ...\nclass A(Port):\n    def send(self): pass\ndef twice(x): return x*2\nclass B(Port):\n    def send(self): pass\ndef copy(x): return twice(x)+1"
+
+[typescript.fault]
+found = ["app.ts:1 Port = 1", "app.ts:4 copy = 1"]
+[typescript.fault.base]
+[typescript.fault.files]
+"app.ts" = "interface Port { send():void; }\nclass A implements Port { send(){} }\nfunction twice(x:number) { return x*2; }\nfunction copy(x:number){return twice(x);}"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+[typescript.lookalike.files]
+"app.ts" = "interface Port { send():void; }\nclass A implements Port { send(){} }\nfunction twice(x:number) { return x*2; }\nclass B implements Port { send(){} }\nfunction copy(x:number){return twice(x)+1;}"
+
+[go.fault]
+found = ["app.go:2 Port = 1", "app.go:6 copy = 1"]
+[go.fault.base]
+[go.fault.files]
+"app.go" = "package app\ntype Port interface { Send() }\ntype A struct{}\nfunc (a A) Send(){}\nfunc twice(x int)int{return x*2}\nfunc copy(x int)int{return twice(x)}"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+[go.lookalike.files]
+"app.go" = "package app\ntype Port interface { Send() }\ntype A struct{}\nfunc (a A) Send(){}\nfunc twice(x int)int{return x*2}\ntype B struct{}\nfunc (b B) Send(){}\nfunc copy(x int)int{return twice(x)+1}"

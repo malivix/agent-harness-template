@@ -206,3 +206,26 @@ fn a_row_with_findings_and_a_base_says_where_it_looks() {
     assert_eq!(looks_at("breaking-interface-change"), LooksAt::Both);
     assert_eq!(looks_at("new-dependency-cycle"), LooksAt::Head);
 }
+
+#[test]
+fn unchanged_catalogs_share_storage_and_project_settings_are_private() {
+    use crate::config::measures::{MeasureSettings, RowSetting};
+
+    let original = catalog();
+    let plain = catalog().of_project(&MeasureSettings::default(), &[]);
+    assert!(std::ptr::eq(original.rows(), plain.rows()));
+    let name = "dead-document-references";
+    let mut own = MeasureSettings::default();
+    own.rows.insert(
+        name.to_owned(),
+        RowSetting {
+            level: Some(Level::Off),
+            ..RowSetting::default()
+        },
+    );
+    let changed = plain.of_project(&own, &[]);
+    assert_eq!(changed.find(name).unwrap().level(), Level::Off);
+    assert_eq!(original.find(name).unwrap().level(), Level::Medium);
+    assert_eq!(catalog().find(name).unwrap().level(), Level::Medium);
+    assert!(std::ptr::eq(original.not_built(), changed.not_built()));
+}

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -17,8 +17,8 @@ use crate::ledger::verdicts::{self, Mark};
 /// `harness/measures.toml`; see [`Catalog::of_project`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Catalog {
-    rows: Vec<Row>,
-    not_built: Vec<NotBuiltRow>,
+    rows: Arc<[Row]>,
+    not_built: Arc<[NotBuiltRow]>,
 }
 
 #[derive(Deserialize)]
@@ -73,8 +73,8 @@ impl Catalog {
             return Err(wrong("measures/proof.toml", left));
         }
         Ok(Self {
-            rows,
-            not_built: not_built()?,
+            rows: rows.into(),
+            not_built: not_built()?.into(),
         })
     }
 
@@ -83,7 +83,12 @@ impl Catalog {
     /// shown. A row that is off runs only for a project that names a level.
     #[must_use]
     pub fn of_project(mut self, settings: &MeasureSettings, marks: &[Mark]) -> Self {
-        for row in &mut self.rows {
+        // The common case uses only the built-in settings. Never write a
+        // project's limits or verdicts into the shared catalog.
+        if settings.rows.is_empty() && marks.is_empty() {
+            return self;
+        }
+        for row in Arc::make_mut(&mut self.rows) {
             if let Some(own) = settings.rows.get(row.id.0) {
                 if let Some(level) = own.level {
                     row.text.off = level == Level::Off;

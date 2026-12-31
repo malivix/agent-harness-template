@@ -1,0 +1,51 @@
+[rust.fault]
+found = ["src/lib.rs:3 Mode = 1"]
+[rust.fault.base]
+"src/lib.rs" = "enum Mode { Dry, Wet, Auto }\n"
+[rust.fault.files]
+"src/lib.rs" = "enum Mode { Dry, Wet, Auto }\nfn plan(m: Mode) -> Option<i32> {\n match m { Mode::Dry => Some(1), Mode::Wet => Some(2), _ => None }\n}\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/lib.rs" = "enum Mode { Dry, Wet, Auto }\n"
+[rust.lookalike.files]
+"src/lib.rs" = "enum Mode { Dry, Wet, Auto }\nfn plan(m: Mode) -> Option<i32> {\n match m { Mode::Dry => Some(1), Mode::Wet => Some(2), Mode::Auto => Some(3), _ => None }\n}\n"
+
+[go.fault]
+found = ["modes.go:9 Mode = 1"]
+[go.fault.base]
+"modes.go" = "package pump\ntype Mode int\nconst (\n Dry Mode = iota\n Wet\n Auto\n)\n"
+[go.fault.files]
+"modes.go" = "package pump\ntype Mode int\nconst (\n Dry Mode = iota\n Wet\n Auto\n)\nfunc plan(m Mode) string {\n switch m {\n case Dry, Wet: return \"manual\"\n default: return \"\"\n }\n}\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"modes.go" = "package pump\ntype Mode int\nconst (\n Dry Mode = iota\n Wet\n Auto\n)\n"
+[go.lookalike.files]
+"modes.go" = "package pump\ntype Mode int\nconst (\n Dry Mode = iota\n Wet\n Auto\n)\nfunc plan(m Mode) string {\n switch m {\n case Dry, Wet: return \"manual\"\n case Auto: return \"auto\"\n default: return \"\"\n }\n}\n"
+
+[python.fault]
+found = ["modes.py:7 Mode = 1"]
+[python.fault.base]
+"modes.py" = "from enum import Enum\nclass Mode(Enum):\n    DRY = 1\n    WET = 2\n    AUTO = 3\n"
+[python.fault.files]
+"modes.py" = "from enum import Enum\nclass Mode(Enum):\n    DRY = 1\n    WET = 2\n    AUTO = 3\ndef plan(m):\n    match m:\n        case Mode.DRY | Mode.WET: return 1\n        case _: return None\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"modes.py" = "from enum import Enum\nclass Mode(Enum):\n    DRY = 1\n    WET = 2\n    AUTO = 3\n"
+[python.lookalike.files]
+"modes.py" = "from enum import Enum\nclass Mode(Enum):\n    DRY = 1\n    WET = 2\n    AUTO = 3\ndef plan(m):\n    match m:\n        case Mode.DRY | Mode.WET: return 1\n        case Mode.AUTO: return 3\n        case _: return None\n"
+
+[typescript.fault]
+found = ["modes.ts:3 Mode = 1"]
+[typescript.fault.base]
+"modes.ts" = "type Mode = \"dry\" | \"wet\" | \"auto\";\n"
+[typescript.fault.files]
+"modes.ts" = "type Mode = \"dry\" | \"wet\" | \"auto\";\nfunction plan(m: Mode) {\n switch(m) {\n case \"dry\": case \"wet\": return 1;\n default: return null;\n }\n}\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"modes.ts" = "type Mode = \"dry\" | \"wet\" | \"auto\";\n"
+[typescript.lookalike.files]
+"modes.ts" = "type Mode = \"dry\" | \"wet\" | \"auto\";\nfunction plan(m: Mode) {\n switch(m) {\n case \"dry\": case \"wet\": return 1;\n case \"auto\": return 3;\n default: return null;\n }\n}\n"

@@ -1,0 +1,1 @@
+- silent-decisions: **Proposed.** Count an empty fallback on a finite set and a missing final answer at the end of a function. For an implicit fallthrough require at least two named values. Keep explicit rejections and a single early guard out of the finding.

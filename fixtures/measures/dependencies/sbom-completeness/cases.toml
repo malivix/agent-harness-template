@@ -1,0 +1,69 @@
+[any.fault]
+base = {}
+found = ["bom.cdx.json inventory matched = 1 of 1 (100 %)", "bom.cdx.json lock covered = 1 of 2 (50 %)"]
+[any.fault.files]
+"package-lock.json" = '''
+{"lockfileVersion": 3, "packages": {"node_modules/a": {"version": "1.0.0"}, "node_modules/b": {"version": "1.0.0", "dev": false}}}
+'''
+"bom.cdx.json" = '''
+{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"a","version":"1.0.0","purl":"pkg:npm/a@1.0.0"}]}
+'''
+
+[any.lookalike]
+base = {}
+found = ["bom.cdx.json inventory matched = 1 of 1 (100 %)", "bom.cdx.json lock covered = 1 of 1 (100 %)"]
+[any.lookalike.files]
+"package-lock.json" = '''
+{"lockfileVersion": 3, "packages": {"node_modules/a": {"version": "1.0.0"}, "node_modules/b": {"version": "1.0.0", "dev": true}}}
+'''
+"bom.cdx.json" = '''
+{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"a","version":"1.0.0","purl":"pkg:npm/a@1.0.0"}]}
+'''
+
+[any.beyond]
+base = {}
+found = ["bom.cdx.json inventory matched = 9 of 9 (100 %)", "bom.cdx.json lock covered = 9 of 10 (90 %)"]
+[any.beyond.files]
+"go.mod" = '''
+module example.org/app
+go 1.24
+require (
+    example.org/a v1.0.0
+    example.org/b v1.0.0
+    example.org/c v1.0.0
+    example.org/d v1.0.0
+    example.org/e v1.0.0
+    example.org/f v1.0.0
+    example.org/g v1.0.0
+    example.org/h v1.0.0
+    example.org/i v1.0.0
+    example.org/j v1.0.0
+)
+'''
+"bom.cdx.json" = '''
+{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"a","version":"1.0.0","purl":"pkg:golang/example.org/a@v1.0.0"},{"type":"library","name":"b","version":"1.0.0","purl":"pkg:golang/example.org/b@v1.0.0"},{"type":"library","name":"c","version":"1.0.0","purl":"pkg:golang/example.org/c@v1.0.0"},{"type":"library","name":"d","version":"1.0.0","purl":"pkg:golang/example.org/d@v1.0.0"},{"type":"library","name":"e","version":"1.0.0","purl":"pkg:golang/example.org/e@v1.0.0"},{"type":"library","name":"f","version":"1.0.0","purl":"pkg:golang/example.org/f@v1.0.0"},{"type":"library","name":"g","version":"1.0.0","purl":"pkg:golang/example.org/g@v1.0.0"},{"type":"library","name":"h","version":"1.0.0","purl":"pkg:golang/example.org/h@v1.0.0"},{"type":"library","name":"i","version":"1.0.0","purl":"pkg:golang/example.org/i@v1.0.0"}]}
+'''
+
+[any.within]
+base = {}
+found = ["bom.cdx.json inventory matched = 10 of 10 (100 %)", "bom.cdx.json lock covered = 10 of 10 (100 %)"]
+[any.within.files]
+"go.mod" = '''
+module example.org/app
+go 1.24
+require (
+    example.org/a v1.0.0
+    example.org/b v1.0.0
+    example.org/c v1.0.0
+    example.org/d v1.0.0
+    example.org/e v1.0.0
+    example.org/f v1.0.0
+    example.org/g v1.0.0
+    example.org/h v1.0.0
+    example.org/i v1.0.0
+    example.org/j v1.0.0
+)
+'''
+"bom.cdx.json" = '''
+{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"a","version":"1.0.0","purl":"pkg:golang/example.org/a@v1.0.0"},{"type":"library","name":"b","version":"1.0.0","purl":"pkg:golang/example.org/b@v1.0.0"},{"type":"library","name":"c","version":"1.0.0","purl":"pkg:golang/example.org/c@v1.0.0"},{"type":"library","name":"d","version":"1.0.0","purl":"pkg:golang/example.org/d@v1.0.0"},{"type":"library","name":"e","version":"1.0.0","purl":"pkg:golang/example.org/e@v1.0.0"},{"type":"library","name":"f","version":"1.0.0","purl":"pkg:golang/example.org/f@v1.0.0"},{"type":"library","name":"g","version":"1.0.0","purl":"pkg:golang/example.org/g@v1.0.0"},{"type":"library","name":"h","version":"1.0.0","purl":"pkg:golang/example.org/h@v1.0.0"},{"type":"library","name":"i","version":"1.0.0","purl":"pkg:golang/example.org/i@v1.0.0"},{"type":"library","name":"j","version":"1.0.0","purl":"pkg:golang/example.org/j@v1.0.0"}]}
+'''

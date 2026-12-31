@@ -354,3 +354,203 @@ fn a_case_does_not_follow_a_link_out_of_its_folder() {
     assert_eq!(text.unwrap(), "mine");
     assert!(!outside.root().join("new").exists());
 }
+
+#[test]
+fn licence_conflicts_with_uncertain_history_remain_named_gaps() {
+    use crate::engine::answer::{Bound, Claim, Finding, Gap, Newness, Origin, Place};
+    use crate::measures::{Crossing, Judged, Level, MeasureId};
+    let item = |name| Finding::new(Place::project().named(name), "rejected".to_owned());
+    let rows = vec![
+        (
+            item("cargo/ink@1"),
+            Newness::NotKnown(Gap::whole(Reason::UnclearLink)),
+        ),
+        (item("cargo/elm@1"), Newness::New),
+    ];
+    let judged = Judged {
+        row: MeasureId("licence-conflicts"),
+        level: Level::Weak,
+        outcome: Outcome::Found {
+            rows,
+            bound: Bound::Exact,
+            open: vec![],
+            origin: Origin::Fresh,
+        },
+        test_only: vec![],
+        declared_breaks: vec![],
+        covered_by_default: vec![],
+        startup: None,
+        crossings: vec![Crossing::NotComparable, Crossing::Beyond],
+    };
+    let mut output = super::CheckOutput::default();
+    super::add(&mut output, judged, (Claim::Presence, "demo"));
+    assert_eq!(output.findings.len(), 1);
+    assert!(output.findings[0].message.contains("elm"));
+    assert_eq!(output.unread.len(), 1);
+    assert!(
+        output.unread[0]
+            .path
+            .to_string_lossy()
+            .contains("cargo/ink@1")
+    );
+    assert_eq!(output.unread[0].reason, Reason::UnclearLink);
+}
+
+#[test]
+fn an_unreadable_target_is_one_gap_and_no_completed_build() {
+    let name = "builds-per-target";
+    let key = "lib/go.mod@linux-arm64[]";
+    let catalog = Catalog::load().unwrap();
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    evidence.done.insert(name.into(), vec![key.into()]);
+    let gap = crate::engine::answer::Gap::file(
+        &std::sync::Arc::from(std::path::Path::new(key)),
+        Reason::Unreadable,
+    );
+    let output = super::result_with(&evidence, &catalog, "quality", |row| {
+        let unit = UNITS.iter().find(|e| e.unit.name() == row.unit).unwrap();
+        let mut result = Case::default().judge(
+            row,
+            unit.unit,
+            Beside {
+                evidence: Some(&evidence),
+                ..Beside::NOTHING
+            },
+        )?;
+        result.outcome = Outcome::Unknown {
+            why: vec![Reason::Unreadable],
+            open: vec![gap.clone()],
+            origin: crate::engine::answer::Origin::Fresh,
+        };
+        Ok(result)
+    });
+    assert_eq!((output.examined, output.expected), (0, Some(1)));
+    assert_eq!(output.unread, [gap]);
+}
+
+#[test]
+fn a_rejected_row_cannot_keep_credit_for_its_reported_builds() {
+    let name = "builds-per-target";
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    evidence.done.insert(
+        name.into(),
+        vec![
+            "lib/go.mod@linux-arm64[]".into(),
+            "lib/go.mod@linux-arm64[fast]".into(),
+        ],
+    );
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    assert_eq!(output.unread.len(), 2);
+    let absent = "lib/go.mod@linux-arm64[trace]";
+    evidence.left_out.push(crate::adapters::LeftOut::new(
+        name,
+        absent,
+        Reason::ToolAbsent,
+    ));
+    let mixed = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((mixed.examined, mixed.expected), (0, Some(3)));
+    assert!(
+        mixed
+            .unread
+            .iter()
+            .any(|g| g.path.ends_with(absent) && g.reason == Reason::ToolAbsent)
+    );
+}
+
+#[test]
+fn rejecting_two_build_reports_tracks_their_missing_items_separately() {
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "builds".into(),
+            ..Request::default()
+        },
+        "artifacts",
+        "1",
+    );
+    for name in ["reproducible-build", "shipped-size"] {
+        evidence
+            .done
+            .insert(name.into(), vec!["linux/app.zip".into()]);
+        evidence.left_out.push(crate::adapters::LeftOut::new(
+            name,
+            "linux/demo.zip",
+            Reason::ToolAbsent,
+        ));
+    }
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::UnknownForm));
+    assert_eq!((output.examined, output.expected), (0, Some(4)));
+    assert_eq!(
+        output
+            .unread
+            .iter()
+            .filter(|g| g.reason == Reason::ToolAbsent)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn spelling_cannot_credit_a_rejected_dictionary() {
+    let mut report = Evidence::begin(
+        &Request {
+            adapter: "outside_lists".into(),
+            ..Request::default()
+        },
+        "registry-releases",
+        "1",
+    );
+    report.done.insert(
+        "look-alike-package".into(),
+        vec!["npm/example@1".into(), "cargo/example@2".into()],
+    );
+    let output = super::result_with(&report, &Catalog::load().unwrap(), "quality", |_| {
+        Err(Reason::ListTooOld)
+    });
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    assert_eq!(output.unread.len(), 2);
+}
+
+#[test]
+fn two_missing_score_publications_leave_two_named_gaps() {
+    let mut report = Evidence::begin(
+        &Request {
+            adapter: "outside_lists".into(),
+            ..Request::default()
+        },
+        "registry-releases",
+        "1",
+    );
+    for name in ["cvss", "epss"] {
+        report.left_out.push(crate::adapters::LeftOut::new(
+            name,
+            "publication",
+            Reason::NotRecorded,
+        ));
+    }
+    let catalog = Catalog::load().unwrap();
+    let output = super::result_with(&report, &catalog, "quality", |_| Err(Reason::NotRecorded));
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    let gaps = output
+        .unread
+        .iter()
+        .map(|g| g.path.to_string_lossy())
+        .collect::<Vec<_>>();
+    assert_eq!(gaps, ["cvss", "epss"]);
+}

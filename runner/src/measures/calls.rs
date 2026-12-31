@@ -194,7 +194,9 @@ fn owned_tokens<'a>(
         .filter_map(|(token, owner)| Some((token, owner?)))
 }
 
-fn products(project: &Project) -> impl Iterator<Item = Result<(&Arc<Path>, &FileRecord), Reason>> {
+pub(super) fn products(
+    project: &Project,
+) -> impl Iterator<Item = Result<(&Arc<Path>, &FileRecord), Reason>> {
     project
         .records()
         .iter()
@@ -205,8 +207,25 @@ fn products(project: &Project) -> impl Iterator<Item = Result<(&Arc<Path>, &File
         })
 }
 
+/// Remap earlier occurrences and doubts to their paths on this side.
+pub(super) fn previous<K: Eq + std::hash::Hash, T>(
+    hits: Vec<(K, T)>,
+    open: impl IntoIterator<Item = (K, Gap)>,
+    moved: impl Fn(K) -> K,
+) -> (changed::Pool<K>, HashMap<K, Gap>) {
+    let mut pool = changed::Pool::new();
+    for (key, _) in hits {
+        pool.add(moved(key));
+    }
+    let gaps = open
+        .into_iter()
+        .map(|(key, gap)| (moved(key), gap))
+        .collect();
+    (pool, gaps)
+}
+
 /// A known match wins. A missing match needs complete evidence about the target.
-fn at_base(known: BaseMatch, open: Option<&Gap>) -> BaseMatch {
+pub(super) fn at_base(known: BaseMatch, open: Option<&Gap>) -> BaseMatch {
     match (known, open) {
         (BaseMatch::NotThere, Some(gap)) => BaseMatch::NotKnown(gap.clone()),
         (other, _) => other,

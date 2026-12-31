@@ -1,0 +1,55 @@
+[python.fault]
+found = ["app.py:1 handle = 1"]
+[python.fault.base]
+"app.py" = "def handle():\n    db.commit();\n"
+[python.fault.files]
+"app.py" = "def handle():\n    db.commit(); send_mail();\n"
+
+[python.lookalike]
+found = []
+[python.lookalike.base]
+"app.py" = "def handle():\n    db.commit();\n"
+[python.lookalike.files]
+"app.py" = "def handle():\n    db.commit(); record_receipt();\n"
+
+[go.fault]
+found = ["app.go:2 handle = 1"]
+[go.fault.base]
+"app.go" = "package demo\nfunc handle(){tx.Commit();}"
+[go.fault.files]
+"app.go" = "package demo\nfunc handle(){tx.Commit();queue.Publish();}"
+
+[go.lookalike]
+found = []
+[go.lookalike.base]
+"app.go" = "package demo\nfunc handle(){tx.Commit();}"
+[go.lookalike.files]
+"app.go" = "package demo\nfunc handle(){tx.Commit();record_receipt();}"
+
+[rust.fault]
+found = ["app.rs:1 handle = 1"]
+[rust.fault.base]
+"app.rs" = "fn handle(){tx.commit();}"
+[rust.fault.files]
+"app.rs" = "fn handle(){tx.commit();queue.publish();}"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.base]
+"app.rs" = "fn handle(){tx.commit();}"
+[rust.lookalike.files]
+"app.rs" = "fn handle(){tx.commit();record_receipt();}"
+
+[typescript.fault]
+found = ["app.ts:1 handle = 1"]
+[typescript.fault.base]
+"app.ts" = "function handle(){db.commit();}"
+[typescript.fault.files]
+"app.ts" = "function handle(){db.commit();queue.enqueue();}"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.base]
+"app.ts" = "function handle(){db.commit();}"
+[typescript.lookalike.files]
+"app.ts" = "function handle(){db.commit();record_receipt();}"

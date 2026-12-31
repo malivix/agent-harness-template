@@ -1,0 +1,92 @@
+//! Read per-target compiler receipts from a trusted build service.
+use super::{BAD, BTreeMap, Deserialize, Path, Reason, Records, Sizes};
+use crate::config::declared::BuildTarget;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Check {
+    revision: String,
+    build: BuildTarget,
+    compiler: String,
+    version: String,
+    settings_sha256: String,
+    outcome: Status,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Status {
+    Passed,
+    Failed,
+    Unavailable,
+    Error,
+}
+
+impl Check {
+    fn failed(&self) -> Result<u64, Reason> {
+        match self.outcome {
+            Status::Unavailable => return Err(Reason::ToolAbsent),
+            Status::Error => return Err(Reason::ToolFailed),
+            Status::Passed | Status::Failed => {}
+        }
+        if self.build.compiler() != Some(self.compiler.as_str())
+            || !super::version(&self.version, 2..=3)
+            || !super::digest(&self.settings_sha256)
+        {
+            return Err(BAD);
+        }
+        Ok(u64::from(matches!(self.outcome, Status::Failed)))
+    }
+}
+
+fn compare(
+    head: &str,
+    bases: &[String],
+    checks: &BTreeMap<String, Check>,
+) -> Result<Sizes, Reason> {
+    let current = checks.get(head).ok_or(Reason::ItemLeftOut)?;
+    let now = current.failed()?;
+    let mut before = Vec::new();
+    for base in bases {
+        // A missing comparison does not erase the head compiler result.
+        let Some(old) = checks.get(base) else {
+            before.push(2);
+            continue;
+        };
+        let code = match old.failed() {
+            Err(Reason::ToolAbsent) => 3,
+            Err(Reason::ToolFailed) => 4,
+            Err(why) => return Err(why),
+            Ok(_)
+                if old.settings_sha256 != current.settings_sha256
+                    || old.version != current.version =>
+            {
+                5
+            }
+            Ok(status) => status,
+        };
+        before.push(code);
+    }
+    Ok((now, before))
+}
+
+pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records, Reason> {
+    let (prior, checks) = super::checked::<Check>(root, "targets", "target-builds/1", head, bases)?;
+    let mut items = BTreeMap::new();
+    for check in checks {
+        if check.revision != head && !prior.contains(check.revision.as_str()) {
+            return Err(Reason::OtherTree);
+        }
+        let key = check.build.key().ok_or(BAD)?;
+        let group = items.entry(key).or_insert_with(BTreeMap::new);
+        if group.insert(check.revision.clone(), check).is_some() {
+            return Err(BAD);
+        }
+    }
+    Ok(items
+        .into_iter()
+        .map(|(key, group)| (key, compare(head, bases, &group)))
+        .collect())
+}
+
+#[cfg(test)]
+mod tests;

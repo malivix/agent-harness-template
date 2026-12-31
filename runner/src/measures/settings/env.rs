@@ -4,7 +4,7 @@ use crate::config::declared::{Declared, Environment};
 use crate::engine::answer::{BaseMatch, Finding, LineRange, Place};
 use crate::engine::facts::SideSet;
 use crate::formats::{FormatFile, SettingType, setting_types};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(super) const ROW: MeasureId = MeasureId("environment-differences");
@@ -36,12 +36,7 @@ impl<'a> Examples<'a> {
         }
         let files = &view.sources().files;
         view.work().draw((files.len() + list.len()) as u64)?;
-        let index: HashMap<&Path, _> = view
-            .sources()
-            .numbered()
-            .filter(|(_, f)| f.side.has(side) && f.class.may_get_finding())
-            .map(|(id, f)| (f.path.as_ref(), (id, f)))
-            .collect();
+        let index = view.indexed_files(side);
         for env in list {
             let &(id, file) = index.get(Path::new(&env.file)).ok_or(Reason::PartUnread)?;
             let text = view.read_text(file)?;

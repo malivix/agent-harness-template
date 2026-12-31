@@ -1,0 +1,1 @@
+- inventory-scope: **Proposed.** Compare each inventory with the distinct versions in the lock files beside it. Show both shares separately on request. Exclude development-only packages and apply an exact target exclusion to both sets only when every merge base contains it. A missing version or ambiguous origin leaves the result open.

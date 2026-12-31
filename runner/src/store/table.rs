@@ -16,7 +16,7 @@ use super::{Context, Kind, StoreFault, StoreFolder, StoredRows, StoredTable, gen
 /// The most bytes in a table.
 pub(super) const LARGEST: usize = 64 << 20;
 /// The most bytes that are read at once. A store has at most half of it, so more is no store.
-const ALL_TABLES: u64 = 512 << 20;
+pub(super) const ALL_TABLES: u64 = 512 << 20;
 const DAY: Duration = Duration::from_hours(24);
 
 /// What became of a table.
@@ -94,7 +94,11 @@ pub(super) fn names(folder: &Path) -> io::Result<Vec<String>> {
 /// Reads tables side by side, because their seals take most of the time. The answers stand in the
 /// order of `paths`.
 pub(super) fn read_all(paths: &[PathBuf]) -> Vec<Read> {
-    let left = AtomicU64::new(ALL_TABLES);
+    read_limited(paths, &AtomicU64::new(ALL_TABLES))
+}
+
+/// Snapshots charge all candidates to one allowance.
+pub(super) fn read_limited(paths: &[PathBuf], left: &AtomicU64) -> Vec<Read> {
     let next = AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();
@@ -103,7 +107,7 @@ pub(super) fn read_all(paths: &[PathBuf]) -> Vec<Read> {
             let Some(path) = paths.get(at) else {
                 return done;
             };
-            done.push((at, read_one(path, &left)));
+            done.push((at, read_one(path, left)));
         }
     };
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -140,14 +144,17 @@ fn read_one(path: &Path, left: &AtomicU64) -> Read {
         Ok(None) => return Read::Bad(StoreFault::Astray(name())),
         Err(error) => return bad(error),
     };
-    let taken = left.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
-        left.checked_sub(size)
-    });
     let size = match usize::try_from(size) {
-        Ok(size) if size <= LARGEST && taken.is_ok() => size,
+        Ok(size) if size <= LARGEST => size,
         // Nobody has read it, so nobody knows whether its seal is wrong. It is not deleted.
         _ => return Read::Bad(StoreFault::Damaged(name())),
     };
+    let taken = left.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+        left.checked_sub(size as u64)
+    });
+    if taken.is_err() {
+        return Read::Bad(StoreFault::ReadLimit);
+    }
     let bytes = match disk::read(path, size, LARGEST) {
         Ok(bytes) => bytes,
         Err(error) => return bad(error),
@@ -169,7 +176,7 @@ fn read_one(path: &Path, left: &AtomicU64) -> Read {
 
 /// A table that is read gets a new time once a day, because the oldest go first. In a folder that
 /// cannot be written it keeps the old one.
-fn keep_young(path: &Path, time: SystemTime) {
+pub(super) fn keep_young(path: &Path, time: SystemTime) {
     let is_young = SystemTime::now()
         .duration_since(time)
         .is_ok_and(|age| age < DAY);

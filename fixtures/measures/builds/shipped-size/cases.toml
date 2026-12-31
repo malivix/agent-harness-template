@@ -1,0 +1,39 @@
+[any.fault]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 9"]
+[any.fault.both]
+"harness/declared.toml" = "[[limit]]\nrow='shipped-size'\nplace='linux/app.zip'\nunit='bytes'\nvalue=4\n"
+[any.fault.files]
+"example/head/linux/app.zip" = "xxxxxxxxx"
+"example/base/linux/app.zip" = "old"
+"example/sizes.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"artifacts":[{"item":"linux/app.zip","revision":"head","bytes":9,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}},{"item":"linux/app.zip","revision":"base","bytes":3,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}}]}'
+
+[any.lookalike]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 3"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[limit]]\nrow='shipped-size'\nplace='linux/app.zip'\nunit='bytes'\nvalue=4\n"
+[any.lookalike.files]
+"example/head/linux/app.zip" = "xxx"
+"example/base/linux/app.zip" = "old"
+"example/sizes.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"artifacts":[{"item":"linux/app.zip","revision":"head","bytes":3,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}},{"item":"linux/app.zip","revision":"base","bytes":3,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}}]}'
+
+[any.beyond]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 5"]
+[any.beyond.both]
+"harness/declared.toml" = "[[limit]]\nrow='shipped-size'\nplace='linux/app.zip'\nunit='bytes'\nvalue=4\n"
+[any.beyond.files]
+"example/head/linux/app.zip" = "xxxxx"
+"example/base/linux/app.zip" = "old"
+"example/sizes.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"artifacts":[{"item":"linux/app.zip","revision":"head","bytes":5,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}},{"item":"linux/app.zip","revision":"base","bytes":3,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}}]}'
+
+[any.within]
+items = ["linux/app.zip"]
+found = ["linux/app.zip = 4"]
+[any.within.both]
+"harness/declared.toml" = "[[limit]]\nrow='shipped-size'\nplace='linux/app.zip'\nunit='bytes'\nvalue=4\n"
+[any.within.files]
+"example/head/linux/app.zip" = "xxxx"
+"example/base/linux/app.zip" = "old"
+"example/sizes.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"artifacts":[{"item":"linux/app.zip","revision":"head","bytes":4,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}},{"item":"linux/app.zip","revision":"base","bytes":3,"settings":{"target":"linux","compiler":"rustc","version":"1.100.0","options":["-O"],"format":"zip","kind":"package"}}]}'

@@ -1,0 +1,1 @@
+- release-evidence: **Proposed.** Require the same stable artifact labels at every best merge base. Verify the declared release with the official verifier and record its verified share separately from each build checklist level. Keep pre-attestation history separate from a known level.

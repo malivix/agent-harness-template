@@ -21,6 +21,7 @@ mod room;
 mod bench;
 mod browser;
 mod builds;
+pub(crate) use builds::Observation;
 mod counted_copy;
 mod coverage;
 mod data_rows;
@@ -31,6 +32,10 @@ mod mutation;
 mod named_tests;
 mod operations;
 mod outside_lists;
+pub(crate) use outside_lists::{
+    Admission, CheckHistory, ProofStatus, Publication, PublishedReading, ReleaseProof, Spelling,
+    criticality_stamp, fetch_lists, release_day,
+};
 pub(crate) mod overlay;
 mod runtime_checkers;
 mod service_rig;
@@ -65,6 +70,7 @@ pub const ADAPTERS: &[&dyn Adapter] = &[
     &database_rig::ADAPTER,
     &formal::ADAPTER,
     &fuzz::ADAPTER,
+    &tool_reports::licences::ADAPTER,
     &mutation::ADAPTER,
     &named_tests::ADAPTER,
     &operations::ADAPTER,

@@ -16,6 +16,10 @@ pub enum StoreFault {
     TooLarge(usize),
     /// This many keys had two values.
     Clash(u64),
+    /// Complete snapshots with different contents have the same source and date.
+    ConflictingLists,
+    /// A complete answer would require more bytes than this read permits.
+    ReadLimit,
     /// A row that was computed again was another one.
     False,
     /// This part is not built.
@@ -36,6 +40,8 @@ impl fmt::Display for StoreFault {
             Self::Astray(name) => write!(f, "store: {name} does not belong there and was left out"),
             Self::TooLarge(rows) => write!(f, "store: {rows} rows are too large and were not kept"),
             Self::Clash(keys) => write!(f, "store: {keys} keys had two values; it starts anew"),
+            Self::ReadLimit => f.write_str("store: the list of tables exceeded the read limit"),
+            Self::ConflictingLists => f.write_str("store: two lists disagree for the same date"),
             Self::False => f.write_str("store: a stored row was false; it starts anew"),
             Self::NotBuilt => f.write_str("store: not built yet"),
         }

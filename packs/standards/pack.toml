@@ -8,7 +8,7 @@ version = 1
 
 [pack]
 name = "standards"
-version = "0.9.0"
+version = "0.10.0"
 description = "The template's rule files under docs/standards/ and docs/owner-queue.md."
 detect = []
 per_unit = false

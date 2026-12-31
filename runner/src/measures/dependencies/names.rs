@@ -276,7 +276,7 @@ fn first_of(path: &str) -> &str {
 
 /// One form for all ways to write a name
 /// (<https://packaging.python.org/en/latest/specifications/name-normalization/>).
-fn plain(name: &str) -> String {
+pub(super) fn plain(name: &str) -> String {
     let mut plain = String::with_capacity(name.len());
     for sign in name.chars() {
         if !matches!(sign, '-' | '_' | '.') {

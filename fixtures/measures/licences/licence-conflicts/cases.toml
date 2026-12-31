@@ -1,0 +1,16 @@
+[any.fault]
+items = ["cargo/ink@1.2.3"]
+found = ["lib/Cargo.lock cargo/ink@1.2.3 = 1"]
+[any.fault.both]
+"harness/declared.toml" = "licence_allow = ['MIT']"
+[any.fault.files]
+"lib/Cargo.lock" = "version = 4\n[[package]]\nname = \"ink\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+"example/licences.json" = '{"allow":["MIT"],"code":4,"complete":true,"day":"2025-01-01","events":[{"fields":{"code":"accepted","graphs":[{"Krate":{"name":"parent","version":"1.0.0"}}],"labels":[{"message":"","span":"MIT"},{"message":"accepted: license is explicitly allowed","span":"MIT"}],"severity":"help"},"type":"diagnostic"},{"fields":{"code":"rejected","graphs":[{"Krate":{"name":"pkg-70f86d67a4778846a5a57c9633fa55aca6c494146f7e01f92aea5adef1efa19f","version":"1.0.0"}}],"labels":[{"message":"","span":"GPL-3.0-only"},{"message":"rejected: license is not explicitly allowed","span":"GPL-3.0-only"}],"severity":"error"},"type":"diagnostic"},{"fields":{"licenses":{"errors":1,"helps":1,"notes":0,"warnings":0}},"type":"summary"}],"format":1,"packages":[{"expression":"GPL-3.0-only","name":"ink","registry":"cargo","source":"https://index.crates.io/","version":"1.2.3"}],"producer":"cargo-deny 0.22.3","revision":"example"}'
+
+[any.lookalike]
+items = ["cargo/paper@1.2.3"]
+[any.lookalike.both]
+"harness/declared.toml" = "licence_allow = ['MIT']"
+[any.lookalike.files]
+"lib/Cargo.lock" = "version = 4\n[[package]]\nname = \"paper\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+"example/licences.json" = '{"allow":["MIT"],"code":0,"complete":true,"day":"2025-01-01","events":[{"fields":{"code":"accepted","graphs":[{"Krate":{"name":"parent","version":"1.0.0"}}],"labels":[{"message":"","span":"MIT"},{"message":"accepted: license is explicitly allowed","span":"MIT"}],"severity":"help"},"type":"diagnostic"},{"fields":{"code":"accepted","graphs":[{"Krate":{"name":"pkg-cee0185a0ded2b8e91b278f116c4a2ae776f8e008aed3b170c3595ef6458ddca","version":"1.0.0"}}],"labels":[{"message":"","span":"MIT OR GPL-3.0-only"},{"message":"accepted: license is explicitly allowed","span":"MIT"},{"message":"rejected: license is not explicitly allowed","span":"GPL-3.0-only"}],"severity":"help"},"type":"diagnostic"},{"fields":{"licenses":{"errors":0,"helps":2,"notes":0,"warnings":0}},"type":"summary"}],"format":1,"packages":[{"expression":"MIT OR GPL-3.0-only","name":"paper","registry":"cargo","source":"https://index.crates.io/","version":"1.2.3"}],"producer":"cargo-deny 0.22.3","revision":"example"}'

@@ -435,7 +435,8 @@ pub fn is_seen(judged: &Judged, claim: Claim) -> bool {
 }
 
 fn is_without_mark(judged: &Judged) -> bool {
-    judged.crossings.contains(&Crossing::NoMark)
+    // A companion value without a limit proves nothing about a graded count.
+    !judged.crossings.is_empty() && judged.crossings.iter().all(|c| *c == Crossing::NoMark)
 }
 
 /// Each entry as a case writes it, sorted.

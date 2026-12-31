@@ -17,6 +17,7 @@ type Rows = &'static [(&'static str, &'static str)];
 
 /// Each folder of `fixtures/measures/`. A test names the ones that are missing here.
 const CASES: &[(&str, Rows)] = &[
+    cases!("builds": "shipped-size", "script-size", "builds-per-target", "reproducible-build", "undeclared-build-inputs", "setup-idempotence", "destroyed-stateful-parts", "infrastructure-drift"),
     cases!("calls": "error-collapse","banned-types-and-calls","card-glass","kind-of-coupling","connascence","henry-kafura","log-density","metric-label-series","pass-through-and-lone-interface","function-written-again","never-varying-parameter","swapped-arguments","used-share-of-options"),
     cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths","state-event-table"),
     cases!("copies":
@@ -30,7 +31,9 @@ const CASES: &[(&str, Rows)] = &[
         "function-coverage",
         "line-coverage"),
     cases!("dependencies":
+        "audited-dependencies",
         "dependency-graph-counts",
+        "sbom-completeness",
         "invented-packages",
         "undeclared-dependencies",
         "unused-dependencies"),
@@ -59,6 +62,7 @@ const CASES: &[(&str, Rows)] = &[
         "fix-without-test",
         "ownership-minor-authors",
         "truck-factor"),
+    cases!("licences": "licence-conflicts"),
     cases!("marks":
         "atoms-of-confusion",
         "comment-noise",
@@ -89,6 +93,7 @@ const CASES: &[(&str, Rows)] = &[
         "stale-names-in-documents",
         "unused-code",
         "visibility-wider-than-use"),
+    cases!("outside_lists": "technical-lag","version-from-memory","look-alike-package","new-dependency-admission","ossf-criticality","scorecard","slsa-level","cvss","epss"),
     cases!("overlay":
         "fix-red-green",
         "old-tests-respected"),
@@ -100,6 +105,8 @@ const CASES: &[(&str, Rows)] = &[
         "independent-review",
         "local-wait",
         "unknown-share"),
+    cases!("setup_files": "ci-smells","pinned-actions-images","contrast-ratio"),
+    cases!("security": "split-effect", "test-data-leakage"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",

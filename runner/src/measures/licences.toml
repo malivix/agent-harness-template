@@ -1,0 +1,18 @@
+[licence-conflicts]
+name = "Licence conflicts"
+area = "Supply chain and dependencies"
+claim = "presence"
+looks_at = "head"
+scope = "evidence"
+level = "strong"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust", "python", "typescript", "go"]
+facts = ["formats", "evidence", "declared", "base", "change"]
+trust = "exact: for the declared field; the real licence text may differ"
+computes = "Read licence fields from the local package store, parse SPDX expressions, evaluate against the allowed set (OR any, AND all); O(packages)."
+threshold = "0; unknown is no pass"
+unknown_when = "index missing or old; nothing declared"
+fault = "GPL-3.0-only under an MIT/Apache policy"
+lookalike = "MIT OR GPL-3.0-only"
+proof = "planted"

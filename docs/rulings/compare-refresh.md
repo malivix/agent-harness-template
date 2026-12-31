@@ -1,0 +1,1 @@
+- compare-refresh: **Proposed.** Compare complete read-only refreshes and keep separate inventory coverage. Honor only agreed field exceptions and separately authenticated tickets for exact observations. A field present in any earlier comparison is already known.

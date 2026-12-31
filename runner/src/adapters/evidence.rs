@@ -144,6 +144,15 @@ impl Evidence {
     /// The items that were left out are expected and not read. The unit names them as gaps.
     #[must_use]
     pub fn coverage(&self, row: &Row) -> Coverage {
+        self.item_coverage(row, None)
+    }
+
+    /// The build reader validates one result per expected base, including
+    /// individual gaps and multi-base histories which lack a scalar value.
+    pub(crate) fn comparison_coverage(&self, row: &Row, count: Result<usize, Reason>) -> Coverage {
+        self.item_coverage(row, Some(count))
+    }
+    fn item_coverage(&self, row: &Row, history: Option<Result<usize, Reason>>) -> Coverage {
         let limit = row.text.limit.kind;
         let row = row.id.0;
         let done = self.done.get(row).map_or(0, Vec::len);
@@ -161,10 +170,19 @@ impl Evidence {
             Vec::new(),
             LinkCount::default(),
         );
-        let bases = if matches!(
-            limit,
-            LimitKind::Fixed | LimitKind::Declared | LimitKind::Each
-        ) {
+        let bases = if let Some(count) = history {
+            match count {
+                Ok(n @ 1..=4) => BaseCoverage::Known(vec![side.clone(); n]),
+                Ok(0) => BaseCoverage::Unknown(Reason::NoMergeBase),
+                Ok(_) => BaseCoverage::Unknown(Reason::TooManyBases),
+                Err(why) => BaseCoverage::Unknown(why),
+            }
+        } else if row == "scorecard"
+            || matches!(
+                limit,
+                LimitKind::Fixed | LimitKind::Declared | LimitKind::Each
+            )
+        {
             BaseCoverage::NotNeeded
         } else if self.facts_of(row).all(|fact| fact.base.is_some()) {
             BaseCoverage::Known(vec![side.clone()])

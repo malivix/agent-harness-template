@@ -278,6 +278,329 @@ timeout_s = 30
         assert_whole("real-stopped", stopped, &reason);
     }
 
+    fn locked_sample(root: &Path) {
+        use harness_runner::clock;
+        let date = clock::utc_time(clock::now());
+        let list = serde_json::json!({
+            "format":1,"date":&date[..10],"complete":true,
+            "packages":[{"registry":"npm","name":"@scope/sample","releases":[
+                {"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false},
+                {"version":"2.0.0","date":"2024-03-01","stable":true,"withdrawn":false}
+            ]}]
+        });
+        write(root, ".git/harness/releases.json", &list.to_string());
+        let decision = serde_json::json!({
+            "format":1,"date":&date[..10],"complete":true,
+            "records":[{"package":"npm/@scope/sample@1.0.0","source":"registry","published":"2024-02-29","state":"available"}]
+        });
+        write(root, ".git/harness/admission.json", &decision.to_string());
+        let name = "github.com/synthetic-context/sample";
+        let checks = serde_json::json!({"format":1,"date":&date[..10],"complete":true,"project":name,"revision":"a".repeat(40),
+            "reports":[{"date":"2025-01-30T12:00:00Z","repo":{"name":name,"commit":"a".repeat(40)},
+            "scorecard":{"version":"v5.0.0","commit":"b".repeat(40)},"checks":[{"name":"Maintenance","score":0}]}]});
+        write(root, ".git/harness/scorecard.json", &checks.to_string());
+        let url = "https://github.com/synthetic-context/sample";
+        let indicators = serde_json::json!({"format":1,"date":&date[..10],"complete":true,"observed":"2025-01-30","version":"v2.1.0",
+ "records":[{"package":"npm/@scope/sample@1.0.0","project":url,"report":{"repo":{"url":url},"default_score":"0.41567"}}]});
+        write(
+            root,
+            ".git/harness/criticality.json",
+            &indicators.to_string(),
+        );
+        write(
+            root,
+            "package-lock.json",
+            r#"{"lockfileVersion":3,"packages":{"node_modules/@scope/sample":{"version":"1.0.0","resolved":"https://registry.npmjs.org/@scope/sample/-/sample-1.0.0.tgz","integrity":"sha256-YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}}}"#,
+        );
+        git(root, &["add", "package-lock.json"]);
+    }
+
+    fn release_sample() -> Scratch {
+        let gate = r#"
+[[scheduled]]
+id = "release-dates"
+program = "harness"
+args = ["adapter", "outside_lists"]
+parser = "facts"
+measure = "QM-63.lag"
+report_only = true
+timeout_s = 60
+[[scheduled]]
+id = "measures"
+check = "measures"
+report_only = true
+"#;
+        let root = project_of(&format!("{GATES}{gate}"), |mut quality| {
+            quality.push_str(
+                r#"
+[[row]]
+qm = "QM-63.lag"
+step = "release-dates"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "no increase in days behind the latest stable publication"
+direction = "down"
+tool = "harness"
+"#,
+            );
+            quality
+        });
+        name_the_default_branch(&root);
+        locked_sample(&root);
+        root
+    }
+
+    #[test]
+    fn published_checks_do_not_require_a_readable_submodule() {
+        let root = release_sample();
+        git(
+            &root,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                "160000,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,vend",
+            ],
+        );
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        let checks = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(checks["found"][0]["item"], "Maintenance", "{checks}");
+        assert_eq!(checks["open"], serde_json::json!([]));
+    }
+
+    fn release_profile(root: &Path) -> serde_json::Value {
+        let profiles = std::fs::read_dir(root.join(".artifacts/verify")).unwrap();
+        let mut files = profiles.filter_map(|run| {
+            std::fs::read_to_string(run.unwrap().path().join("profile.json")).ok()
+        });
+        serde_json::from_str(&files.next().expect("profile")).unwrap()
+    }
+
+    #[test]
+    fn ordinary_verification_leaves_package_reports_out() {
+        let measures = r#"
+[[fast]]
+id = "measures"
+check = "measures"
+report_only = true
+"#;
+        let root = project_of(&format!("{GATES}{measures}"), |quality| quality);
+        name_the_default_branch(&root);
+        locked_sample(&root);
+        write(
+            &root,
+            "package.json",
+            r#"{"dependencies":{"@scope/sample":"1.0.0"}}"#,
+        );
+        git(&root, &["add", "package.json"]);
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|row| row["row"] == "dependency-graph-counts")
+        );
+        for name in ["new-dependency-admission", "look-alike-package"] {
+            assert!(
+                rows.iter().all(|row| row["row"] != name),
+                "{name} ran without a report step"
+            );
+        }
+    }
+
+    #[test]
+    fn a_large_lock_cannot_hide_a_supplied_scorecard() {
+        let root = release_sample();
+        let name = "package-lock.json";
+        let mut data = std::fs::read_to_string(root.join(name)).unwrap();
+        data.push_str(&" ".repeat(160_000));
+        write(&root, name, &data);
+        git(&root, &["add", name]);
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        let score = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(score["found"][0]["item"], "Maintenance", "{score}");
+        assert_eq!(score["open"], serde_json::json!([]));
+        let dates = rows.iter().find(|r| r["row"] == "technical-lag").unwrap();
+        assert_eq!(dates["outcome"], "unknown", "{dates}");
+    }
+
+    #[test]
+    fn release_step_and_profile_read_the_same_lock_file() {
+        let root = release_sample();
+        let (imported, notice, _) = verify(&root, &["fetch-lists"]);
+        assert_eq!(imported, Some(0), "{notice}");
+        let bin = Path::new(env!("CARGO_BIN_EXE_harness")).parent().unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let (code, text, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(!text.contains("warning[release-dates]"), "{text}");
+        let report = release_profile(&root);
+        let rows = report["rows"].as_array().unwrap();
+        let lag = rows.iter().find(|r| r["row"] == "technical-lag").unwrap();
+        let found = lag["found"].as_array().unwrap();
+        let sample = found
+            .iter()
+            .find(|f| f["item"] == "npm/@scope/sample@1.0.0")
+            .unwrap();
+        assert_eq!(sample["value"]["text"], "1");
+        assert_eq!(sample["path"], "package-lock.json");
+        let admission = rows
+            .iter()
+            .find(|r| r["row"] == "new-dependency-admission")
+            .unwrap();
+        assert_eq!(admission["outcome"], "clear");
+        let recorded = rows
+            .iter()
+            .find(|r| r["row"] == "ossf-criticality")
+            .unwrap();
+        let item = &recorded["found"][0];
+        assert_eq!(item["item"], "npm/@scope/sample@1.0.0");
+        assert!(item["text"].as_str().unwrap().contains("0.41567"));
+        let checks = rows.iter().find(|r| r["row"] == "scorecard").unwrap();
+        assert_eq!(checks["found"][0]["item"], "Maintenance");
+        std::fs::remove_file(root.join(".git/harness/admission.json")).unwrap();
+        let (again, missing, _) =
+            verify_with(&root, &["release-dates", "measures"], &[("PATH", &path)]);
+        assert_eq!(again, Some(0), "{missing}");
+        assert!(missing.contains("warning[release-dates]"), "{missing}");
+        assert!(
+            missing.contains("admission: npm/@scope/sample@1.0.0"),
+            "{missing}"
+        );
+    }
+
+    #[test]
+    fn only_a_named_import_updates_release_dates() {
+        use harness_runner::{clock, store};
+        let root = project();
+        name_the_default_branch(&root);
+        let git_dir = root.join(".git");
+        let store = store::StoreFolder::below(&git_dir);
+        let latest = || store::newest(&store, "registry-releases-v1").unwrap();
+        let export = |date: &str| {
+            serde_json::json!({
+                "format": 1, "date": date, "complete": true,
+                "packages": [{"registry":"npm", "name":"@scope/sample",
+                    "releases":[{"version":"1.0.0","date":"2024-02-29","stable":true,"withdrawn":false}]}]
+            })
+        };
+        let date = clock::utc_time(clock::now());
+        let list = export(&date[..10]);
+        let file = "harness/releases.json";
+        write(&root, file, &list.to_string());
+        assert_ne!(verify(&root, &["fetch-lists"]).0, Some(0));
+        write(&git_dir, file, &list.to_string());
+        for args in [&[][..], &["fast"], &["scheduled"], &["--ci"]] {
+            let (code, text, _) = verify(&root, args);
+            assert_eq!(code, Some(0), "{args:?} {text}");
+            assert!(latest().is_none());
+        }
+        let (mixed, why, started) = verify(&root, &["fetch-lists", "lint"]);
+        assert_eq!((mixed, started.len()), (Some(2), 0), "{why}");
+        assert!(latest().is_none());
+        let publish = |stamp: &str| {
+            write(&git_dir, file, &export(&stamp[..10]).to_string());
+            verify(&root, &["fetch-lists"])
+        };
+        // One call can straddle midnight. Retry only if the UTC date actually changed.
+        let first = publish(&date);
+        let after = clock::utc_time(clock::now());
+        let ((code, text, ran), expected) = if first.0 != Some(0) && date[..10] != after[..10] {
+            (publish(&after), &after[..10])
+        } else {
+            (first, &date[..10])
+        };
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        let snapshot = latest().unwrap();
+        assert_eq!(snapshot.date, expected);
+        assert_eq!(snapshot.rows.len(), 1);
+        write(&git_dir, file, "{");
+        assert_ne!(verify(&root, &["fetch-lists"]).0, Some(0));
+        assert_eq!(snapshot.rows.context(), latest().unwrap().rows.context());
+    }
+
+    #[test]
+    fn a_project_step_cannot_stand_in_for_the_release_import() {
+        let root = project_of(&GATES.replace("lint", "fetch-lists"), |q| {
+            q.replace("lint", "fetch-lists")
+        });
+        let (code, text, ran) = verify(&root, &["fetch-lists"]);
+        assert!(ran.is_empty(), "{text}");
+        assert_ne!(code, Some(0), "{text}");
+        assert!(text.contains("fetch-lists"), "{text}");
+    }
+
+    #[test]
+    fn a_core_step_from_the_base_cannot_stand_in_for_the_release_import() {
+        let gates = format!("{GATES}\n[[fast]]\nid='fetch-lists'\ncheck='secrets'\n");
+        let root = project_of(&gates, |quality| quality);
+        name_the_default_branch(&root);
+        write(&root, "harness/gates.toml", GATES);
+        let (code, text, _) = verify(&root, &["fetch-lists"]);
+        assert_eq!(code, Some(2), "{text}");
+        assert!(text.contains("fetch-lists"), "{text}");
+    }
+
+    #[test]
+    fn a_project_step_cannot_stand_in_for_the_release_import_in_ci() {
+        let root = project_of(&GATES.replace("lint", "fetch-lists"), |q| {
+            q.replace("lint", "fetch-lists")
+        });
+        name_the_default_branch(&root);
+        let (code, text, ran) = verify(&root, &["fetch-lists", "--ci"]);
+        assert!(ran.is_empty(), "{text}");
+        assert_eq!(code, Some(2), "{text}");
+    }
+
+    #[test]
+    fn an_ignored_project_cannot_publish_into_its_parent() {
+        use harness_runner::{clock, store};
+        let root = project();
+        let nested = root.join("target/nested");
+        for name in ["harness/gates.toml", "harness/quality.toml"] {
+            write(
+                &nested,
+                name,
+                &std::fs::read_to_string(root.join(name)).unwrap(),
+            );
+        }
+        write(
+            &nested,
+            "harness/project.toml",
+            "version=1\n[workspace]\nlayout='folder'\nvcs='none'\n",
+        );
+        let time = clock::utc_time(clock::now());
+        let list = serde_json::json!({"format":1, "date":&time[..10], "complete":true,
+            "packages":[{"registry":"cargo", "name":"demo", "releases":[
+                {"version":"1","date":"2026-01-01","stable":true,"withdrawn":false}]}]});
+        write(&root, ".git/harness/releases.json", &list.to_string());
+        let (code, text, _) = verify(&nested, &["fetch-lists"]);
+        let folder = store::StoreFolder::below(&root.join(".git"));
+        assert!(
+            store::newest(&folder, "registry-releases-v1")
+                .unwrap()
+                .is_none(),
+            "{text}"
+        );
+        assert_ne!(code, Some(0), "{text}");
+        assert!(text.contains("Git checkout"), "{text}");
+    }
+
     #[test]
     fn named_steps_come_from_any_tier() {
         let root = project();

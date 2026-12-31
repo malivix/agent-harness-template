@@ -52,7 +52,20 @@ pub fn parse(
     let project = question.cell.project(question.when);
     let project = project.map_err(HarnessError::Usage)?;
     let declared = project.declared.as_ref().map_err(|reason| *reason);
-    let result = result(&evidence, (&project.catalog, declared), measure);
+    let result = if matches!(
+        evidence.adapter.as_str(),
+        "outside_lists" | "licences" | "builds"
+    ) {
+        let shared = question
+            .cell
+            .for_run(question.when)
+            .map_err(HarnessError::Usage)?;
+        result_with(&evidence, &project.catalog, measure, |row| {
+            crate::checks::measures::judge_lookup((shared, project), row, &evidence)
+        })
+    } else {
+        result(&evidence, (&project.catalog, declared), measure)
+    };
     question.cell.keep_evidence(evidence);
     Ok(result)
 }
@@ -61,46 +74,146 @@ pub fn parse(
 /// against `measure`.
 ///
 /// A finding is what is beyond the limit of its row, also when nobody knows whether it is new: then
-/// it says so. What cannot be judged is in `unread`, and then fewer items were examined than expected.
+/// it says so. The licence comparison reports only confirmed additions.
+/// What cannot be judged is in `unread`, and then fewer items were examined than expected.
+#[must_use]
 pub fn result(
     evidence: &Evidence,
     (catalog, declared): (&Catalog, Result<&Declared, Reason>),
     measure: &str,
+) -> CheckOutput {
+    result_with(evidence, catalog, measure, |row| {
+        let entry = UNITS
+            .iter()
+            .find(|entry| entry.unit.name() == row.unit)
+            .ok_or(Reason::NotBuilt)?;
+        let beside = Beside {
+            evidence: Some(evidence),
+            declared,
+            ..Beside::NOTHING
+        };
+        Case::default().judge(row, entry.unit, beside)
+    })
+}
+
+fn result_with(
+    evidence: &Evidence,
+    catalog: &Catalog,
+    measure: &str,
+    judge: impl Fn(&crate::measures::Row) -> Result<Judged, Reason>,
 ) -> CheckOutput {
     let mut output = CheckOutput::default();
     let mut names: Vec<&str> = evidence.done.keys().map(String::as_str).collect();
     names.extend(evidence.left_out.iter().map(|item| &*item.row));
     names.sort_unstable();
     names.dedup();
+    let mut done = 0;
     for name in names {
+        let start = output.unread.len();
         let row = catalog.find(name);
-        let unit = row.and_then(|row| UNITS.iter().find(|entry| entry.unit.name() == row.unit));
-        let judged = match (row, unit) {
-            (Some(row), Some(entry)) => {
-                let beside = Beside {
-                    evidence: Some(evidence),
-                    declared,
-                    ..Beside::NOTHING
-                };
-                Case::default().judge(row, entry.unit, beside)
-            }
-            _ => Err(Reason::NotBuilt),
-        };
+        let judged = row.ok_or(Reason::NotBuilt).and_then(&judge);
+        let mut values = 0;
         match judged {
             Ok(judged) => {
+                if let Outcome::Found { rows, .. } = &judged.outcome {
+                    values = rows.len();
+                }
                 let claim = row.map_or(Claim::Value, |row| row.text.claim);
                 add(&mut output, judged, (claim, measure));
             }
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
+        let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
+        done += if evidence.adapter == "builds"
+            || matches!(
+                name,
+                "look-alike-package"
+                    | "new-dependency-admission"
+                    | "ossf-criticality"
+                    | "cvss"
+                    | "epss"
+                    | "scorecard"
+                    | "slsa-level"
+            ) {
+            let count = if matches!(name, "cvss" | "epss" | "scorecard") {
+                // The request names one report. Each check contributes a value or a gap.
+                values
+            } else {
+                checked_items(name, items, evidence, &mut output.unread, start)
+            };
+            if let Some(label) = match name {
+                "reproducible-build" => Some("repeat build"),
+                "setup-idempotence" => Some("setup"),
+                "destroyed-stateful-parts" => Some("plan"),
+                "infrastructure-drift" => Some("drift"),
+                "look-alike-package" => Some("spelling"),
+                "new-dependency-admission" => Some("admission"),
+                "ossf-criticality" => Some("criticality"),
+                "cvss" | "epss" | "scorecard" => Some(name),
+                "slsa-level" => Some("provenance"),
+                _ => None,
+            } {
+                distinguish_build_gaps(label, &mut output.unread[start..]);
+            }
+            count
+        } else {
+            items.len()
+        };
     }
     // Several rows can wait for one report.
     let mut seen = BTreeSet::new();
     output.unread.retain(|gap| seen.insert(gap.clone()));
-    let done: usize = evidence.done.values().map(Vec::len).sum();
     output.examined = done as u64;
     output.expected = Some((done + output.unread.len()) as u64);
     output
+}
+
+// A package can lack both a size and a repeat comparison. Keep the two
+// missing results distinct when gaps are deduplicated across measures.
+fn distinguish_build_gaps(label: &str, gaps: &mut [Gap]) {
+    for gap in gaps {
+        if gap.path.as_os_str().is_empty() {
+            if matches!(label, "cvss" | "epss") {
+                gap.path = std::path::PathBuf::from(label).into();
+            }
+        } else {
+            gap.path = std::path::PathBuf::from(format!("{label}: {}", gap.path.display())).into();
+        }
+    }
+}
+
+// A receipt can exist for an unreadable manifest. Its item is already a
+// gap. If the entire row was rejected, none of its receipts earn credit.
+fn checked_items(
+    row: &str,
+    items: &[String],
+    evidence: &Evidence,
+    gaps: &mut Vec<Gap>,
+    start: usize,
+) -> usize {
+    let missing = &gaps[start..];
+    if let Some(whole) = missing.iter().find(|g| g.path.as_os_str().is_empty()) {
+        let why = whole.reason;
+        let mut keys: std::collections::BTreeMap<_, _> =
+            items.iter().map(|name| (name.as_str(), why)).collect();
+        for left in evidence.left_out_of(row) {
+            if left.item != crate::adapters::LeftOut::WHOLE_ROW {
+                keys.insert(&left.item, left.reason());
+            }
+        }
+        if !keys.is_empty() {
+            gaps.truncate(start);
+            gaps.extend(keys.into_iter().map(|(name, reason)| {
+                Gap::file(&std::sync::Arc::from(std::path::Path::new(name)), reason)
+            }));
+        }
+        return 0;
+    }
+    let open: BTreeSet<_> = missing.iter().filter_map(|gap| gap.path.to_str()).collect();
+    items
+        .iter()
+        .filter(|name| !open.contains(name.as_str()))
+        .count()
 }
 
 /// Why nobody can compare a value.
@@ -122,6 +235,21 @@ fn add(output: &mut CheckOutput, judged: Judged, (claim, measure): (Claim, &str)
                     Crossing::Within | Crossing::NoMark => {}
                     Crossing::TooFew => {
                         output.unread.push(finding.place.gap(Reason::TooFewValues));
+                    }
+                    Crossing::NotComparable if judged.row.0 == "licence-conflicts" => {
+                        let why = match newness {
+                            Newness::NotKnown(gap) => gap.reason,
+                            Newness::New | Newness::Old | Newness::NotAsked => no_base(&finding),
+                        };
+                        output.unread.push(crate::measures::licence_gap(
+                            finding
+                                .place
+                                .path
+                                .as_deref()
+                                .unwrap_or_else(|| std::path::Path::new("")),
+                            finding.place.name.as_deref().unwrap_or_default(),
+                            why,
+                        ));
                     }
                     Crossing::NotComparable if claim == Claim::Value => {
                         output.unread.push(finding.place.gap(no_base(&finding)));

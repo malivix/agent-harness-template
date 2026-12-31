@@ -1,0 +1,20 @@
+[any.fault]
+found = [".github/workflows/build.yml:2 without timeout-minutes = 1"]
+[any.fault.files]
+".github/workflows/build.yml" = """
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ok}]
+"""
+
+[any.lookalike]
+[any.lookalike.files]
+".github/workflows/build.yml" = """
+jobs:
+  report-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps: [{run: echo ok}]
+"""

@@ -52,12 +52,26 @@ pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
     if options.form == Form::One && for_ci {
         return Err(usage("`--from-base` and `--shard` need `--ci`"));
     }
+    if imports(options)
+        && (!options.names_steps()
+            || options.filter.len() != 1
+            || options.selection != Selection::Tier
+            || options.staged)
+    {
+        return Err(usage(
+            "run `cargo xtask verify fetch-lists` by itself before measuring",
+        ));
+    }
     if options.tries == Tries::WholeChange && !(names_mutants(options) && options.names_steps()) {
         return Err(usage(
             "`--no-limit` belongs to one check: `cargo xtask verify mutants --no-limit`",
         ));
     }
     Ok(())
+}
+
+fn imports(options: &Options) -> bool {
+    options.filter.iter().any(|id| id == checks::FETCH_LISTS)
 }
 
 fn names_mutants(options: &Options) -> bool {
@@ -146,7 +160,7 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
             .iter()
             .filter(|step| take.takes(tier, step))
         {
-            if !seen.insert(&step.id) {
+            if !seen.insert(step.id.as_str()) {
                 continue;
             }
             let mut step = step.clone();
@@ -164,9 +178,15 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
             fast.push(step);
         }
     }
-    if matches!(take, Take::Any) && seen.iter().all(|id| *id != mutants::ID) {
+    if matches!(take, Take::Any) && !seen.contains(mutants::ID) {
         // A project whose gates file has none can name it too.
         fast.push(Step::report_of(mutants::ID));
+    }
+    if matches!(take, Take::Any) && !seen.contains(checks::FETCH_LISTS) {
+        fast.push(Step {
+            report_only: false,
+            ..Step::report_of(checks::FETCH_LISTS)
+        });
     }
     if matches!(take, Take::Whole) {
         // The checks of the runner take seconds, so their faults come before a build starts.
@@ -262,7 +282,19 @@ pub(super) fn plan(
     }
     let branch = make(&inputs.branch);
     let files = (&branch, baseline, CHECKS);
-    plan_files((root, inputs, options), files, &options.filter)
+    let planned = plan_files((root, inputs, options), files, &options.filter)?;
+    // A core check from the default branch can replace a step when the
+    // planner merges both files. Verify what would actually run.
+    if imports(options)
+        && !matches!(planned.as_slice(), [item]
+        if matches!(&item.step.action, Action::Check(id) if id == checks::FETCH_LISTS)
+            && item.verdict == Verdict::Run)
+    {
+        return Err(usage(
+            "rename the project step `fetch-lists` before using the built-in import",
+        ));
+    }
+    Ok(planned)
 }
 
 /// True when `verify` always names a step here that waits for CI, because no CI runs it. Such a
@@ -542,6 +574,19 @@ mod tests {
     use super::*;
     use crate::message::count;
     use crate::verify::render::Shown;
+
+    #[test]
+    fn fetch_lists_is_an_explicit_step_only() {
+        let header = "version = 1\n[repo]\ndefault_branch = 'main'\n";
+        let file = GatesFile::from_toml(header).unwrap();
+        let selects = |take| made(&file, take).fast.iter().any(|s| s.id == "fetch-lists");
+        assert!(!selects(Take::Local) && !selects(Take::Whole) && !selects(Take::Ci));
+        assert!(selects(Take::Any));
+        for tier in ["fast", "full", "scheduled"] {
+            let text = format!("{header}[[{tier}]]\nid='alias'\ncheck='fetch-lists'\n");
+            GatesFile::from_toml(&text).unwrap_err();
+        }
+    }
 
     /// A medium row has its lines in the list, and a weak one only a number.
     #[test]

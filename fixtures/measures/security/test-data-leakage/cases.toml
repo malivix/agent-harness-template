@@ -1,0 +1,13 @@
+[python.fault]
+found = ["learn.py:1 fit = 1"]
+[python.fault.base]
+"learn.py" = "train, test = train_test_split(X)\nencoder.fit(train)\n"
+[python.fault.files]
+"learn.py" = "encoder.fit(X)\ntrain, test = train_test_split(X)\n"
+
+[python.lookalike]
+is_unknown = true
+[python.lookalike.base]
+"learn.py" = ""
+[python.lookalike.files]
+"learn.py" = "train, test = train_test_split(X)\nencoder.fit(train)\nencoder.transform(test)\n"

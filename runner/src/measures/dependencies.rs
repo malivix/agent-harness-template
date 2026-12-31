@@ -1,9 +1,13 @@
 //! The unit `dependencies`: imports beside what manifests and lock files say. Its rows stand in
 //! `measures/dependencies.toml`; those that are not in [`ROWS`] have no honest answer yet.
 
+mod audit;
 mod behind;
+mod compare;
 mod counts;
 mod imported;
+mod inventory;
+pub(crate) use inventory::{registry, registry_name, valid_exclusion};
 mod known;
 mod names;
 mod optional;
@@ -31,6 +35,8 @@ const ROWS: &[RowAnswer] = &[
         imported::answer,
     ),
     (&[unused::ROW], unused::answer),
+    (&[audit::ROW], audit::answer),
+    (&[inventory::ROW], inventory::answer),
     (&[counts::ROW], counts::answer),
 ];
 
@@ -53,5 +59,9 @@ impl Unit for Dependencies {
     }
 }
 
+#[cfg(test)]
+mod audit_tests;
+#[cfg(test)]
+mod inventory_tests;
 #[cfg(test)]
 mod tests;

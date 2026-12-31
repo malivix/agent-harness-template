@@ -59,14 +59,7 @@ impl Work {
     /// the reason of an earlier error.
     pub fn draw(&self, steps: u64) -> Result<(), Reason> {
         counted::add(steps);
-        if let Some(reason) = self.stopped.get() {
-            return Err(reason);
-        }
-        let Some(left) = self.left.get().checked_sub(steps) else {
-            return self.stop(Reason::WorkLimit);
-        };
-        self.left.set(left);
-        self.spent.set(self.spent.get().saturating_add(steps));
+        self.debit(steps)?;
         if let Some(until) = self.until_clock.get().checked_sub(steps) {
             self.until_clock.set(until);
             return Ok(());
@@ -75,6 +68,33 @@ impl Work {
         if self.deadline.is_some_and(|end| Instant::now() >= end) {
             return self.stop(Reason::Deadline);
         }
+        Ok(())
+    }
+
+    /// Debit steps that the optional comparison has counted and checked
+    /// already. Its timeout must not erase the results of completed rows.
+    pub(crate) fn settle(&self, local: &Self) -> Result<(), Reason> {
+        self.debit(local.spent())?;
+        self.until_clock
+            .set(self.until_clock.get().saturating_sub(local.spent()));
+        if let Some(reason) = local.stopped() {
+            return Err(reason);
+        }
+        if let Some((_, reason)) = local.missed().first() {
+            return Err(*reason);
+        }
+        Ok(())
+    }
+
+    fn debit(&self, steps: u64) -> Result<(), Reason> {
+        if let Some(reason) = self.stopped.get() {
+            return Err(reason);
+        }
+        let Some(left) = self.left.get().checked_sub(steps) else {
+            return self.stop(Reason::WorkLimit);
+        };
+        self.left.set(left);
+        self.spent.set(self.spent.get().saturating_add(steps));
         Ok(())
     }
 

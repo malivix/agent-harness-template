@@ -1,0 +1,19 @@
+[any.fault]
+items = ["golang/example.org/fisrt@v1.0.0"]
+found = ["lib/go.mod:2 golang/example.org/fisrt@v1.0.0 = 1"]
+[any.fault.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.fault.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/fisrt v1.0.0\n"
+"release/items" = "golang/example.org/fisrt@v1.0.0"
+"release/popular.json" = '{"format":1,"date":"2025-12-31","source":"sample","complete":true,"long_from":16,"names":["golang/example.org/first"]}'
+
+[any.lookalike]
+items = ["golang/example.org/first@v1.0.0"]
+found = []
+[any.lookalike.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.lookalike.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/first v1.0.0\n"
+"release/items" = "golang/example.org/first@v1.0.0"
+"release/popular.json" = '{"format":1,"date":"2025-12-31","source":"sample","complete":true,"long_from":16,"names":["golang/example.org/first"]}'

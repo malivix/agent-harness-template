@@ -1,0 +1,1 @@
+- compare-repeated-setup: **Proposed.** Compare complete file snapshots and named restarts on a second setup pass using the same instance and matching starting images across revisions. Exclude only restart events listed at every best merge base. Count each changed file or unapproved restart once per job.

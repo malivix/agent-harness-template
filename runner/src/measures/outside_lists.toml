@@ -9,11 +9,11 @@ level = "weak"
 limit = { kind = "worse", bad = "above" }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence", "change", "base"]
 trust = "exact: lookup"
-computes = "Print the vector and score that the advisory carries, with version and kind; own computation only by the official table; O(1)."
+computes = "Read the supplied score, vector, version and kind from a dated report. Compare the highest values on each scale separately."
 threshold = "highest severity above that of the merge base; mark only"
-unknown_when = "index missing or old"
+unknown_when = "publication missing, incomplete or old"
 fault = "Advisory with 9.8 v3.1"
 lookalike = "v3 and v4 scores of one hole are never compared"
 proof = "smoke"
@@ -28,12 +28,12 @@ level = "medium"
 limit = { kind = "fixed", from = 0.1 }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence"]
-trust = "exact: lookup of a model's guess"
-computes = "Lookup of the CVE in a stored daily file with its date, too old is unknown; O(1)."
+facts = ["evidence", "change", "base"]
+trust = "Published probability for each supplied record. The issuer selects and identifies records."
+computes = "Read a dated probability and percentile for each record from a supplied daily report. Record numbers come from the issuer."
 threshold = "each new hole with a chance of 10 % or more is shown (our start value; FIRST names no universal threshold)"
-unknown_when = "index missing or old"
-fault = "CVE with 0.9 goes first"
+unknown_when = "publication missing, incomplete or old"
+fault = "A new record has probability 0.9"
 lookalike = "Percentile 95 at probability 0.10 is not printed as 95 %"
 proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
@@ -102,11 +102,11 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence", "runs"]
-trust = "approximate: two totals rest on different checks"
-computes = "Run the OpenSSF tool or read its published result, show single checks, no total; network."
+facts = ["evidence"]
+trust = "approximate: a publication describes its recorded revision"
+computes = "Read the individual checks from a local publication and compare each with its own history."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "forge not reachable"
+unknown_when = "missing, stale or mismatched publication, skipped check"
 fault = "Workflow token with write-all"
 lookalike = "A skipped check is unknown, not 0"
 proof = "smoke"
@@ -121,33 +121,15 @@ level = "medium"
 limit = { kind = "worse", bad = "below" }
 run = "ci"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence", "change", "base", "declared"]
 trust = "exact: for signatures; the level of the builder is declared"
 computes = "Verify each artifact's attestation with the official verifier against expected repository and workflow, level by checklist; O(artifacts)."
 threshold = "verified share 1; level no lower than before"
-unknown_when = "forge not reachable"
+unknown_when = "missing, incomplete or stale release evidence or inconsistent declarations"
 fault = "Artifact signed by another workflow"
 lookalike = "Older release from before attestations: listed apart"
 proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
-
-[licence-conflicts]
-name = "Licence conflicts"
-area = "Supply chain and dependencies"
-claim = "presence"
-scope = "evidence"
-level = "strong"
-limit = { kind = "new" }
-run = "verify"
-languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "evidence", "declared"]
-trust = "exact: for the declared field; the real licence text may differ"
-computes = "Read licence fields from the local package store, parse SPDX expressions, evaluate against the allowed set (OR any, AND all); O(packages)."
-threshold = "0; unknown is no pass"
-unknown_when = "index missing or old; nothing declared"
-fault = "GPL-3.0-only under an MIT/Apache policy"
-lookalike = "MIT OR GPL-3.0-only"
-proof = "planted"
 
 [technical-lag]
 name = "Technical lag and libyears"
@@ -158,7 +140,7 @@ level = "weak"
 limit = { kind = "worse", bad = "above" }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "evidence"]
+facts = ["formats", "base", "change", "evidence"]
 trust = "exact: with a dated index; an old index is unknown"
 computes = "Date of the ideal version (named rule) minus date of the used one, maximum and list; O(packages)."
 threshold = "no worse for touched packages"
@@ -177,11 +159,11 @@ scope = "evidence"
 level = "strong"
 starts = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence", "declared"]
-trust = "exact: for hash and source; age needs the network, else unknown"
-computes = "Lock file diff, check hash and source from the file, existence and age by one lookup for each new name; O(new names)."
+facts = ["formats", "base", "change", "evidence", "declared"]
+trust = "Recorded digest shape and source. Publication needs a current local declaration."
+computes = "Compare lock files and check recorded digests and sources. Read one dated decision per new version. O(n log n) for n lock entries plus list input."
 threshold = "0; T=7 days with a way out for security fixes"
 unknown_when = "index missing or old; nothing declared"
 fault = "New package from a Git URL without hash; published yesterday"
@@ -196,9 +178,9 @@ looks_at = "both"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence"]
+facts = ["formats", "base", "evidence", "declared"]
 trust = "heuristic: honest short names are close"
 computes = "Damerau-Levenshtein distance at most 1 (2 for long names) and swapped separators against a stored popular list, new name itself not on it; O(new x list) with length filter."
 threshold = "0 without an answer"
@@ -216,11 +198,11 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence","formats","base"]
 trust = "approximate: measures fame"
-computes = "Published score or formula over ten forge signals; network."
+computes = "Read published default values for exact packages. Compare new dependencies with the earlier minimum from the same publication."
 threshold = "a new dependency whose score is below the lowest one in use; mark only"
-unknown_when = "forge not reachable"
+unknown_when = "publication missing, stale or not matched to a project"
 fault = "A package that thousands need"
 lookalike = "A small stable one scores low without fault"
 proof = "smoke"
@@ -233,9 +215,9 @@ claim = "value"
 scope = "evidence"
 level = "medium"
 limit = { kind = "new", over = 180 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence"]
+facts = ["formats", "base", "declared", "evidence"]
 trust = "approximate: long-term support lines look old"
 computes = "For each new direct dependency compare date of the chosen version with the newest stable older than 7 days, over 180 days without a reason; one lookup each."
 threshold = "0 without a reason; 180 days is our start value"

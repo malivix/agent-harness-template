@@ -1,0 +1,1 @@
+- compare-declared-licences: **Proposed.** Check exact public package versions against one explicit licence list shared by every merge base. Use a trusted local export for the current checkout and UTC day. Report confirmed additions only. Keep uncertain identities, expressions and comparisons open. Never extend a language-specific policy to other languages.

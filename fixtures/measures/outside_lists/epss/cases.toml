@@ -1,0 +1,31 @@
+[any.fault]
+items = ["publication"]
+found = ["1 = 0.9"]
+[any.fault.base]
+"old.txt" = "baseline"
+[any.fault.files]
+"example/epss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"epss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"model":"v4.0","probability":0.9,"percentile":0.95}]},{"revision":"base","records":[]}]}'
+
+[any.lookalike]
+items = ["publication"]
+found = ["1 = 0.099"]
+[any.lookalike.base]
+"old.txt" = "baseline"
+[any.lookalike.files]
+"example/epss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"epss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"model":"v4.0","probability":0.099,"percentile":0.95}]},{"revision":"base","records":[]}]}'
+
+[any.beyond]
+items = ["publication"]
+found = ["1 = 0.1"]
+[any.beyond.base]
+"old.txt" = "baseline"
+[any.beyond.files]
+"example/epss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"epss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"model":"v4.0","probability":0.1,"percentile":0.95}]},{"revision":"base","records":[]}]}'
+
+[any.within]
+items = ["publication"]
+found = ["1 = 0.099"]
+[any.within.base]
+"old.txt" = "baseline"
+[any.within.files]
+"example/epss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"epss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"model":"v4.0","probability":0.099,"percentile":0.95}]},{"revision":"base","records":[]}]}'

@@ -4,7 +4,7 @@ use super::{Runs, ViewParts};
 use crate::adapters::Evidence;
 use crate::config::declared::Declared;
 use crate::engine::answer::{Gap, Reason};
-use crate::engine::facts::{Change, FactGroup, FileId, SourceSet};
+use crate::engine::facts::{Change, FactGroup, FileId, SideSet, SourceFile, SourceSet};
 use crate::engine::{ByteSource, History, Project, Work};
 use crate::fixture::FixtureReport;
 use crate::formats::Formats;
@@ -43,6 +43,18 @@ impl<'a> View<'a> {
         &self.work
     }
 
+    /// Run one optional row within the remaining allowance. A failed
+    /// lookup or exhausted balance leaves that row open.
+    pub(super) fn remaining(
+        &self,
+        run: impl FnOnce(&Self) -> Result<(), Reason>,
+    ) -> Result<(), Reason> {
+        let local = Self::new(self.parts, self.work.part(self.work.left()));
+        let result = run(&local);
+        self.work.settle(&local.work)?;
+        result
+    }
+
     /// The faults of the list of files. With one nobody knows what else belongs to a side. A
     /// submodule that the change left alone is none.
     pub(super) fn list_gaps(&self) -> impl Iterator<Item = &'a Gap> {
@@ -66,6 +78,18 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn sources(&self) -> &'a SourceSet {
         &self.parts.reading.sources
+    }
+
+    /// Non-generated, non-vendored inputs on one side, by project path.
+    pub(super) fn indexed_files(
+        &self,
+        side: SideSet,
+    ) -> std::collections::HashMap<&'a std::path::Path, (FileId, &'a SourceFile)> {
+        self.sources()
+            .numbered()
+            .filter(|(_, file)| file.side.has(side) && file.class.may_get_finding())
+            .map(|(id, file)| (file.path.as_ref(), (id, file)))
+            .collect()
     }
 
     /// The project now.

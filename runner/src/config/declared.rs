@@ -3,6 +3,9 @@
 mod allowed;
 mod ban;
 mod base;
+mod build_input;
+mod build_target;
+mod contrast;
 mod critical_function;
 mod data_rule;
 mod decision_table;
@@ -21,6 +24,9 @@ mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
+pub use build_input::{BuildInput, Drift, Plan, Setup};
+pub use build_target::BuildTarget;
+pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
 pub use decision_table::DecisionTable;
@@ -45,6 +51,34 @@ use crate::git;
 
 /// Its place.
 const FILE: &str = "harness/declared.toml";
+
+/// One exact dependency outside the target described by the named inventory.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InventoryExclusion {
+    /// Inventory path relative to the project.
+    pub file: String,
+    /// Package URL with an exact version.
+    pub package: String,
+}
+
+/// A previously issued report to read during an explicit release comparison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaintenanceReport {
+    /// Supplied scores on each declared version and scale.
+    Cvss,
+    /// Published probability and separate percentile rank.
+    Epss,
+}
+impl MaintenanceReport {
+    pub(crate) const fn row(self) -> &'static str {
+        match self {
+            Self::Cvss => "cvss",
+            Self::Epss => "epss",
+        }
+    }
+}
 
 /// The declarations that count for a change. An empty one is what a project without the file has.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -74,6 +108,10 @@ pub struct Declared {
     pub personal: Vec<PersonalData>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
+    /// Only exclusions present at every merge base count.
+    pub inventory_exclude: Vec<InventoryExclusion>,
+    /// Foreground and background token pairs.
+    pub contrast: Vec<Contrast>,
     /// Environments whose public examples should agree.
     #[serde(rename = "environment")]
     pub environments: Vec<Environment>,
@@ -83,6 +121,27 @@ pub struct Declared {
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,
+    /// Project files read by a named build step.
+    #[serde(rename = "build_input")]
+    pub build_inputs: Vec<BuildInput>,
+    /// Named jobs checked for changes on the second run.
+    #[serde(rename = "setup")]
+    pub setups: Vec<Setup>,
+    /// Exact provider and type classifications for saved plans.
+    #[serde(rename = "plan")]
+    pub plans: Vec<Plan>,
+    /// Scopes for observations of changes outside the project.
+    #[serde(rename = "drift")]
+    pub drift: Vec<Drift>,
+    /// Compiler targets and the options allowed on each.
+    #[serde(rename = "build_target")]
+    pub build_targets: Vec<BuildTarget>,
+    /// Outputs to compare across independent builds of the same revision.
+    pub reproducible: Vec<String>,
+    /// Stable labels for the artifacts that require signed release evidence.
+    pub release_artifacts: Vec<String>,
+    /// Read these existing local publications only when requested.
+    pub maintenance_reports: Vec<MaintenanceReport>,
     /// Numbers that rows must keep.
     #[serde(rename = "limit")]
     pub limits: Vec<DeclaredLimit>,
@@ -92,6 +151,8 @@ pub struct Declared {
     /// Addresses that an adapter may use. They count only from the merge base.
     #[serde(rename = "test_system")]
     pub test_systems: Vec<TestSystem>,
+    /// SPDX identifiers allowed for external dependencies at every merge base.
+    pub licence_allow: Vec<String>,
     /// Findings that the owner accepts. They count only from the merge base.
     #[serde(rename = "allow")]
     pub allowed: Vec<Allowed>,

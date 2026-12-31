@@ -9,7 +9,7 @@ use super::table::{self, EMPTY, Head, LARGEST, PER_ROW};
 use super::{Key, StoreFault, StoreFolder, StoredRows, generation};
 
 /// The size that a writer aims at. Several tables of it are checked side by side.
-const TARGET: usize = 8 << 20;
+pub(super) const TARGET: usize = 8 << 20;
 
 /// A row by reference.
 pub(super) type Row<'a> = (&'a Key, &'a [u8]);

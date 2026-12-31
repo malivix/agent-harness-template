@@ -1,0 +1,1 @@
+- message-delivery: **Proposed.** Follow resolved calls to database commits and external message operations. Check each send for an explicit idempotency key. Keep uncertain links open and the result advisory. Run only on request.

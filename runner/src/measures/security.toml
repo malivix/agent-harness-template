@@ -103,7 +103,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
 facts = ["links", "tree", "def-use", "formats", "base"]
 trust = "heuristic: name-based calls and unknown transaction borders; frameworks that commit by themselves are missed"
@@ -140,10 +140,10 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python"]
 facts = ["def-use", "links", "evidence", "base"]
-trust = "heuristic: pipelines spread over files are missed; row and time parts need data"
+trust = "Python code can miss pipelines across files. The check cannot yet compare training and test rows for duplicates."
 computes = "In each script or notebook order fit, fit_transform and select calls against the split by def-use, report fits on data before the split; duplicate rows by hashing if data is given; O(nodes + N)."
 threshold = "0"
 unknown_when = "no data given; doubtful links"

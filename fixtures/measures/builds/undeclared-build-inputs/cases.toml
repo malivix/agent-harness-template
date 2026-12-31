@@ -1,0 +1,15 @@
+[any.fault]
+items = ["pack"]
+found = ["pack:version.txt = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[build_input]]\nstep='pack'\ninputs=['lib.c']\n"
+[any.fault.files]
+"example/inputs.json" = '{"format":1,"producer":"build-inputs/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"pack","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"reads","used":["lib.c","version.txt"]}},{"revision":"base","step":"pack","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"reads","used":["lib.c"]}}]}'
+
+[any.lookalike]
+items = ["pack"]
+found = []
+[any.lookalike.both]
+"harness/declared.toml" = "[[build_input]]\nstep='pack'\ninputs=['lib.c']\n"
+[any.lookalike.files]
+"example/inputs.json" = '{"format":1,"producer":"build-inputs/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"pack","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"reads","used":["lib.c"]}},{"revision":"base","step":"pack","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"reads","used":["lib.c"]}}]}'

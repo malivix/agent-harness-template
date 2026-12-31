@@ -1,0 +1,1 @@
+- compare-build-targets: **Proposed.** Compare builds for each target with no options, each alone and all together. Use only combinations shared by all best merge bases. Trust a separate builder for the compiler results. Call a failure new only if every matching previous build passed.

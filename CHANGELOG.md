@@ -2,6 +2,23 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.10.0 (2026-12-31)
+
+Run [the optional source checks](docs/guide/project-settings.md#check-workflows-build-files-and-text-colors) with `harness verify measures`. Plain `harness verify` leaves them out. Each check has its own level and result.
+
+- Check workflow settings and see which new actions and images can change between builds.
+- Compare text colors and find combinations that can be hard to read.
+- Compare a software inventory with lock files and see which Rust dependencies have recorded reviews.
+- Review new package names, sources, publication dates and licences using local records.
+- See individual project checks and supplied maintenance scores without combining them into a single grade.
+- Check which release files have verified build evidence and which build conditions the issuer recorded.
+- Compare package and script sizes, compiler targets, repeat builds, file inputs and repeated setup runs.
+- Review proposed data loss and changes made outside the project using saved plans.
+- Flag messages that can fail separately from a saved change.
+- Find Python transformations fitted before the training and test samples were split. Repeated sample rows remain unknown.
+
+For [package dates](docs/guide/project-settings.md#compare-package-release-dates), [licences](docs/guide/project-settings.md#ask-for-the-comparison) and [build results](docs/guide/project-settings.md#run-the-size-check), configure the report step first. Name it alongside `measures`, for example `harness verify builds measures`. Missing answers stay open. [Upgrade the runner](docs/guide/README.md#7-upgrade-a-project) locally and in CI before adding the new settings.
+
 ## 0.9.0 (2026-12-31)
 
 Run [the extra checks](docs/guide/project-settings.md#check-for-unfinished-changes) once with `harness verify measures`. They also run in an existing scheduled measures step. A plain `harness verify` leaves them out.

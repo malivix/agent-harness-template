@@ -765,3 +765,119 @@ fn the_step_measures_cannot_stop_a_change() {
     let row = row_for(&measures, &ending, &quality("gate"), &[]);
     assert_eq!(row.kind, RowKind::Report);
 }
+
+#[test]
+fn no_eligible_release_does_not_make_a_readable_manifest_unreadable() {
+    let path = Arc::from(Path::new("go.mod"));
+    let ending = Ending::Checked(CheckOutput {
+        examined: 5,
+        expected: Some(6),
+        unread: vec![Gap::file(&path, Reason::NoEligibleRelease)],
+        ..CheckOutput::default()
+    });
+    let row = row_for(&step("demo"), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Report);
+    let problem = &row.shown.problems[0];
+    assert_eq!(
+        problem.fact,
+        "no stable release qualifies under the date rule"
+    );
+    assert!(problem.notes.join("\n").contains("go.mod"));
+    assert!(row.shown.result.ends_with("release comparison unavailable"));
+    assert!(
+        problem
+            .helps
+            .join(" ")
+            .contains("a stable release qualifies")
+    );
+    assert!(!problem.helps.join(" ").contains("make each file readable"));
+}
+
+#[test]
+fn the_two_date_rules_share_a_message_even_when_another_package_is_missing() {
+    let path = Arc::from(Path::new("go.mod"));
+    let other = Arc::from(Path::new("Cargo.lock"));
+    for mixed in [true, false] {
+        let mut unread = vec![Gap::file(&path, Reason::NoEligibleRelease)];
+        if mixed {
+            unread.push(Gap::file(&other, Reason::ItemLeftOut));
+        }
+        let ending = Ending::Checked(CheckOutput {
+            examined: 2,
+            expected: Some(2 + unread.len() as u64),
+            unread,
+            ..CheckOutput::default()
+        });
+        let row = row_for(&step("demo"), &ending, &quality("report"), &[]);
+        let problem = &row.shown.problems[0];
+        let help = problem.helps.join(" ");
+        assert!(!help.contains("make each file readable"), "{help}");
+        assert!(!help.contains("seven days"), "{help}");
+        let notes = problem.notes.join("\n");
+        assert!(notes.contains("go.mod"));
+        if mixed {
+            assert!(notes.contains("Cargo.lock") && notes.contains(Reason::ItemLeftOut.text()));
+        }
+    }
+}
+
+#[test]
+fn licence_gaps_offer_help_for_the_policy_report_and_package() {
+    let mut check = step("demo");
+    check.action = Action::Program {
+        program: "harness".into(),
+        args: vec!["adapter".into(), "licences".into()],
+    };
+    check.parse.parser = Some("facts".into());
+    for (reason, help) in [
+        (Reason::NothingDeclared, "licence_allow"),
+        (Reason::NotRecorded, "licence_report.py"),
+        (Reason::ItemLeftOut, "metadata"),
+    ] {
+        for examined in [0, 1] {
+            let ending = Ending::Checked(CheckOutput {
+                examined,
+                expected: Some(examined + 1),
+                unread: vec![Gap::whole(reason)],
+                ..CheckOutput::default()
+            });
+            let row = row_for(&check, &ending, &quality("report"), &[]);
+            let problem = &row.shown.problems[0];
+            assert!(problem.helps.join(" ").contains(help), "{problem:?}");
+            assert!(!problem.fact.contains("file"), "{problem:?}");
+        }
+    }
+}
+
+#[test]
+fn build_gaps_name_the_missing_settings_and_keep_other_findings() {
+    let mut check = step("demo");
+    check.action = Action::Program {
+        program: "harness".into(),
+        args: vec!["adapter".into(), "builds".into()],
+    };
+    check.parse.parser = Some("facts".into());
+    for (reason, help) in [
+        (Reason::NothingDeclared, "budget"),
+        (Reason::NoBaseReport, "base"),
+        (Reason::UnclearLink, "compiler"),
+        (Reason::OtherTree, "commit"),
+    ] {
+        for examined in [0, 1] {
+            let ending = Ending::Checked(CheckOutput {
+                examined,
+                expected: Some(examined + 1),
+                unread: vec![Gap::file(&Arc::from(Path::new("linux/app.zip")), reason)],
+                ..CheckOutput::default()
+            });
+            let row = row_for(&check, &ending, &quality("report"), &[]);
+            let problem = &row.shown.problems[0];
+            assert!(problem.helps.join(" ").contains(help), "{problem:?}");
+            assert!(
+                problem.notes.join(" ").contains("linux/app.zip"),
+                "{problem:?}"
+            );
+            assert!(!problem.fact.contains("file"), "{problem:?}");
+        }
+    }
+}

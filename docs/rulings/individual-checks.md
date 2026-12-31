@@ -1,0 +1,1 @@
+- individual-checks: **Proposed.** Keep each published check separate. Compare only consecutive observations with the same check name, program version and program revision. Preserve skipped values as gaps and never combine results.

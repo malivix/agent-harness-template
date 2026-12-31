@@ -11,6 +11,7 @@ use super::{
 use crate::checks::CheckOutput;
 use crate::config::gates::Action;
 use crate::config::quality::Stage;
+use crate::engine::answer::Reason;
 use crate::message::{Place, Problem, count};
 use crate::mutants::{MutantReport, Words};
 use crate::parsers::evidence;
@@ -337,8 +338,7 @@ fn of_output(
                 let log = format!("full log: {}", short_path(end.log));
                 problems.extend(last.map(|problem| problem.note(log)));
             } else if output.missed() > 0 && output.expected != Some(0) && !is_measures(end) {
-                result = format!("{result}, not all read");
-                problems.push(unread(end, output));
+                problems.push(incomplete_report(end, output, &mut result));
             } else if all.is_empty() {
                 result.clear();
             }
@@ -358,7 +358,94 @@ fn is_measures(end: &StepEnd<'_>) -> bool {
     matches!(&end.step.action, Action::Check(id) if id == crate::checks::measures::ID)
 }
 
+fn comparison(end: &StepEnd<'_>) -> Option<&'static str> {
+    if !end.step.parse.asks_adapter(&end.step.id) {
+        return None;
+    }
+    match crate::config::gates::adapter_of(&end.step.action)?.name() {
+        "licences" => Some("licence"),
+        "builds" => Some("build"),
+        _ => None,
+    }
+}
+fn comparison_problem(end: &StepEnd<'_>, output: &CheckOutput, what: &str) -> Problem {
+    let mut problem = Problem::new(&end.step.id, format!("{what} comparison unavailable"));
+    problem.notes = unread_lines(output);
+    problem
+        .notes
+        .push(format!("full log: {}", short_path(end.log)));
+    let has = |reason| output.unread.iter().any(|gap| gap.reason == reason);
+    let help = if what == "build" {
+        if has(Reason::NothingDeclared) {
+            "check the build target, byte budget or script allowance in harness/declared.toml at each merge base"
+        } else if has(Reason::UnclearLink) {
+            "compare the compiler, compressor, options, target, format and limits at every merge base"
+        } else if has(Reason::OtherTree) {
+            "use a clean checkout of the commit that supplied the artifacts"
+        } else {
+            "check the compiler, build report and final files for the current commit and every merge base"
+        }
+    } else if has(Reason::NothingDeclared) {
+        "check licence_allow in harness/declared.toml at each merge base"
+    } else if has(Reason::ItemLeftOut) {
+        "check the package metadata and run licence_report.py again"
+    } else if has(Reason::UnclearLink) {
+        "check the package sources, paths and licence policy at each merge base"
+    } else {
+        "check the locked versions and run licence_report.py for the current commit and base"
+    };
+    problem.help(help)
+}
+
+fn incomplete_report(end: &StepEnd<'_>, output: &CheckOutput, result: &mut String) -> Problem {
+    if let Some(what) = comparison(end) {
+        if output.findings.is_empty() {
+            result.clear();
+        } else {
+            result.push_str(", ");
+        }
+        result.push_str(what);
+        result.push_str(" comparison incomplete");
+        return comparison_problem(end, output, what);
+    }
+    let missing = output
+        .unread
+        .iter()
+        .filter(|gap| gap.reason == Reason::NoEligibleRelease)
+        .count();
+    if missing == 0 {
+        result.push_str(", not all read");
+        return unread(end, output);
+    }
+    if output.findings.is_empty() {
+        result.clear();
+    } else {
+        result.push_str(", ");
+    }
+    result.push_str("release comparison unavailable");
+    let reason = Reason::NoEligibleRelease.text();
+    let mut problem = if missing as u64 == output.missed() {
+        let mut only = Problem::new(&end.step.id, reason);
+        only.notes = unread_lines(output)
+            .into_iter()
+            .map(|line| line.replacen(reason, "affected", 1))
+            .collect();
+        only
+    } else {
+        let mut mixed = Problem::new(&end.step.id, "some comparisons are unavailable");
+        mixed.notes = unread_lines(output);
+        mixed
+    };
+    problem
+        .notes
+        .push(format!("full log: {}", short_path(end.log)));
+    problem.help("check the listed reasons and compare again with a current list once a stable release qualifies")
+}
+
 fn unread(end: &StepEnd<'_>, output: &CheckOutput) -> Problem {
+    if let Some(what) = comparison(end) {
+        return comparison_problem(end, output, what);
+    }
     let all = output.examined.saturating_add(output.missed());
     let all = usize::try_from(all).unwrap_or(usize::MAX);
     let fact = format!(

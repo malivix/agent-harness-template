@@ -1,0 +1,1 @@
+- ci-job-practices: **Proposed.** Show one finding per kind of workflow practice and count affected jobs. Check local jobs with steps for a job time limit, unconditional continuation outside explicitly report-only jobs, and a recognizable cache for common build and install commands. Keep this advice optional.

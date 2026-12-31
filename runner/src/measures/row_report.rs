@@ -1,8 +1,8 @@
 //! The `RowReport` type.
 
 use super::MeasureId;
-use crate::engine::answer::{Place, RowAnswers};
-use std::collections::BTreeMap;
+use crate::engine::answer::{Gap, Place, RowAnswers};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What a unit said about one row, with what its limit needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +29,12 @@ pub struct RowReport {
     pub startup: Option<(u64, u64)>,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
+    /// A fixed lower limit that depends on the category of the measured item.
+    pub(super) minimums: BTreeMap<Place, f64>,
+    /// Companion values with different units from the row's limit.
+    pub(super) informational: BTreeSet<Place>,
+    /// Independently unresolved items at otherwise readable locations.
+    pub(super) item_gaps: Vec<Gap>,
     /// Members missing for the first time, when the totals alone cannot say.
     pub newly_missing: BTreeMap<Place, u64>,
 }
@@ -43,6 +49,9 @@ impl RowReport {
             population: Vec::new(),
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
+            item_gaps: Vec::new(),
+            minimums: BTreeMap::new(),
+            informational: BTreeSet::new(),
             newly_missing: BTreeMap::new(),
             test_only: Vec::new(),
             declared_breaks: Vec::new(),

@@ -16,6 +16,7 @@ mod limit_kind;
 mod measure_id;
 mod not_built_row;
 mod not_built_unit;
+mod package_records;
 mod proof;
 mod row;
 mod row_report;
@@ -35,6 +36,7 @@ mod word_list;
 mod bench;
 mod browser;
 mod builds;
+pub(crate) use builds::{budgets, input_items, target_items};
 mod calls;
 mod cases;
 mod contracts;
@@ -46,6 +48,7 @@ mod data_rows;
 mod database_rig;
 mod declared_tables;
 mod dependencies;
+pub(crate) use dependencies::{registry_name, valid_exclusion};
 mod existing;
 mod fixtures;
 mod formal;
@@ -54,6 +57,8 @@ mod graph;
 mod handlers;
 pub(crate) mod history;
 mod intervals;
+mod licences;
+pub(crate) use licences::licence_gap;
 mod marks;
 mod meaning;
 mod mutation;
@@ -61,6 +66,7 @@ mod named_tests;
 mod names;
 mod operations;
 mod outside_lists;
+pub(crate) use outside_lists::{admission_items, new_items, release_items};
 mod overlay;
 mod past_runs;
 mod paths;
@@ -202,6 +208,10 @@ pub const UNITS: &[UnitEntry] = &[
     UnitEntry {
         unit: &intervals::UNIT,
         catalog: include_str!("measures/intervals.toml"),
+    },
+    UnitEntry {
+        unit: &licences::UNIT,
+        catalog: include_str!("measures/licences.toml"),
     },
     UnitEntry {
         unit: &marks::UNIT,

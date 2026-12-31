@@ -1,0 +1,1 @@
+- compare-build-inputs: **Proposed.** Compare project reads with the files declared for a step at every best merge base. A repeatable change after removing a file supports an undeclared dependency for that build. Only complete read records can show an unused declaration.

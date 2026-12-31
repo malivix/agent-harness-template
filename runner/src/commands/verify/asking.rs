@@ -40,6 +40,89 @@ pub(super) fn is_question(step: &Step) -> bool {
     step.parse.asks_adapter(&step.id)
 }
 
+// A build is valid only on a clean checkout of this exact commit.
+// Other adapters can answer for the working copy.
+fn requested_tree(adapter: &str, set: &SourceSet) -> String {
+    if adapter == "builds" {
+        set.change.head.clone().unwrap_or_default()
+    } else {
+        tree_of(set)
+    }
+}
+
+fn build_items(bases: &[crate::config::declared::Declared], row: MeasureId) -> Vec<String> {
+    if matches!(
+        row.0,
+        "undeclared-build-inputs"
+            | "setup-idempotence"
+            | "destroyed-stateful-parts"
+            | "infrastructure-drift"
+    ) {
+        return crate::measures::input_items(bases, row);
+    }
+    if row.0 == "builds-per-target" {
+        return crate::measures::target_items(bases);
+    }
+    crate::measures::budgets(bases, row).map_or_else(
+        |_reason| Vec::new(),
+        |limits| {
+            limits
+                .into_iter()
+                .filter(|(_, l)| l.is_ok())
+                .map(|(name, _)| name.to_owned())
+                .collect()
+        },
+    )
+}
+
+fn requested_rows(
+    project: &crate::checks::ProjectFacts,
+    adapter: &str,
+    when: crate::measures::RunWhen,
+) -> Vec<MeasureId> {
+    let rows = project.catalog.rows().iter();
+    let selected = |id: &str| {
+        let declares = |d: &crate::config::declared::Declared| {
+            if matches!(id, "cvss" | "epss") {
+                d.maintenance_reports.iter().any(|entry| entry.row() == id)
+            } else if id == "slsa-level" {
+                !d.release_artifacts.is_empty()
+            } else if id == "infrastructure-drift" {
+                !d.drift.is_empty()
+            } else if id == "destroyed-stateful-parts" {
+                !d.plans.is_empty()
+            } else if id == "setup-idempotence" {
+                !d.setups.is_empty()
+            } else if id == "undeclared-build-inputs" {
+                !d.build_inputs.is_empty()
+            } else if id == "builds-per-target" {
+                !d.build_targets.is_empty()
+            } else if id == "reproducible-build" {
+                !d.reproducible.is_empty()
+            } else {
+                d.limits.iter().any(|l| l.row == id)
+            }
+        };
+        project
+            .base_declared
+            .as_ref()
+            .is_ok_and(|bases| bases.iter().any(declares))
+            || project.declared.as_ref().is_ok_and(declares)
+    };
+    let specific = adapter == "builds"
+        && rows
+            .clone()
+            .any(|row| row.unit.0 == adapter && row.is_built() && selected(row.id.0));
+    let is_asked = |row: &&Row| {
+        row.unit.0 == adapter
+            && run::is_due(row, when)
+            && (!(specific || matches!(row.id.0, "slsa-level" | "cvss" | "epss"))
+                || selected(row.id.0))
+            && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
+    };
+    rows.filter(is_asked).map(|row| row.id).collect()
+}
+
 /// Asks the adapter of `step` about all rows of its unit that are due. `None` for a step that
 /// asks nothing. Until the answer is read, the rows of the adapter count as failed.
 ///
@@ -63,12 +146,42 @@ pub(super) fn ask<'a>(
         return Err(fault("this run has no engine".to_owned()));
     };
     let when = when_of(input.context);
-    let catalog = &cell.project(when).map_err(fault)?.catalog;
+    let project = cell.project(when).map_err(fault)?;
     let set = cell.sources().map_err(fault)?;
-    let rows = catalog.rows().iter();
-    let is_asked = |row: &&Row| row.unit.0 == adapter && run::is_due(row, when);
-    let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
+    let rows = requested_rows(project, adapter, when);
+    let packages = if matches!(adapter, "outside_lists" | "licences") && !rows.is_empty() {
+        Some(cell.for_run(when).map_err(fault)?)
+    } else {
+        None
+    };
     let items = |row: &MeasureId| {
+        if adapter == "builds" {
+            let bases = project.base_declared.as_deref().unwrap_or_default();
+            let keys = build_items(bases, *row);
+            return (row.0.to_owned(), keys);
+        }
+        if row.0 == "slsa-level" {
+            return (row.0.to_owned(), vec!["release".into()]);
+        }
+        if matches!(row.0, "cvss" | "epss") {
+            return (row.0.to_owned(), vec!["publication".into()]);
+        }
+        if row.0 == "scorecard" {
+            return (row.0.to_owned(), vec!["project".into()]);
+        }
+        if let Some(read) = packages {
+            let bases = read.base_formats.as_deref().unwrap_or_default();
+            let keys = if adapter == "licences" {
+                crate::measures::release_items(&read.formats, &[])
+            } else if row.0 == "new-dependency-admission" {
+                crate::measures::admission_items(&read.formats, bases)
+            } else if matches!(row.0, "version-from-memory" | "look-alike-package") {
+                crate::measures::new_items(&read.formats, bases, read.reading.counts.tokens)
+            } else {
+                crate::measures::release_items(&read.formats, bases)
+            };
+            return (row.0.to_owned(), keys);
+        }
         let own = step.parse.reports.iter();
         let own = own.filter(|path| can_read(row.0, path));
         (
@@ -80,7 +193,7 @@ pub(super) fn ask<'a>(
         format: 1,
         id: String::new(),
         adapter: adapter.to_owned(),
-        tree: tree_of(set),
+        tree: requested_tree(adapter, set),
         bases: set.change.bases.clone().unwrap_or_default(),
         changed: set.change.files.iter().map(changed_lines).collect(),
         items: rows.iter().map(items).collect::<BTreeMap<_, _>>(),

@@ -142,8 +142,43 @@ fn exact_counts(sides: &crate::engine::answer::Sides) -> bool {
         })
 }
 
+/// Keep independent item gaps out of the list of unread lines. They cannot
+/// hide other measurements even when both share one location in the file.
+fn judge_items(
+    row: &Row,
+    mut answers: crate::engine::answer::RowAnswers,
+    mut item_gaps: Vec<crate::engine::answer::Gap>,
+    coverage: &Coverage,
+) -> Outcome {
+    if answers.values.is_empty() && !item_gaps.is_empty() {
+        answers.gaps.append(&mut item_gaps);
+    }
+    let mut outcome = judge(row.text.claim, row.looks_at(), answers, coverage);
+    if !item_gaps.is_empty() {
+        if let Outcome::Unknown { why, .. } = &mut outcome {
+            why.extend(item_gaps.iter().map(|g| g.reason));
+            why.sort_unstable();
+            why.dedup();
+        }
+        if let Outcome::Found { open, .. } | Outcome::Unknown { open, .. } = &mut outcome {
+            open.append(&mut item_gaps);
+        }
+    }
+    outcome
+}
+
+// The coverage target is absolute even after an earlier release fell short.
+fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
+    let mut criterion = row.text.limit.clone();
+    criterion.under = Some(minimum);
+    if row.id.0 == "slsa-level" {
+        criterion.kind = super::LimitKind::Fixed;
+    }
+    criterion
+}
+
 fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
-    let mut outcome = judge(row.text.claim, row.looks_at(), report.answers, coverage);
+    let mut outcome = judge_items(row, report.answers, report.item_gaps, coverage);
     if (!report.notes.is_empty() || !report.newly_missing.is_empty())
         && let Outcome::Found { rows, open, .. } = &mut outcome
     {
@@ -171,6 +206,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         } => {
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
+                _ if report.informational.contains(&finding.place) => Crossing::NoMark,
                 Claim::Value => {
                     if limit.kind == super::LimitKind::New
                         && let Some(&count) = report.newly_missing.get(&finding.place)
@@ -180,6 +216,10 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
                         } else {
                             Crossing::NotComparable
                         };
+                    }
+                    if let Some(&minimum) = report.minimums.get(&finding.place) {
+                        return with_minimum(row, minimum)
+                            .crossing(&finding.sides, &report.population);
                     }
                     let result = limit.crossing(&finding.sides, &report.population);
                     let upper = &report.upper_population;

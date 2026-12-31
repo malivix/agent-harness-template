@@ -43,11 +43,38 @@ impl<'a> Scopes<'a> {
     }
 
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
-        if row.text.scope == Scope::Evidence {
+        // The runner pairs manifests and compiler targets at each best base.
+        if row.text.scope == Scope::Evidence
+            && (matches!(row.id.0, "scorecard" | "slsa-level" | "cvss" | "epss")
+                || !matches!(row.unit.0, "outside_lists" | "licences"))
+        {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();
             let own = all.find(|evidence| evidence.adapter == row.unit.0);
-            return own.map_or_else(|| nothing(Reason::ToolAbsent), |own| own.coverage(row));
+            return own.map_or_else(
+                || nothing(Reason::ToolAbsent),
+                |own| {
+                    if matches!(
+                        row.id.0,
+                        "slsa-level"
+                            | "cvss"
+                            | "builds-per-target"
+                            | "reproducible-build"
+                            | "undeclared-build-inputs"
+                            | "setup-idempotence"
+                            | "destroyed-stateful-parts"
+                            | "infrastructure-drift"
+                    ) {
+                        let count = self
+                            .parts
+                            .base_declared
+                            .map(<[crate::config::declared::Declared]>::len);
+                        own.comparison_coverage(row, count)
+                    } else {
+                        own.coverage(row)
+                    }
+                },
+            );
         }
         let reading = self.parts.reading;
         let head = self.side(row, report, SideSet::HEAD, &reading.head);

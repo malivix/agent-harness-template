@@ -1,0 +1,39 @@
+[any.fault]
+items = ["golang/example.org/sample@v1.0.0", "golang/example.org/brush@v1.0.0"]
+found = ["lib/go.mod golang/example.org/sample@v1.0.0 = 0.8", "lib/go.mod golang/example.org/brush@v1.0.0 = 0.1"]
+[any.fault.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\n"
+[any.fault.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\nrequire example.org/brush v1.0.0\n"
+"release/items" = "golang/example.org/sample@v1.0.0\ngolang/example.org/brush@v1.0.0"
+"release/criticality.json" = '{"format":1,"date":"2025-01-31","observed":"2025-01-30","version":"v2.1.0","complete":true,"records":[{"package":"golang/example.org/sample@v1.0.0","project":"https://github.com/synthetic-context/sample","report":{"repo":{"url":"https://github.com/synthetic-context/sample"},"default_score":"0.80000"}},{"package":"golang/example.org/brush@v1.0.0","project":"https://github.com/synthetic-context/brush","report":{"repo":{"url":"https://github.com/synthetic-context/brush"},"default_score":"0.10000"}}]}'
+
+[any.lookalike]
+items = ["golang/example.org/sample@v1.0.0", "golang/example.org/paint@v1.0.0"]
+found = ["lib/go.mod golang/example.org/sample@v1.0.0 = 0.08", "lib/go.mod golang/example.org/paint@v1.0.0 = 0.1"]
+[any.lookalike.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\n"
+[any.lookalike.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\nrequire example.org/paint v1.0.0\n"
+"release/items" = "golang/example.org/sample@v1.0.0\ngolang/example.org/paint@v1.0.0"
+"release/criticality.json" = '{"format":1,"date":"2025-01-31","observed":"2025-01-30","version":"v2.1.0","complete":true,"records":[{"package":"golang/example.org/sample@v1.0.0","project":"https://github.com/synthetic-context/sample","report":{"repo":{"url":"https://github.com/synthetic-context/sample"},"default_score":"0.08000"}},{"package":"golang/example.org/paint@v1.0.0","project":"https://github.com/synthetic-context/paint","report":{"repo":{"url":"https://github.com/synthetic-context/paint"},"default_score":"0.10000"}}]}'
+
+[any.beyond]
+items = ["golang/example.org/sample@v1.0.0", "golang/example.org/ink@v1.0.0"]
+found = ["lib/go.mod golang/example.org/sample@v1.0.0 = 0.5", "lib/go.mod golang/example.org/ink@v1.0.0 = 0.5"]
+[any.beyond.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\n"
+[any.beyond.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\nrequire example.org/ink v1.0.0\n"
+"release/items" = "golang/example.org/sample@v1.0.0\ngolang/example.org/ink@v1.0.0"
+"release/criticality.json" = '{"format":1,"date":"2025-01-31","observed":"2025-01-30","version":"v2.1.0","complete":true,"records":[{"package":"golang/example.org/sample@v1.0.0","project":"https://github.com/synthetic-context/sample","report":{"repo":{"url":"https://github.com/synthetic-context/sample"},"default_score":"0.50000"}},{"package":"golang/example.org/ink@v1.0.0","project":"https://github.com/synthetic-context/ink","report":{"repo":{"url":"https://github.com/synthetic-context/ink"},"default_score":"0.49999"}}]}'
+
+[any.within]
+items = ["golang/example.org/sample@v1.0.0", "golang/example.org/ink@v1.0.0"]
+found = ["lib/go.mod golang/example.org/sample@v1.0.0 = 0.5", "lib/go.mod golang/example.org/ink@v1.0.0 = 0.5"]
+[any.within.base]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\n"
+[any.within.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/sample v1.0.0\nrequire example.org/ink v1.0.0\n"
+"release/items" = "golang/example.org/sample@v1.0.0\ngolang/example.org/ink@v1.0.0"
+"release/criticality.json" = '{"format":1,"date":"2025-01-31","observed":"2025-01-30","version":"v2.1.0","complete":true,"records":[{"package":"golang/example.org/sample@v1.0.0","project":"https://github.com/synthetic-context/sample","report":{"repo":{"url":"https://github.com/synthetic-context/sample"},"default_score":"0.50000"}},{"package":"golang/example.org/ink@v1.0.0","project":"https://github.com/synthetic-context/ink","report":{"repo":{"url":"https://github.com/synthetic-context/ink"},"default_score":"0.50000"}}]}'

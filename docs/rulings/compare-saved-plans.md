@@ -1,0 +1,1 @@
+- compare-saved-plans: **Proposed.** Compare destructive actions on saved plans for the same starting state and settings. Use only provider and type classifications shared by all best merge bases. Honor only a separately authenticated owner decision for the exact revision, plan, step, object and action.

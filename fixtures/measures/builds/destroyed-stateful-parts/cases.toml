@@ -1,0 +1,15 @@
+[any.fault]
+items = ["preview"]
+found = ["preview:replace:terraform.io/builtin/terraform/terraform_data:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[plan]]\nstep='preview'\nkinds=['stateful/terraform.io/builtin/terraform/terraform_data','stateless/registry.example.org/core/data/demo_node']\n"
+[any.fault.files]
+"example/plans.json" = '{"format":1,"producer":"plan-changes/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"preview","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"plan","context_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changes":["replace:terraform.io/builtin/terraform/terraform_data:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"]}},{"revision":"base","step":"preview","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"plan","context_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changes":[]}}]}'
+
+[any.lookalike]
+items = ["preview"]
+found = []
+[any.lookalike.both]
+"harness/declared.toml" = "[[plan]]\nstep='preview'\nkinds=['stateful/terraform.io/builtin/terraform/terraform_data','stateless/registry.example.org/core/data/demo_node']\n"
+[any.lookalike.files]
+"example/plans.json" = '{"format":1,"producer":"plan-changes/1","complete":true,"head":"head","bases":["base"],"checks":[{"revision":"head","step":"preview","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"plan","context_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changes":["replace:registry.example.org/core/data/demo_node:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}},{"revision":"base","step":"preview","settings_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":{"kind":"plan","context_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changes":[]}}]}'

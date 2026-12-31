@@ -1,0 +1,1 @@
+- compare-release-lag: **Proposed.** Compare exact public package versions in the same file against the same dated list on every best merge base. Report signed days and a maximum. Mark increases only where the previous version is unambiguous. A missing comparison stays open. Do not infer the registry from local npm settings.

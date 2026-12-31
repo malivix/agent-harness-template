@@ -1,0 +1,21 @@
+[any.fault]
+base = {}
+found = [".github/workflows/build.yml:4 = 1"]
+[any.fault.files]
+".github/workflows/build.yml" = """
+jobs:
+  test:
+    steps:
+      - uses: org/tool@v3
+"""
+
+[any.lookalike]
+base = {}
+[any.lookalike.files]
+".github/workflows/build.yml" = """
+jobs:
+  test:
+    steps:
+      - uses: ./local
+"""
+"Dockerfile" = "FROM scratch AS first\nFROM first\n"

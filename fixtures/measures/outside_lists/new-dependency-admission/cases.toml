@@ -1,0 +1,42 @@
+[any.fault]
+items = ["cargo/paint@1.2.3"]
+found = ["lib/Cargo.lock:2 cargo/paint@1.2.3 = 1"]
+[any.fault.base]
+"lib/Cargo.lock" = "version = 4\npackage = []\n"
+[any.fault.files]
+"lib/Cargo.lock" = """
+version = 4
+[[package]]
+name = "paint"
+version = "1.2.3"
+source = "git+https://example.invalid/paint"
+"""
+"release/items" = "cargo/paint@1.2.3"
+"release/admission.json" = '{"format":1,"complete":true,"date":"2025-12-31","records":[{"package":"cargo/paint@1.2.3","source":"registry","published":"2025-12-30","state":"available"}]}'
+
+[any.lookalike]
+items = ["cargo/brush@1.2.3"]
+found = []
+[any.lookalike.base]
+"lib/Cargo.lock" = """
+version = 4
+[[package]]
+name = "unchanged"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"""
+[any.lookalike.files]
+"lib/Cargo.lock" = """
+version = 4
+[[package]]
+name = "brush"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+[[package]]
+name = "unchanged"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"""
+"release/items" = "cargo/brush@1.2.3"
+"release/admission.json" = '{"format":1,"complete":true,"date":"2025-12-31","records":[{"package":"cargo/brush@1.2.3","source":"registry","published":"2025-12-24","state":"available"}]}'

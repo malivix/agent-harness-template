@@ -1,0 +1,31 @@
+[any.fault]
+items = ["src/app.ts#gzip", "src/app.ts#raw"]
+found = ["src/app.ts#gzip = 45", "src/app.ts#raw = 900"]
+[any.fault.both]
+"harness/declared.toml" = "[[limit]]\nrow='script-size'\nplace='src/app.ts#raw'\nunit='bytes'\nvalue=4\n[[limit]]\nrow='script-size'\nplace='src/app.ts#gzip'\nunit='bytes'\nvalue=4\n"
+[any.fault.files]
+"example/scripts.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"builds":[{"revision":"head","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-head.js","raw":900,"gzip":45,"sha256":"a03fd5a9343cd042b89646c9cb6f6a393deebd044b9dfabe9062df246b63778b"}],"pages":[{"entry":"src/app.ts","files":[0]}]},{"revision":"base","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-base.js","raw":100,"gzip":40,"sha256":"3ff82ddc516a619dcb12492685e6c1ae9cb7dc3953b94c2af40550c4201d273e"}],"pages":[{"entry":"src/app.ts","files":[0]}]}]}'
+
+[any.lookalike]
+items = ["src/app.ts#gzip", "src/app.ts#raw"]
+found = ["src/app.ts#gzip = 40", "src/app.ts#raw = 100"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[limit]]\nrow='script-size'\nplace='src/app.ts#raw'\nunit='bytes'\nvalue=4\n[[limit]]\nrow='script-size'\nplace='src/app.ts#gzip'\nunit='bytes'\nvalue=4\n"
+[any.lookalike.files]
+"example/scripts.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"builds":[{"revision":"head","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-head.js","raw":100,"gzip":40,"sha256":"3ff82ddc516a619dcb12492685e6c1ae9cb7dc3953b94c2af40550c4201d273e"}],"pages":[{"entry":"src/app.ts","files":[0]}]},{"revision":"base","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-base.js","raw":100,"gzip":40,"sha256":"3ff82ddc516a619dcb12492685e6c1ae9cb7dc3953b94c2af40550c4201d273e"}],"pages":[{"entry":"src/app.ts","files":[0]}]}]}'
+
+[any.beyond]
+items = ["src/app.ts#gzip", "src/app.ts#raw"]
+found = ["src/app.ts#gzip = 40", "src/app.ts#raw = 105"]
+[any.beyond.both]
+"harness/declared.toml" = "[[limit]]\nrow='script-size'\nplace='src/app.ts#raw'\nunit='bytes'\nvalue=4\n[[limit]]\nrow='script-size'\nplace='src/app.ts#gzip'\nunit='bytes'\nvalue=4\n"
+[any.beyond.files]
+"example/scripts.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"builds":[{"revision":"head","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-head.js","raw":105,"gzip":40,"sha256":"0d4b7629a532319c03f7377732bc2cdc72008fb5469d52f87b70ae578dae3fdd"}],"pages":[{"entry":"src/app.ts","files":[0]}]},{"revision":"base","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-base.js","raw":100,"gzip":40,"sha256":"3ff82ddc516a619dcb12492685e6c1ae9cb7dc3953b94c2af40550c4201d273e"}],"pages":[{"entry":"src/app.ts","files":[0]}]}]}'
+
+[any.within]
+items = ["src/app.ts#gzip", "src/app.ts#raw"]
+found = ["src/app.ts#gzip = 40", "src/app.ts#raw = 104"]
+[any.within.both]
+"harness/declared.toml" = "[[limit]]\nrow='script-size'\nplace='src/app.ts#raw'\nunit='bytes'\nvalue=4\n[[limit]]\nrow='script-size'\nplace='src/app.ts#gzip'\nunit='bytes'\nvalue=4\n"
+[any.within.files]
+"example/scripts.json" = '{"format":1,"complete":true,"head":"head","bases":["base"],"builds":[{"revision":"head","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-head.js","raw":104,"gzip":40,"sha256":"244e3e3f72d77309f502192a90e3aa30792b3069a155045c42c3c5518c5693c8"}],"pages":[{"entry":"src/app.ts","files":[0]}]},{"revision":"base","settings":{"bundler":"esbuild","version":"0.27.4","target":"es2020","options":["--minify"],"compressor":"gzip 1.13","flags":["-9","-n","-c"]},"files":[{"path":"app-base.js","raw":100,"gzip":40,"sha256":"3ff82ddc516a619dcb12492685e6c1ae9cb7dc3953b94c2af40550c4201d273e"}],"pages":[{"entry":"src/app.ts","files":[0]}]}]}'

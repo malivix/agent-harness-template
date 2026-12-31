@@ -11,12 +11,6 @@ impl Declared {
     /// holds for a place that the change names itself.
     pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
-        let is_for_all = |row: &str| {
-            let mut limits = bases.iter().flat_map(|base| &base.limits);
-            limits.any(|limit| limit.row == row && limit.place == "*")
-        };
-        let mut own_limits = self.limits;
-        own_limits.retain(|limit| !is_for_all(&limit.row));
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
@@ -56,6 +50,12 @@ impl Declared {
                 |of| &of.personal,
                 |one| [&one.field, ""],
             ),
+            contrast: counted(
+                self.contrast,
+                bases,
+                |d| &d.contrast,
+                |c| [&c.file, &c.name],
+            ),
             environments: counted(
                 self.environments,
                 bases,
@@ -63,9 +63,17 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            drift: shared_entries(bases, |d| &d.drift),
+            plans: shared_entries(bases, |d| &d.plans),
+            setups: shared_entries(bases, |d| &d.setups),
+            build_inputs: shared_entries(bases, |d| &d.build_inputs),
+            build_targets: targets(self.build_targets, bases),
+            reproducible: shared_entries(bases, |d| &d.reproducible),
+            release_artifacts: shared_entries(bases, |d| &d.release_artifacts),
+            maintenance_reports: shared_entries(bases, |d| &d.maintenance_reports),
             // Without the unit: another one must not make it a new limit.
             limits: counted(
-                own_limits,
+                local_limits(self.limits, bases),
                 bases,
                 |of| &of.limits,
                 |one| [&one.row, &one.place],
@@ -77,9 +85,47 @@ impl Declared {
                 |one| [&one.store, &one.name],
             ),
             test_systems: in_each(bases, |of| &of.test_systems),
+            inventory_exclude: shared_entries(bases, |d| &d.inventory_exclude),
             partners: in_each(bases, |of| &of.partners),
+            licence_allow: shared_policy(bases),
             allowed: in_each(bases, |of| &of.allowed),
         }
+    }
+}
+
+fn local_limits(
+    limits: Vec<super::DeclaredLimit>,
+    bases: &[Declared],
+) -> Vec<super::DeclaredLimit> {
+    let is_for_all = |row: &str| {
+        let mut prior = bases.iter().flat_map(|base| &base.limits);
+        prior.any(|limit| limit.row == row && limit.place == "*")
+    };
+    let mut own_limits = limits;
+    own_limits.retain(|limit| !is_for_all(&limit.row));
+    own_limits
+}
+
+fn targets(head: Vec<super::BuildTarget>, bases: &[Declared]) -> Vec<super::BuildTarget> {
+    counted(
+        head,
+        bases,
+        |d| &d.build_targets,
+        |v| [&v.manifest, &v.target],
+    )
+}
+
+fn shared_policy(bases: &[Declared]) -> Vec<String> {
+    let Some((first, rest)) = bases.split_first() else {
+        return Vec::new();
+    };
+    if rest
+        .iter()
+        .all(|other| other.licence_allow == first.licence_allow)
+    {
+        first.licence_allow.clone()
+    } else {
+        Vec::new()
     }
 }
 
@@ -112,4 +158,25 @@ fn in_each<T: Clone + PartialEq>(
     };
     let is_in_all = |one: &&T| others.iter().all(|base| list(base).contains(one));
     list(first).iter().filter(is_in_all).cloned().collect()
+}
+
+/// Keep the order of the first base and index the other lists only once.
+fn shared_entries<T: Clone + Eq + std::hash::Hash>(
+    bases: &[Declared],
+    list: impl Fn(&Declared) -> &[T],
+) -> Vec<T> {
+    let Some((first, rest)) = bases.split_first() else {
+        return Vec::new();
+    };
+    let values = list(first);
+    if values.is_empty() {
+        return Vec::new();
+    }
+    let others: Vec<std::collections::HashSet<_>> =
+        rest.iter().map(|b| list(b).iter().collect()).collect();
+    values
+        .iter()
+        .filter(|item| others.iter().all(|index| index.contains(*item)))
+        .cloned()
+        .collect()
 }

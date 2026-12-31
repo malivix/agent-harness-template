@@ -1,0 +1,51 @@
+[any.fault]
+items = ["golang/example.org/first@v1.0.0"]
+found = ["lib/go.mod:2 golang/example.org/first@v1.0.0 = 365"]
+[any.fault.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.fault.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/first v1.0.0\n"
+"release/day" = "2025-07-09"
+"release/items" = "golang/example.org/first@v1.0.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-07-09","complete":true,"packages":[{"registry":"golang","name":"example.org/first","releases":[{"version":"v1.1.0","date":"2025-07-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-07-02","stable":true,"withdrawn":false},{"version":"v1.0.0","date":"2024-07-01","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.lookalike]
+items = ["golang/example.org/next@v1.1.0"]
+found = ["lib/go.mod:2 golang/example.org/next@v1.1.0 = 0"]
+[any.lookalike.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.lookalike.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/next v1.1.0\n"
+"release/day" = "2025-07-09"
+"release/items" = "golang/example.org/next@v1.1.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-07-09","complete":true,"packages":[{"registry":"golang","name":"example.org/next","releases":[{"version":"v1.1.0","date":"2025-07-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-07-02","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.beyond]
+items = ["golang/example.org/above@v1.0.0"]
+found = ["lib/go.mod:2 golang/example.org/above@v1.0.0 = 181"]
+[any.beyond.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.beyond.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/above v1.0.0\n"
+"release/day" = "2025-07-09"
+"release/items" = "golang/example.org/above@v1.0.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-07-09","complete":true,"packages":[{"registry":"golang","name":"example.org/above","releases":[{"version":"v1.1.0","date":"2025-07-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-07-02","stable":true,"withdrawn":false},{"version":"v1.0.0","date":"2025-01-01","stable":true,"withdrawn":false}]}]}
+'''
+
+[any.within]
+items = ["golang/example.org/below@v1.0.0"]
+found = ["lib/go.mod:2 golang/example.org/below@v1.0.0 = 180"]
+[any.within.base]
+"lib/go.mod" = "module example.org/app\n"
+[any.within.files]
+"lib/go.mod" = "module example.org/app\nrequire example.org/below v1.0.0\n"
+"release/day" = "2025-07-09"
+"release/items" = "golang/example.org/below@v1.0.0"
+"release/releases.json" = '''
+{"format":1,"date":"2025-07-09","complete":true,"packages":[{"registry":"golang","name":"example.org/below","releases":[{"version":"v1.1.0","date":"2025-07-01","stable":true,"withdrawn":false},{"version":"v1.2.0","date":"2025-07-02","stable":true,"withdrawn":false},{"version":"v1.0.0","date":"2025-01-02","stable":true,"withdrawn":false}]}]}
+'''

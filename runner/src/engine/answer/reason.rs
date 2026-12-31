@@ -79,6 +79,8 @@ pub enum Reason {
     NoBaseReport,
     /// The report does not show that the tool read a file.
     NothingShown,
+    /// A complete release history has no usable comparison date.
+    NoEligibleRelease,
     /// Nobody has recorded a review.
     NoReview,
     /// No report says how many random trials a test made.
@@ -89,6 +91,8 @@ pub enum Reason {
     NoBuildStep,
     /// The records of the runs do not have it.
     NotRecorded,
+    /// Training and evaluation samples have not been compared for duplicate rows.
+    NoSamples,
 }
 
 impl Reason {
@@ -108,6 +112,7 @@ impl Reason {
                 | Self::OneAuthor
                 | Self::NoBuildStep
                 | Self::NotRecorded
+                | Self::NoSamples
         )
     }
 
@@ -150,12 +155,14 @@ impl Reason {
             Self::Undefined => "has no value",
             Self::OldReport => "no step of this run wrote the report",
             Self::NoBaseReport => "no report of the merge base",
+            Self::NoEligibleRelease => "no stable release qualifies under the date rule",
             Self::NothingShown => "the report does not show that the tool read a file",
             Self::NoReview => "no review on record",
             Self::NoTrials => "no independent trials",
             Self::OneAuthor => "one author only",
             Self::NoBuildStep => "no step only builds",
             Self::NotRecorded => "no run on record says it",
+            Self::NoSamples => "the training and test rows have not been checked for duplicates",
         }
     }
 }

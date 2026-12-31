@@ -1,0 +1,31 @@
+[any.fault]
+items = ["publication"]
+found = ["1 3.1 base = 9.8"]
+[any.fault.base]
+"old.txt" = "baseline"
+[any.fault.files]
+"example/cvss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"cvss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":9.8}]},{"revision":"base","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":9.7}]}]}'
+
+[any.lookalike]
+items = ["publication"]
+found = ["1 3.1 base = 9.7"]
+[any.lookalike.base]
+"old.txt" = "baseline"
+[any.lookalike.files]
+"example/cvss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"cvss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":9.7}]},{"revision":"base","records":[{"record":1,"version":"3.0","kind":"base","vector":"CVSS:3.0/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":6.1}]}]}'
+
+[any.beyond]
+items = ["publication"]
+found = ["1 3.1 base = 5.1"]
+[any.beyond.base]
+"old.txt" = "baseline"
+[any.beyond.files]
+"example/cvss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"cvss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":5.1}]},{"revision":"base","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":5.0}]}]}'
+
+[any.within]
+items = ["publication"]
+found = ["1 3.1 base = 5"]
+[any.within.base]
+"old.txt" = "baseline"
+[any.within.files]
+"example/cvss.json" = '{"format":1,"date":"2026-01-01","producer":"maintenance/1","row":"cvss","complete":true,"sides":[{"revision":"head","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":5.0}]},{"revision":"base","records":[{"record":1,"version":"3.1","kind":"base","vector":"CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N","score":5.0}]}]}'

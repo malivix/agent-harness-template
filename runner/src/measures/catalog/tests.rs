@@ -25,7 +25,7 @@ fn it_holds_each_of_the_446_rows_once() {
     // 446 rows. 19 could never be measured honestly. Each part of the third wave found more: copies 5,
     // size and shape 7, history and words 17, coverage and overlay 9.
     assert_eq!((catalog.rows().len(), catalog.not_built().len()), (389, 57));
-    assert_eq!((seen.len(), UNITS.len()), (446, 48));
+    assert_eq!((seen.len(), UNITS.len()), (446, 49));
 }
 
 #[test]
@@ -70,10 +70,11 @@ fn a_row_knows_its_unit_and_its_facts() {
 }
 
 /// Independent planted faults that met the medium rule in December 2026.
-const PLANTED: [&str; 6] = [
+const PLANTED: [&str; 7] = [
     "broken-watch",
     "dead-document-references",
     "environment-differences",
+    "slsa-level",
     "stable-error-codes",
     "stale-flags",
     "undeclared-config-keys",
@@ -88,6 +89,19 @@ fn nothing_is_stronger_than_its_proof() {
             assert_eq!(proof.experiment, "X6");
             assert_eq!(proof.level, Level::Medium);
             assert_eq!(proof.shown, "10 of 10 faults found, 0 of 20 false");
+            assert!(row.is_built());
+            Level::Medium
+        } else if matches!(row.id.0, "script-size" | "builds-per-target") {
+            let proof = row.proof.as_ref().expect("missing repeated build result");
+            assert_eq!(proof.experiment, "X17");
+            assert_eq!(proof.level, Level::Medium);
+            let faults = if row.id.0 == "script-size" { 5 } else { 15 };
+            assert_eq!(
+                proof.shown,
+                format!(
+                    "{faults} of {faults} faults found in every repetition, 0 of 60 false across 12 controls per system"
+                )
+            );
             assert!(row.is_built());
             Level::Medium
         } else {
@@ -119,10 +133,13 @@ fn only_inherited_or_proven_rows_are_above_weak() {
         ("commit-form", Level::Strong),
         ("fix-without-test", Level::Medium),
         ("generated-equal-source", Level::Strong),
+        ("new-dependency-admission", Level::Medium),
         ("new-secrets", Level::Strong),
         ("suppressed-warnings", Level::Medium),
         ("unsafe-code", Level::Strong),
     ]);
+    wanted.insert(("script-size", Level::Medium));
+    wanted.insert(("builds-per-target", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

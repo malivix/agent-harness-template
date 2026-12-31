@@ -10,6 +10,19 @@ impl Declared {
     /// The first fault, or `None`. A limit that is no number would never be passed, a date that
     /// is none would never end, and nobody would look at an entry for a row that does not exist.
     pub(super) fn fault(&self) -> Result<Option<String>, HarnessError> {
+        if self
+            .inventory_exclude
+            .iter()
+            .any(|entry| !crate::measures::valid_exclusion(&entry.file, &entry.package))
+        {
+            return Ok(Some(
+                "each inventory exclusion needs a relative file and versioned package URL"
+                    .to_owned(),
+            ));
+        }
+        if !super::Contrast::valid(&self.contrast) || !super::Contrast::distinct(&self.contrast) {
+            return Ok(Some("each contrast pair needs a distinct name within its CSS or JSON file and two token names".to_owned()));
+        }
         if !super::Environment::valid(&self.environments) {
             return Ok(Some("each environment needs a distinct name and a distinct public example file inside the project".to_owned()));
         }

@@ -1,0 +1,1 @@
+- local-package-spelling: **Proposed.** Compare newly declared direct names within a registry against a trusted daily dictionary. Its source defines long names. Keep an answered question in the profile and leave missing evidence open.

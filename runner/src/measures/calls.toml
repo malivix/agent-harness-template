@@ -160,7 +160,7 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["links", "tree", "base"]
 trust = "heuristic: strict form is seldom wrong but needs one certain target; two functions with the same name make it unknown"

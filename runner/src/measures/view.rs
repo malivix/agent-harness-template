@@ -55,6 +55,13 @@ impl<'a> View<'a> {
         &self.parts.reading.gaps.files
     }
 
+    /// The file list and its contents have no gaps outside the language readers.
+    pub(super) fn all_files_available(&self) -> bool {
+        self.list_gaps().next().is_none()
+            && self.unread_files().is_empty()
+            && self.sources().modules.is_empty()
+    }
+
     /// The files of all sides.
     #[must_use]
     pub fn sources(&self) -> &'a SourceSet {

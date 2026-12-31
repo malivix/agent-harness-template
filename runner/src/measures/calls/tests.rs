@@ -229,3 +229,5 @@ fn go_boolean_names_can_be_shadowed() {
     let shadow = plain.replace("func run()", "func run(true bool)");
     clear(&judge(CONSTANT, "ink.go", "", &shadow));
 }
+
+mod swap;

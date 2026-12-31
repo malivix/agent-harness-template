@@ -2,6 +2,7 @@
 mod arguments;
 mod options;
 mod parameters;
+mod swap;
 
 use super::{Answers, MeasureId, Unit, UnitName, View, cases::Choices, changed};
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place, Reason};
@@ -26,13 +27,20 @@ impl Unit for Calls {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row)
+        ROWS.contains(&row) || row == swap::ROW
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         parameters::read(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        if let Err(why) = answer(view, out) {
+        if out.is_due(swap::ROW)
+            && let Err(why) = swap::answer(view, out)
+        {
+            out.unknown(swap::ROW, Gap::whole(why));
+        }
+        if ROWS.iter().any(|&row| out.is_due(row))
+            && let Err(why) = answer(view, out)
+        {
             for row in ROWS {
                 if out.is_due(row) {
                     out.unknown(row, Gap::whole(why));
@@ -137,11 +145,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
                 out.unknown(row, gap);
             }
         }
-        if scans.iter().all(|scan| scan.complete)
-            && view.list_gaps().next().is_none()
-            && view.unread_files().is_empty()
-            && view.sources().modules.is_empty()
-        {
+        if scans.iter().all(|scan| scan.complete) && view.all_files_available() {
             out.weighed(row);
         }
     }

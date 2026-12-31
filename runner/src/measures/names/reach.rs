@@ -466,12 +466,7 @@ fn compare(
             }
         }
     }
-    if head.complete
-        && old.iter().all(|side| side.complete)
-        && view.list_gaps().next().is_none()
-        && view.unread_files().is_empty()
-        && view.sources().modules.is_empty()
-    {
+    if head.complete && old.iter().all(|side| side.complete) && view.all_files_available() {
         out.weighed(row);
     }
     Ok(())

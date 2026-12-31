@@ -1,5 +1,6 @@
 //! How many series a single label site can make, without observing traffic.
 mod bindings;
+mod guard;
 mod labels;
 use super::{
     Answers, Choices, FileText, HashMap, HashSet, LineRange, MeasureId, NAME, Notes, Place, Reason,
@@ -27,6 +28,7 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
         .filter_map(|arg| arg.name)
         .collect::<HashSet<_>>();
     let mut scope = Vec::new();
+    let mut depth = 0u32;
     let mut functions = file.tree.functions.iter().enumerate().peekable();
     for at in 0..code.len() {
         while scope.last().is_some_and(|&(_, last)| last < at) {
@@ -38,6 +40,19 @@ pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
             names.parameters(&code, id, f);
         }
         let owner = scope.last().map(|&(id, _)| id);
+        if code.kind(at) == TokenKind::Indent || code.text(at) == "{" {
+            depth += 1;
+        }
+        if code.kind(at) == TokenKind::Dedent || code.text(at) == "}" {
+            depth = depth.saturating_sub(1);
+        }
+        if code.text(at) == "if" {
+            names.guard = if depth == 1 && owner.is_some() {
+                guard::Guard::read(&code, at)
+            } else {
+                None
+            };
+        }
         if matches!(code.text(at), "=" | ":=")
             && at > 0
             && code.is_name(at - 1)
@@ -76,6 +91,7 @@ impl Size {
             UNBOUNDED => Self::Unlimited,
             METHOD => Self::Finite(9, Bound::AtMost),
             OPEN => Self::Unclear,
+            n if n < METHOD => Self::Finite(n.unsigned_abs() - 2, Bound::AtMost),
             count => Self::Finite(
                 u64::try_from(count).map_err(|_value| Reason::UnknownForm)?,
                 Bound::Exact,
@@ -128,7 +144,7 @@ impl Size {
             Self::Finite(n, Bound::AtMost) => (
                 n,
                 Bound::AtMost,
-                format!("At most {n} series with the usual HTTP methods"),
+                format!("At most {n} series from the recognized label values"),
             ),
             Self::Finite(n, bound) => (
                 n,

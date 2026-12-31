@@ -263,3 +263,97 @@ fn too_many_finite_combinations_remain_distinct_from_an_unlimited_source() {
     assert!(!hit.text.contains("unbounded"));
     assert_eq!(report.crossings, [Crossing::Beyond]);
 }
+
+#[test]
+fn rust_formats_each_enum_independently() {
+    value(
+        "app.rs",
+        r#"enum Shape { Box, Sphere }
+enum Hue { Red, Blue, Gold }
+fn record(shape: Shape,hue:Hue) {
+    metrics::counter!("items", "shape" => format!("{:?}", shape), "hue" => format!("{:?}", hue)).increment(1);
+}"#,
+        4,
+        Bound::Exact,
+        6,
+    );
+}
+#[test]
+fn go_casts_keep_their_source() {
+    value(
+        "app.go",
+        "package app\nimport p \"github.com/prometheus/client_golang/prometheus\"\ntype Side string\nconst ( Left Side = \"left\"; Right Side = \"right\" )\nvar counts=p.NewCounterVec(p.CounterOpts{Name:\"hits\"},[]string{\"side\"})\nfunc record(s Side){ counts.WithLabelValues(string(s)).Inc() }",
+        6,
+        Bound::Exact,
+        2,
+    );
+}
+#[test]
+fn identifiers_survive_an_alias() {
+    value(
+        "app.py",
+        "from prometheus_client import Counter\nhits=Counter('h','h',['key'])\ndef record(event_id:str):\n    value=event_id\n    hits.labels(key=value).inc()",
+        5,
+        Bound::AtLeast,
+        101,
+    );
+}
+#[test]
+fn no_labels_means_a_single_combination() {
+    value(
+        "app.rs",
+        r#"fn record() { metrics::counter!("calls").increment(1); }"#,
+        1,
+        Bound::Exact,
+        1,
+    );
+    value(
+        "app.go",
+        "package app\nimport p \"github.com/prometheus/client_golang/prometheus\"\nvar count=p.NewCounter(p.CounterOpts{Name:\"hits\"})\nfunc record(){count.Inc()}",
+        4,
+        Bound::Exact,
+        1,
+    );
+    value(
+        "app.py",
+        "from prometheus_client import Counter\ncount=Counter('c','c')\ncount.inc()",
+        3,
+        Bound::Exact,
+        1,
+    );
+    value(
+        "app.ts",
+        "import {Counter} from 'prom-client';\nconst count = new Counter({name:'c',help:'c'});\ncount.inc();",
+        3,
+        Bound::Exact,
+        1,
+    );
+}
+#[test]
+fn returning_on_all_other_routes_bounds_the_remaining_labels() {
+    value(
+        "app.py",
+        "from prometheus_client import Counter\ncounts=Counter('h','h',['route'])\ndef record(r):\n    if r.path != '/news' and r.path != '/shop': return\n    page = r.path\n    counts.labels(route=page).inc()",
+        6,
+        Bound::AtMost,
+        2,
+    );
+}
+#[test]
+fn conditional_or_expired_checks_do_not_bound_a_path() {
+    for guard in [
+        "if debug:\n        if r.path != '/home': return",
+        "if r.path != '/home': warn()",
+        "if r.path != '/home': return\n    r.path = other.path",
+    ] {
+        value(
+            "app.py",
+            &format!(
+                "from prometheus_client import Counter\ncounts=Counter('h','h',['route'])\ndef record(r):\n    {guard}\n    counts.labels(route=r.path).inc()"
+            ),
+            4 + u32::try_from(guard.lines().count()).unwrap(),
+            Bound::AtLeast,
+            101,
+        );
+    }
+}

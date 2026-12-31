@@ -7,6 +7,7 @@ type Owner = Option<u32>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Form {
     Macro,
+    Unlabeled,
     List,
     Object,
     Slice,
@@ -33,6 +34,10 @@ fn constructor(word: &str) -> bool {
             | "HistogramVec"
             | "IntCounterVec"
             | "IntGaugeVec"
+            | "NewCounter"
+            | "NewGauge"
+            | "NewHistogram"
+            | "NewSummary"
             | "NewCounterVec"
             | "NewHistogramVec"
             | "NewGaugeVec"
@@ -72,6 +77,7 @@ fn imported(word: &str) -> Source<'static> {
 }
 
 pub(super) struct Bindings<'a> {
+    pub(super) guard: Option<super::guard::Guard<'a>>,
     values: HashMap<(Owner, &'a str), Source<'a>>,
 }
 
@@ -110,7 +116,10 @@ impl<'a> Bindings<'a> {
                 values.insert((None, here), imported(original));
             }
         }
-        Self { values }
+        Self {
+            values,
+            guard: None,
+        }
     }
 
     fn get(&self, owner: Owner, name: &str) -> Option<Source<'a>> {
@@ -187,6 +196,11 @@ impl<'a> Bindings<'a> {
             return None;
         }
         let form = match method {
+            "inc" | "Inc" | "dec" | "Dec" | "set" | "Set" | "Observe" | "observe" | "Add"
+                if code.text(at + 2) != "{" =>
+            {
+                Form::Unlabeled
+            }
             "labels" | "WithLabelValues" => Form::List,
             "With" => Form::Object,
             "with_label_values" => Form::Slice,
@@ -215,6 +229,9 @@ impl<'a> Bindings<'a> {
         }
         if first + 2 <= last && code.text(first + 1) == "." {
             let member = code.text(first + 2);
+            if let Some(size) = self.guard.as_ref().and_then(|g| g.limit(code, first)) {
+                return Source::Count(METHOD - size);
+            }
             if matches!(member, "to_string" | "as_str" | "value" | "name" | "String") {
                 return source.unwrap_or(Source::Count(OPEN));
             }
@@ -249,20 +266,11 @@ impl<'a> Bindings<'a> {
         {
             return found;
         }
-        if matches!(
-            root,
-            "user_id"
-                | "userId"
-                | "userID"
-                | "request_id"
-                | "requestId"
-                | "requestID"
-                | "uuid"
-                | "session_id"
-                | "sessionId"
-                | "raw_path"
-                | "rawPath"
-        ) {
+        let id = root.strip_suffix("Id").or_else(|| root.strip_suffix("ID"));
+        if root.ends_with("_id")
+            || id.is_some_and(|stem| stem.ends_with(|c: char| c.is_ascii_lowercase()))
+            || matches!(root, "uuid" | "raw_path" | "rawPath")
+        {
             return Source::Count(UNBOUNDED);
         }
         Source::Count(OPEN)

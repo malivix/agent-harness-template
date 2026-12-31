@@ -52,6 +52,27 @@ struct Score {
 }
 
 impl Score {
+    fn report(self, out: &mut Answers<'_>, location: Place, old: Vec<BaseValue>) {
+        out.explain(
+            ROW,
+            &location,
+            format!(
+                "Structure {}, data {}, total {}",
+                Amount::Number(self.structural),
+                Amount::Number(self.data),
+                Amount::Number(self.total())
+            ),
+        );
+        out.value(
+            ROW,
+            location,
+            Sides {
+                head: self.value(),
+                bases: old,
+            },
+            Rests::OnPlace,
+        );
+    }
     fn total(self) -> f64 {
         self.structural + self.data
     }
@@ -189,12 +210,20 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             };
             let touched = change.is_some_and(|c| c.touches(own.lines));
             let place = || Place::lines(&file.path, own.lines).named(head.project.name(own.name));
+            let old = bases
+                .iter()
+                .enumerate()
+                .map(|(i, base)| base.before(work, i, at, file))
+                .collect::<Result<Vec<_>, _>>()?;
             let Some(score) = head.score(at, work)? else {
                 // It belongs to the population even though we cannot rank it.
                 population.push(0.0);
                 upper.push(f64::INFINITY);
                 let gap = place().gap(Reason::UnclearLink);
-                if touched {
+                let already_open = old
+                    .iter()
+                    .all(|side| matches!(side, BaseValue::Unknown(Reason::UnclearLink)));
+                if touched || !already_open {
                     out.unknown(ROW, gap);
                 } else {
                     out.unknown_before(ROW, gap);
@@ -202,36 +231,23 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                 continue;
             };
             upper.push(score.total());
-            let old = bases
-                .iter()
-                .enumerate()
-                .map(|(i, base)| base.before(work, i, at, file))
-                .collect::<Result<Vec<_>, _>>()?;
             if !touched && old.iter().all(|entry|matches!(entry,BaseValue::Known{value,pair:PairKind::Same,..} if *value==score.value())) {
                 population.push(score.total());
                 continue;
             }
-            let location = place();
-            out.explain(
-                ROW,
-                &location,
-                format!(
-                    "Structure {}, data {}, total {}",
-                    Amount::Number(score.structural),
-                    Amount::Number(score.data),
-                    Amount::Number(score.total())
-                ),
-            );
-            out.value(
-                ROW,
-                location,
-                Sides {
-                    head: score.value(),
-                    bases: old,
-                },
-                Rests::OnPlace,
-            );
+            score.report(out, place(), old);
         }
+    }
+    let read = |side: &Side<'_>| {
+        side.project.settings().gaps.is_empty()
+            && side
+                .project
+                .records()
+                .iter()
+                .all(|record| record.gaps.is_empty())
+    };
+    if view.all_files_available() && read(&head) && bases.iter().all(read) {
+        out.weighed(ROW);
     }
     out.looked(ROW, examined);
     out.population(ROW, population);

@@ -132,3 +132,34 @@ fn uncertain_peers_can_change_the_rank() {
     let report = judged(ROW, &[("job.py", &after)], Some(&[("job.py", &before)]));
     assert_eq!(report.crossings, [Crossing::NotComparable], "{report:?}");
 }
+
+#[test]
+fn an_existing_doubt_does_not_hide_a_reliable_rank() {
+    let mut before = String::from(
+        "class Job:\n    def send(self): pass\ndef use_job(job): job.send()\ndef run(): pass\n",
+    );
+    for i in 0..200 {
+        writeln!(before, "def unit{i}(): pass").unwrap();
+    }
+    let after = before.replace("def run(): pass", "def run(): unit1()");
+    let report = judged(ROW, &[("job.py", &after)], Some(&[("job.py", &before)]));
+    let Outcome::Found { open, .. } = &report.outcome else {
+        panic!("{report:?}")
+    };
+    assert!(open.is_empty(), "{report:?}");
+    assert_eq!(report.crossings, [Crossing::Beyond], "{report:?}");
+}
+
+#[test]
+fn a_new_ambiguity_elsewhere_can_break_an_unchanged_call() {
+    let before = "def one(): pass\ndef run(): one()\n";
+    let after = format!("{before}def one(): return 1\n");
+    let report = judged(ROW, &[("job.py", &after)], Some(&[("job.py", before)]));
+    let Outcome::Found { open, .. } = &report.outcome else {
+        panic!("{report:?}")
+    };
+    assert!(
+        open.iter().any(|g| g.lines.is_some_and(|l| l.first == 2)),
+        "{report:?}"
+    );
+}

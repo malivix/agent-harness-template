@@ -1,0 +1,113 @@
+# The 199 peers either feed run, receive its data, or do neither. All have value zero.
+
+[rust.fault]
+found = ["lib.rs:1 run = 10000"]
+[rust.fault.base]
+"lib.rs" = "fn run(x:i32) {  }\nfn supply@001..010@() { run(2); }\nfn sink@001..010@(v:i32) {  }\nfn idle@001..179@() {  }\n"
+[rust.fault.files]
+"lib.rs" = "fn run(x:i32) { sink001(x); sink002(x); sink003(x); sink004(x); sink005(x); sink006(x); sink007(x); sink008(x); sink009(x); sink010(x); }\nfn supply@001..010@() { run(2); }\nfn sink@001..010@(v:i32) {  }\nfn idle@001..179@() {  }\n"
+
+[rust.lookalike]
+found = ["lib.rs:1 run = 0"]
+[rust.lookalike.base]
+"lib.rs" = "fn run(x:i32) {  }\nfn supply@001..100@() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..098@() {  }\n"
+[rust.lookalike.files]
+"lib.rs" = "fn run(x:i32) { return; }\nfn supply@001..100@() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..098@() {  }\n"
+
+[rust.beyond]
+found = ["lib.rs:1 run = 1"]
+[rust.beyond.base]
+"lib.rs" = "fn run(x:i32) {  }\nfn supply001() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..197@() {  }\n"
+[rust.beyond.files]
+"lib.rs" = "fn run(x:i32) { sink001(x); }\nfn supply001() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..197@() {  }\n"
+
+[rust.within]
+found = ["lib.rs:1 run = 1"]
+[rust.within.base]
+"lib.rs" = "fn run(x:i32) { sink001(x); }\nfn supply001() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..197@() {  }\n"
+[rust.within.files]
+"lib.rs" = "fn run(x:i32) { sink001(x); sink001(x); }\nfn supply001() { run(2); }\nfn sink001(v:i32) {  }\nfn idle@001..197@() {  }\n"
+
+[python.fault]
+found = ["sheet.py:1 run = 10000"]
+[python.fault.base]
+"sheet.py" = "def run(x): pass\ndef supply@001..010@(): run(2);\ndef sink@001..010@(v): pass\ndef idle@001..179@(): pass\n"
+[python.fault.files]
+"sheet.py" = "def run(x): sink001(x); sink002(x); sink003(x); sink004(x); sink005(x); sink006(x); sink007(x); sink008(x); sink009(x); sink010(x);\ndef supply@001..010@(): run(2);\ndef sink@001..010@(v): pass\ndef idle@001..179@(): pass\n"
+
+[python.lookalike]
+found = ["sheet.py:1 run = 0"]
+[python.lookalike.base]
+"sheet.py" = "def run(x): pass\ndef supply@001..100@(): run(2);\ndef sink001(v): pass\ndef idle@001..098@(): pass\n"
+[python.lookalike.files]
+"sheet.py" = "def run(x): return\ndef supply@001..100@(): run(2);\ndef sink001(v): pass\ndef idle@001..098@(): pass\n"
+
+[python.beyond]
+found = ["sheet.py:1 run = 1"]
+[python.beyond.base]
+"sheet.py" = "def run(x): pass\ndef supply001(): run(2);\ndef sink001(v): pass\ndef idle@001..197@(): pass\n"
+[python.beyond.files]
+"sheet.py" = "def run(x): sink001(x);\ndef supply001(): run(2);\ndef sink001(v): pass\ndef idle@001..197@(): pass\n"
+
+[python.within]
+found = ["sheet.py:1 run = 1"]
+[python.within.base]
+"sheet.py" = "def run(x): sink001(x);\ndef supply001(): run(2);\ndef sink001(v): pass\ndef idle@001..197@(): pass\n"
+[python.within.files]
+"sheet.py" = "def run(x): sink001(x); sink001(x);\ndef supply001(): run(2);\ndef sink001(v): pass\ndef idle@001..197@(): pass\n"
+
+[go.fault]
+found = ["sheet.go:2 run = 10000"]
+[go.fault.base]
+"sheet.go" = "package sheet\nfunc run(x int) {  }\nfunc supply@001..010@() { run(2); }\nfunc sink@001..010@(v int) {  }\nfunc idle@001..179@() {  }\n"
+[go.fault.files]
+"sheet.go" = "package sheet\nfunc run(x int) { sink001(x); sink002(x); sink003(x); sink004(x); sink005(x); sink006(x); sink007(x); sink008(x); sink009(x); sink010(x); }\nfunc supply@001..010@() { run(2); }\nfunc sink@001..010@(v int) {  }\nfunc idle@001..179@() {  }\n"
+
+[go.lookalike]
+found = ["sheet.go:2 run = 0"]
+[go.lookalike.base]
+"sheet.go" = "package sheet\nfunc run(x int) {  }\nfunc supply@001..100@() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..098@() {  }\n"
+[go.lookalike.files]
+"sheet.go" = "package sheet\nfunc run(x int) { return }\nfunc supply@001..100@() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..098@() {  }\n"
+
+[go.beyond]
+found = ["sheet.go:2 run = 1"]
+[go.beyond.base]
+"sheet.go" = "package sheet\nfunc run(x int) {  }\nfunc supply001() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..197@() {  }\n"
+[go.beyond.files]
+"sheet.go" = "package sheet\nfunc run(x int) { sink001(x); }\nfunc supply001() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..197@() {  }\n"
+
+[go.within]
+found = ["sheet.go:2 run = 1"]
+[go.within.base]
+"sheet.go" = "package sheet\nfunc run(x int) { sink001(x); }\nfunc supply001() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..197@() {  }\n"
+[go.within.files]
+"sheet.go" = "package sheet\nfunc run(x int) { sink001(x); sink001(x); }\nfunc supply001() { run(2); }\nfunc sink001(v int) {  }\nfunc idle@001..197@() {  }\n"
+
+[typescript.fault]
+found = ["sheet.ts:1 run = 10000"]
+[typescript.fault.base]
+"sheet.ts" = "function run(x:number) {  }\nfunction supply@001..010@() { run(2); }\nfunction sink@001..010@(v:number) {  }\nfunction idle@001..179@() {  }\n"
+[typescript.fault.files]
+"sheet.ts" = "function run(x:number) { sink001(x); sink002(x); sink003(x); sink004(x); sink005(x); sink006(x); sink007(x); sink008(x); sink009(x); sink010(x); }\nfunction supply@001..010@() { run(2); }\nfunction sink@001..010@(v:number) {  }\nfunction idle@001..179@() {  }\n"
+
+[typescript.lookalike]
+found = ["sheet.ts:1 run = 0"]
+[typescript.lookalike.base]
+"sheet.ts" = "function run(x:number) {  }\nfunction supply@001..100@() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..098@() {  }\n"
+[typescript.lookalike.files]
+"sheet.ts" = "function run(x:number) { return; }\nfunction supply@001..100@() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..098@() {  }\n"
+
+[typescript.beyond]
+found = ["sheet.ts:1 run = 1"]
+[typescript.beyond.base]
+"sheet.ts" = "function run(x:number) {  }\nfunction supply001() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..197@() {  }\n"
+[typescript.beyond.files]
+"sheet.ts" = "function run(x:number) { sink001(x); }\nfunction supply001() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..197@() {  }\n"
+
+[typescript.within]
+found = ["sheet.ts:1 run = 1"]
+[typescript.within.base]
+"sheet.ts" = "function run(x:number) { sink001(x); }\nfunction supply001() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..197@() {  }\n"
+[typescript.within.files]
+"sheet.ts" = "function run(x:number) { sink001(x); sink001(x); }\nfunction supply001() { run(2); }\nfunction sink001(v:number) {  }\nfunction idle@001..197@() {  }\n"

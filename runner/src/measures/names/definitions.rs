@@ -369,20 +369,11 @@ impl<'a> Side<'a> {
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let work = view.work();
-    let head = Side::new(view.head(), work)?;
-    let bases = functions::bases(view)?
-        .iter()
-        .map(|base| Side::new(base, work))
-        .collect::<Result<Vec<_>, _>>()?;
+    let (head, bases) = functions::index_sides(view, Side::new)?;
     // When all source was read, the index already accounts for uncertain
     // names one reader at a time. An unread file can hide other dependencies.
     let complete = |side: &Side<'_>| !side.index.unread && side.project.settings().gaps.is_empty();
-    let rests = if view.list_gaps().next().is_none()
-        && view.unread_files().is_empty()
-        && view.sources().modules.is_empty()
-        && complete(&head)
-        && bases.iter().all(complete)
-    {
+    let rests = if view.all_files_available() && complete(&head) && bases.iter().all(complete) {
         Rests::OnPlace
     } else {
         Rests::OnScope

@@ -231,5 +231,6 @@ fn go_boolean_names_can_be_shadowed() {
 }
 
 mod again;
+mod flow;
 mod glass;
 mod swap;

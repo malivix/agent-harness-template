@@ -92,13 +92,15 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "repair-by-removal",
         "breaking-interface-change",
         "definitions-to-open",
+        "card-glass",
+        "henry-kafura",
         "half-finished-move",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());
         assert_eq!(row.text.run, RunWhen::Schedule);
     }
-    assert!(!catalog.find("henry-kafura").unwrap().is_built());
+    assert!(!catalog.find("dep-degree").unwrap().is_built());
 }
 
 const STALE: &str = "stale-names-in-documents";

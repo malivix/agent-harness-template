@@ -4,7 +4,7 @@ mod yaml;
 
 use super::{Answers, Files, MeasureId, Reason, View};
 use crate::engine::answer::{BaseMatch, Finding, Gap, LineRange, Place};
-use crate::engine::facts::{FileId, SideSet, SourceFile};
+use crate::engine::facts::{ChangeStatus, ChangedFile, FileId, SideSet, SourceFile};
 use crate::formats::Formats;
 use std::collections::HashMap;
 use std::path::Path;
@@ -41,6 +41,7 @@ impl Kind {
 struct References {
     examined: u64,
     open: Vec<Gap>,
+    variables: Vec<(Kind, Gap)>,
     // Never print the source value. Compare exact references only within their file.
     unpinned: Vec<((Kind, String), u32)>,
 }
@@ -52,7 +53,10 @@ impl References {
     fn check(&mut self, path: &Arc<Path>, line: u32, kind: Kind, text: &str) {
         self.examined += 1;
         if text.is_empty() || text.contains(['$', '{', '}']) || text.contains(char::is_whitespace) {
-            self.unknown(path, line);
+            self.variables.push((
+                kind,
+                Place::lines(path, LineRange::one(line)).gap(Reason::UnknownForm),
+            ));
         } else if !kind.pinned(text) {
             self.unpinned.push(((kind, text.to_owned()), line));
         }
@@ -67,12 +71,7 @@ struct Inputs<'a> {
 
 impl<'a> Inputs<'a> {
     fn new(view: &View<'a>, formats: &'a Formats, side: SideSet) -> Self {
-        let files = view
-            .sources()
-            .numbered()
-            .filter(|(_, f)| f.side.has(side) && f.class.may_get_finding())
-            .map(|(id, f)| (f.path.as_ref(), (id, f)))
-            .collect();
+        let files = view.indexed_files(side);
         Self {
             side,
             formats: Files::new(formats),
@@ -119,11 +118,13 @@ impl<'a> Inputs<'a> {
 struct Previous {
     counts: HashMap<(Kind, String), usize>,
     gap: Option<Gap>,
+    variables: HashMap<Kind, Gap>,
 }
 impl Previous {
     fn from_refs(refs: References) -> Self {
         let mut before = Self {
             gap: refs.open.into_iter().next(),
+            variables: refs.variables.into_iter().collect(),
             ..Self::default()
         };
         for (key, _) in refs.unpinned {
@@ -140,15 +141,19 @@ impl Previous {
             BaseMatch::There
         } else {
             self.gap
-                .clone()
+                .as_ref()
+                .or_else(|| self.variables.get(&key.0))
+                .cloned()
                 .map_or(BaseMatch::NotThere, BaseMatch::NotKnown)
         }
     }
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let bases: Vec<_> = view
-        .base_formats()?
+    let formats = view.base_formats()?;
+    view.work()
+        .draw((1 + formats.len() as u64) * view.sources().files.len() as u64)?;
+    let bases: Vec<_> = formats
         .iter()
         .enumerate()
         .map(|(i, f)| Inputs::new(view, f, SideSet::base(i)))
@@ -159,7 +164,11 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         view.work().draw(1)?;
         let refs = head.read(&change.path, view, out)?;
         examined += refs.examined;
-        for gap in refs.open {
+        for gap in refs
+            .open
+            .into_iter()
+            .chain(refs.variables.into_iter().map(|(_, gap)| gap))
+        {
             out.unknown(ROW, gap);
         }
         if refs.unpinned.is_empty() {
@@ -168,11 +177,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let mut before = Vec::new();
         for (i, base) in bases.iter().enumerate() {
             // The change list records renames relative to the first base only.
-            let old = change
-                .old_path
-                .as_ref()
-                .filter(|_| i == 0)
-                .unwrap_or(&change.path);
+            let old = previous_path(change, i);
             before.push(Previous::from_refs(base.read(old, view, out)?));
         }
         for (key, line) in refs.unpinned {
@@ -185,4 +190,27 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     out.looked(ROW, examined);
     Ok(())
+}
+
+fn previous_path(change: &ChangedFile, i: usize) -> &Path {
+    change
+        .old_path
+        .as_ref()
+        .filter(|_| i == 0 && change.status == ChangeStatus::Renamed)
+        .unwrap_or(&change.path)
+}
+
+#[test]
+fn copies_do_not_spend_the_originals_references() {
+    let mut file = ChangedFile {
+        path: Arc::from(Path::new("other/Dockerfile")),
+        old_path: Some(Arc::from(Path::new("Dockerfile"))),
+        status: ChangeStatus::Copied,
+        added: vec![],
+        removed: vec![],
+    };
+    assert_eq!(previous_path(&file, 0), Path::new("other/Dockerfile"));
+    file.status = ChangeStatus::Renamed;
+    assert_eq!(previous_path(&file, 0), Path::new("Dockerfile"));
+    assert_eq!(previous_path(&file, 1), Path::new("other/Dockerfile"));
 }

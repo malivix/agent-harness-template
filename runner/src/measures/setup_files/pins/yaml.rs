@@ -25,11 +25,13 @@ pub(super) fn scan(tree: &Tree<'_>, refs: &mut References) {
         for runs in tree.roots("runs") {
             refs.steps(tree, runs);
             if let Some(i) = tree.child(runs, "image") {
-                if tree.text(i).is_some_and(|v| v.starts_with("docker://")) {
-                    refs.image(tree, i);
-                } else {
-                    // A Docker action can point at its own build file.
+                let local = tree.text(i).is_some_and(|v| {
+                    !v.is_empty() && !v.starts_with("docker://") && !v.contains(['$', '{', '}'])
+                });
+                if local {
                     refs.examined += 1;
+                } else {
+                    refs.image(tree, i);
                 }
             }
         }

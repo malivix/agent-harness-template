@@ -251,3 +251,77 @@ fn report_the_image_line_on_a_continued_from_instruction() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0.place.lines.unwrap().first, 3);
 }
+
+#[test]
+fn an_unresolved_image_cannot_hide_a_new_action() {
+    use crate::engine::answer::Newness;
+    let base = "jobs:\n  test:\n    container: ${{ matrix.image }}\n";
+    let head = format!("{base}    steps:\n      - uses: org/tool@v3\n");
+    let answer = judged(
+        "pinned-actions-images",
+        &[(WORKFLOW, &head)],
+        Some(&[(WORKFLOW, base)]),
+    )
+    .outcome;
+    let Outcome::Found { rows, open, .. } = answer else {
+        panic!("{answer:?}")
+    };
+    assert_eq!(open.len(), 1);
+    assert!(matches!(rows.as_slice(), [(_, Newness::New)]), "{rows:?}");
+}
+
+#[test]
+fn a_previous_dynamic_image_can_hide_the_same_image() {
+    use crate::engine::answer::Newness;
+    let answer = judged(
+        "pinned-actions-images",
+        &[("Dockerfile", "FROM sample:3")],
+        Some(&[("Dockerfile", "FROM ${BASE}")]),
+    )
+    .outcome;
+    assert!(
+        matches!(&answer,Outcome::Found{rows,..} if matches!(rows.as_slice(),[(_,Newness::NotKnown(_))])),
+        "{answer:?}"
+    );
+}
+
+#[test]
+fn a_computed_action_image_is_not_a_local_build_file() {
+    let run = |image| {
+        let file = format!("runs:\n  using: docker\n  image: {image}\n");
+        judged("pinned-actions-images", &[("action.yml", &file)], Some(&[])).outcome
+    };
+    assert!(matches!(run("Dockerfile"), Outcome::Clear { .. }));
+    assert!(matches!(
+        run("${{ inputs.image }}"),
+        Outcome::Unknown { .. }
+    ));
+}
+
+#[test]
+fn checking_build_files_adds_no_work_to_default_verification() {
+    use crate::measures::{Catalog, RunWhen};
+    let catalog = Catalog::load().unwrap();
+    for name in [ROW, "pinned-actions-images"] {
+        let row = catalog.find(name).unwrap();
+        assert!(row.is_built());
+        assert_eq!(row.text.run, RunWhen::Schedule);
+    }
+}
+
+#[test]
+fn replacing_a_computed_docker_action_with_composite_steps() {
+    use crate::engine::answer::Newness;
+    let base = "runs:\n  using: docker\n  image: ${{ inputs.image }}\n";
+    let head = "runs:\n  using: composite\n  steps: [{uses: org/tool@v3}]\n";
+    let answer = judged(
+        "pinned-actions-images",
+        &[("action.yml", head)],
+        Some(&[("action.yml", base)]),
+    )
+    .outcome;
+    assert!(
+        matches!(&answer,Outcome::Found{rows,..} if matches!(rows.as_slice(),[(_,Newness::New)])),
+        "{answer:?}"
+    );
+}

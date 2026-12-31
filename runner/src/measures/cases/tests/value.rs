@@ -188,3 +188,22 @@ fn two_added_members_require_two_answers() {
         2,
     );
 }
+
+#[test]
+fn contracts_can_restrict_a_new_member_without_using_a_sql_constraint() {
+    for (path, text) in [
+        (
+            "event.schema.json",
+            r#"{"type": "string", "enum": ["queued", "started", "complete"]}"#,
+        ),
+        ("job.graphql", "enum Stage { queued started complete }"),
+        (
+            "message.proto",
+            "enum Stage { queued = 0; started = 1; complete = 2; }",
+        ),
+    ] {
+        lost(run(BEFORE, AFTER, path, text, text), path, 1);
+    }
+    let text = r#"{"type": "object", "properties": {"queued":{"type":"number"},"started":{"type":"number"}}}"#;
+    clear(&run(BEFORE, AFTER, "event.schema.json", text, text));
+}

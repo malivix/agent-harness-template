@@ -4,6 +4,7 @@ use super::{
     Answers, BaseMatch, Choices, Finding, Gap, Key, LineRange, MeasureId, NameId, PathClass, Place,
     Project, Reason, UNIT_NAME, View, Work, syntax,
 };
+use crate::formats::ContractKind;
 pub(super) use lists::read as lists;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -186,6 +187,24 @@ impl Search<'_, '_, '_> {
     }
 
     fn formats(&mut self, formats: &crate::formats::Formats) -> Result<(), Reason> {
+        for contract in &formats.contracts {
+            for ty in &contract.types {
+                self.work.draw(1 + ty.fields.len() as u64)?;
+                // Protocol Buffers keeps the integer tag as the written type of an
+                // enum member. The other readers leave that field empty.
+                let members = ty
+                    .fields
+                    .iter()
+                    .filter(|field| match contract.kind {
+                        ContractKind::Protobuf => field.written.parse::<i32>().is_ok(),
+                        ContractKind::GraphQl
+                        | ContractKind::OpenApi
+                        | ContractKind::JsonSchema => field.written.is_empty(),
+                    })
+                    .map(|field| field.name.as_str());
+                self.site(&contract.path, ty.line, members, None)?;
+            }
+        }
         for statement in &formats.statements {
             self.work.draw(statement.text.len() as u64)?;
             match crate::formats::membership(&statement.text) {

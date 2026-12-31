@@ -24,7 +24,7 @@ mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
-pub use build_input::{BuildInput, Setup};
+pub use build_input::{BuildInput, Plan, Setup};
 pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
@@ -109,6 +109,9 @@ pub struct Declared {
     /// Named jobs checked for changes on the second run.
     #[serde(rename = "setup")]
     pub setups: Vec<Setup>,
+    /// Exact provider and type classifications for saved plans.
+    #[serde(rename = "plan")]
+    pub plans: Vec<Plan>,
     /// Compiler targets and the options allowed on each.
     #[serde(rename = "build_target")]
     pub build_targets: Vec<BuildTarget>,

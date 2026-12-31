@@ -125,6 +125,7 @@ fn result_with(
             if let Some(label) = match name {
                 "reproducible-build" => Some("repeat build"),
                 "setup-idempotence" => Some("setup"),
+                "destroyed-stateful-parts" => Some("plan"),
                 _ => None,
             } {
                 distinguish_build_gaps(label, &mut output.unread[start..]);

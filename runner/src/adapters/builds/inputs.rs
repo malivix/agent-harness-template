@@ -14,6 +14,10 @@ struct Check {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Observation {
+    Plan {
+        context_sha256: String,
+        changes: Vec<String>,
+    },
     Setup {
         image_sha256: String,
         counts: [usize; 2],
@@ -31,13 +35,21 @@ pub(crate) enum Observation {
 impl Observation {
     pub(crate) fn items(&self) -> &[String] {
         match self {
-            Self::Setup { changes, .. } => changes,
+            Self::Setup { changes, .. } | Self::Plan { changes, .. } => changes,
             Self::Reads { used } | Self::Omission { used, .. } => used,
         }
     }
     pub(crate) fn compatible(&self, other: &Self) -> bool {
         match (self, other) {
             (
+                Self::Plan {
+                    context_sha256: a, ..
+                },
+                Self::Plan {
+                    context_sha256: b, ..
+                },
+            )
+            | (
                 Self::Setup {
                     image_sha256: a, ..
                 },
@@ -49,6 +61,13 @@ impl Observation {
         }
     }
     pub(crate) fn valid(&self, unit: &str) -> bool {
+        if let Self::Plan {
+            context_sha256,
+            changes,
+        } = self
+        {
+            return unit == "plans" && digest(context_sha256) && valid_plan(changes);
+        }
         if let Self::Setup {
             image_sha256,
             counts,
@@ -61,7 +80,7 @@ impl Observation {
             return false;
         }
         match self {
-            Self::Setup { .. } => false,
+            Self::Setup { .. } | Self::Plan { .. } => false,
             Self::Reads { .. } => true,
             Self::Omission { used, unchanged } => {
                 (1..=8192).contains(&(used.len() + unchanged.len()))
@@ -70,6 +89,26 @@ impl Observation {
             }
         }
     }
+}
+
+fn valid_plan(changes: &[String]) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    changes.len() <= 8192
+        && changes.windows(2).all(|p| p[0] < p[1])
+        && changes.iter().all(|change| {
+            let Some((action, subject)) = change.split_once(':') else {
+                return false;
+            };
+            let Some((kind, item)) = subject.split_once(':') else {
+                return false;
+            };
+            matches!(
+                action,
+                "delete" | "replace" | "approved-delete" | "approved-replace"
+            ) && crate::config::declared::Plan::valid_kind(kind)
+                && digest(item)
+                && seen.insert(item)
+        })
 }
 
 fn valid_changes([first, second]: [usize; 2], changes: &[String]) -> bool {
@@ -150,6 +189,9 @@ pub(super) fn load(root: &Path, head: &str, bases: &[String]) -> Result<Records<
 pub(super) fn setup(root: &Path, head: &str, bases: &[String]) -> Result<Records<String>, Reason> {
     read(root, head, bases, "setup", "setup-runs/1")
 }
+pub(super) fn plans(root: &Path, head: &str, bases: &[String]) -> Result<Records<String>, Reason> {
+    read(root, head, bases, "plans", "plan-changes/1")
+}
 fn read(
     root: &Path,
     head: &str,
@@ -182,10 +224,10 @@ pub(super) fn encode<T: AsRef<str>>(
         name: Some(name.into()),
         value: 1.,
         unit: Some(
-            if row == "setup-idempotence" {
-                "setup"
-            } else {
-                "inputs"
+            match row {
+                "setup-idempotence" => "setup",
+                "destroyed-stateful-parts" => "plans",
+                _ => "inputs",
             }
             .into(),
         ),

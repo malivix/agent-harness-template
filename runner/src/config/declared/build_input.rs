@@ -42,3 +42,33 @@ pub struct Setup {
     #[serde(default)]
     pub allow_restarts: Vec<String>,
 }
+
+/// Provider-qualified kinds for one saved deployment plan.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    /// Stable plan identifier.
+    pub step: String,
+    /// Sorted stateful or stateless classifications with provider and type.
+    pub kinds: Vec<String>,
+}
+
+impl Plan {
+    pub(crate) fn valid_kind(kind: &str) -> bool {
+        let mut parts = kind.split('/');
+        let Some(host) = parts.next() else {
+            return false;
+        };
+        let name = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 128
+                && !s.starts_with('-')
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        };
+        kind.len() <= 500
+            && host.split('.').all(name)
+            && parts.clone().count() == 3
+            && parts.all(name)
+    }
+}

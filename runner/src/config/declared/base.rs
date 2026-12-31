@@ -63,6 +63,7 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             options: counted(self.options, bases, |of| &of.options, |one| [&one.name, ""]),
+            plans: shared_entries(bases, |d| &d.plans),
             setups: shared_entries(bases, |d| &d.setups),
             build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),

@@ -58,6 +58,7 @@ impl<'a> Scopes<'a> {
                             | "reproducible-build"
                             | "undeclared-build-inputs"
                             | "setup-idempotence"
+                            | "destroyed-stateful-parts"
                     ) {
                         let count = self
                             .parts

@@ -148,6 +148,13 @@ impl Adapter for Builds {
             super::inputs::encode,
             &mut answer,
         );
+        respond(
+            request,
+            "destroyed-stateful-parts",
+            super::inputs::plans,
+            super::inputs::encode,
+            &mut answer,
+        );
         Ok(answer)
     }
 }

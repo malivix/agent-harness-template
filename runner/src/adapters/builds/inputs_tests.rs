@@ -62,3 +62,30 @@ fn setup_records_cannot_answer_a_read_request_or_switch_images() {
     report["producer"] = json!("build-inputs/1");
     read(&temp, &report).unwrap_err();
 }
+
+#[test]
+fn plans_require_a_consistent_producer_and_a_known_action() {
+    let temp = Fixture::new("plans");
+    let mut report = record();
+    report["producer"] = json!("plan-changes/1");
+    for check in report["checks"].as_array_mut().unwrap() {
+        check["observation"] = json!({"kind":"plan","context_sha256":"a".repeat(64),"changes":[]});
+    }
+    let read_plan = |data: &Value| {
+        temp.write("plans.json", &data.to_string());
+        super::inputs::plans(temp.root(), "head", &["a".into(), "b".into()])?
+            .remove("pack")
+            .unwrap()
+    };
+    read_plan(&report).unwrap();
+    let mut mismatch = report.clone();
+    mismatch["checks"][0]["observation"]["context_sha256"] = json!("c".repeat(64));
+    assert_eq!(read_plan(&mismatch), Err(Reason::UnclearLink));
+    report["checks"][0]["observation"]["changes"] = json!([format!(
+        "future:terraform.io/builtin/terraform/terraform_data:{}",
+        "a".repeat(64)
+    )]);
+    assert_eq!(read_plan(&report), Err(Reason::UnknownForm));
+    report["producer"] = json!("setup-runs/1");
+    assert_eq!(read_plan(&report), Err(Reason::UnknownForm));
+}

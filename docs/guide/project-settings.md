@@ -782,3 +782,42 @@ In this example the service implements `fresh_instance`, `apply_setup` and `regu
 Pass the starting image's lowercase SHA-256 digest and an ordered list of settings covering the environment, scope and setup options. Supply the full commit ID of the clean checkout and the list of full best merge base IDs. Use its existing `$(git rev-parse --absolute-git-dir)/harness/builds` directory as `builds`. The helper compares numbered temporary files containing digests and executable bits. It publishes only the changes and comparison metadata. If the job stops early, `setup.pending` blocks the previous report.
 
 Run `harness verify builds measures` in the clean checkout. It reads `setup.json` without executing setup. Each warning names the job, action and item and shows the number of unapproved changes on the second pass. Earlier changes stay in the profile. A missing result or a different starting image or settings leaves that comparison open.
+
+## Check a saved plan for proposed data loss
+
+Name a plan and classify each resource type the plan may delete. Include the provider host, namespace, provider and type. Keep the entries sorted and distinct. Use the same step name across revisions.
+
+```toml
+[[plan]]
+step = "preview"
+kinds = [
+  "stateful/registry.example.org/core/data/demo_db",
+  "stateless/registry.example.org/core/data/demo_node",
+]
+```
+
+Only classifications already present at every best merge base count. A change to the list cannot exempt the proposal that introduces it. An unknown type leaves a gap for that type. Other agreed classifications still count.
+
+Use a trusted planning service and trusted copies of [the plan reader](../../tools/plan_changes.py) and [the writer](../../tools/build_reports.py) with Python 3.11 or newer. Keep the saved plans, state and [Terraform JSON](https://developer.hashicorp.com/terraform/internals/json-format) private. Supply the JSON as bytes. Never put it in a build log or commit it to the repository.
+
+```python
+from plan_changes import Plan, export
+
+def proposals():
+    for revision in dict.fromkeys([head, *bases]):
+        job = full_plan_for(revision)
+        yield Plan(
+            revision, "preview", settings, job.json_bytes,
+            job.starting_state_sha256, job.scope, job.owner_decisions,
+        )
+
+export(builds, head, bases, proposals)
+```
+
+The service implements `full_plan_for`. Verify the revision and the complete scope outside the change. Send `"full"` only for an unrestricted plan. Use the lowercase SHA-256 digest of the starting state, or `"empty"` for a verified empty state with no prior state in the report. Include workspace, environment and planning options in the ordered list of settings. Use the full commit IDs for the clean checkout and its best merge bases. Pass the existing directory `$(git rev-parse --absolute-git-dir)/harness/builds` as `builds`.
+
+The reader supports complete, successful Terraform 1.x plans in JSON format 1.2. It matches the tool version, previous state and settings across revisions. It reads the proposed resource actions and treats either replacement order as a replacement. For a move within the root module and the same resource type, it compares prior values at the original address. The proposed action still names the destination. A move without a deletion stays quiet. Moves across modules or resource types leave the comparison open. The report identifies a resource by a digest of its provider, type, address and any deposed object key. Use `identity(change)` from the helper on a resource change in the trusted service to locate it.
+
+By default supply an empty tuple of decisions. Only the owner can authorize a destructive action. If an owner decision service is available, authenticate its records separately. Supply an `Approval` only for the exact revision, step, SHA-256 of the JSON bytes, item digest and action (`delete` or `replace`). The helper checks these fields. The service must verify who made the decision. An approval field in the proposed plan itself has no effect.
+
+Run `harness verify builds measures` in the clean checkout to read `plans.json`. New unapproved deletions and replacements of stateful resources appear separately. Existing problems remain in the profile. No command in this check applies a plan. An interrupted export leaves `plans.pending` until the next successful export.

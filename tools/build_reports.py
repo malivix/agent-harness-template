@@ -32,7 +32,7 @@ def check_revisions(head, bases):
 
 def write_report(folder, name, prepare):
     """Publish a complete trusted build result under a per-report lock."""
-    require(name in ("scripts", "targets", "repeat", "inputs", "setup"))
+    require(name in ("scripts", "targets", "repeat", "inputs", "setup", "plans"))
     require(stat.S_ISDIR(folder.lstat().st_mode))
     fd = os.open(
         folder / f"{name}.lock",

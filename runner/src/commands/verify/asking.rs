@@ -51,7 +51,10 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
 }
 
 fn build_items(bases: &[crate::config::declared::Declared], row: MeasureId) -> Vec<String> {
-    if matches!(row.0, "undeclared-build-inputs" | "setup-idempotence") {
+    if matches!(
+        row.0,
+        "undeclared-build-inputs" | "setup-idempotence" | "destroyed-stateful-parts"
+    ) {
         return crate::measures::input_items(bases, row);
     }
     if row.0 == "builds-per-target" {
@@ -77,7 +80,9 @@ fn requested_rows(
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
         let declares = |d: &crate::config::declared::Declared| {
-            if id == "setup-idempotence" {
+            if id == "destroyed-stateful-parts" {
+                !d.plans.is_empty()
+            } else if id == "setup-idempotence" {
                 !d.setups.is_empty()
             } else if id == "undeclared-build-inputs" {
                 !d.build_inputs.is_empty()

@@ -136,12 +136,13 @@ proof = "rig"
 name = "Destroyed or replaced stateful parts"
 area = "Configuration and infrastructure as code"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["declared", "base", "evidence"]
 trust = "exact: for the plan and the list of kinds"
 computes = "Read the plan as JSON (terraform show -json), list delete and replace actions on stateful kinds; O(resources)."
 threshold = "0 without the owner's explicit yes"

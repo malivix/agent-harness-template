@@ -1,5 +1,7 @@
 //! Match each build or setup observation to a previously declared step.
-use super::{Answers, Declared, EvidenceFact, MeasureId, Place, Reason, View, gap, whole_number};
+use super::{
+    Answers, Declared, EvidenceFact, MeasureId, Place, Reason, View, gap, plans, whole_number,
+};
 use crate::adapters::Observation;
 use crate::config::declared::BuildInput;
 use crate::engine::answer::{BaseMatch, Finding};
@@ -23,10 +25,19 @@ fn declared(base: &Declared, row: MeasureId) -> impl Iterator<Item = (&str, &[St
         .iter()
         .take(if row == SETUP { base.setups.len() } else { 0 })
         .map(|s| (s.step.as_str(), s.allow_restarts.as_slice()));
-    inputs.chain(jobs)
+    let saved = base
+        .plans
+        .iter()
+        .take(if row == plans::ROW {
+            base.plans.len()
+        } else {
+            0
+        })
+        .map(|s| (s.step.as_str(), s.kinds.as_slice()));
+    inputs.chain(jobs).chain(saved)
 }
 
-type Steps<'a> = BTreeMap<&'a str, Result<&'a [String], Reason>>;
+type Steps<'a> = BTreeMap<&'a str, Result<std::borrow::Cow<'a, [String]>, Reason>>;
 
 fn steps(bases: &[Declared], row: MeasureId) -> Result<Steps<'_>, Reason> {
     if bases.is_empty() {
@@ -38,8 +49,9 @@ fn steps(bases: &[Declared], row: MeasureId) -> Result<Steps<'_>, Reason> {
         for (step, items) in declared(base, row) {
             let paths = (BuildInput::valid_step(step)
                 && BuildInput::paths(items)
-                && (row != SETUP || items.iter().all(|s| BuildInput::valid_step(s))))
-            .then_some(items)
+                && (row != SETUP || items.iter().all(|s| BuildInput::valid_step(s)))
+                && (row != plans::ROW || plans::valid(items)))
+            .then_some(std::borrow::Cow::Borrowed(items))
             .ok_or(Reason::UnknownForm);
             here.entry(step)
                 .and_modify(|v| *v = Err(Reason::UnknownForm))
@@ -52,7 +64,17 @@ fn steps(bases: &[Declared], row: MeasureId) -> Result<Steps<'_>, Reason> {
                 common.entry(key).or_insert(Err(Reason::UnclearLink));
             }
             for (key, value) in &mut common {
-                if here.get(key) != Some(value) {
+                if here.get(key) == Some(value) {
+                    continue;
+                }
+                // A disagreement about one kind cannot change the
+                // classification of another kind in this plan.
+                if let (plans::ROW, Ok(earlier), Some(Ok(list))) = (row, &mut *value, here.get(key))
+                {
+                    earlier
+                        .to_mut()
+                        .retain(|kind| list.binary_search(kind).is_ok());
+                } else {
                     *value = Err(Reason::UnclearLink);
                 }
             }
@@ -78,7 +100,11 @@ pub(crate) fn input_items(bases: &[Declared], row: MeasureId) -> Vec<String> {
 
 fn parse(row: MeasureId, fact: &EvidenceFact, bases: usize) -> Result<Vec<Observation>, Reason> {
     let bad = Reason::UnknownForm;
-    let unit = if row == SETUP { "setup" } else { "inputs" };
+    let unit = match row {
+        SETUP => "setup",
+        plans::ROW => "plans",
+        _ => "inputs",
+    };
     super::check_unit(fact, unit)?;
     if fact.base.is_some() || whole_number(fact.value) != Some(1) {
         return Err(bad);
@@ -170,6 +196,9 @@ fn compare(out: &mut Answers<'_>, step: &str, declared: &[String], records: &[Ob
         out.unresolved_item(ROW, gap(step, Reason::NotReported));
         return;
     };
+    if let Observation::Plan { changes, .. } = head {
+        return plans::compare(out, step, declared, changes, old);
+    }
     if let Observation::Setup { changes, .. } = head {
         return setup(out, step, declared, changes, old);
     }
@@ -225,9 +254,9 @@ pub(super) fn measure(
         .filter_map(|result| result.as_ref().ok())
         .flatten();
     let cost = observations.map(|r| match r {
-        Observation::Reads { used } | Observation::Setup { changes: used, .. } => {
-            1 + used.len() as u64
-        }
+        Observation::Reads { used }
+        | Observation::Plan { changes: used, .. }
+        | Observation::Setup { changes: used, .. } => 1 + used.len() as u64,
         Observation::Omission { used, unchanged } => 1 + (used.len() + unchanged.len()) as u64,
     });
     charge(work, cost.sum())?;
@@ -237,7 +266,7 @@ pub(super) fn measure(
         match pair {
             Ok((files, records)) => {
                 out.looked(row, 1);
-                compare(out, step, files, &records);
+                compare(out, step, &files, &records);
             }
             Err(why) => {
                 let missing = if BuildInput::valid_step(step) {

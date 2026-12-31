@@ -6,13 +6,16 @@ use super::SqlStatement;
 use super::lexer::Form;
 use super::names::{Steps, parts};
 use crate::engine::Work;
-use crate::engine::answer::Reason;
+use crate::engine::answer::{Place, Reason};
 
 mod alter;
+mod columns;
+use columns::FieldId;
+pub(crate) use columns::schema_columns;
 mod index;
 mod overlap;
 use index::Index;
-pub(crate) use overlap::{Overlap, overlaps};
+pub(crate) use overlap::{SqlFinding, overlaps};
 
 /// Keep qualification separate. A quoted relation can itself contain a dot.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -68,6 +71,7 @@ struct Schema {
     tables: BTreeMap<Relation, Table>,
     owners: BTreeMap<Relation, Relation>,
     created: usize,
+    generations: BTreeMap<Relation, BTreeMap<String, usize>>,
 }
 
 #[derive(Debug, Default)]
@@ -76,8 +80,10 @@ struct Table {
     indexes: BTreeMap<String, Index>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Column {
+    source: Place,
+    original: FieldId,
     kind: String,
     key: Constraint,
     required: bool,
@@ -106,9 +112,13 @@ impl Schema {
         let mut at = Steps::new(&tokens);
         if at.eat(&["create", "table"]) {
             let name = relation(&mut at)?;
-            let table = Table::read(&mut at)?;
+            let mut table = Table::read(&mut at, &name, statement)?;
             if self.occupied(&name) || !at.rest().is_empty() {
                 return Err(Reason::UnknownForm);
+            }
+            let generations = self.generations.entry(name.clone()).or_default();
+            for column in table.columns.values_mut() {
+                column.original.record(generations);
             }
             self.tables.insert(name, table);
             return Ok(());
@@ -121,12 +131,16 @@ impl Schema {
         if at.eat(&["create"]) {
             return self.create_index(&mut at, statement);
         }
-        self.change(&mut at, work)
+        self.change(&mut at, work, statement)
     }
 }
 
 impl Table {
-    fn read(at: &mut Steps<'_, '_>) -> Result<Self, Reason> {
+    fn read(
+        at: &mut Steps<'_, '_>,
+        relation: &Relation,
+        statement: &SqlStatement,
+    ) -> Result<Self, Reason> {
         let body = at
             .group()?
             .filter(|b| !b.is_empty())
@@ -135,7 +149,7 @@ impl Table {
         for part in parts(body) {
             let mut field = Steps::new(part);
             let name = identifier(&mut field)?;
-            let column = Column::read(&mut field)?;
+            let column = Column::read(&mut field, relation, &name, statement)?;
             if table.columns.insert(name, column).is_some() {
                 return Err(Reason::UnknownForm);
             }
@@ -154,14 +168,22 @@ impl Table {
 }
 
 impl Column {
-    fn read(at: &mut Steps<'_, '_>) -> Result<Self, Reason> {
+    fn read(
+        at: &mut Steps<'_, '_>,
+        relation: &Relation,
+        name: &str,
+        statement: &SqlStatement,
+    ) -> Result<Self, Reason> {
         let mut column = Self {
+            source: Place::lines(&statement.path, statement.lines),
+            original: FieldId(relation.clone(), name.to_owned(), 0),
             kind: at
                 .peek()
                 .ok_or(Reason::UnknownForm)?
                 .word()
                 .to_ascii_uppercase(),
-            ..Self::default()
+            key: Constraint::None,
+            required: false,
         };
         if column.kind.is_empty() {
             return Err(Reason::UnknownForm);

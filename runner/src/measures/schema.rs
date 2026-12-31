@@ -7,11 +7,14 @@ use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::config::declared::Database;
 use crate::engine::answer::{BaseMatch, Finding, Gap, Reason};
 use crate::engine::facts::SideSet;
-use crate::formats::{Formats, Overlap, SqlStatement, overlaps};
+use crate::formats::{Formats, SqlFinding, SqlStatement, overlaps};
 
 #[cfg(test)]
 mod pattern_tests;
 mod patterns;
+mod privacy;
+#[cfg(test)]
+mod privacy_tests;
 #[cfg(test)]
 mod tests;
 
@@ -27,11 +30,14 @@ impl Unit for Schema {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, REDUNDANT | patterns::ROW)
+        matches!(row, REDUNDANT | patterns::ROW | privacy::ROW)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.answer_due(&[REDUNDANT], |rows| answer(view, rows));
+        out.answer_due(&[REDUNDANT], |rows| {
+            compare(view, rows, REDUNDANT, |_, sql| overlaps(sql, view.work()))
+        });
+        out.answer_due(&[privacy::ROW], |rows| privacy::answer(view, rows));
         out.answer_due(&[patterns::ROW], |rows| patterns::answer(view, rows));
         Ok(())
     }
@@ -67,11 +73,13 @@ impl<'a> Inputs<'a> {
     fn collect(
         view: &View<'a>,
         out: &mut Answers<'_>,
-        dbs: &'a [Database],
         formats: &'a Formats,
         side: SideSet,
+        row: MeasureId,
     ) -> Result<Self, Reason> {
-        let mut histories: HashMap<_, _> = dbs
+        let mut histories: HashMap<_, _> = view
+            .declared()?
+            .databases
             .iter()
             .map(|d| (Path::new(&d.migrations), History::default()))
             .collect();
@@ -93,7 +101,7 @@ impl<'a> Inputs<'a> {
             {
                 history.gap = Some(Gap::file(&file.path, Reason::UnknownForm));
             } else {
-                out.inspected(REDUNDANT, side, id);
+                out.inspected(row, side, id);
             }
         }
         for gap in formats.gaps.iter().filter(|g| is_sql(&g.path)) {
@@ -110,7 +118,11 @@ impl<'a> Inputs<'a> {
         })
     }
 
-    fn read(&self, db: &Database, view: &View<'_>) -> Result<(u64, Vec<Overlap>), Gap> {
+    fn read<T>(
+        &self,
+        db: &Database,
+        inspect: &impl Fn(&Database, &[&SqlStatement]) -> Checked<T>,
+    ) -> Result<(u64, Vec<SqlFinding<T>>), Gap> {
         let path = Path::new(&db.migrations);
         if db.dialect != "postgresql" {
             return Err(Gap::whole(Reason::UnknownForm));
@@ -133,20 +145,27 @@ impl<'a> Inputs<'a> {
                 .ok_or_else(|| Gap::file(&(*file).into(), Reason::PartUnread))?;
             statements.extend_from_slice(input);
         }
-        overlaps(&statements, view.work()).map_err(|why| Gap::file(&path.into(), why))
+        inspect(db, &statements).map_err(|why| Gap::file(&path.into(), why))
     }
 }
 
-fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+type Checked<T> = Result<(u64, Vec<SqlFinding<T>>), Reason>;
+
+fn compare<T: Ord>(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+    inspect: impl Fn(&Database, &[&SqlStatement]) -> Checked<T>,
+) -> Result<(), Reason> {
     let dbs = &view.declared()?.databases;
     if dbs.is_empty() {
         return Err(Reason::NothingDeclared);
     }
     let formats = view.base_formats().unwrap_or_default();
-    let head = Inputs::collect(view, out, dbs, view.formats()?, SideSet::HEAD)?;
+    let head = Inputs::collect(view, out, view.formats()?, SideSet::HEAD, row)?;
     let mut bases = Vec::new();
     for (n, f) in formats.iter().enumerate() {
-        bases.push(Inputs::collect(view, out, dbs, f, SideSet::base(n))?);
+        bases.push(Inputs::collect(view, out, f, SideSet::base(n), row)?);
     }
     // A name or path can recur when valid declarations from different
     // revisions are combined. Keep independent histories usable.
@@ -159,24 +178,24 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     }
     for db in dbs {
         if names[&db.name] > 1 || paths[&db.migrations] > 1 {
-            out.unknown(REDUNDANT, Gap::whole(Reason::UnknownForm));
+            out.unknown(row, Gap::whole(Reason::UnknownForm));
             continue;
         }
-        let (examined, found) = match head.read(db, view) {
+        let (examined, found) = match head.read(db, &inspect) {
             Ok(known) => known,
             Err(gap) => {
-                out.unknown(REDUNDANT, gap);
+                out.unknown(row, gap);
                 continue;
             }
         };
-        out.looked(REDUNDANT, examined);
+        out.looked(row, examined);
         if found.is_empty() {
             continue;
         }
         let previous: Vec<_> = bases
             .iter()
             .map(|b| {
-                b.read(db, view).map(|(_, hits)| {
+                b.read(db, &inspect).map(|(_, hits)| {
                     hits.into_iter()
                         .map(|hit| hit.identity)
                         .collect::<BTreeSet<_>>()
@@ -192,7 +211,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
                     Err(gap) => BaseMatch::NotKnown(gap.clone()),
                 })
                 .collect();
-            out.finding(REDUNDANT, finding);
+            out.finding(row, finding);
         }
     }
     Ok(())

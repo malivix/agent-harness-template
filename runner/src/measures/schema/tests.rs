@@ -4,11 +4,11 @@ use crate::engine::answer::{Newness, Outcome};
 use crate::measures::shape::tests::judged;
 
 const ROW: &str = "redundant-index";
-const CONFIG: (&str, &str) = (
+pub(super) const CONFIG: (&str, &str) = (
     "harness/declared.toml",
     "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db'\n",
 );
-const TABLE: (&str, &str) = (
+pub(super) const TABLE: (&str, &str) = (
     "db/1.sql",
     "CREATE TABLE items(a INTEGER, b INTEGER);\nCREATE INDEX pair ON items(a,b);\n",
 );

@@ -254,6 +254,23 @@ The profile points out overlapping nonunique indexes. For example, an index on `
 
 The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
 
+## Describe why a column holds personal data
+
+The same migration history lets `harness verify measures` check for fields that need a purpose and a retention period. It reads names from the schema without opening a database or reading stored rows.
+
+Add an entry to `harness/declared.toml` for each personal field. This example records why a project keeps an email address and how long it keeps it.
+
+```toml
+[[data]]
+field = "accounts.email"
+purpose = "Send requested updates"
+keep_days = 30
+```
+
+Include the schema if the table has one. With more than one database, prefix the field with the database name and a colon, as in `app:public.accounts.email`. A declaration for a different table cannot cover this column.
+
+The check looks for explicitly listed fields and these exact column names, ignoring letter case. It recognizes `email`, `email_address`, `phone`, `phone_number`, `birth_date`, `date_of_birth`, `full_name`, `home_address` and `ip_address`. A name alone can be misleading. The check cannot tell whether a project deletes old rows on time.
+
 ## Check query patterns
 
 Run `harness verify measures` to see separate counts for wildcard projections such as `SELECT t.*`, a leading `%` or `_` in a literal `LIKE` or `ILIKE` pattern, and `ORDER BY random()`. The profile points to the first matching statement for each pattern in SQL files. No database settings are needed.

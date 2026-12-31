@@ -140,7 +140,7 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["formats", "declared", "base"]
 trust = "heuristic: by column name"

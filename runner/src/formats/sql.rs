@@ -17,7 +17,7 @@ mod names;
 mod patterns;
 pub(crate) use patterns::query_patterns;
 mod state;
-pub(crate) use state::{Overlap, overlaps};
+pub(crate) use state::{SqlFinding, overlaps, schema_columns};
 
 use std::sync::Arc;
 

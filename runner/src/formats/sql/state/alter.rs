@@ -1,5 +1,6 @@
 //! Replay only complete changes. A failed parse must not alter a table.
 
+use super::SqlStatement;
 use super::{Column, Constraint, Reason, Relation, Schema, Steps, Table, identifier, relation};
 use crate::engine::Work;
 
@@ -24,7 +25,12 @@ impl Schema {
         self.tables.contains_key(name) || self.owners.contains_key(name)
     }
 
-    pub(super) fn change(&mut self, at: &mut Steps<'_, '_>, work: &Work) -> Result<(), Reason> {
+    pub(super) fn change(
+        &mut self,
+        at: &mut Steps<'_, '_>,
+        work: &Work,
+        statement: &SqlStatement,
+    ) -> Result<(), Reason> {
         if at.eat(&["alter", "table"]) {
             let from = relation(at)?;
             if at.eat(&["rename", "to"]) {
@@ -36,7 +42,15 @@ impl Schema {
                 .tables
                 .get_mut(&from)
                 .ok_or(Reason::UnknownForm)?
-                .change(at, work);
+                .change(
+                    at,
+                    work,
+                    &mut Definition {
+                        target: &from,
+                        statement,
+                        generations: self.generations.entry(from.clone()).or_default(),
+                    },
+                );
         }
         if at.eat(&["drop", "index"]) {
             let index = relation(at)?;
@@ -83,14 +97,25 @@ impl Schema {
     }
 }
 
+struct Definition<'a> {
+    target: &'a Relation,
+    statement: &'a SqlStatement,
+    generations: &'a mut std::collections::BTreeMap<String, usize>,
+}
+
 impl Table {
-    fn change(&mut self, at: &mut Steps<'_, '_>, work: &Work) -> Result<(), Reason> {
+    fn change(
+        &mut self,
+        at: &mut Steps<'_, '_>,
+        work: &Work,
+        definition: &mut Definition<'_>,
+    ) -> Result<(), Reason> {
         if at.eat(&["add", "column"]) {
             let name = identifier(at)?;
             if self.columns.contains_key(&name) {
                 return Err(Reason::UnknownForm);
             }
-            let column = Column::read(at)?;
+            let mut column = Column::read(at, definition.target, &name, definition.statement)?;
             if column.key == Constraint::Primary {
                 work.draw(self.columns.len() as u64)?;
             }
@@ -99,6 +124,7 @@ impl Table {
             {
                 return Err(Reason::UnknownForm);
             }
+            column.original.record(definition.generations);
             self.columns.insert(name, column);
             return Ok(());
         }

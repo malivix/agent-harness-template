@@ -14,8 +14,8 @@ pub(crate) struct Identity {
 }
 
 #[derive(Debug)]
-pub(crate) struct Overlap {
-    pub(crate) identity: Identity,
+pub(crate) struct SqlFinding<T> {
+    pub(crate) identity: T,
     pub(crate) place: Place,
     pub(crate) message: String,
 }
@@ -23,7 +23,7 @@ pub(crate) struct Overlap {
 pub(crate) fn overlaps(
     statements: &[&SqlStatement],
     work: &Work,
-) -> Result<(u64, Vec<Overlap>), Reason> {
+) -> Result<(u64, Vec<SqlFinding<Identity>>), Reason> {
     let mut schema = Schema::default();
     for statement in statements {
         schema.apply(statement, work)?;
@@ -51,7 +51,7 @@ pub(crate) fn overlaps(
             let message = format!(
                 "Index {name} has the same leading columns as {other}. Check query plans before removing either index."
             );
-            found.push(Overlap {
+            found.push(SqlFinding {
                 identity: shorter.original.clone(),
                 place: shorter.place.clone(),
                 message,

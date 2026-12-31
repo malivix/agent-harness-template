@@ -4,6 +4,7 @@ mod claims;
 mod documents;
 mod mentions;
 mod stale;
+mod visibility;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::{Gap, Reason};
@@ -29,7 +30,7 @@ impl Unit for Names {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.iter().any(|&(id, _)| id == row)
+        visibility::ROWS.contains(&row) || ROWS.iter().any(|&(id, _)| id == row)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -37,6 +38,13 @@ impl Unit for Names {
             if out.is_due(row)
                 && let Err(reason) = answer(view, out)
             {
+                out.unknown(row, Gap::whole(reason));
+            }
+        }
+        if visibility::ROWS.iter().any(|&row| out.is_due(row))
+            && let Err(reason) = visibility::answer(view, out)
+        {
+            for row in visibility::ROWS {
                 out.unknown(row, Gap::whole(reason));
             }
         }

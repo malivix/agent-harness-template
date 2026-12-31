@@ -75,7 +75,7 @@ A link between two pieces of code is certain, doubtful, outside or missing. A pr
 
 A doubt that can hide something new makes the row unknown and is named. A doubt that can hide the old partner of one finding makes that finding "not known if new", and no other. When only old doubts are left, the row says **nothing new**: the change brought nothing, and what was unclear before is still unclear. The unit names each of them (`Answers::unknown_before`), because the list of unread files does not have an import without a target. "Nothing new" is not clear, and nothing may read it as a pass. An import that the unit ruled out is no doubt: with no other one the row is clear. Without a base nobody can weigh, so the strict table holds.
 
-These rows weigh: `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`.
+The rows that weigh their doubts are `invented-packages`, `undeclared-dependencies`, `unused-dependencies`, `new-dependency-cycle`, `tests-without-check`, `visibility-wider-than-use` and `doors-opened-unused`. The two visibility checks count a possible caller as a user. An unrelated call with an unknown target can be ruled out on either side. An unread file can still hide a use.
 
 **Some findings exist only beside the base**, such as a test that is gone. A row says so with `looks_at = "both"`. It is clear only when the head and every base were read.
 

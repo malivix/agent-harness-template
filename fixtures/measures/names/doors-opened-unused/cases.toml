@@ -1,0 +1,50 @@
+[rust.fault]
+found = ["src/lib.rs:1 turn = 1"]
+[rust.fault.base]
+"src/lib.rs" = "fn turn() {}"
+[rust.fault.files]
+"src/lib.rs" = "pub fn turn() {}"
+
+[rust.lookalike.base]
+"src/bit.rs" = "fn turn() {}"
+[rust.lookalike.files]
+"src/bit.rs" = "pub(crate) fn turn() {}"
+"src/lib.rs" = "mod bit; fn spin() { bit::turn(); }"
+
+[go.fault]
+found = ["bit.go:2 Turn = 1"]
+[go.fault.base]
+"bit.go" = "package bits\nfunc turn() {}"
+[go.fault.files]
+"bit.go" = "package bits\nfunc Turn() {}"
+
+[go.lookalike.base]
+"bit.go" = "package bits\nfunc turn() {}"
+[go.lookalike.files]
+"bit.go" = "package bits\nfunc turn() {}\nfunc spin() { turn() }"
+
+[typescript.fault]
+found = ["bit.ts:1 turn = 1"]
+[typescript.fault.base]
+"bit.ts" = "function turn() {}"
+[typescript.fault.files]
+"bit.ts" = "export function turn() {}"
+
+[typescript.lookalike.base]
+"bit.ts" = "function turn() {}"
+[typescript.lookalike.files]
+"bit.ts" = "export function turn() {}"
+"user.ts" = "import {turn} from './bit'; turn();"
+
+[python.fault]
+found = ["bit.py:1 turn = 1"]
+[python.fault.base]
+"bit.py" = "def _turn(): pass"
+[python.fault.files]
+"bit.py" = "def turn(): pass"
+
+[python.lookalike.base]
+"bit.py" = "def _turn(): pass"
+[python.lookalike.files]
+"bit.py" = "def turn(): pass"
+"user.py" = "from bit import turn\nturn()"

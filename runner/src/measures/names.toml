@@ -27,7 +27,7 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["items", "links", "imports", "base"]
 trust = "heuristic: a use by reflection, macro or an outside package is not seen; an item with a common name is doubtful and counts as used"
@@ -65,7 +65,7 @@ looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["items", "imports", "links", "base"]
 trust = "heuristic, as visibility-wider-than-use"

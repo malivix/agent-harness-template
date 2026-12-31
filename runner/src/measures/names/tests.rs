@@ -339,3 +339,5 @@ fn a_common_method_name_does_not_identify_which_one_changed() {
     let outcome = claim("fix: remove run_job", both, both);
     assert!(matches!(outcome, Outcome::Unknown { .. }), "{outcome:?}");
 }
+
+mod visibility;

@@ -1,0 +1,1 @@
+- visibility-users: **Proposed.** Keep new exports separate from existing items made more visible. Match the private spelling in Python and Go. Treat a Go directory as one package, count a possible caller as a user and leave conventional library entry points out of the new export check. These checks cannot see users in other projects.

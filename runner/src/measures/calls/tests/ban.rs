@@ -374,3 +374,25 @@ fn a_type_name_in_a_comparison_is_not_a_local_annotation() {
         "import {Tick} from 'library';\nconst x = now < Tick;",
     ));
 }
+#[test]
+fn go_typedefs_include_element_types() {
+    let rule = "[[ban]]\npath='time.Time'\nkind='type'";
+    for spelling in [
+        "[]clock.Time",
+        "[4]clock.Time",
+        "map[string]*clock.Time",
+        "[][]*clock.Time",
+    ] {
+        let body = format!("package app\nimport clock \"time\"\ntype Calendar = {spelling}");
+        expect(scan(rule, "app.go", &body), "app.go", 3, "type");
+    }
+}
+#[test]
+fn a_local_generic_type_ends_at_its_closing_bracket() {
+    let rule = "[[ban]]\npath='library.Tick'\nkind='type'";
+    quiet(scan(
+        rule,
+        "app.ts",
+        "import {Tick} from 'library';\nlet x: Array<number> = [Tick];",
+    ));
+}

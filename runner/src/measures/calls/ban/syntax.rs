@@ -41,9 +41,6 @@ fn annotation(code: &Code<'_>, i: u32, after: u32) -> bool {
     if matches!(prev, ":" | "->" | "extends" | "implements" | "new") {
         return true;
     }
-    if prev == "=" && i >= 3 && (code.text(i - 3) == "type" || code.text(i - 2) == "TypeAlias") {
-        return true;
-    }
     match code.file.language {
         SourceLanguage::Go => {
             matches!(code.text(after), "{")
@@ -83,7 +80,11 @@ pub(in crate::measures::calls) fn note(
     let mut in_annotation = false;
     let mut i = 0;
     while i < code.len() {
-        if matches!(code.text(i), "=" | ";" | "{" | "}")
+        // The entire right side of a type alias is a type, including element types.
+        if code.text(i) == "=" {
+            in_annotation =
+                i >= 2 && (code.text(i - 2) == "type" || code.text(i - 1) == "TypeAlias");
+        } else if matches!(code.text(i), ";" | "{" | "}")
             || code.kind(i) == crate::engine::facts::TokenKind::LineEnd
         {
             in_annotation = false;

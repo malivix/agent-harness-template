@@ -199,7 +199,7 @@ level = "weak"
 limit = { kind = "each" }
 run = "schedule"
 languages = ["rust", "go", "typescript"]
-facts = ["links", "tree", "types"]
+facts = ["links", "tree", "types", "base"]
 trust = "heuristic: error kinds are followed by name; boxed or text errors end in unknown"
 computes = "Set of error kinds that reach each entry point by a fixed point over the call graph, and the distinct outward results; EC = 1 - out / in; O(E x kinds / 64)."
 threshold = "change merges a retryable and a permanent failure: ask"

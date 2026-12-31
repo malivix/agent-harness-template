@@ -198,3 +198,29 @@ fn go_typed_constants_can_implement_error() {
     let body = "package api\ntype ParseError int\nconst(Timeout ParseError=1;Denied ParseError=2)\nfunc (e ParseError) Error()string{return \"bad\"}\nfunc read(x bool)ParseError{if x{return Timeout};return Denied}\nfunc Get(x bool)int{switch read(x){case Timeout:return 500;case Denied:return 500};panic(\"unknown\")}";
     check(run(&[("api.go", body)]), "Get", 2, 1, Retry::Ask);
 }
+
+#[test]
+fn replacing_a_reply_by_one_already_present_is_a_change() {
+    let head = "enum FetchError{Timeout,Denied}\nfunction read(x:boolean){if(x)return FetchError.Timeout;return FetchError.Denied;}\nexport function get(x:boolean){switch(read(x)){\ncase FetchError.Timeout:\nreturn 500;\ncase FetchError.Denied:\nreturn 500;\n}}";
+    let base = head.replacen("return 500;", "return 503;", 1);
+    check(
+        judged(ROW, &[("api.ts", head)], Some(&[("api.ts", &base)])).outcome,
+        "get",
+        2,
+        1,
+        Retry::Ask,
+    );
+}
+#[test]
+fn an_existing_merge_is_not_a_new_retry_question() {
+    let head =
+        format!("{RUST}\npub fn fetch(ok:bool)->u16{{match read(ok){{Ok(())=>201,Err(_)=>500}}}}");
+    let base = head.replace("201", "200");
+    check(
+        judged(ROW, &[("lib.rs", &head)], Some(&[("lib.rs", &base)])).outcome,
+        "fetch",
+        2,
+        1,
+        Retry::Quiet,
+    );
+}

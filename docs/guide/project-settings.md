@@ -390,3 +390,22 @@ Run `harness verify release-dates measures`. Open the profile for each version a
 The number is the latest available stable publication date minus the selected version's date, in calendar days. Zero means the two dates match. A newer prerelease can give a negative value. The comparison uses today's list for both versions, so a new upstream release alone cannot make a change look worse. An increase for the same package in the same file is marked. New packages get a value only. A missing base, a renamed file or several possible previous versions can prevent a comparison.
 
 The check reads `Cargo.lock`, `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` and direct and indirect requirements in `go.mod`. It includes development packages. It ignores historical entries in `go.sum`. Go replacements and exclusions prevent a reliable comparison. For npm and pnpm, the lock must give an explicit public registry URL. A local registry choice alone cannot identify a public package. Missing dates leave gaps. If a date for a current version is missing, there is no maximum.
+### Check a newly declared package
+
+The same command checks the version chosen for a new direct dependency. A package that was previously only indirect counts as new. Moving a declaration or updating an existing direct dependency does not. The comparison needs the declarations at every best merge base. If the bases disagree, the runner leaves the item open.
+
+The target is the latest available stable publication more than seven UTC calendar days old. For example, on January 10 the release from January 2 qualifies. The release from January 3 is still too young. The runner reports how many days separate the selected publication and the target. It marks a gap above 180 days. A negative value means the selected version was published later than the target. If nothing qualifies the age is unknown.
+
+The check uses exact Go requirements. For the other languages it needs a lock file beside the manifest and a direct link from the project's entry to the selected public version. It recognizes Rust version requirements, Python names with no version or an exact `==` pin, and npm exact versions or `^` and `~` followed by a full version. Local paths are outside the comparison. A workspace lock in another folder, competing locks, an unsupported range, an npm alias or an uncertain source can leave the result open.
+
+A recorded reason for the exact version keeps the number visible without marking it. Use the existing `[[allow]]` entry in `harness/declared.toml`. For example, a project that must support an older file format might use this entry.
+
+```toml
+[[allow]]
+row = "version-from-memory"
+place = "cargo/example@1.0.0"
+reason = "Read the older file format until migration finishes."
+until = "2027-03-31"
+```
+
+The same entry must already exist at every best merge base. A branch cannot excuse its own choice. The optional last day counts through that date.

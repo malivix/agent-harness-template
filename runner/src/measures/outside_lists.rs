@@ -1,4 +1,6 @@
 //! Compare the exact versions on each side against one dated publication history.
+mod direct;
+pub(crate) use direct::new_items;
 mod packages;
 mod readings;
 #[cfg(test)]
@@ -25,12 +27,11 @@ impl Unit for ReleaseRows {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == LAG
+        row == LAG || row == direct::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        if out.is_due(LAG) {
-            lag(view, out)?;
-        }
+        out.answer_due(&[LAG], |out| lag(view, out));
+        out.answer_due(&[direct::ROW], |out| direct::answer(view, out));
         Ok(())
     }
 }
@@ -44,11 +45,11 @@ fn lag(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let formats = view.formats()?;
     let bases = view.base_formats().unwrap_or_default();
     let items = release_items(formats, bases);
-    let history = Readings::from(view.evidence(NAME.0)?, &items)?;
-    let head = Packages::read(view, out, SideSet::HEAD, formats)?;
+    let history = Readings::from(view.evidence(NAME.0)?, LAG, &items)?;
+    let head = Packages::read(view, out, LAG, SideSet::HEAD, formats)?;
     let mut previous = Vec::new();
     for (i, base) in bases.iter().enumerate() {
-        previous.push(Packages::read(view, out, SideSet::base(i), base)?);
+        previous.push(Packages::read(view, out, LAG, SideSet::base(i), base)?);
     }
     let changes = view.change()?;
     let moved: HashSet<_> = changes

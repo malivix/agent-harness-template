@@ -92,7 +92,7 @@ fn a_new_release_without_an_eligible_target_never_counts_as_zero_days() {
     assert_eq!(data.facts_of(MEMORY).count(), 0);
     assert_eq!(
         data.left_out_of(MEMORY).next().unwrap().reason(),
-        Reason::NothingShown
+        Reason::NoEligibleRelease
     );
 }
 
@@ -140,4 +140,16 @@ fn copying_the_other_probe_with_a_new_id_fails() {
     }
     result.probe_facts.insert(second.clone(), copied);
     assert_eq!(failed_rows(&placed, &result).unwrap(), [LAG]);
+}
+
+#[test]
+fn a_missing_target_explains_the_release_rule() {
+    let f = Fixture::new("dated_no_target");
+    f.write(".git/HEAD", "ref: refs/heads/main\n");
+    list(&f, DAY, ["2026-12-29", "2026-12-29", "", "true", "false"]);
+    let data = ask(&f);
+    assert_eq!(
+        data.left_out_of(MEMORY).next().unwrap().reason().text(),
+        "no stable release qualifies under the date rule"
+    );
 }

@@ -220,3 +220,410 @@ fn a_registry_chosen_by_local_npm_settings_has_no_public_identity() {
     assert_eq!(formats.locks.len(), 1);
     assert_eq!(super::release_items(&formats, &[]), Vec::<String>::new());
 }
+
+const MEMORY: &str = "version-from-memory";
+fn new_direct(days: u16) -> (Case, Evidence) {
+    let (mut case, mut report) = sample();
+    case.base = Some([(FILE.into(), "module example.org/app\n".into())].into());
+    report.done = [(MEMORY.into(), vec![OLD.into()])].into();
+    report.facts.retain(|f| f.item == OLD);
+    let fact = &mut report.facts[0];
+    fact.row = MEMORY.into();
+    fact.value = days.into();
+    assert!(matches!(days, 180 | 181));
+    let used = if days == 181 {
+        "2025-01-01"
+    } else {
+        "2025-01-02"
+    };
+    fact.text = Some(format!("2025-07-09 {used} 2025-07-01"));
+    (case, report)
+}
+
+fn memory(case: &Case, report: &Evidence) -> Judged {
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find(MEMORY).unwrap();
+    case.judge(
+        row,
+        &super::UNIT,
+        Beside {
+            evidence: Some(report),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn newly_direct_is_measured_even_if_it_was_previously_indirect() {
+    for days in [180, 181] {
+        let (mut case, report) = new_direct(days);
+        case.base
+            .as_mut()
+            .unwrap()
+            .get_mut(FILE)
+            .unwrap()
+            .push_str("require example.org/a v1.0.0 // indirect\n");
+        let result = memory(&case, &report);
+        let Outcome::Found { rows, open, .. } = result.outcome else {
+            panic!("{result:?}")
+        };
+        assert_eq!(open, []);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0.sides.head.amount, Amount::Number(days.into()));
+        assert_eq!(rows[0].0.place.lines.unwrap().first, 2);
+        assert_eq!(
+            result.crossings,
+            [if days == 181 {
+                Crossing::Beyond
+            } else {
+                Crossing::Within
+            }]
+        );
+    }
+}
+
+#[test]
+fn a_new_pin_cannot_excuse_itself() {
+    let (mut case, report) = new_direct(181);
+    let reason = format!(
+        "[[allow]]\nrow='{MEMORY}'\nplace='{OLD}'\nreason='required by current hardware'\nuntil='2025-07-09'\n"
+    );
+    let policy = "harness/declared.toml";
+    case.files.insert(policy.into(), reason.clone());
+    assert_eq!(memory(&case, &report).crossings, [Crossing::Beyond]);
+    for (date, crossing) in [
+        ("2025-07-09", Crossing::NoMark),
+        ("2025-07-08", Crossing::Beyond),
+    ] {
+        case.base
+            .as_mut()
+            .unwrap()
+            .insert(policy.into(), reason.replace("2025-07-09", date));
+        assert_eq!(memory(&case, &report).crossings, [crossing]);
+    }
+}
+#[test]
+fn one_week_is_too_young_and_a_missing_base_cannot_clear_a_choice() {
+    let (mut case, mut report) = new_direct(181);
+    case.base = None;
+    assert!(matches!(
+        memory(&case, &report).outcome,
+        Outcome::Unknown { .. }
+    ));
+    case.base = Some(std::collections::BTreeMap::new());
+    report.facts[0].text = Some("2025-07-08 2025-01-01 2025-07-01".into());
+    assert!(matches!(
+        memory(&case, &report).outcome,
+        Outcome::Unknown { .. }
+    ));
+}
+
+#[test]
+fn the_direct_version_comes_from_the_adjacent_lock_and_must_match_the_manifest() {
+    for (manifest, text, lock, data, key) in [
+        (
+            "Cargo.toml",
+            "[package]\nname='app'\nversion='1.0.0'\n[dependencies]\npaint='1.2'\n",
+            "Cargo.lock",
+            "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['paint']\n[[package]]\nname='paint'\nversion='1.2.3'\nsource='registry+https://github.com/rust-lang/crates.io-index'\n",
+            "cargo/paint@1.2.3",
+        ),
+        (
+            "pyproject.toml",
+            "[project]\nname='app'\ndependencies=['New_Paint==1.2.3']\n",
+            "uv.lock",
+            "version=1\n[[package]]\nname='app'\nversion='1.0.0'\nsource={virtual='.'}\ndependencies=[{name='new-paint'}]\n[[package]]\nname='new-paint'\nversion='1.2.3'\nsource={registry='https://pypi.org/simple'}\n",
+            "pypi/new-paint@1.2.3",
+        ),
+        (
+            "package.json",
+            r#"{"name":"app","dependencies":{"paint":"^1.2.0"}}"#,
+            "package-lock.json",
+            r#"{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"paint":"^1.2.0"}},"node_modules/paint":{"version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#,
+            "npm/paint@1.2.3",
+        ),
+    ] {
+        let (mut case, mut report) = new_direct(181);
+        case.base = Some(std::collections::BTreeMap::new());
+        case.files = [
+            (manifest.to_owned(), text.to_owned()),
+            (lock.into(), data.into()),
+        ]
+        .into();
+        report.done.insert(MEMORY.into(), vec![key.into()]);
+        report.facts[0].name = Some(key.into());
+        report.facts[0].item = key.into();
+        let correct = memory(&case, &report);
+        assert_eq!(
+            correct.crossings,
+            [Crossing::Beyond],
+            "{manifest} {correct:?}"
+        );
+        case.files
+            .insert(manifest.into(), text.replace("1.2", "3.2"));
+        let wrong = memory(&case, &report);
+        assert!(
+            matches!(wrong.outcome, Outcome::Unknown { .. }),
+            "{manifest} {wrong:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unresolved_new_package_keeps_an_independent_finding() {
+    let (mut case, report) = new_direct(181);
+    case.files.insert(
+        "other/package.json".into(),
+        r#"{"dependencies":{"unresolved":"^3.0.0"}}"#.into(),
+    );
+    let result = memory(&case, &report);
+    let Outcome::Found { open, .. } = result.outcome else {
+        panic!("{result:?}")
+    };
+    assert_eq!(result.crossings, [Crossing::Beyond]);
+    assert!(open.iter().any(|g| g.path.ends_with("other/package.json")));
+}
+
+#[test]
+fn an_existing_direct_package_is_not_new_when_its_manifest_moves() {
+    let (mut case, mut report) = new_direct(181);
+    case.base = Some(
+        [(
+            "prior/go.mod".to_owned(),
+            case.files[FILE].replace("v1.0.0", "v1.1.0"),
+        )]
+        .into(),
+    );
+    report.facts.clear();
+    report.done.insert(MEMORY.into(), vec![]);
+    let result = memory(&case, &report);
+    assert!(
+        matches!(
+            result.outcome,
+            Outcome::Clear { .. } | Outcome::NotHere | Outcome::NoneNew { .. }
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_direct_declaration_with_no_eligible_target_stays_unknown() {
+    use crate::adapters::LeftOut;
+    use crate::engine::answer::Reason;
+    let (case, mut report) = new_direct(181);
+    report.facts.clear();
+    report.done.insert(MEMORY.into(), vec![]);
+    report
+        .left_out
+        .push(LeftOut::new(MEMORY, OLD, Reason::NoEligibleRelease));
+    let result = memory(&case, &report);
+    let Outcome::Unknown { why, .. } = result.outcome else {
+        panic!("{result:?}")
+    };
+    assert!(why.contains(&Reason::NoEligibleRelease));
+}
+
+#[test]
+fn an_unrelated_lock_does_not_hide_a_new_direct_requirement() {
+    for (path, text) in [
+        ("elsewhere/yarn.lock", "old yarn format"),
+        (
+            "elsewhere/package-lock.json",
+            r#"{"lockfileVersion":3,"packages":{"node_modules/other":{"version":"1.0.0"}}}"#,
+        ),
+    ] {
+        let (mut case, report) = new_direct(181);
+        case.files.insert(path.into(), text.into());
+        let result = memory(&case, &report);
+        assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+    }
+}
+
+#[test]
+fn malformed_or_nonpublic_declarations_do_not_establish_a_comparison() {
+    for (file, bad) in [
+        (
+            "Cargo.toml",
+            "[dependencies]\npaint={version='1.2',registry='other'}\n",
+        ),
+        ("Cargo.toml", "dependencies=[]\n"),
+        ("pyproject.toml", "[project]\ndependencies='paint'\n"),
+        ("package.json", r#"{"dependencies":["paint"]}"#),
+    ] {
+        let (mut case, report) = new_direct(181);
+        case.base.as_mut().unwrap().insert(file.into(), bad.into());
+        let result = memory(&case, &report);
+        assert!(
+            matches!(result.outcome, Outcome::Unknown { .. }),
+            "{file} {result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_package_of_another_workspace_or_a_transitive_lock_is_not_a_direct_selection() {
+    for name in ["tools/package.json", "package.json"] {
+        let (mut case, mut report) = new_direct(181);
+        let target = "npm/paint@1.2.3";
+        case.base = Some(std::collections::BTreeMap::new());
+        case.files=[(name.into(),r#"{"name":"app","dependencies":{"paint":"^1.2.0"}}"#.into()),
+            ("package-lock.json".into(),r#"{"lockfileVersion":3,"packages":{"node_modules/parent/node_modules/paint":{"version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#.into())].into();
+        report.done.insert(MEMORY.into(), vec![target.into()]);
+        report.facts[0].name = Some(target.into());
+        report.facts[0].item = target.into();
+        let result = memory(&case, &report);
+        assert!(
+            matches!(result.outcome, Outcome::Unknown { .. }),
+            "{name} {result:?}"
+        );
+    }
+}
+
+#[test]
+fn the_two_rules_cannot_disagree_on_when_the_same_version_was_published() {
+    let (case, mut report) = new_direct(181);
+    let mut other = report.facts[0].clone();
+    other.row = ROW.into();
+    other.text = Some("2025-07-09 2025-01-02 2025-07-02".into());
+    report.facts.push(other);
+    report.done.insert(ROW.into(), vec![OLD.into()]);
+    for result in [answer(&case, &report), memory(&case, &report)] {
+        assert!(
+            matches!(result.outcome, Outcome::Unknown { .. }),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_competing_unread_lock_in_the_same_folder_is_a_gap() {
+    let (mut case, mut report) = new_direct(181);
+    let key = "npm/paint@1.2.3";
+    case.files=[
+        ("package.json".into(),r#"{"name":"app","dependencies":{"paint":"1.2.3"}}"#.into()),
+        ("package-lock.json".into(),r#"{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"paint":"1.2.3"}},"node_modules/paint":{"version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#.into())
+    ].into();
+    report.done.insert(MEMORY.into(), vec![key.into()]);
+    report.facts[0].name = Some(key.into());
+    report.facts[0].item = key.into();
+    for other in ["yarn.lock", "pnpm-lock.yaml"] {
+        case.files.insert(other.into(), "[invalid".into());
+        let result = memory(&case, &report);
+        assert!(
+            matches!(result.outcome, Outcome::Unknown { .. }),
+            "{other} {result:?}"
+        );
+        case.files.remove(other);
+    }
+}
+
+#[test]
+fn a_local_replacement_is_not_an_existing_public_dependency() {
+    let (mut case, report) = new_direct(181);
+    case.base.as_mut().unwrap().insert(
+        FILE.into(),
+        format!("{}replace example.org/a => ../local\n", case.files[FILE]),
+    );
+    let result = memory(&case, &report);
+    assert!(
+        matches!(result.outcome, Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn an_alias_cannot_lend_its_public_version_to_a_private_installation() {
+    let (mut case, mut report) = new_direct(181);
+    let key = "npm/paint@1.2.3";
+    case.files=[
+        ("package.json".into(),r#"{"name":"app","dependencies":{"paint":"^1.2.0","alias":"npm:paint@1.2.3"}}"#.into()),
+        ("package-lock.json".into(),r#"{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"paint":"^1.2.0","alias":"npm:paint@1.2.3"}},"node_modules/paint":{"version":"1.2.9","resolved":"https://packages.example.org/paint.tgz"},"node_modules/alias":{"name":"paint","version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#.into())
+    ].into();
+    report.done.insert(MEMORY.into(), vec![key.into()]);
+    report.facts[0].name = Some(key.into());
+    report.facts[0].item = key.into();
+    let result = memory(&case, &report);
+    assert!(
+        matches!(result.outcome, Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn the_lock_must_install_the_package_under_the_declared_name() {
+    let (mut case, mut report) = new_direct(181);
+    let key = "npm/paint@1.2.3";
+    case.files=[
+        ("package.json".into(),r#"{"name":"app","dependencies":{"paint":"^1.2.0"}}"#.into()),
+        ("package-lock.json".into(),r#"{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"alias":"npm:paint@1.2.3"}},"node_modules/alias":{"name":"paint","version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#.into())
+    ].into();
+    report.done.insert(MEMORY.into(), vec![key.into()]);
+    report.facts[0].name = Some(key.into());
+    report.facts[0].item = key.into();
+    let result = memory(&case, &report);
+    assert!(
+        matches!(result.outcome, Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn an_old_pnpm_importer_cannot_supply_an_aliased_release() {
+    let (mut case, mut report) = new_direct(181);
+    let key = "npm/paint@1.2.3";
+    let lock = r"lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: 'npm:paint@1.2.3'
+        version: paint@1.2.3
+packages:
+  paint@1.2.3:
+    resolution: {tarball: 'https://registry.npmjs.org/paint/-/paint-1.2.3.tgz'}
+snapshots:
+  paint@1.2.3: {}
+";
+    case.files = [
+        (
+            "package.json".into(),
+            r#"{"name":"app","dependencies":{"paint":"^1.2.0"}}"#.into(),
+        ),
+        ("pnpm-lock.yaml".into(), lock.into()),
+    ]
+    .into();
+    report.done.insert(MEMORY.into(), vec![key.into()]);
+    report.facts[0].name = Some(key.into());
+    report.facts[0].item = key.into();
+    let result = memory(&case, &report);
+    assert!(
+        matches!(result.outcome, Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+    let valid = lock
+        .replace("alias:", "paint:")
+        .replace("version: paint@", "version: ")
+        .replace("npm:paint@1.2.3", "^1.2.0");
+    case.files.insert("pnpm-lock.yaml".into(), valid);
+    let measured = memory(&case, &report);
+    assert_eq!(measured.crossings, [Crossing::Beyond], "{measured:?}");
+}
+
+#[test]
+fn the_npm_workspace_member_cannot_speak_for_the_lock_root() {
+    let (mut case, mut report) = new_direct(181);
+    let key = "npm/paint@1.2.3";
+    case.files=[
+        ("package.json".into(),r#"{"name":"app","dependencies":{"paint":"1.2.3"}}"#.into()),
+        ("package-lock.json".into(),r#"{"lockfileVersion":3,"packages":{"":{"name":"root"},"tools":{"name":"app","dependencies":{"alias":"npm:paint@1.2.3"}},"tools/node_modules/alias":{"name":"paint","version":"1.2.3","resolved":"https://registry.npmjs.org/paint/-/paint-1.2.3.tgz"}}}"#.into())
+    ].into();
+    report.done.insert(MEMORY.into(), vec![key.into()]);
+    report.facts[0].name = Some(key.into());
+    report.facts[0].item = key.into();
+    let result = memory(&case, &report);
+    assert!(
+        matches!(result.outcome, Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+}

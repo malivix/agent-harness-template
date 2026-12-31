@@ -1,5 +1,5 @@
 //! Check returned identities and dates before comparing either side of the change.
-use super::{LAG, Reason};
+use super::{MeasureId, Reason};
 use crate::adapters::{Evidence, EvidenceFact, release_day};
 use std::collections::{HashMap, HashSet};
 
@@ -8,6 +8,7 @@ pub(super) struct Reading<'a> {
     observed: &'a str,
     used: &'a str,
     target: &'a str,
+    eligible: bool,
 }
 
 impl<'a> Reading<'a> {
@@ -38,6 +39,7 @@ impl<'a> Reading<'a> {
             observed,
             used,
             target,
+            eligible: fact.row == super::direct::ROW.0,
         })
     }
     pub(super) fn description(&self) -> String {
@@ -46,19 +48,31 @@ impl<'a> Reading<'a> {
         } else {
             "days"
         };
+        let age = if self.eligible {
+            " over seven days old"
+        } else {
+            ""
+        };
         format!(
-            "{} {unit} from {} to the latest stable publication {} in the list dated {}",
+            "{} {unit} from {} to the latest stable publication {}{age} in the list dated {}",
             self.value, self.used, self.target, self.observed
         )
     }
 }
 
-pub(super) struct Readings<'a>(HashMap<&'a str, Result<Reading<'a>, Reason>>);
+pub(super) struct Readings<'a>(
+    HashMap<&'a str, Result<Reading<'a>, Reason>>,
+    Option<&'a str>,
+);
 
 impl<'a> Readings<'a> {
-    pub(super) fn from(answer: &'a Evidence, items: &[String]) -> Result<Self, Reason> {
+    pub(super) fn from(
+        answer: &'a Evidence,
+        row: MeasureId,
+        items: &[String],
+    ) -> Result<Self, Reason> {
         let wanted: HashSet<_> = items.iter().map(String::as_str).collect();
-        let done = answer.done.get(LAG.0).map_or(&[][..], Vec::as_slice);
+        let done = answer.done.get(row.0).map_or(&[][..], Vec::as_slice);
         let probe = answer.tree.is_empty() && answer.request.is_empty() && done.len() == 1;
         let mut pending: HashSet<_> = done.iter().map(String::as_str).collect();
         let bad = Reason::UnknownForm;
@@ -66,7 +80,7 @@ impl<'a> Readings<'a> {
             || !answer.complete
             || answer
                 .more_items
-                .get(LAG.0)
+                .get(row.0)
                 .is_some_and(|more| !more.is_empty())
         {
             return Err(bad);
@@ -75,7 +89,7 @@ impl<'a> Readings<'a> {
         let mut observed = None;
         let mut targets = HashMap::new();
         let mut result = HashMap::new();
-        for left in answer.left_out_of(LAG.0) {
+        for left in answer.left_out_of(row.0) {
             if left.item == crate::adapters::LeftOut::WHOLE_ROW {
                 return Err(left.reason());
             }
@@ -87,7 +101,7 @@ impl<'a> Readings<'a> {
                 return Err(bad);
             }
         }
-        for fact in answer.facts_of(LAG.0) {
+        for fact in answer.facts_of(row.0) {
             let name = fact.name.as_deref().ok_or(bad)?;
             let valid = if probe {
                 fact.item == done[0]
@@ -98,6 +112,11 @@ impl<'a> Readings<'a> {
                 return Err(bad);
             }
             let record = Reading::parse(fact)?;
+            if row == super::direct::ROW
+                && release_day(record.observed)? - release_day(record.target)? <= 7
+            {
+                return Err(bad);
+            }
             if !answer.tree.is_empty() && record.observed != &stamp[..10] {
                 return Err(Reason::ListTooOld);
             }
@@ -116,7 +135,43 @@ impl<'a> Readings<'a> {
         if (!probe && !pending.is_empty()) || result.len() != wanted.len() {
             return Err(Reason::ItemLeftOut);
         }
-        Ok(Self(result))
+        let records = Self(result, observed);
+        records.check_other(answer, row)?;
+        Ok(records)
+    }
+
+    fn check_other(&self, answer: &Evidence, row: MeasureId) -> Result<(), Reason> {
+        let other = if row == super::LAG {
+            super::direct::ROW
+        } else {
+            super::LAG
+        };
+        for fact in answer.facts_of(other.0) {
+            let Some(Ok(here)) = self.0.get(fact.item.as_str()) else {
+                continue;
+            };
+            let Ok(there) = Reading::parse(fact) else {
+                continue;
+            };
+            let (latest, eligible) = if here.eligible {
+                (&there, here)
+            } else {
+                (here, &there)
+            };
+            if latest.observed != eligible.observed
+                || latest.used != eligible.used
+                || latest.target < eligible.target
+                || (release_day(latest.observed)? - release_day(latest.target)? > 7
+                    && latest.target != eligible.target)
+            {
+                return Err(Reason::UnknownForm);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn date(&self) -> &str {
+        self.1.unwrap_or_default()
     }
 
     pub(super) fn get(&self, key: &str) -> Result<&Reading<'a>, Reason> {

@@ -7,6 +7,7 @@ mod go_sum;
 mod keys;
 mod npm;
 mod pnpm;
+pub(crate) use pnpm::check_install_names;
 mod uv;
 
 use std::sync::Arc;

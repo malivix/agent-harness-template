@@ -194,3 +194,37 @@ fn documents(tree: &YamlTree) -> Vec<Node<'_>> {
     roots.reverse();
     roots
 }
+
+/// Reject a direct edge whose lock key is an alias of another package.
+pub(crate) fn check_install_names(
+    file: &crate::formats::FormatFile<'_>,
+    work: &crate::engine::Work,
+) -> Result<(), Reason> {
+    let mut formats = crate::formats::Formats::default();
+    super::yaml::read(file, work, &mut formats)?;
+    let tree = formats.yaml.first().ok_or(Reason::UnknownForm)?;
+    for root in documents(tree) {
+        let Some(project) = root.at(&["importers", "."]) else {
+            continue;
+        };
+        for (group, items) in project.fields() {
+            if !group.ends_with("ependencies") {
+                continue;
+            }
+            for (_, item) in items.fields() {
+                let version = item
+                    .text_at(&["version"])
+                    .or_else(|| item.text())
+                    .ok_or(Reason::UnknownForm)?;
+                if without_peers(version).contains('@')
+                    || item
+                        .text_at(&["specifier"])
+                        .is_some_and(|s| s.starts_with("npm:"))
+                {
+                    return Err(Reason::UnclearLink);
+                }
+            }
+        }
+    }
+    Ok(())
+}

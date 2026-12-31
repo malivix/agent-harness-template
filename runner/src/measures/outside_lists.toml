@@ -233,9 +233,9 @@ claim = "value"
 scope = "evidence"
 level = "medium"
 limit = { kind = "new", over = 180 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "base", "evidence"]
+facts = ["formats", "base", "declared", "evidence"]
 trust = "approximate: long-term support lines look old"
 computes = "For each new direct dependency compare date of the chosen version with the newest stable older than 7 days, over 180 days without a reason; one lookup each."
 threshold = "0 without a reason; 180 days is our start value"

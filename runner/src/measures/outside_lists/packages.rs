@@ -1,5 +1,5 @@
 //! Exact registry versions grouped by lock file and registry name.
-use super::{Answers, BaseValue, LAG, Readings, Reason, SideSet, View, days};
+use super::{Answers, BaseValue, MeasureId, Readings, Reason, SideSet, View, days};
 use crate::formats::{FormatKind, Formats};
 use crate::measures::{dependencies::registry, registry_name};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,7 +37,7 @@ fn visit(formats: &Formats, mut take: impl FnMut(&Arc<Path>, &str, &str, &str)) 
     }
 }
 
-fn identity(kind: &str, name: &str, version: &str) -> Result<(String, String), Reason> {
+pub(super) fn identity(kind: &str, name: &str, version: &str) -> Result<(String, String), Reason> {
     if kind.is_empty()
         || version.is_empty()
         || !version
@@ -71,7 +71,7 @@ fn relevant(path: &Path) -> bool {
 
 // The general lock readers can recover some rows from partial data. A maximum
 // needs all packages. Apply the same structural checks as the inventory.
-fn validate(view: &View<'_>, path: &Arc<Path>, text: &str) -> Result<(), Reason> {
+pub(super) fn validate(view: &View<'_>, path: &Arc<Path>, text: &str) -> Result<(), Reason> {
     match path.file_name().and_then(|n| n.to_str()) {
         Some("Cargo.lock") => crate::formats::inventory_cargo(text)?,
         Some("package-lock.json") => {
@@ -103,6 +103,7 @@ impl Packages {
     pub(super) fn read(
         view: &View<'_>,
         out: &mut Answers<'_>,
+        row: MeasureId,
         side: SideSet,
         formats: &Formats,
     ) -> Result<Self, Reason> {
@@ -133,7 +134,7 @@ impl Packages {
                 return Err(Reason::PartUnread);
             }
             validate(view, &file.path, &view.read_text(file)?)?;
-            out.inspected(LAG, side, id);
+            out.inspected(row, side, id);
         }
         if !paths.is_empty() {
             return Err(Reason::PartUnread);

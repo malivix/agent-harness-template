@@ -8,7 +8,7 @@ mod format_kind;
 mod hcl;
 mod import_settings;
 mod lock;
-pub(crate) use lock::{inventory_cargo, npm_development, production_graph};
+pub(crate) use lock::{check_install_names, inventory_cargo, npm_development, production_graph};
 mod manifest;
 mod rows;
 mod settings;

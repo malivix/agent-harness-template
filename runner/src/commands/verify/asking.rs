@@ -73,17 +73,19 @@ pub(super) fn ask<'a>(
     };
     let rows: Vec<MeasureId> = rows.filter(is_asked).map(|row| row.id).collect();
     let packages = if adapter == "outside_lists" && !rows.is_empty() {
-        let read = cell.for_run(when).map_err(fault)?;
-        Some(crate::measures::release_items(
-            &read.formats,
-            read.base_formats.as_deref().unwrap_or_default(),
-        ))
+        Some(cell.for_run(when).map_err(fault)?)
     } else {
         None
     };
     let items = |row: &MeasureId| {
-        if let Some(keys) = &packages {
-            return (row.0.to_owned(), keys.clone());
+        if let Some(read) = packages {
+            let bases = read.base_formats.as_deref().unwrap_or_default();
+            let keys = if row.0 == "version-from-memory" {
+                crate::measures::new_items(&read.formats, bases, read.reading.counts.tokens)
+            } else {
+                crate::measures::release_items(&read.formats, bases)
+            };
+            return (row.0.to_owned(), keys);
         }
         let own = step.parse.reports.iter();
         let own = own.filter(|path| can_read(row.0, path));

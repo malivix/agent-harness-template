@@ -100,7 +100,7 @@ impl Dates {
             return Err(bad);
         }
         if target.is_empty() {
-            return Err(Reason::NothingShown);
+            return Err(Reason::NoEligibleRelease);
         }
         let days = i32::try_from(versions::day(target)? - selected).map_err(|_range| bad)?;
         Ok(EvidenceFact {

@@ -65,8 +65,58 @@ impl Lost<'_> {
         Ok(())
     }
 
+    // A folded scalar has lost its source line breaks. Use the YAML reader
+    // for the keys, then recover the physical lines of block queries.
+    fn yaml(
+        &self,
+        view: &View<'_>,
+        file: &SourceFile,
+        tree: &crate::formats::YamlTree,
+        out: &mut Answers<'_>,
+    ) -> Result<(), Reason> {
+        let mut bytes = Vec::new();
+        view.bytes().read(file, &mut bytes)?;
+        view.work().draw(bytes.len() as u64)?;
+        let text = std::str::from_utf8(&bytes).map_err(|_encoding| Reason::NotText)?;
+        let lines: Vec<_> = text.lines().collect();
+        for node in &tree.nodes {
+            view.work().draw(1)?;
+            let Some(value) = node
+                .value
+                .as_ref()
+                .filter(|_| node.key.as_deref().is_some_and(query))
+            else {
+                continue;
+            };
+            let header = lines
+                .get(node.line.saturating_sub(1) as usize)
+                .ok_or(Reason::PartUnread)?;
+            let place = |line| Place::lines(&tree.path, LineRange::one(line));
+            if !header
+                .split_once(':')
+                .is_some_and(|(_, v)| v.trim_start().starts_with(['|', '>']))
+            {
+                view.work().draw(value.reveal().len() as u64)?;
+                self.terms(&place(node.line), value.reveal(), out);
+                continue;
+            }
+            let indent = header.len() - header.trim_start().len();
+            for (line, body) in (node.line + 1..).zip(&lines[node.line as usize..]) {
+                view.work().draw(body.len() as u64 + 1)?;
+                if body.trim().is_empty() {
+                    continue;
+                }
+                if body.len() - body.trim_start().len() <= indent {
+                    break;
+                }
+                self.terms(&place(line), body, out);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn visit(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<u64, Reason> {
-        let mut paths = HashSet::new();
+        let mut paths = std::collections::HashMap::new();
         let formats = view.formats()?;
         for file in &view.sources().files {
             view.work().draw(1)?;
@@ -81,7 +131,7 @@ impl Lost<'_> {
                 out.unknown(super::ROW, Gap::file(&file.path, Reason::Unreadable));
                 continue;
             }
-            paths.insert(&*file.path);
+            paths.insert(&*file.path, file);
             if FormatKind::of(&file.path) == Some(FormatKind::Document)
                 && let Err(reason) = self.document(view, file, out)
             {
@@ -89,7 +139,7 @@ impl Lost<'_> {
             }
         }
         for gap in &formats.gaps {
-            if paths.contains(&*gap.path) {
+            if paths.contains_key(&*gap.path) {
                 out.unknown(super::ROW, gap.clone());
             }
         }
@@ -98,7 +148,11 @@ impl Lost<'_> {
             self.terms(&Place::lines(path, LineRange::one(line)), body, out);
             Ok(())
         };
-        for file in formats.settings.iter().filter(|f| paths.contains(&*f.path)) {
+        for file in formats
+            .settings
+            .iter()
+            .filter(|f| paths.contains_key(&*f.path))
+        {
             for entry in &file.entries {
                 view.work().draw(1)?;
                 if query(&entry.name) {
@@ -106,14 +160,11 @@ impl Lost<'_> {
                 }
             }
         }
-        for file in formats.yaml.iter().filter(|f| paths.contains(&*f.path)) {
-            for node in &file.nodes {
-                view.work().draw(1)?;
-                if node.key.as_deref().is_some_and(query)
-                    && let Some(value) = &node.value
-                {
-                    examine(&file.path, node.line, value.reveal())?;
-                }
+        for file in &formats.yaml {
+            if let Some(source) = paths.get(&*file.path)
+                && let Err(reason) = self.yaml(view, source, file, out)
+            {
+                out.unknown(super::ROW, Gap::file(&file.path, reason));
             }
         }
         Ok(paths.len() as u64)

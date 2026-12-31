@@ -218,3 +218,49 @@ fn generated_histogram_suffixes_belong_to_that_metric() {
         "wait_seconds_bucket",
     );
 }
+
+#[test]
+fn the_reference_in_a_yaml_block_gets_its_own_line() {
+    let alert = (
+        "alerts/jobs.yml",
+        "expr: |\n  sum(\n    orders_failed\n  ) > 1\n",
+    );
+    found(
+        run(&[OLD, alert], &[NEW, alert]),
+        alert.0,
+        3,
+        "orders_failed",
+    );
+}
+#[test]
+fn the_reference_in_a_folded_query_gets_its_own_line() {
+    let alert = ("alerts/jobs.yml", "expr: >-\n  total -\n  orders_failed\n");
+    found(
+        run(&[OLD, alert], &[NEW, alert]),
+        alert.0,
+        3,
+        "orders_failed",
+    );
+}
+#[test]
+fn retiring_the_last_reference_is_clear() {
+    let out = run(&[OLD, ALERT], &[("src/main.rs", "fn report(){}")]);
+    assert!(matches!(out, Outcome::Clear { .. }), "{out:?}");
+}
+#[test]
+fn the_go_tracer_can_be_built_at_the_call_site() {
+    let source = (
+        "main.go",
+        "package reports\nimport \"context\"\nimport \"go.opentelemetry.io/otel\"\nfunc report(ctx context.Context){_,s:=otel.Tracer(\"worker\").Start(ctx, \"job.accepted\"); defer s.End()}",
+    );
+    let doc = ("runbooks/jobs.md", "Look for span `job.accepted`.");
+    found(run(&[source, doc], &[doc]), doc.0, 1, "job.accepted");
+}
+#[test]
+fn a_payload_in_a_different_start_call_is_not_a_span() {
+    let source = (
+        "main.go",
+        "package reports\nfunc report(){newWorker().Start(1,\"orders_failed\")}",
+    );
+    quiet(&run(&[source, ALERT], &[ALERT]));
+}

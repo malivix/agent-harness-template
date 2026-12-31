@@ -125,7 +125,8 @@ impl<'a> Lost<'a> {
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let lost = Lost::collect(view)?;
     let seen = lost.visit(view, out)?;
-    out.looked(ROW, seen);
+    // Inspect removed producers even when the last consumer was retired too.
+    out.looked(ROW, seen + lost.names.len() as u64);
     let whole = |p: &Project| p.records().iter().all(|r| r.gaps.is_empty());
     if view.all_files_available() && whole(view.head()) && view.bases()?.iter().all(whole) {
         out.weighed(ROW);

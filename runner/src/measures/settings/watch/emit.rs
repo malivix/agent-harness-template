@@ -116,7 +116,16 @@ pub(in crate::measures::settings) fn note(
             continue;
         }
         let name = code.text(i).to_ascii_lowercase();
-        let owner = code.text(i.wrapping_sub(2)).to_ascii_lowercase();
+        let receiver = i.wrapping_sub(2);
+        // A tracer may be constructed inline, as in Tracer(...).Start(...).
+        let object = if code.text(receiver) == ")" {
+            code.mate(receiver)
+                .and_then(|at| at.checked_sub(1))
+                .unwrap_or(receiver)
+        } else {
+            receiver
+        };
+        let owner = code.text(object).to_ascii_lowercase();
         let Some(kind) = family(&name, &owner) else {
             continue;
         };

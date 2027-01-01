@@ -1,0 +1,193 @@
+# Distinct tuples in a three-flag record. Two leave two bits unused.
+
+[rust.fault]
+found = ["src/lib.rs:1 Flags = 3"]
+base = {}
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct Flags { pub a:bool, pub b:bool, pub c:bool }
+pub fn state0() -> Flags { Flags { a:false, b:false, c:false } }
+'''
+
+[rust.lookalike]
+found = []
+base = {}
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct Flags { pub a:bool, pub b:bool, pub c:bool }
+pub fn state0() -> Flags { Flags { a:false, b:false, c:false } }
+pub fn state1() -> Flags { Flags { a:true, b:false, c:false } }
+pub fn state2() -> Flags { Flags { a:false, b:true, c:false } }
+pub fn state3() -> Flags { Flags { a:true, b:true, c:false } }
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 Flags = 2"]
+base = {}
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct Flags { pub a:bool, pub b:bool, pub c:bool }
+pub fn state0() -> Flags { Flags { a:false, b:false, c:false } }
+pub fn state1() -> Flags { Flags { a:true, b:false, c:false } }
+'''
+
+[rust.within]
+found = []
+base = {}
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct Flags { pub a:bool, pub b:bool, pub c:bool }
+pub fn state0() -> Flags { Flags { a:false, b:false, c:false } }
+pub fn state1() -> Flags { Flags { a:true, b:false, c:false } }
+pub fn state2() -> Flags { Flags { a:false, b:true, c:false } }
+'''
+
+[python.fault]
+found = ["a.py:3 Flags = 3"]
+base = {}
+[python.fault.files]
+"a.py" = '''
+from dataclasses import dataclass
+@dataclass
+class Flags:
+    a:bool
+    b:bool
+    c:bool
+state0=Flags(False, False, False)
+'''
+
+[python.lookalike]
+found = []
+base = {}
+[python.lookalike.files]
+"a.py" = '''
+from dataclasses import dataclass
+@dataclass
+class Flags:
+    a:bool
+    b:bool
+    c:bool
+state0=Flags(False, False, False)
+state1=Flags(True, False, False)
+state2=Flags(False, True, False)
+state3=Flags(True, True, False)
+'''
+
+[python.beyond]
+found = ["a.py:3 Flags = 2"]
+base = {}
+[python.beyond.files]
+"a.py" = '''
+from dataclasses import dataclass
+@dataclass
+class Flags:
+    a:bool
+    b:bool
+    c:bool
+state0=Flags(False, False, False)
+state1=Flags(True, False, False)
+'''
+
+[python.within]
+found = []
+base = {}
+[python.within.files]
+"a.py" = '''
+from dataclasses import dataclass
+@dataclass
+class Flags:
+    a:bool
+    b:bool
+    c:bool
+state0=Flags(False, False, False)
+state1=Flags(True, False, False)
+state2=Flags(False, True, False)
+'''
+
+[typescript.fault]
+found = ["a.ts:1 Flags = 3"]
+base = {}
+[typescript.fault.files]
+"a.ts" = '''
+class Flags { a!:boolean; b!:boolean; c!:boolean; }
+const state0:Flags = { a:false, b:false, c:false };
+'''
+
+[typescript.lookalike]
+found = []
+base = {}
+[typescript.lookalike.files]
+"a.ts" = '''
+class Flags { a!:boolean; b!:boolean; c!:boolean; }
+const state0:Flags = { a:false, b:false, c:false };
+const state1:Flags = { a:true, b:false, c:false };
+const state2:Flags = { a:false, b:true, c:false };
+const state3:Flags = { a:true, b:true, c:false };
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 Flags = 2"]
+base = {}
+[typescript.beyond.files]
+"a.ts" = '''
+class Flags { a!:boolean; b!:boolean; c!:boolean; }
+const state0:Flags = { a:false, b:false, c:false };
+const state1:Flags = { a:true, b:false, c:false };
+'''
+
+[typescript.within]
+found = []
+base = {}
+[typescript.within.files]
+"a.ts" = '''
+class Flags { a!:boolean; b!:boolean; c!:boolean; }
+const state0:Flags = { a:false, b:false, c:false };
+const state1:Flags = { a:true, b:false, c:false };
+const state2:Flags = { a:false, b:true, c:false };
+'''
+
+[go.fault]
+found = ["a.go:2 Flags = 3"]
+base = {}
+[go.fault.files]
+"a.go" = '''
+package example
+type Flags struct { a bool; b bool; c bool }
+var state0 = Flags{ a:false, b:false, c:false }
+'''
+
+[go.lookalike]
+found = []
+base = {}
+[go.lookalike.files]
+"a.go" = '''
+package example
+type Flags struct { a bool; b bool; c bool }
+var state0 = Flags{ a:false, b:false, c:false }
+var state1 = Flags{ a:true, b:false, c:false }
+var state2 = Flags{ a:false, b:true, c:false }
+var state3 = Flags{ a:true, b:true, c:false }
+'''
+
+[go.beyond]
+found = ["a.go:2 Flags = 2"]
+base = {}
+[go.beyond.files]
+"a.go" = '''
+package example
+type Flags struct { a bool; b bool; c bool }
+var state0 = Flags{ a:false, b:false, c:false }
+var state1 = Flags{ a:true, b:false, c:false }
+'''
+
+[go.within]
+found = []
+base = {}
+[go.within.files]
+"a.go" = '''
+package example
+type Flags struct { a bool; b bool; c bool }
+var state0 = Flags{ a:false, b:false, c:false }
+var state1 = Flags{ a:true, b:false, c:false }
+var state2 = Flags{ a:false, b:true, c:false }
+'''

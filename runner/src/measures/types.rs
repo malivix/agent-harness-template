@@ -20,6 +20,9 @@ mod parts_tests;
 mod relation_tests;
 mod relations;
 mod responses;
+mod states;
+#[cfg(test)]
+mod states_tests;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +38,7 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
 const ROWS: &[RowAnswer] = &[
+    (&[states::ROW], states::answer),
     (&[access::FOREIGN, access::MISSED], access::answer),
     (
         &[family::design::FACTORS, family::design::QUALITY],
@@ -70,7 +74,8 @@ impl Unit for Types {
         let code = super::marks::code::Code::new(file);
         members::visibility(&code, notes)?;
         family::notes(&code, notes)?;
-        access::variants(&code, notes)
+        access::variants(&code, notes)?;
+        states::notes(&code, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         answer_all(ROWS, view, out);

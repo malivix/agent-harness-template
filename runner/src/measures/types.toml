@@ -250,20 +250,21 @@ limit_test = "30 made types with known values: one just beyond the limit and gro
 name = "Impossible states that a type allows"
 area = "Language and type safety"
 claim = "absence"
-looks_at = "head"
+looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "literals", "links", "base"]
+facts = ["types", "tree", "items", "imports", "links", "base", "change"]
 trust = "heuristic: one computed field at a construction makes the type unknown"
 computes = "log2 of the product of the field domains minus log2 of the distinct tuples in all constructions; O(literals)."
 threshold = "new type with 2 or more bits unused: one question"
 unknown_when = "doubtful links"
-fault = "A new type with is_loading, error and data options, built in 3 of 8 mixes."
+fault = "A new type with is_loading, error and data options, built in 2 of 8 mixes."
 lookalike = "An options type for settings that is read from a file: unknown."
 proof = "smoke"
+limit_test = "Two of eight combinations leave two unused bits. Three leave less than two."
 
 [forgotten-sibling-field]
 name = "Forgotten sibling of a new field or variant"

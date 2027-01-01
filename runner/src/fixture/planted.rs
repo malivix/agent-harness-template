@@ -167,7 +167,7 @@ const CASES: &[(&str, Rows)] = &[
         "type-and-lint-findings",
         "type-coverage",
         "useless-operations"),
-    cases!("types": "cbo", "dit-noc", "forgotten-sibling-field", "god-class-feature-envy", "lcom-henderson-sellers", "lcom1", "lcom4-parts", "mood-factors", "mpc-dac", "qmood", "refused-inheritance", "relational-cohesion", "rfc", "tcc-lcc"),
+    cases!("types": "cbo", "dit-noc", "forgotten-sibling-field", "god-class-feature-envy", "impossible-states", "lcom-henderson-sellers", "lcom1", "lcom4-parts", "mood-factors", "mpc-dac", "qmood", "refused-inheritance", "relational-cohesion", "rfc", "tcc-lcc"),
     cases!("words":
         "name-contradicts-code",
         "spelling",

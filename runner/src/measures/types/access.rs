@@ -32,7 +32,7 @@ pub(super) fn variants(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
     Ok(())
 }
 
-fn ready(view: &View<'_>, projects: &[Project]) -> bool {
+pub(super) fn ready(view: &View<'_>, projects: &[Project]) -> bool {
     view.all_files_available()
         && std::iter::once(view.head())
             .chain(projects)

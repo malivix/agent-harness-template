@@ -684,6 +684,25 @@ reason = "The summary counts invoices without displaying amounts."
 Use the project path, the function or `Type.method`, and the member.
 The reason must be nonempty and unexpired at every merge base.
 
+### Which combinations does a new type allow?
+
+The optional `impossible-states` check compares the combinations allowed
+by a new record with the distinct ones constructed in project code.
+It counts both values of a Boolean, the alternatives of a known enum
+and presence or absence for an option. It counts a repeated combination
+once, even when the fields appear in another order.
+
+The question appears when the record allows at least four times as
+many combinations as the runner saw. For example, two of eight leave
+two bits unused. Three of eight fall below the limit.
+
+The reader looks for Rust and Go record literals, Python calls and
+TypeScript assignments with an explicit type. A computed field, an
+omitted value, an unbounded field or no visible construction leaves
+the answer open. Factories, later assignments and users outside the
+project can add combinations the reader misses. An unseen combination
+may be valid.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

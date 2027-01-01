@@ -1,6 +1,9 @@
 //! The unit `declared_tables`. Its rows stand in `measures/declared_tables.toml`.
 
 mod decision;
+mod privacy;
+#[cfg(test)]
+mod privacy_tests;
 mod recovery;
 #[cfg(test)]
 mod recovery_tests;
@@ -19,11 +22,17 @@ impl Unit for Tables {
         UnitName("declared_tables")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, decision::ROW | recovery::QUEUE | recovery::QUORUM)
+        matches!(
+            row,
+            decision::ROW | privacy::ROW | recovery::QUEUE | recovery::QUORUM
+        )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[decision::ROW], |rows| {
             view.remaining(|v| decision::answer(v, rows))
+        });
+        out.answer_due(&[privacy::ROW], |rows| {
+            view.remaining(|v| privacy::answer(v, rows))
         });
         out.answer_due(&[recovery::QUEUE], |rows| {
             view.remaining(|v| recovery::queues(v, rows))

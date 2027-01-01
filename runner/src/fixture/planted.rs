@@ -33,7 +33,7 @@ const CASES: &[(&str, Rows)] = &[
         "function-coverage",
         "line-coverage"),
     cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q", "tramp-data", "slice-cohesion", "repeated-check-downward", "changeable-state"),
-    cases!("declared_tables": "decision-table-complete", "queue-drain-time", "quorum-overlap"),
+    cases!("declared_tables": "decision-table-complete", "privacy-loss", "queue-drain-time", "quorum-overlap"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

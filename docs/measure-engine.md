@@ -786,6 +786,52 @@ of its assumptions. The runner uses the new inputs and keeps an earlier
 promise for the same name if the change relaxes it. Removing an entry
 leaves the earlier model in effect for the change.
 
+### How much of the declared privacy budget has been used?
+
+The optional `privacy-loss` check adds the recorded epsilon and delta
+costs of every release separately. In this example the two releases
+use exactly the epsilon budget and half the delta budget.
+
+```toml
+[[privacy]]
+version = 1
+name = "survey"
+source = "synthetic example"
+accounting = "additive"
+release_count = 2
+epsilon_budget = "0.3"
+delta_budget = "0.000004"
+
+[[privacy.release]]
+number = 1
+id = "one"
+epsilon = "0.1"
+delta = "0.000001"
+
+[[privacy.release]]
+number = 2
+id = "two"
+epsilon = "0.2"
+delta = "0.000001"
+```
+
+Keep all releases for the same population together. Use separate
+entries only for populations known to be disjoint. Give each release a
+unique label and number releases in order from one. Use public labels
+and aggregate amounts only. Never include personal records.
+
+Write nonnegative decimal amounts in quotes, with up to 18 fractional
+places. Each delta cost and budget must be less than one. The runner
+checks the exact totals before rounding for display. It keeps stricter
+limits from earlier versions and checks that every earlier history
+is still present and unchanged at the start of the current one.
+Missing releases, unsupported accounting rules, overflow and missing
+comparison history leave the answer open.
+
+The runner cannot tell whether a release was omitted from both the
+count and the list, whether the populations overlap or whether a
+mechanism delivers its stated privacy guarantee.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

@@ -42,6 +42,8 @@ impl Declared {
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
             queues: models(self.queues, bases, |d| &d.queues),
             quorums: models(self.quorums, bases, |d| &d.quorums),
+            // The reader compares the whole current history with each base.
+            privacy_ledgers: self.privacy_ledgers,
             messages: counted(self.messages, bases, |d| &d.messages, |m| [&m.name, ""]),
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),

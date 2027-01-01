@@ -1,0 +1,129 @@
+# Invented releases with independent epsilon and delta limits.
+
+[any.fault]
+found = ["survey epsilon = 1.2", "survey delta = 0.003"]
+base = {}
+[any.fault.files]
+"harness/declared.toml" = '''
+[[privacy]]
+version = 1
+name = "survey"
+source = "synthetic example"
+accounting = "additive"
+release_count = 3
+epsilon_budget = "1"
+delta_budget = "0.003"
+
+[[privacy.release]]
+number = 1
+id = "sample-1"
+epsilon = "0.4"
+delta = "0.001"
+
+[[privacy.release]]
+number = 2
+id = "sample-2"
+epsilon = "0.4"
+delta = "0.001"
+
+[[privacy.release]]
+number = 3
+id = "sample-3"
+epsilon = "0.4"
+delta = "0.001"
+'''
+
+[any.lookalike]
+found = ["survey epsilon = 0.8", "survey delta = 0.002", "disjoint epsilon = 0.4", "disjoint delta = 0.001"]
+base = {}
+[any.lookalike.files]
+"harness/declared.toml" = '''
+[[privacy]]
+version = 1
+name = "survey"
+source = "synthetic example"
+accounting = "additive"
+release_count = 2
+epsilon_budget = "1"
+delta_budget = "0.003"
+
+[[privacy.release]]
+number = 1
+id = "sample-1"
+epsilon = "0.4"
+delta = "0.001"
+
+[[privacy.release]]
+number = 2
+id = "sample-2"
+epsilon = "0.4"
+delta = "0.001"
+[[privacy]]
+version = 1
+name = "disjoint"
+source = "synthetic example"
+accounting = "additive"
+release_count = 1
+epsilon_budget = "1"
+delta_budget = "0.003"
+
+[[privacy.release]]
+number = 1
+id = "sample-1"
+epsilon = "0.4"
+delta = "0.001"
+'''
+
+[any.beyond]
+found = ["demo epsilon = 0.8", "demo delta = 0.002"]
+base = {}
+[any.beyond.files]
+"harness/declared.toml" = '''
+[[privacy]]
+version = 1
+name = "demo"
+source = "synthetic example"
+accounting = "additive"
+release_count = 2
+epsilon_budget = "1"
+delta_budget = "0.00199"
+
+[[privacy.release]]
+number = 1
+id = "sample-1"
+epsilon = "0.4"
+delta = "0.001"
+
+[[privacy.release]]
+number = 2
+id = "sample-2"
+epsilon = "0.4"
+delta = "0.001"
+'''
+
+[any.within]
+found = ["demo epsilon = 0.8", "demo delta = 0.002"]
+base = {}
+[any.within.files]
+"harness/declared.toml" = '''
+[[privacy]]
+version = 1
+name = "demo"
+source = "synthetic example"
+accounting = "additive"
+release_count = 2
+epsilon_budget = "1"
+delta_budget = "0.002"
+
+[[privacy.release]]
+number = 1
+id = "sample-1"
+epsilon = "0.4"
+delta = "0.001"
+
+[[privacy.release]]
+number = 2
+id = "sample-2"
+epsilon = "0.4"
+delta = "0.001"
+'''

@@ -96,19 +96,19 @@ proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [privacy-loss]
-name = "Privacy loss epsilon"
+name = "Privacy loss epsilon and delta"
 area = "Privacy"
 claim = "value"
-scope = "users"
+scope = "run"
 level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared"]
-trust = "exact: sum of what is declared; whether the mechanism keeps its epsilon is not checked"
+facts = ["declared","base"]
+trust = "exact for recorded additive charges. The runner cannot verify that populations are disjoint, releases were all recorded or the mechanism kept the stated bounds."
 computes = "Sum epsilon and delta over all entries of a declared release ledger, compare with the budget; O(releases)."
 threshold = "declared budget; sum over ALL releases"
-unknown_when = "nothing declared"
+unknown_when = "no complete history, unsupported accounting, no comparison base or an edited earlier release"
 fault = "Third release takes the sum to 1.2 over budget 1"
 lookalike = "A release on disjoint data, if declared"
 proof = "smoke"

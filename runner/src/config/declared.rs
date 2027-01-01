@@ -19,6 +19,7 @@ mod message;
 mod named_test;
 mod partner;
 mod personal_data;
+mod privacy;
 mod project_option;
 mod recovery;
 mod service;
@@ -43,6 +44,7 @@ pub use message::{Compatibility, Message};
 pub use named_test::{NamedTest, TestCheck};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
+pub use privacy::{PrivacyLedger, PrivacyRelease};
 pub use project_option::ProjectOption;
 pub(crate) use recovery::Promise;
 pub use recovery::{Queue, Quorum};
@@ -131,6 +133,9 @@ pub struct Declared {
     /// Read and write requirements for fixed sets of replicas.
     #[serde(rename = "quorum")]
     pub quorums: Vec<Quorum>,
+    /// Complete additive release histories by population.
+    #[serde(rename = "privacy")]
+    pub privacy_ledgers: Vec<PrivacyLedger>,
     /// Allowed steps between states.
     pub states: Vec<StateTable>,
     /// Personal data.

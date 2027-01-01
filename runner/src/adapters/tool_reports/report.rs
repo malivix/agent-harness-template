@@ -55,20 +55,10 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
     if row == "type-and-lint-findings" && super::unused::tool(Path::new(path)).is_some() {
         return true;
     }
+    if let Some(example) = super::super::records::experiment(row) {
+        return path.ends_with(example.trim_start_matches("run"));
+    }
     let wanted: &[Form] = match row {
-        "constraint-coverage" => return path.ends_with(".constraints.json"),
-        "queries-off-schema" => return path.ends_with(".prepared.json"),
-        "old-release-new-schema" => return path.ends_with(".compatibility.json"),
-        "calls-per-item" => return path.ends_with(".item-calls.json"),
-        "query-config-mutants" => return path.ends_with(".query-edits.json"),
-        "business-rule-under-parallel" => return path.ends_with(".parallel.json"),
-        "db-lock-order-cycles" => return path.ends_with(".lock-order.json"),
-        "isolation-anomalies" => return path.ends_with(".isolation.json"),
-        "replication-lag" => return path.ends_with(".replicas.json"),
-        "restore-drill" => return path.ends_with(".restore.json"),
-        "planner-q-error" | "pages-per-row" | "query-time" => {
-            return path.ends_with(".pg-plans.json");
-        }
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),
         "numeric-error" => return path.ends_with(".numeric.json"),

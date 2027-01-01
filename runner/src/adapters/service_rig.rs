@@ -1,6 +1,52 @@
-//! The adapter `service_rig`.
+//! Read local service experiments without starting the service.
+use super::tool_reports::text_of;
+use super::{Adapter, Evidence, EvidenceFact, Request, Room, records};
+use crate::engine::answer::Reason;
+use crate::exit::HarnessError;
+use std::path::Path;
 
-use super::NotBuiltAdapter;
+mod load;
+pub(crate) use load::Statistic;
 
-/// The adapter.
-pub(super) const ADAPTER: NotBuiltAdapter = NotBuiltAdapter("service_rig");
+pub(super) const ADAPTER: Service = Service;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Service;
+
+impl Adapter for Service {
+    fn name(&self) -> &'static str {
+        "service_rig"
+    }
+
+    fn reads_reports(&self) -> bool {
+        true
+    }
+
+    fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
+        Ok(records::collect(
+            request,
+            records::Layout::Inventory,
+            read,
+            records::example,
+        ))
+    }
+}
+
+fn read(
+    row: &str,
+    path: &Path,
+    item: &str,
+    tree: &str,
+    bases: &[String],
+) -> Result<Vec<EvidenceFact>, Reason> {
+    let text = text_of(path)?;
+    if text.len() > 8 << 20 {
+        return Err(Reason::TooLarge);
+    }
+    match row {
+        "latency-percentile" | "throughput" | "littles-law-check" => {
+            load::read(row, &text, item, tree, bases)
+        }
+        _ => Err(Reason::NotBuilt),
+    }
+}

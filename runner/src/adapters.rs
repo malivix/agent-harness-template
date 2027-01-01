@@ -44,6 +44,7 @@ pub(crate) mod overlay;
 mod proof_files;
 mod runtime_checkers;
 mod service_rig;
+pub(crate) use service_rig::Statistic as ServiceStatistic;
 mod test_reports;
 mod tool_reports;
 

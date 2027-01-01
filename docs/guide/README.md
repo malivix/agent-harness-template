@@ -116,6 +116,7 @@ flowchart LR
 | [Compare lock order](database-locks.md) | Distinguish a possible lock cycle from a deadlock or missing retry. |
 | [Check database isolation](database-isolation.md) | Check whether a transaction history fits the declared isolation level. |
 | [Check database recovery](database-recovery.md) | Time the last replica and test a backup against its saved contents. |
+| [Measure service load](service-load.md) | Include queueing in latency and count valid replies that finish inside the window. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

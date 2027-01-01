@@ -7,6 +7,50 @@ use std::path::{Component, Path};
 
 pub(super) const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
+/// One name identifies both a planted example and its report suffix.
+pub(super) fn experiment(row: &str) -> Option<&'static str> {
+    Some(match row {
+        "constraint-coverage" => "run.constraints.json",
+        "queries-off-schema" => "run.prepared.json",
+        "old-release-new-schema" => "run.compatibility.json",
+        "calls-per-item" => "run.item-calls.json",
+        "query-config-mutants" => "run.query-edits.json",
+        "business-rule-under-parallel" => "run.parallel.json",
+        "db-lock-order-cycles" => "run.lock-order.json",
+        "isolation-anomalies" => "run.isolation.json",
+        "replication-lag" => "run.replicas.json",
+        "restore-drill" => "run.restore.json",
+        "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
+        "latency-percentile" | "throughput" | "littles-law-check" => "run.load.json",
+        _ => return None,
+    })
+}
+
+pub(super) fn example(row: &str) -> &'static str {
+    experiment(row).unwrap_or_default()
+}
+
+pub(super) fn validate(
+    format: u32,
+    producer: &str,
+    version: &str,
+    head: &str,
+    tree: &str,
+) -> Result<(), Reason> {
+    if format != 1
+        || !label(producer)
+        || version.trim().is_empty()
+        || version.len() > 128
+        || version.chars().any(char::is_control)
+    {
+        return Err(Reason::UnknownForm);
+    }
+    if tree.is_empty() || head != tree {
+        return Err(Reason::OtherTree);
+    }
+    Ok(())
+}
+
 pub(super) fn revision(request: &Request) -> &str {
     if project_root(request) == Path::new(&request.folder)
         && request.tree.is_empty()

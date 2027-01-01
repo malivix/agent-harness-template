@@ -43,19 +43,7 @@ impl Adapter for Database {
             request,
             Layout::Inventory,
             read,
-            |row| match row {
-                "queries-off-schema" => "run.prepared.json",
-                "old-release-new-schema" => "run.compatibility.json",
-                "calls-per-item" => "run.item-calls.json",
-                "query-config-mutants" => "run.query-edits.json",
-                "business-rule-under-parallel" => "run.parallel.json",
-                "db-lock-order-cycles" => "run.lock-order.json",
-                "isolation-anomalies" => "run.isolation.json",
-                "replication-lag" => "run.replicas.json",
-                "restore-drill" => "run.restore.json",
-                "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
-                _ => "run.constraints.json",
-            },
+            records::example,
         ))
     }
 }
@@ -88,26 +76,7 @@ fn read(
     }
 }
 
-fn validate(
-    format: u32,
-    producer: &str,
-    version: &str,
-    head: &str,
-    tree: &str,
-) -> Result<(), Reason> {
-    if format != 1
-        || !records::label(producer)
-        || version.trim().is_empty()
-        || version.len() > 128
-        || version.chars().any(char::is_control)
-    {
-        return Err(Reason::UnknownForm);
-    }
-    if tree.is_empty() || head != tree {
-        return Err(Reason::OtherTree);
-    }
-    Ok(())
-}
+use records::validate;
 
 fn index_entry<'a, T>(
     entries: &mut BTreeMap<&'a str, &'a T>,

@@ -1,0 +1,1 @@
+- model-action-counts: **Proposed.** Compare completed TLC runs of the same model with one merge base. Require the action table to account for every distinct and generated state, including the initial states. Count a transition that reaches an old state as a use. A missing action in the table leaves the check open.

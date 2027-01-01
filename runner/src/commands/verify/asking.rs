@@ -45,7 +45,7 @@ pub(super) fn is_question(step: &Step) -> bool {
 fn requested_tree(adapter: &str, set: &SourceSet) -> String {
     if matches!(
         adapter,
-        "builds" | "named_tests" | "counted_copy" | "proof_files"
+        "builds" | "named_tests" | "counted_copy" | "proof_files" | "formal"
     ) {
         set.change.head.clone().unwrap_or_default()
     } else {
@@ -128,7 +128,7 @@ fn requested_rows(
                 || selected(row.id.0))
             && (!matches!(
                 adapter,
-                "outside_lists" | "builds" | "named_tests" | "counted_copy"
+                "outside_lists" | "builds" | "named_tests" | "counted_copy" | "formal"
             ) || row.is_built())
     };
     rows.filter(is_asked).map(|row| row.id).collect()

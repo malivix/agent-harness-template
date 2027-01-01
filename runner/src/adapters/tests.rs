@@ -47,3 +47,13 @@ fn an_answer_that_is_cut_or_leaves_something_out_is_no_answer() {
     assert!(!read(&ANSWER.replace(",\n \"complete\": true", "")));
     assert!(!read(&ANSWER.replace("\"request_hash\": \"h-1\",", "")));
 }
+
+#[test]
+fn the_model_reader_proves_the_queue_and_the_action_checks() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for name in ["model-states-explored", "dead-model-actions"] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, "build/run.model.json"));
+        assert!(!super::can_read(name, "build/other.json"));
+    }
+}

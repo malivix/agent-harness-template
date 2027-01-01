@@ -1,0 +1,19 @@
+[any.fault]
+found = ["Count generated = 3", "Count distinct = 3", "Count queue = 1", "Count estimate = 0"]
+[any.fault.files]
+'run.model.json' = '''{"format":1,"model":"Count","actions":[],"head":{"revision":"0000000000000000000000000000000000000000","output":"TLC2 Version 2.19 (rev: example)\n3 states generated, 3 distinct states found, 1 states left on queue.\nFinished in 01s at (2026-01-01 10:00:01)\n"},"bases":[]}'''
+
+[any.lookalike]
+found = ["Count generated = 200", "Count distinct = 200", "Count queue = 0", "Count estimate = 0"]
+[any.lookalike.files]
+'run.model.json' = '''{"format":1,"model":"Count","actions":[],"head":{"revision":"0000000000000000000000000000000000000000","output":"TLC2 Version 2.19 (rev: example)\nModel checking completed. No error has been found.\n200 states generated, 200 distinct states found, 0 states left on queue.\nFinished in 01s at (2026-01-01 10:00:01)\n"},"bases":[]}'''
+
+[any.beyond]
+found = ["Count generated = 19446745", "Count distinct = 1000000", "Count queue = 0", "Count estimate = 0.000001"]
+[any.beyond.files]
+'run.model.json' = '''{"format":1,"model":"Count","actions":[],"head":{"revision":"0000000000000000000000000000000000000000","output":"TLC2 Version 2.19 (rev: example)\nModel checking completed. No error has been found.\n19446745 states generated, 1000000 distinct states found, 0 states left on queue.\nFinished in 01s at (2026-01-01 10:00:01)\n"},"bases":[]}'''
+
+[any.within]
+found = ["Count generated = 19446744", "Count distinct = 1000000", "Count queue = 0", "Count estimate = 0.000001"]
+[any.within.files]
+'run.model.json' = '''{"format":1,"model":"Count","actions":[],"head":{"revision":"0000000000000000000000000000000000000000","output":"TLC2 Version 2.19 (rev: example)\nModel checking completed. No error has been found.\n19446744 states generated, 1000000 distinct states found, 0 states left on queue.\nFinished in 01s at (2026-01-01 10:00:01)\n"},"bases":[]}'''

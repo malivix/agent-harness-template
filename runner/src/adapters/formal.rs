@@ -1,6 +1,84 @@
-//! The adapter `formal`.
+//! Read completed, revision-bound records from a trusted proof step.
+mod model;
 
-use super::NotBuiltAdapter;
+use super::tool_reports::{REPORT, text_of};
+use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
+use crate::engine::answer::Reason;
+use crate::exit::HarnessError;
+use std::path::Path;
 
-/// The adapter.
-pub(super) const ADAPTER: NotBuiltAdapter = NotBuiltAdapter("formal");
+pub(super) const ADAPTER: Formal = Formal;
+const FIXTURE: &str = "0000000000000000000000000000000000000000";
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Formal;
+
+impl Adapter for Formal {
+    fn name(&self) -> &'static str {
+        "formal"
+    }
+    fn reads_reports(&self) -> bool {
+        true
+    }
+
+    fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
+        let mut answer = Evidence::begin(request, "reports", env!("CARGO_PKG_VERSION"));
+        let fixture = super::project_root(request) == Path::new(&request.folder)
+            && request.tree.is_empty()
+            && request.bases == [FIXTURE];
+        let tree = if fixture { FIXTURE } else { &request.tree };
+        for row in &request.rows {
+            let items = request.items.get(row).map_or(&[][..], Vec::as_slice);
+            if items.is_empty() {
+                answer
+                    .left_out
+                    .push(LeftOut::new(row, LeftOut::WHOLE_ROW, Reason::ToolAbsent));
+            }
+            for item in items {
+                let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
+                match read(row, path, item, tree, &request.bases) {
+                    Ok(facts) => {
+                        answer
+                            .done
+                            .entry(row.clone())
+                            .or_default()
+                            .push(item.clone());
+                        answer.facts.extend(facts);
+                    }
+                    Err(reason) => answer.left_out.push(LeftOut::new(row, item, reason)),
+                }
+            }
+        }
+        for probe in &request.probes {
+            let path = Path::new(&request.folder)
+                .join(&probe.folder)
+                .join("run.model.json");
+            if let Ok(facts) = read(&probe.row, &path, &probe.id, FIXTURE, &[FIXTURE.into()]) {
+                answer.probe_facts.insert(probe.id.clone(), facts);
+            }
+        }
+        Ok(answer)
+    }
+}
+
+fn read(
+    row: &str,
+    path: &Path,
+    item: &str,
+    tree: &str,
+    bases: &[String],
+) -> Result<Vec<EvidenceFact>, Reason> {
+    let text = text_of(path)?;
+    if text.len() > 8 << 20 {
+        return Err(Reason::TooLarge);
+    }
+    if tree.is_empty() {
+        return Err(Reason::OtherTree);
+    }
+    match row {
+        "model-states-explored" | "dead-model-actions" => {
+            model::read(row, &text, item, tree, bases)
+        }
+        _ => Err(Reason::UnknownForm),
+    }
+}

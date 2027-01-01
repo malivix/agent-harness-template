@@ -487,6 +487,28 @@ unresolved imports leave the answer open. The counts describe the
 current project. A joint edit can be incidental, and the counts alone
 cannot show that a change made the situation worse.
 
+### How independently can parts change?
+
+`harness verify measures` estimates two values from zero to one. Higher
+values suggest less coupling. Each uses the current import graph. A Go
+package counts once. The other languages count one module per source file.
+A missing import target leaves both estimates open.
+
+Modules that can reach one another form a group. A group with no outside
+dependencies sits at depth zero. Other groups sit one level deeper than
+their deepest dependency. The two estimates count links differently.
+
+- Decoupling Level counts distinct modules in deeper layers that depend
+  directly on a group. At the deepest layer it uses only the size penalty.
+- M-score counts individual links between layers. It also accounts for
+  links inside groups of five or more and for large groups at every depth.
+  See [equations 1 through 7](https://par.nsf.gov/servlets/purl/10590179).
+
+Both weight each group by its share of the project. These layers are an
+approximation. Compare results from the same runner. Each value shows
+its change from the mean of its last 20 saved readings when available.
+Neither sets a warning or stops a change.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

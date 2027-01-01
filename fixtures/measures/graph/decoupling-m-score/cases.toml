@@ -1,0 +1,248 @@
+# Every member of each trio imports the other trio in the fault.
+# The control adds only a comment. A ring of five incurs an internal
+# density penalty, while four in a ring plus an island do not.
+# Rust also counts the crate root as an isolated module.
+
+[rust.fault]
+found = ["Decoupling Level = 0.9128", "M-score = 0.4508"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\nmod n5;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+"src/n5.rs" = "pub struct N5;\n"
+[rust.fault.files]
+"src/n0.rs" = "use crate::n3::N3;\nuse crate::n4::N4;\nuse crate::n5::N5;\npub struct N0;\n"
+"src/n1.rs" = "use crate::n3::N3;\nuse crate::n4::N4;\nuse crate::n5::N5;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n3::N3;\nuse crate::n4::N4;\nuse crate::n5::N5;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n0::N0;\nuse crate::n1::N1;\nuse crate::n2::N2;\npub struct N3;\n"
+"src/n4.rs" = "use crate::n0::N0;\nuse crate::n1::N1;\nuse crate::n2::N2;\npub struct N4;\n"
+"src/n5.rs" = "use crate::n0::N0;\nuse crate::n1::N1;\nuse crate::n2::N2;\npub struct N5;\n"
+
+[rust.lookalike]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\nmod n5;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+"src/n5.rs" = "pub struct N5;\n"
+[rust.lookalike.files]
+"src/n0.rs" = "pub struct N0;\n// same graph\n"
+
+[rust.beyond]
+found = ["Decoupling Level = 1", "M-score = 0.7917"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+[rust.beyond.files]
+"src/n0.rs" = "use crate::n1::N1;\npub struct N0;\n"
+"src/n1.rs" = "use crate::n2::N2;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n3::N3;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n4::N4;\npub struct N3;\n"
+"src/n4.rs" = "use crate::n0::N0;\npub struct N4;\n"
+
+[rust.within]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+[rust.within.files]
+"src/n0.rs" = "use crate::n1::N1;\npub struct N0;\n"
+"src/n1.rs" = "use crate::n2::N2;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n3::N3;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n0::N0;\npub struct N3;\n"
+
+[go.fault]
+found = ["Decoupling Level = 0.8982", "M-score = 0.3593"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\ntype N5 struct {}\n"
+[go.fault.files]
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n3\"\nimport _ \"example.com/demo/n4\"\nimport _ \"example.com/demo/n5\"\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n3\"\nimport _ \"example.com/demo/n4\"\nimport _ \"example.com/demo/n5\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n3\"\nimport _ \"example.com/demo/n4\"\nimport _ \"example.com/demo/n5\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n0\"\nimport _ \"example.com/demo/n1\"\nimport _ \"example.com/demo/n2\"\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\nimport _ \"example.com/demo/n0\"\nimport _ \"example.com/demo/n1\"\nimport _ \"example.com/demo/n2\"\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\nimport _ \"example.com/demo/n0\"\nimport _ \"example.com/demo/n1\"\nimport _ \"example.com/demo/n2\"\ntype N5 struct {}\n"
+
+[go.lookalike]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\ntype N5 struct {}\n"
+[go.lookalike.files]
+"n0/file.go" = "package n0\ntype N0 struct {}\n// same graph\n"
+
+[go.beyond]
+found = ["Decoupling Level = 1", "M-score = 0.75"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+[go.beyond.files]
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n1\"\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n2\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n3\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n4\"\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\nimport _ \"example.com/demo/n0\"\ntype N4 struct {}\n"
+
+[go.within]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+[go.within.files]
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n1\"\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n2\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n3\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n0\"\ntype N3 struct {}\n"
+
+[python.fault]
+found = ["Decoupling Level = 0.8982", "M-score = 0.3593"]
+[python.fault.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+"n5.py" = "class N5: pass\n"
+[python.fault.files]
+"n0.py" = "import n3\nimport n4\nimport n5\nclass N0: pass\n"
+"n1.py" = "import n3\nimport n4\nimport n5\nclass N1: pass\n"
+"n2.py" = "import n3\nimport n4\nimport n5\nclass N2: pass\n"
+"n3.py" = "import n0\nimport n1\nimport n2\nclass N3: pass\n"
+"n4.py" = "import n0\nimport n1\nimport n2\nclass N4: pass\n"
+"n5.py" = "import n0\nimport n1\nimport n2\nclass N5: pass\n"
+
+[python.lookalike]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[python.lookalike.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+"n5.py" = "class N5: pass\n"
+[python.lookalike.files]
+"n0.py" = "class N0: pass\n# same graph\n"
+
+[python.beyond]
+found = ["Decoupling Level = 1", "M-score = 0.75"]
+[python.beyond.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+[python.beyond.files]
+"n0.py" = "import n1\nclass N0: pass\n"
+"n1.py" = "import n2\nclass N1: pass\n"
+"n2.py" = "import n3\nclass N2: pass\n"
+"n3.py" = "import n4\nclass N3: pass\n"
+"n4.py" = "import n0\nclass N4: pass\n"
+
+[python.within]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[python.within.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+[python.within.files]
+"n0.py" = "import n1\nclass N0: pass\n"
+"n1.py" = "import n2\nclass N1: pass\n"
+"n2.py" = "import n3\nclass N2: pass\n"
+"n3.py" = "import n0\nclass N3: pass\n"
+
+[typescript.fault]
+found = ["Decoupling Level = 0.8982", "M-score = 0.3593"]
+[typescript.fault.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+"n5.ts" = "export class N5 {}\n"
+[typescript.fault.files]
+"n0.ts" = "import './n3';\nimport './n4';\nimport './n5';\nexport class N0 {}\n"
+"n1.ts" = "import './n3';\nimport './n4';\nimport './n5';\nexport class N1 {}\n"
+"n2.ts" = "import './n3';\nimport './n4';\nimport './n5';\nexport class N2 {}\n"
+"n3.ts" = "import './n0';\nimport './n1';\nimport './n2';\nexport class N3 {}\n"
+"n4.ts" = "import './n0';\nimport './n1';\nimport './n2';\nexport class N4 {}\n"
+"n5.ts" = "import './n0';\nimport './n1';\nimport './n2';\nexport class N5 {}\n"
+
+[typescript.lookalike]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[typescript.lookalike.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+"n5.ts" = "export class N5 {}\n"
+[typescript.lookalike.files]
+"n0.ts" = "export class N0 {}\n// same graph\n"
+
+[typescript.beyond]
+found = ["Decoupling Level = 1", "M-score = 0.75"]
+[typescript.beyond.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+[typescript.beyond.files]
+"n0.ts" = "import './n1';\nexport class N0 {}\n"
+"n1.ts" = "import './n2';\nexport class N1 {}\n"
+"n2.ts" = "import './n3';\nexport class N2 {}\n"
+"n3.ts" = "import './n4';\nexport class N3 {}\n"
+"n4.ts" = "import './n0';\nexport class N4 {}\n"
+
+[typescript.within]
+found = ["Decoupling Level = 1", "M-score = 1"]
+[typescript.within.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+[typescript.within.files]
+"n0.ts" = "import './n1';\nexport class N0 {}\n"
+"n1.ts" = "import './n2';\nexport class N1 {}\n"
+"n2.ts" = "import './n3';\nexport class N2 {}\n"
+"n3.ts" = "import './n0';\nexport class N3 {}\n"

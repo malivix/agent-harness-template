@@ -4,6 +4,7 @@ mod centrality;
 mod cochange;
 mod cut;
 mod instability;
+mod layers;
 mod structure;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -58,6 +59,15 @@ impl Made {
             ..Case::default()
         }
     }
+}
+
+fn graph(n: usize, edges: &[(usize, usize)]) -> Case {
+    Made {
+        count: n,
+        head: edges.iter().copied().collect(),
+        base: BTreeSet::default(),
+    }
+    .case()
 }
 
 fn path(module: usize) -> String {

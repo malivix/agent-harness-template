@@ -1,5 +1,5 @@
 //! Independent numeric examples for three module measures with different units.
-use super::{Made, changed, found, outcome, path, path_of};
+use super::{changed, found, graph, outcome, path, path_of};
 use crate::engine::answer::{BaseValue, Outcome};
 use crate::measures::{Catalog, Crossing, RunWhen, UNITS, run};
 use crate::parsers::facts::{Beside, Case};
@@ -10,14 +10,6 @@ const RANK: &str = "PageRank";
 const BETWEEN: &str = "betweenness";
 const CORE: &str = "core number";
 
-fn graph(n: usize, edges: &[(usize, usize)]) -> Case {
-    Made {
-        count: n,
-        head: edges.iter().copied().collect(),
-        base: std::collections::BTreeSet::default(),
-    }
-    .case()
-}
 fn values(case: &Case) -> BTreeMap<(String, String), f64> {
     let rows = found(outcome(ROW, case));
     let mut values = BTreeMap::new();

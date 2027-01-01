@@ -3,7 +3,7 @@
 use super::{MeasureId, Row, RowReport};
 use crate::engine::Work;
 use crate::engine::answer::{
-    Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides,
+    Amount, Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides, Value,
 };
 use crate::engine::facts::{FactGroup, FactSet, SourceLanguage};
 
@@ -104,6 +104,24 @@ impl<'a> Answers<'a> {
             }
             fits
         });
+    }
+
+    /// A named project estimate from the current reading, with its interpretation.
+    pub(super) fn estimate(
+        &mut self,
+        row: MeasureId,
+        (name, value): (&str, f64),
+        rests: Rests,
+        text: String,
+    ) {
+        let place = Place::project().named(name);
+        self.explain(row, &place, text);
+        self.value(
+            row,
+            place,
+            Sides::head(Value::exact(Amount::Number(value))),
+            rests,
+        );
     }
 
     /// A helper kept alive by tests, separate from the unused names.

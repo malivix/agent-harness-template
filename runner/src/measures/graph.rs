@@ -10,6 +10,7 @@ mod fan_out;
 mod folders;
 mod forbidden;
 mod instability;
+mod layers;
 mod open_ways;
 mod potential;
 mod reach;
@@ -77,6 +78,7 @@ const ROWS: &[RowAnswer] = &[
     (&[instability::ROW], instability::answer),
     (&[centrality::ROW], centrality::answer),
     (&[cochange::ROW], cochange::answer),
+    (&[layers::ROW], layers::answer),
 ];
 
 impl Unit for GraphRows {

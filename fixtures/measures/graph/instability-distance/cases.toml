@@ -1,0 +1,228 @@
+# Two clients use a, and b already needs e. Only a -> b adds a link
+# from a lower outgoing share (1/3) to a higher one (1/2).
+
+[rust.fault]
+found = [
+  "src/a abstractness = 1 of 1 (100 %)",
+  "src/a distance = 0.3333",
+  "src/a instability = 1 of 3 (33.33 %)",
+  "src/a/mod.rs:1 src/a -> src/b = 1",
+  "src/b abstractness = 0 of 1 (0 %)",
+  "src/b distance = 0.5",
+  "src/b instability = 1 of 2 (50 %)",
+  "src/c abstractness = 0 of 1 (0 %)",
+  "src/c distance = 0",
+  "src/c instability = 1 of 1 (100 %)",
+  "src/d abstractness = 0 of 1 (0 %)",
+  "src/d distance = 0",
+  "src/d instability = 1 of 1 (100 %)",
+  "src/e abstractness = 0 of 1 (0 %)",
+  "src/e distance = 1",
+  "src/e instability = 0 of 1 (0 %)",
+]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\nmod c;\nmod d;\nmod e;\n"
+"src/a/mod.rs" = "pub trait A {}\n"
+"src/b/mod.rs" = "use crate::e::E;\npub struct B;\n"
+"src/c/mod.rs" = "use crate::a::A;\npub struct C;\n"
+"src/d/mod.rs" = "use crate::a::A;\npub struct D;\n"
+"src/e/mod.rs" = "pub struct E;\n"
+[rust.fault.files]
+"src/a/mod.rs" = "use crate::b::B;\npub trait A {}\n"
+
+[rust.lookalike]
+found = [
+  "src/a abstractness = 1 of 1 (100 %)",
+  "src/a distance = 0",
+  "src/a instability = 0 of 3 (0 %)",
+  "src/b abstractness = 0 of 1 (0 %)",
+  "src/b distance = 0",
+  "src/b instability = 2 of 2 (100 %)",
+  "src/c abstractness = 0 of 1 (0 %)",
+  "src/c distance = 0",
+  "src/c instability = 1 of 1 (100 %)",
+  "src/d abstractness = 0 of 1 (0 %)",
+  "src/d distance = 0",
+  "src/d instability = 1 of 1 (100 %)",
+  "src/e abstractness = 0 of 1 (0 %)",
+  "src/e distance = 1",
+  "src/e instability = 0 of 1 (0 %)",
+]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\nmod c;\nmod d;\nmod e;\n"
+"src/a/mod.rs" = "pub trait A {}\n"
+"src/b/mod.rs" = "use crate::e::E;\npub struct B;\n"
+"src/c/mod.rs" = "use crate::a::A;\npub struct C;\n"
+"src/d/mod.rs" = "use crate::a::A;\npub struct D;\n"
+"src/e/mod.rs" = "pub struct E;\n"
+[rust.lookalike.files]
+"src/b/mod.rs" = "use crate::e::E;\nuse crate::a::A;\npub struct B;\n"
+
+[go.fault]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0.3333",
+  "a instability = 1 of 3 (33.33 %)",
+  "a/file.go:2 a -> b = 1",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0.5",
+  "b instability = 1 of 2 (50 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\ntype A interface {}\n"
+"b/file.go" = "package b\nimport _ \"example.com/demo/e\"\ntype B struct {}\n"
+"c/file.go" = "package c\nimport _ \"example.com/demo/a\"\ntype C struct {}\n"
+"d/file.go" = "package d\nimport _ \"example.com/demo/a\"\ntype D struct {}\n"
+"e/file.go" = "package e\ntype E struct {}\n"
+[go.fault.files]
+"a/file.go" = "package a\nimport _ \"example.com/demo/b\"\ntype A interface {}\n"
+
+[go.lookalike]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0",
+  "a instability = 0 of 3 (0 %)",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0",
+  "b instability = 2 of 2 (100 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\ntype A interface {}\n"
+"b/file.go" = "package b\nimport _ \"example.com/demo/e\"\ntype B struct {}\n"
+"c/file.go" = "package c\nimport _ \"example.com/demo/a\"\ntype C struct {}\n"
+"d/file.go" = "package d\nimport _ \"example.com/demo/a\"\ntype D struct {}\n"
+"e/file.go" = "package e\ntype E struct {}\n"
+[go.lookalike.files]
+"b/file.go" = "package b\nimport _ \"example.com/demo/e\"\nimport _ \"example.com/demo/a\"\ntype B struct {}\n"
+
+[python.fault]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0.3333",
+  "a instability = 1 of 3 (33.33 %)",
+  "a/file.py:1 a -> b = 1",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0.5",
+  "b instability = 1 of 2 (50 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[python.fault.both]
+"a/file.py" = "class A(Protocol): pass\n"
+"b/file.py" = "import e.file\nclass B: pass\n"
+"c/file.py" = "import a.file\nclass C: pass\n"
+"d/file.py" = "import a.file\nclass D: pass\n"
+"e/file.py" = "class E: pass\n"
+[python.fault.files]
+"a/file.py" = "import b.file\nclass A(Protocol): pass\n"
+
+[python.lookalike]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0",
+  "a instability = 0 of 3 (0 %)",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0",
+  "b instability = 2 of 2 (100 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[python.lookalike.both]
+"a/file.py" = "class A(Protocol): pass\n"
+"b/file.py" = "import e.file\nclass B: pass\n"
+"c/file.py" = "import a.file\nclass C: pass\n"
+"d/file.py" = "import a.file\nclass D: pass\n"
+"e/file.py" = "class E: pass\n"
+[python.lookalike.files]
+"b/file.py" = "import e.file\nimport a.file\nclass B: pass\n"
+
+[typescript.fault]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0.3333",
+  "a instability = 1 of 3 (33.33 %)",
+  "a/file.ts:1 a -> b = 1",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0.5",
+  "b instability = 1 of 2 (50 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[typescript.fault.both]
+"a/file.ts" = "export interface A {}\n"
+"b/file.ts" = "import '../e/file';\nexport class B {}\n"
+"c/file.ts" = "import '../a/file';\nexport class C {}\n"
+"d/file.ts" = "import '../a/file';\nexport class D {}\n"
+"e/file.ts" = "export class E {}\n"
+[typescript.fault.files]
+"a/file.ts" = "import '../b/file';\nexport interface A {}\n"
+
+[typescript.lookalike]
+found = [
+  "a abstractness = 1 of 1 (100 %)",
+  "a distance = 0",
+  "a instability = 0 of 3 (0 %)",
+  "b abstractness = 0 of 1 (0 %)",
+  "b distance = 0",
+  "b instability = 2 of 2 (100 %)",
+  "c abstractness = 0 of 1 (0 %)",
+  "c distance = 0",
+  "c instability = 1 of 1 (100 %)",
+  "d abstractness = 0 of 1 (0 %)",
+  "d distance = 0",
+  "d instability = 1 of 1 (100 %)",
+  "e abstractness = 0 of 1 (0 %)",
+  "e distance = 1",
+  "e instability = 0 of 1 (0 %)",
+]
+[typescript.lookalike.both]
+"a/file.ts" = "export interface A {}\n"
+"b/file.ts" = "import '../e/file';\nexport class B {}\n"
+"c/file.ts" = "import '../a/file';\nexport class C {}\n"
+"d/file.ts" = "import '../a/file';\nexport class D {}\n"
+"e/file.ts" = "export class E {}\n"
+[typescript.lookalike.files]
+"b/file.ts" = "import '../e/file';\nimport '../a/file';\nexport class B {}\n"

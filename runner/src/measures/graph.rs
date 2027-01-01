@@ -7,6 +7,7 @@ mod cycles;
 mod fan_out;
 mod folders;
 mod forbidden;
+mod instability;
 mod open_ways;
 mod potential;
 mod reach;
@@ -40,6 +41,7 @@ const ROWS: &[RowAnswer] = &[
     (&[cut::ROW], cut::answer),
     (&[potential::ROW], potential::answer),
     (&[folders::ROW], folders::answer),
+    (&[instability::ROW], instability::answer),
 ];
 
 impl Unit for GraphRows {

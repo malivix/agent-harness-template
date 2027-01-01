@@ -417,6 +417,28 @@ of link ends in each folder. These values depend on the layout chosen
 by the project and stay informational. Both comparisons need resolved
 imports and a merge base.
 
+### Which new imports lead to a less stable package?
+
+Run `harness verify measures` to compare packages. Each source directory
+counts as a package. Count imports between two packages once in each
+direction and ignore imports within a package.
+
+- Instability is the outgoing share of all incoming and outgoing links.
+  A package used by two others that imports one has instability 1/3.
+- Abstractness is the share of declared types that are interfaces,
+  traits, protocols, direct Python ABC subclasses or abstract TypeScript
+  classes. Local types, aliases and Rust implementation blocks are excluded.
+- Distance is the absolute difference between abstractness and the
+  incoming share. With one abstract type out of two in the example
+  above, the distance is 1/6.
+
+The hint points to a new import from a package with lower instability
+to one with higher instability. It uses both shares after the change.
+An existing link stays unmarked even if other imports change the shares.
+Here stability describes dependencies. It cannot tell how often a
+package changes or fails. Missing links or types leave their respective
+shares and the distance undefined. The other share can still be shown.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

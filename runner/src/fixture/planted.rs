@@ -53,6 +53,7 @@ const CASES: &[(&str, Rows)] = &[
         "cheapest-cycle-cut",
         "fan-in-fan-out",
         "forbidden-link",
+        "instability-distance",
         "largest-cyclic-group",
         "modularity-turbomq",
         "new-dependency-cycle",

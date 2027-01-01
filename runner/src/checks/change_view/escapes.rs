@@ -78,11 +78,29 @@ pub(super) fn found(files: &[Changed]) -> Vec<Found> {
     rows.collect()
 }
 
+/// Each directive begins with a literal marker. The other forms need a
+/// whole word, even when comments or line breaks separate their tokens.
+/// A match here only asks the normal reader to check the file.
+fn may_silence(language: Language, text: &str) -> bool {
+    let word = match language {
+        Language::Rust => text.contains("allow") || text.contains("expect"),
+        Language::Script | Language::Component => text.contains("any") || text.contains("unknown"),
+        Language::Go | Language::Python | Language::Braces => false,
+    };
+    word || ESCAPES
+        .iter()
+        .chain(BLANKETS)
+        .any(|&mark| text.contains(mark))
+}
+
 /// The silences of one version that give no reason.
 fn silences(file: &Changed, text: &str) -> Vec<Silence> {
     let Some(language) = file.language else {
         return Vec::new();
     };
+    if !may_silence(language, text) {
+        return Vec::new();
+    }
     let (mut found, mut reasons, mut end) = (Vec::new(), Vec::new(), (0, 1));
     for parts in product_and_tests(language, text) {
         for part in &parts {
@@ -256,4 +274,24 @@ fn any(source: &Source<'_>, at: usize) -> Option<(&'static str, &'static str)> {
     let is_type =
         BEFORE.contains(&before) && !matches!(next, ":" | "?" | "(" | "." | "<") && !is_text;
     (word == "any" && is_type).then_some((ESCAPE, "any"))
+}
+
+#[test]
+fn ordinary_code_needs_no_tokens_but_every_suppression_still_does() {
+    use Language::{Braces, Component, Go, Python, Rust, Script};
+    for language in [Braces, Component, Go, Python, Rust, Script] {
+        assert!(!may_silence(
+            language,
+            "price = amount * 2  // price in cents\n"
+        ));
+        for mark in ESCAPES.iter().chain(BLANKETS) {
+            assert!(may_silence(language, &format!("x  // {mark}\n")), "{mark}");
+        }
+    }
+    for language in [Script, Component] {
+        assert!(may_silence(language, "let x: any;"));
+        assert!(may_silence(language, "x as /* note */ unknown\n as T"));
+    }
+    assert!(may_silence(Rust, "#[allow(warnings)]"));
+    assert!(may_silence(Rust, "#[expect(clippy::all)]"));
 }

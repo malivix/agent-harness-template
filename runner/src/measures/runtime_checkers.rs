@@ -1,7 +1,8 @@
 //! Compare ordinary test runs within the limits of their recorded events.
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
-use crate::engine::answer::{Reason, Rests, Sides, Value};
+use crate::engine::answer::{Finding, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
+const ORDERS: MeasureId = MeasureId("schedules-explored");
 const STEPS: MeasureId = MeasureId("event-loop-slow-steps");
 const MONITOR: MeasureId = MeasureId("runtime-monitor");
 const NAME: UnitName = UnitName("runtime_checkers");
@@ -14,11 +15,13 @@ impl Unit for Runtime {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, MONITOR | STEPS)
+        matches!(row, MONITOR | STEPS | ORDERS)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         tool_reports::findings(view, out, MONITOR, NAME.0);
-        out.answer_due(&[STEPS], |out| steps(view, out));
+        for row in [STEPS, ORDERS] {
+            out.answer_due(&[row], |out| readings(view, out, row));
+        }
         out.answer_due(&[MONITOR], |out| pending(view, out));
         Ok(())
     }
@@ -37,21 +40,24 @@ fn pending(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     Ok(())
 }
 
-fn steps(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let Some(report) = tool_reports::evidence(view, out, STEPS, NAME.0) else {
+fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
+    let Some(report) = tool_reports::evidence(view, out, row, NAME.0) else {
         return Ok(());
     };
     view.work().draw(report.facts.len() as u64)?;
     let mut sets = BTreeMap::new();
-    for fact in report.facts_of(STEPS.0) {
+    for fact in report.facts_of(row.0) {
         let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
-        let unit = match fact.unit.as_deref() {
-            Some("first") => "first",
-            Some("second") => "second",
-            Some("steps") => "steps",
-            Some("limit_ns") => "limit_ns",
-            _ => return Err(Reason::UnknownForm),
+        let keys: &[&str] = if row == STEPS {
+            &["first", "second", "steps", "limit_ns"]
+        } else {
+            &["schedules", "preemptions", "failed"]
         };
+        let unit = keys
+            .iter()
+            .copied()
+            .find(|k| Some(*k) == fact.unit.as_deref())
+            .ok_or(Reason::UnknownForm)?;
         let place = tool_reports::place_of(fact);
         let value = tool_reports::whole_number(fact.value)
             .and_then(|n| usize::try_from(n).ok())
@@ -65,6 +71,24 @@ fn steps(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     }
     for (name, (_, place, counts)) in sets {
         let get = |key| counts.get(key).copied().ok_or(Reason::ReportCut);
+        if row == ORDERS {
+            let (n, bound, failed) = (get("schedules")?, get("preemptions")?, get("failed")?);
+            if n == 0 || failed > n {
+                return Err(Reason::UnknownForm);
+            }
+            if failed > 0 || bound < 2 {
+                let summary =
+                    format!("{failed} of {n} schedules failed at a preemption bound of {bound}");
+                let detail = if bound < 2 {
+                    format!("{summary}. The model needs a bound of at least two")
+                } else {
+                    summary
+                };
+                out.finding(ORDERS, Finding::new(place, detail));
+            }
+            out.completed_test(ORDERS, name, counts);
+            continue;
+        }
         let (a, b, n, limit) = (
             get("first")?,
             get("second")?,

@@ -1,0 +1,1 @@
+- completed-schedules: **Proposed.** Keep the number of schedules, the preemption bound and failed outcomes for a completed Loom test. A lower bound than two or a failed assertion calls for review. A cutoff leaves the result open.

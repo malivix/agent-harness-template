@@ -1,5 +1,6 @@
 //! Read ordinary test events from a trusted report step.
 mod monitor;
+mod orders;
 mod steps;
 use super::records::{self, Layout};
 use super::tool_reports::text_of;
@@ -20,13 +21,16 @@ impl Adapter for Runtime {
         true
     }
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
-        Ok(records::collect(request, Layout::Separate, read, |row| {
-            if row == "event-loop-slow-steps" {
-                "run.steps.json"
-            } else {
-                "run.events.json"
-            }
-        }))
+        Ok(records::collect(
+            request,
+            Layout::Separate,
+            read,
+            |row| match row {
+                "event-loop-slow-steps" => "run.steps.json",
+                "schedules-explored" => "run.orders.json",
+                _ => "run.events.json",
+            },
+        ))
     }
 }
 fn source(path: &str, name: &str, lang: &str) -> bool {
@@ -53,6 +57,7 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "schedules-explored" => orders::read(&text, item, tree),
         "event-loop-slow-steps" => steps::read(&text, item, tree),
         "runtime-monitor" => monitor::read(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),

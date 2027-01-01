@@ -138,3 +138,12 @@ fn the_slow_step_count_uses_measured_durations() {
     assert!(super::can_read(name, "run.steps.json"));
     assert!(!super::can_read(name, "run.events.json"));
 }
+
+#[test]
+fn the_schedule_reader_is_separate_from_event_order() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let name = "schedules-explored";
+    assert!(catalog.find(name).unwrap().is_built());
+    assert!(super::can_read(name, "run.orders.json"));
+    assert!(!super::can_read(name, "run.events.json"));
+}

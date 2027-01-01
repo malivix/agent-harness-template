@@ -103,9 +103,9 @@ level = "medium"
 limit = { kind = "fixed" }
 run = "ci"
 languages = ["rust"]
-facts = ["tests", "evidence"]
+facts = ["evidence"]
 trust = "exact: within the bound and the tool's memory model"
-computes = "Run loom or shuttle tests of declared synchronisation code, read number of schedules and bound, print level; exponential, bounded by 2 preemptions."
+computes = "Read a completed Loom run. Keep the preemption bound, schedules and failed outcomes. Report a bound below two or a failed assertion."
 threshold = "own synchronisation code: all orders to 2 preemptions"
 unknown_when = "report absent or cut"
 fault = "Load then store on an atomic counter by two threads loses an update"

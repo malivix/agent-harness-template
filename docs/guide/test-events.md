@@ -72,3 +72,35 @@ With a limit of 10 the example has one slow step in the first run and
 two in the second. The profile shows three slow steps across the two
 runs and keeps the separate counts. A slow step in only one run is
 visible without a mark. A busy host can affect both runs.
+
+## Which thread schedules did the test finish?
+
+Use a `.orders.json` report for an instrumented Rust Loom 0.7.3 model.
+Count each completed schedule, even when two schedules lead to the same
+final state. The project step records whether its assertion held at
+the end of each schedule. A model that stopped early cannot supply a
+complete count.
+
+```json
+{
+  "format": 1,
+  "name": "queue",
+  "path": "tests/queue.rs",
+  "line": 8,
+  "revision": "HEAD_ID",
+  "tool": "loom",
+  "version": "0.7.3",
+  "preemptions": 2,
+  "completed": true,
+  "cutoff": false,
+  "schedules": 3,
+  "checks": [[1,true],[2,false],[3,true]]
+}
+```
+
+Replace `HEAD_ID` with the full checked commit ID. Give the configured
+preemption bound in `preemptions`. Record the schedules consecutively
+from one. Set `cutoff` if another limit ended the search. A failed
+assertion or a completed search with a bound below two calls for review.
+The profile keeps the bound, schedule count and failed count under
+`test_runs`. These counts apply to the model that ran.

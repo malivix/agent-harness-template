@@ -102,3 +102,19 @@ fn the_specification_check_uses_its_own_mutation_report() {
     assert!(super::can_read(name, "run.spec.json"));
     assert!(!super::can_read(name, "run.symbolic.json"));
 }
+
+#[test]
+fn an_empty_revision_is_reserved_for_examples_outside_the_run_folder() {
+    let mut request: Request = serde_json::from_str(REQUEST).unwrap();
+    request.tree.clear();
+    let zero = "0".repeat(40);
+    request.bases = vec![zero.clone()];
+    assert_eq!(super::records::revision(&request), "");
+    request.folder = "case".into();
+    assert_eq!(super::records::revision(&request), zero);
+    request.tree = "head".into();
+    assert_eq!(super::records::revision(&request), "head");
+    request.tree.clear();
+    request.bases.push("prior".into());
+    assert_eq!(super::records::revision(&request), "");
+}

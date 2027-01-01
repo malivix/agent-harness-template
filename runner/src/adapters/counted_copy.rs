@@ -23,7 +23,7 @@ pub(super) struct CountedCopy;
 const GROWTH: &str = "property-test-growth";
 const FALLBACK: &str = "fallback-looks-like-answer";
 const STATES: &str = "state-transition-coverage";
-const FIXTURE: &str = "0000000000000000000000000000000000000000";
+use super::records::FIXTURE;
 
 impl Adapter for CountedCopy {
     fn name(&self) -> &'static str {
@@ -35,10 +35,7 @@ impl Adapter for CountedCopy {
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
         let mut result = Evidence::begin(request, "reports", env!("CARGO_PKG_VERSION"));
         let root = super::project_root(request);
-        let fixture = root == Path::new(&request.folder)
-            && request.tree.is_empty()
-            && request.bases == [FIXTURE];
-        let revision = if fixture { FIXTURE } else { &request.tree };
+        let revision = super::records::revision(request);
         let mut loaded = std::collections::BTreeMap::new();
         for row in &request.rows {
             let items = request.items.get(row).map_or(&[][..], Vec::as_slice);

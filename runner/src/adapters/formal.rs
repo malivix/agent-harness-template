@@ -5,14 +5,14 @@ mod model;
 mod outcomes;
 mod spec;
 
-use super::tool_reports::{REPORT, text_of};
-use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
+use super::records::{self, Layout};
+use super::tool_reports::text_of;
+use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 use std::path::{Component, Path};
 
 pub(super) const ADAPTER: Formal = Formal;
-const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Formal;
@@ -26,52 +26,21 @@ impl Adapter for Formal {
     }
 
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
-        let mut answer = Evidence::begin(request, "reports", env!("CARGO_PKG_VERSION"));
-        let fixture = super::project_root(request) == Path::new(&request.folder)
-            && request.tree.is_empty()
-            && request.bases == [FIXTURE];
-        let tree = if fixture { FIXTURE } else { &request.tree };
-        for row in &request.rows {
-            let items = request.items.get(row).map_or(&[][..], Vec::as_slice);
-            if items.is_empty() {
-                answer
-                    .left_out
-                    .push(LeftOut::new(row, LeftOut::WHOLE_ROW, Reason::ToolAbsent));
-            }
-            for item in items {
-                let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
-                match read(row, path, item, tree, &request.bases) {
-                    Ok(facts) => {
-                        answer
-                            .done
-                            .entry(row.clone())
-                            .or_default()
-                            .push(item.clone());
-                        answer.facts.extend(facts);
-                    }
-                    Err(reason) => answer.left_out.push(LeftOut::new(row, item, reason)),
-                }
-            }
-        }
-        for probe in &request.probes {
-            let path =
-                Path::new(&request.folder)
-                    .join(&probe.folder)
-                    .join(match probe.row.as_str() {
-                        "spec-mutant-coverage" => "run.spec.json",
-                        "contract-weakened" => "run.contract.json",
-                        "symbolic-paths-closed" => "run.symbolic.json",
-                        "bounded-proof" => "run.bounds.json",
-                        "vacuous-passes" => "run.premise.json",
-                        "solver-timeout-share" => "run.queries.json",
-                        "proof-stability" => "run.repeats.json",
-                        _ => "run.model.json",
-                    });
-            if let Ok(facts) = read(&probe.row, &path, &probe.id, FIXTURE, &[FIXTURE.into()]) {
-                answer.probe_facts.insert(probe.id.clone(), facts);
-            }
-        }
-        Ok(answer)
+        Ok(records::collect(
+            request,
+            Layout::Separate,
+            read,
+            |row| match row {
+                "spec-mutant-coverage" => "run.spec.json",
+                "contract-weakened" => "run.contract.json",
+                "symbolic-paths-closed" => "run.symbolic.json",
+                "bounded-proof" => "run.bounds.json",
+                "vacuous-passes" => "run.premise.json",
+                "solver-timeout-share" => "run.queries.json",
+                "proof-stability" => "run.repeats.json",
+                _ => "run.model.json",
+            },
+        ))
     }
 }
 

@@ -14,6 +14,7 @@ mod old_reports;
 mod placed_probe;
 mod probe;
 mod project_root;
+mod records;
 mod request;
 mod request_probe;
 mod room;

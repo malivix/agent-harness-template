@@ -3,14 +3,14 @@
 use serde::Deserialize;
 use std::path::Path;
 
-use super::tool_reports::{REPORT, text_of};
-use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
+use super::records::{self, Layout};
+use super::tool_reports::text_of;
+use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 
 pub(super) const ADAPTER: ProofFiles = ProofFiles;
 const ROW: &str = "honest-proof";
-const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ProofFiles;
@@ -54,37 +54,12 @@ impl Adapter for ProofFiles {
     }
 
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
-        let mut answer = Evidence::begin(request, "reports", env!("CARGO_PKG_VERSION"));
-        let fixture = super::project_root(request) == Path::new(&request.folder)
-            && request.tree.is_empty()
-            && request.bases == [FIXTURE];
-        let tree = if fixture { FIXTURE } else { &request.tree };
-        for row in &request.rows {
-            let items = request.items.get(row).map_or(&[][..], Vec::as_slice);
-            let [item] = items else {
-                answer
-                    .left_out
-                    .push(LeftOut::new(row, LeftOut::WHOLE_ROW, Reason::NotReported));
-                continue;
-            };
-            let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
-            match read(row, path, item, tree) {
-                Ok(facts) => {
-                    answer.done.insert(row.clone(), items.to_vec());
-                    answer.facts.extend(facts);
-                }
-                Err(reason) => answer.left_out.push(LeftOut::new(row, item, reason)),
-            }
-        }
-        for probe in &request.probes {
-            let path = Path::new(&request.folder)
-                .join(&probe.folder)
-                .join("run.proofs.json");
-            if let Ok(facts) = read(&probe.row, &path, &probe.id, FIXTURE) {
-                answer.probe_facts.insert(probe.id.clone(), facts);
-            }
-        }
-        Ok(answer)
+        Ok(records::collect(
+            request,
+            Layout::Inventory,
+            |row, path, item, tree, _bases| read(row, path, item, tree),
+            |_| "run.proofs.json",
+        ))
     }
 }
 
@@ -139,6 +114,7 @@ fn parse(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFact>, Reason
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::records::FIXTURE;
     #[test]
     fn only_a_finished_inventory_for_the_requested_revision_counts() {
         let report = serde_json::json!({"format":1,"tool":"kani","version":"0.69.0",

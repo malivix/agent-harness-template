@@ -213,7 +213,9 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.10.0, update the runner locally and in CI before adding new settings. An older runner may reject them. Run [the source checks](project-settings.md#check-workflows-build-files-and-text-colors) with `harness verify measures` or use the existing scheduled step. For a [package comparison](project-settings.md#compare-package-release-dates), set up the report step and name both steps with `harness verify release-dates measures`. Rename any existing project step called `fetch-lists` before upgrading. The runner now reserves that name for the local import.
+For 0.11.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source checks. To use [completed test reports](named-tests.md), set up the optional step and run `harness verify named-tests measures`.
+
+If you are upgrading from before 0.10.0, rename any existing project step called `fetch-lists`. The runner reserves that name for the local import.
 
 1. Update the template clone and [install its runner](#2-install-the-runner): an older runner cannot read a newer template. In the project, run `harness workon chore/upgrade-harness`.
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.

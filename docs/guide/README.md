@@ -107,6 +107,7 @@ flowchart LR
 | [Check a proof](proofs.md) | Count proof lines, check assumptions and see which questions a proof run left open. |
 | [Review events from a test](test-events.md) | Find missing steps and compare how workers shared the work. |
 | [Compare benchmarks](benchmarks.md) | Check time, work, memory and accuracy under matching conditions. |
+| [Try a database constraint](database-checks.md) | Check that the new rule rejects an invalid row and accepts a valid one. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

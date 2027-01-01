@@ -25,6 +25,7 @@ impl Unit for ToolReports {
         for row in [
             "type-and-lint-findings",
             "formatter-differences",
+            "lock-across-wait",
             "useless-operations",
             "match-exhaustiveness",
         ] {

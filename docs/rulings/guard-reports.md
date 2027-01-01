@@ -1,0 +1,1 @@
+- guard-reports: **Proposed.** Compare existing Clippy warnings per Rust file through the optional tool report reader. Treat a missing rule, failed invocation or ambiguous location as missing evidence. Keep this count weak because the diagnostic can survive an explicit release.

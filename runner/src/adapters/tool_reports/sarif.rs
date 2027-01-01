@@ -1,5 +1,7 @@
 //! Reads SARIF 2.1, the common form of linters.
 
+mod guards;
+
 use std::path::Path;
 
 use serde_json::Value;
@@ -95,7 +97,6 @@ fn rules_of(row: &str) -> Result<Option<&'static [&'static str]>, Reason> {
 /// and each needs its own proof. A row with rules of its own asks only the runs that had one of
 /// them on, and there must be such a run.
 pub(super) fn read(row: &str, text: &str) -> Result<Seen, Reason> {
-    let rules = rules_of(row)?;
     let log: Value = serde_json::from_str(text).map_err(|error| {
         if error.is_eof() {
             Reason::ReportCut
@@ -105,6 +106,10 @@ pub(super) fn read(row: &str, text: &str) -> Result<Seen, Reason> {
     })?;
     let runs = log.get("runs").and_then(Value::as_array);
     let runs = runs.filter(|runs| !runs.is_empty());
+    if row == "lock-across-wait" {
+        return guards::read(runs.ok_or(Reason::UnknownForm)?);
+    }
+    let rules = rules_of(row)?;
     let mut seen = Seen::default();
     let mut is_asked = false;
     for run in runs.ok_or(Reason::UnknownForm)? {

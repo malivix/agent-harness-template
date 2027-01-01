@@ -153,25 +153,6 @@ lookalike = "A new module dictionary of constants that nobody writes."
 proof = "judged"
 note = "Uses def-use, not tokens: a local name can hide the global one."
 
-[lock-across-wait]
-name = "Lock held across a wait"
-area = "Runtime checkers and concurrency"
-claim = "presence"
-looks_at = "head"
-scope = "change"
-level = "medium"
-limit = { kind = "new" }
-run = "verify"
-languages = ["rust", "python", "go"]
-facts = ["evidence", "def-use", "base"]
-trust = "approximate: clippy has types and is near exact; own reader knows guards only by call name"
-computes = "Track guard variables from lock() to end of block or drop and flag await, sleep, channel or network calls between; Rust uses clippy await_holding_lock and already runs; O(function bytes)."
-threshold = "new = 0 for blocking locks"
-unknown_when = "tool absent; part of the file unread"
-fault = "let g = m.lock(); fetch().await; use(g)"
-lookalike = "drop(g) before the await, or an async mutex"
-proof = "planted"
-
 [check-act-split-by-wait]
 name = "Check and act split by a wait"
 area = "Runtime checkers and concurrency"

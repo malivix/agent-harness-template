@@ -146,6 +146,7 @@ const CASES: &[(&str, Rows)] = &[
         "tests-without-check",
         "weakened-tests"),
     cases!("tool_reports":
+        "lock-across-wait",
         "formatter-differences",
         "match-exhaustiveness",
         "type-and-lint-findings",

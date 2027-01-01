@@ -476,3 +476,134 @@ fn a_coverage_report_goes_to_the_rows_about_coverage_only() {
 }
 
 mod unused;
+
+const WAIT: &str = "lock-across-wait";
+const WAIT_LINT: &str = "clippy::await_holding_lock";
+
+fn clippy(results: &[String]) -> String {
+    log(results).replace("a.py", "src/a.rs").replace(
+        r#""ruff""#,
+        r#""clippy", "rules": [{"id":"clippy::await_holding_lock"}]"#,
+    )
+}
+
+#[test]
+fn the_guard_report_compares_the_count_in_each_rust_file() {
+    let dir = Fixture::new("guard_report_comparison");
+    let at = |line| found(WAIT_LINT, "src/a.rs", line, "guard held");
+    let other = found("clippy::type_complexity", "src/b.rs", 5, "other");
+    dir.write("guard.sarif", &clippy(&[at(3), other, at(7)]));
+    dir.write("guard.base.sarif", &clippy(&[at(2)]));
+    let report = ask(&dir, "tool_reports", WAIT, &["report:guard.sarif"]);
+    assert!(report.left_out.is_empty(), "{report:?}");
+    let [hit] = report.facts.as_slice() else {
+        panic!("{report:?}")
+    };
+    assert_eq!(hit.path.as_deref(), Some("src/a.rs"));
+    assert_eq!(hit.line, Some(3));
+    assert_eq!(hit.value, 2.0);
+    assert_eq!(hit.base, Some(1.0));
+}
+
+#[test]
+fn a_clean_lock_report_needs_the_clippy_rule_and_an_examined_rust_file() {
+    let check = |text: &str| fault(WAIT, "guard.sarif", text);
+    let ok = clippy(&[]);
+    assert_eq!(check(&ok), None);
+    for text in [
+        ok.replace(WAIT_LINT, "clippy::other"),
+        ok.replace(r#""clippy""#, r#""rustc""#),
+        ok.replace("src/a.rs", "notes.txt"),
+        ok.replace("artifacts", "other"),
+        ok.replace("true", "false"),
+        ok.replace("executionSuccessful", "other"),
+        ok.replace(r#""results": []"#, r#""results": null"#),
+    ] {
+        assert!(check(&text).is_some(), "{text}");
+    }
+}
+
+#[test]
+fn a_missing_location_does_not_clear_a_lock_report() {
+    for entry in [
+        found(WAIT_LINT, "src/a.rs", 0, "missing line"),
+        found(WAIT_LINT, "notes.txt", 1, "wrong file"),
+        found(WAIT_LINT, "", 3, "missing source"),
+        found(WAIT_LINT, "src/a.rs", 2, "missing location").replace("locations", "lost"),
+    ] {
+        assert!(fault(WAIT, "guard.sarif", &clippy(&[entry])).is_some());
+    }
+}
+
+#[test]
+fn an_explicitly_disabled_guard_check_cannot_show_a_clean_file() {
+    let descriptor = format!(r#"{{"id":"{WAIT_LINT}"}}"#);
+    let ok = clippy(&[]);
+    let off = ok.replace(
+        &descriptor,
+        &format!(r#"{{"id":"{WAIT_LINT}","defaultConfiguration":{{"enabled":false}}}}"#),
+    );
+    let override_off=ok.replace(r#""executionSuccessful": true"#,&format!(r#""executionSuccessful": true, "ruleConfigurationOverrides":[{{"descriptor":{descriptor},"configuration":{{"enabled":false}}}}]"#));
+    for text in [off, override_off] {
+        assert!(fault(WAIT, "guard.sarif", &text).is_some(), "{text}");
+    }
+}
+
+#[test]
+fn an_indexed_guard_diagnostic_has_to_resolve() {
+    let result = found(WAIT_LINT, "src/a.rs", 4, "guard");
+    let id = format!(r#""ruleId": "{WAIT_LINT}""#);
+    let dir = Fixture::new("guard_report_indexes");
+    for reference in [r#""rule":{"index":0}"#, r#""ruleIndex":0"#] {
+        dir.write("guard.sarif", &clippy(&[result.replace(&id, reference)]));
+        let report = ask(&dir, "tool_reports", WAIT, &["report:guard.sarif"]);
+        assert_eq!(report.facts.len(), 1, "{report:?}");
+        assert_eq!(report.facts[0].base, None);
+    }
+}
+
+#[test]
+fn missing_and_contradictory_lint_ids_leave_a_gap() {
+    let result = found(WAIT_LINT, "src/a.rs", 4, "guard");
+    let id = format!(r#""ruleId": "{WAIT_LINT}""#);
+    for reference in [
+        r#""ruleIndex":12"#,
+        r#""rule":{}"#,
+        r#""ruleId":"other","ruleIndex":0"#,
+        r#""ruleIndex":"0""#,
+    ] {
+        let text = clippy(&[result.replace(&id, reference)]);
+        assert!(fault(WAIT, "guard.sarif", &text).is_some(), "{text}");
+    }
+}
+
+#[test]
+fn a_rust_file_from_another_checkout_cannot_support_a_guard_comparison() {
+    for uri in [
+        "../other/a.rs",
+        "file:///elsewhere/a.rs",
+        "https://example.invalid/a.rs",
+        "src/../other.rs",
+    ] {
+        let text = clippy(&[]).replace("src/a.rs", uri);
+        assert!(fault(WAIT, "guard.sarif", &text).is_some(), "{text}");
+        let report = clippy(&[found(WAIT_LINT, uri, 4, "guard")]);
+        assert!(fault(WAIT, "guard.sarif", &report).is_some(), "{report}");
+    }
+}
+
+#[test]
+fn guard_paths_need_one_spelling_and_a_known_base() {
+    let entry = found(WAIT_LINT, "src/a.rs", 4, "guard");
+    for uri in [
+        r#""uri": "src/a.rs","uriBaseId":"OTHER""#,
+        r#""uri": "src/./a.rs""#,
+        r#""uri": "src//a.rs""#,
+    ] {
+        let path = r#""uri": "src/a.rs""#;
+        let text = clippy(&[]).replace(path, uri);
+        assert!(fault(WAIT, "guard.sarif", &text).is_some(), "{text}");
+        let report = clippy(&[entry.replace(path, uri)]);
+        assert!(fault(WAIT, "guard.sarif", &report).is_some(), "{report}");
+    }
+}

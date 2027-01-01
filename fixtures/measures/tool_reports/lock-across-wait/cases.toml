@@ -1,0 +1,174 @@
+# The lint, source and completed invocation must appear in the report.
+
+[any.fault]
+found = ["src/demo.rs:4 clippy::await_holding_lock = 1"]
+[any.fault.files]
+"lint.sarif" = '''
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "clippy",
+          "rules": [
+            {
+              "id": "clippy::await_holding_lock"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "clippy::await_holding_lock",
+          "message": {
+            "text": "A guard lives across await."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/demo.rs"
+                },
+                "region": {
+                  "startLine": 4
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "src/demo.rs"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ]
+    }
+  ]
+}
+'''
+"lint.base.sarif" = '''
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "clippy",
+          "rules": [
+            {
+              "id": "clippy::await_holding_lock"
+            }
+          ]
+        }
+      },
+      "results": [],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "src/demo.rs"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ]
+    }
+  ]
+}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"lint.sarif" = '''
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "clippy",
+          "rules": [
+            {
+              "id": "clippy::await_holding_lock"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "clippy::type_complexity",
+          "message": {
+            "text": "Another lint."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/demo.rs"
+                },
+                "region": {
+                  "startLine": 4
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "src/demo.rs"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ]
+    }
+  ]
+}
+'''
+"lint.base.sarif" = '''
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "clippy",
+          "rules": [
+            {
+              "id": "clippy::await_holding_lock"
+            }
+          ]
+        }
+      },
+      "results": [],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "src/demo.rs"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ]
+    }
+  ]
+}
+'''

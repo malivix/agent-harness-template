@@ -228,3 +228,23 @@ The check recognizes direct assignments and familiar operations such
 as appending to a list. A method can have another meaning, and a table
 can be filled only once. Writes through another name, in a nested
 function or in another file can be missed.
+
+## Did Clippy report a lock guard across a wait?
+
+A Rust function can keep a lock while it waits for another operation.
+The optional check compares the number of active
+`clippy::await_holding_lock` warnings per file. If the count rises,
+the report points to one warning, preferring a changed line. A new
+warning can replace an old one without changing the count.
+
+Use the [report steps](project-settings.md#bring-a-report-into-the-measures)
+in the `scheduled` group and run `harness verify scheduled`. Supply
+the Clippy SARIF report and its merge base report in the same run.
+The reader needs a successful Clippy invocation, project-relative
+Rust paths such as `src/lib.rs`, and a line for each warning. A clean
+report must list the enabled rule and an examined Rust file. A missing
+base leaves the comparison open.
+
+The runner does not launch Clippy for this check. Clippy can still warn
+after an explicit drop. The count cannot tell whether a task blocked.
+It covers Rust awaits only.

@@ -90,3 +90,21 @@ unknown_when = "tool absent"
 fault = "A new variant without an arm in a TypeScript switch with never."
 lookalike = "A match over text with a default arm."
 proof = "planted"
+
+[lock-across-wait]
+name = "Clippy warnings about a lock held across a wait"
+area = "Runtime checkers and concurrency"
+claim = "presence"
+scope = "evidence"
+level = "weak"
+limit = { kind = "new" }
+run = "schedule"
+languages = ["rust"]
+facts = ["evidence"]
+trust = "approximate: count of reported Rust warnings. Clippy can still warn after an explicit drop. It cannot cover other blocking calls."
+computes = "Count active clippy::await_holding_lock diagnostics per Rust file in a completed Clippy SARIF report and compare with the base."
+threshold = "new = 0 for blocking locks"
+unknown_when = "no completed report, no evidence of the lint or no Rust file. A missing base report leaves the change unknown."
+fault = "A Clippy warning about a guard kept across await."
+lookalike = "A different warning in a file checked for both rules."
+proof = "planted"

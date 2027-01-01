@@ -16,6 +16,8 @@ pub struct RowReport {
     /// The values of the whole project, rising. Only a percentile needs them. For `judge`,
     /// `RowAnswers::others` says how many of them the change does not touch.
     pub population: Vec<f64>,
+    /// A fixed function sample already accounts for changed items.
+    pub(super) sampled: bool,
     /// An upper bound for each rank when some counts are only lower bounds.
     /// Empty when the unit supplies no second population.
     pub upper_population: Vec<f64>,
@@ -49,6 +51,7 @@ impl RowReport {
             inputs: Vec::new(),
             answers: RowAnswers::default(),
             population: Vec::new(),
+            sampled: false,
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
             item_gaps: Vec::new(),

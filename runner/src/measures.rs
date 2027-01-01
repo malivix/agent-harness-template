@@ -51,6 +51,7 @@ mod dependencies;
 pub(crate) use dependencies::{registry_name, valid_exclusion};
 mod existing;
 mod fixtures;
+mod flow_site;
 mod formal;
 mod fuzz;
 mod graph;

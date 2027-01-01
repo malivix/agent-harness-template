@@ -1,0 +1,113 @@
+# 199 other functions each read two parameters. The 95th percentile is two.
+
+[rust.fault]
+found = ["src/a.rs:1 choose = 11"]
+[rust.fault.files]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    let mut x = 0;\n    if a > 0 { x = 1; }\n    if b > 0 { x = 2; }\n    if c > 0 { x = 3; }\n    x + x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.fault.base]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.lookalike]
+found = ["src/a.rs:1 choose = 3"]
+[rust.lookalike.files]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    b + c + a\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.lookalike.base]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a + b + c\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 choose = 3"]
+[rust.beyond.files]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a + b + c\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.beyond.base]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.within]
+found = ["src/a.rs:1 choose = 2"]
+[rust.within.files]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a + b\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.within.base]
+"src/a.rs" = "fn choose(a:i32,b:i32,c:i32) -> i32 {\n    a\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[python.fault]
+found = ["src/a.py:1 choose = 11"]
+[python.fault.files]
+"src/a.py" = "def choose(a,b,c):\n    x = 0\n    if a > 0: x = 1\n    if b > 0: x = 2\n    if c > 0: x = 3\n    return x + x\ndef other@001..199@(a,b): return a + b\n"
+[python.fault.base]
+"src/a.py" = "def choose(a,b,c):\n    return a\ndef other@001..199@(a,b): return a + b\n"
+
+[python.lookalike]
+found = ["src/a.py:1 choose = 3"]
+[python.lookalike.files]
+"src/a.py" = "def choose(a,b,c):\n    return b + c + a\ndef other@001..199@(a,b): return a + b\n"
+[python.lookalike.base]
+"src/a.py" = "def choose(a,b,c):\n    return a + b + c\ndef other@001..199@(a,b): return a + b\n"
+
+[python.beyond]
+found = ["src/a.py:1 choose = 3"]
+[python.beyond.files]
+"src/a.py" = "def choose(a,b,c):\n    return a + b + c\ndef other@001..199@(a,b): return a + b\n"
+[python.beyond.base]
+"src/a.py" = "def choose(a,b,c):\n    return a\ndef other@001..199@(a,b): return a + b\n"
+
+[python.within]
+found = ["src/a.py:1 choose = 2"]
+[python.within.files]
+"src/a.py" = "def choose(a,b,c):\n    return a + b\ndef other@001..199@(a,b): return a + b\n"
+[python.within.base]
+"src/a.py" = "def choose(a,b,c):\n    return a\ndef other@001..199@(a,b): return a + b\n"
+
+[go.fault]
+found = ["src/a.go:2 choose = 11"]
+[go.fault.files]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    x := 0\n    if a > 0 { x = 1 }\n    if b > 0 { x = 2 }\n    if c > 0 { x = 3 }\n    return x + x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.fault.base]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.lookalike]
+found = ["src/a.go:2 choose = 3"]
+[go.lookalike.files]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return b + c + a\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.lookalike.base]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a + b + c\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.beyond]
+found = ["src/a.go:2 choose = 3"]
+[go.beyond.files]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a + b + c\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.beyond.base]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.within]
+found = ["src/a.go:2 choose = 2"]
+[go.within.files]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a + b\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.within.base]
+"src/a.go" = "package example\nfunc choose(a,b,c int) int {\n    return a\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 choose = 11"]
+[typescript.fault.files]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    let x = 0;\n    if (a > 0) { x = 1; }\n    if (b > 0) { x = 2; }\n    if (c > 0) { x = 3; }\n    return x + x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.fault.base]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.lookalike]
+found = ["src/a.ts:1 choose = 3"]
+[typescript.lookalike.files]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return b + c + a;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.lookalike.base]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a + b + c;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 choose = 3"]
+[typescript.beyond.files]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a + b + c;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.beyond.base]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.within]
+found = ["src/a.ts:1 choose = 2"]
+[typescript.within.files]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a + b;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.within.base]
+"src/a.ts" = "function choose(a:number,b:number,c:number) {\n    return a;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"

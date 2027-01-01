@@ -122,3 +122,10 @@ fn unchanged_tokens_and_equal_lower_bounds_cannot_rule_out_a_change() {
         [format!("choose {count} -> {count}?")]
     );
 }
+
+#[test]
+fn a_comment_alone_leaves_the_count_unchanged() {
+    let old = "def run(x): return x\n";
+    let new = format!("# note\n{old}");
+    assert_eq!(change(PATHS, "src/a.py", old, &new), ["unchanged"]);
+}

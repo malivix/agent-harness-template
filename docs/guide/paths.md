@@ -16,3 +16,23 @@ limit, the comparison is unknown.
 Repeated conditions may rule out some combinations. The graph can also miss
 implicit exits. Use the number to find decisions worth reviewing. It cannot
 tell you which paths your tests ran.
+
+## Which assignments can affect a read?
+
+The same command gives two counts for local variables. Suppose either arm
+of a branch assigns `x` and the next line returns `x + x`.
+
+- **Dep-degree** counts four pairs. Each read of `x` can see either assignment.
+- **Oviedo data-flow complexity** counts two incoming definitions. Both reads
+  are in the same straight line of code, so each assignment counts once there.
+  The report gives the number of control flow edges separately.
+
+A parameter starts in a separate entry block. A loop can carry a value back
+to its own block. That pair counts for dep-degree, but the definition comes
+from inside the block. The analysis follows named locals. It can miss writes
+through aliases and pointers. A captured read leaves the count unknown.
+
+A mark needs an increase above the 95th percentile. The runner compares a
+stable sample of up to 2,000 functions and needs at least 200. It also checks
+changed functions outside the sample. If an unknown count could change the
+decision, the comparison stays open.

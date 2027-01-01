@@ -203,6 +203,16 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// A fixed sample already includes each of the changed functions chosen for it.
+    /// Adding all changed functions would bias the rank towards the current edit.
+    pub(super) fn sample(&mut self, row: MeasureId, values: Vec<f64>, others: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.sampled = true;
+            report.population = values;
+            report.answers.others = others;
+        }
+    }
+
     /// All places, including the changed ones. A lower bound with no known
     /// upper bound contributes positive infinity to this comparison only.
     pub(super) fn upper_population(&mut self, row: MeasureId, mut values: Vec<f64>) {
@@ -257,9 +267,11 @@ impl<'a> Answers<'a> {
                     add_fault(&mut report.answers, reason);
                 }
             }
-            let own = report.answers.values.iter();
-            let own = own.filter_map(|value| value.sides.head.amount.as_number());
-            report.population.extend(own);
+            if !report.sampled {
+                let own = report.answers.values.iter();
+                let own = own.filter_map(|value| value.sides.head.amount.as_number());
+                report.population.extend(own);
+            }
             report.population.sort_unstable_by(f64::total_cmp);
             report
         });

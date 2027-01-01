@@ -1,6 +1,181 @@
-//! The unit `data_flow`. Its rows stand in `measures/data_flow.toml`.
+//! Compare local reads with the writes that reach them.
+mod blocks;
+mod pairs;
+#[cfg(test)]
+mod tests;
 
-use super::{NotBuiltUnit, UnitName};
+use super::flow_site;
+use super::shape::functions::{bases, is_unchanged};
+use super::{Answers, MeasureId, Unit, UnitName, View};
+use crate::engine::Project;
+use crate::engine::answer::{Reason, Rests, Sides, Value};
+use crate::engine::facts::SideSet;
+use pairs::{Counts, count};
 
-/// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("data_flow"));
+pub(super) const UNIT: DataFlow = DataFlow;
+const PAIRS: MeasureId = MeasureId("dep-degree");
+const OUTSIDE: MeasureId = MeasureId("oviedo-data-flow");
+const ROWS: [MeasureId; 2] = [PAIRS, OUTSIDE];
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DataFlow;
+impl Unit for DataFlow {
+    fn name(&self) -> UnitName {
+        UnitName("data_flow")
+    }
+    fn builds(&self, row: MeasureId) -> bool {
+        ROWS.contains(&row)
+    }
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&ROWS, |out| answer(view, out));
+        Ok(())
+    }
+}
+
+impl Counts {
+    fn value(self, row: MeasureId) -> Value {
+        Value::count(if row == PAIRS {
+            self.pairs
+        } else {
+            self.outside
+        })
+    }
+    fn detail(self) -> String {
+        let noun = if self.outside == 1 {
+            "definition"
+        } else {
+            "definitions"
+        };
+        format!(
+            "{} control flow edges, {} outside {noun}",
+            self.edges, self.outside
+        )
+    }
+}
+
+#[derive(Default)]
+struct Rank {
+    examined: u64,
+    others: u64,
+    lower: Vec<f64>,
+    upper: Vec<f64>,
+}
+
+impl Rank {
+    fn include(&mut self, site: &flow_site::Site<'_>, value: Option<f64>) {
+        self.examined += 1;
+        if site.sampled {
+            self.lower.push(value.unwrap_or(0.));
+            self.upper.push(value.unwrap_or(f64::INFINITY));
+        }
+    }
+
+    fn finish(self, row: MeasureId, out: &mut Answers<'_>) {
+        out.looked(row, self.examined);
+        out.sample(row, self.lower, self.others);
+        out.upper_population(row, self.upper);
+    }
+}
+
+/// A missing file could contain any number of peers. Unlike a known
+/// function with no count, we cannot give it just one slot in the sample.
+fn check_files(view: &View<'_>, row: MeasureId, out: &mut Answers<'_>) -> Result<(), Reason> {
+    use crate::engine::answer::Gap;
+    let sources = view.sources();
+    view.work().draw(sources.files.len() as u64)?;
+    for (id, file) in sources.numbered() {
+        if !file.side.has(SideSet::HEAD)
+            || !file.class.may_get_finding()
+            || !file.language.is_some_and(|lang| out.reads(row, lang))
+        {
+            continue;
+        }
+        match view.head().record(id) {
+            Some(record) => {
+                for gap in &record.gaps {
+                    out.unknown(row, gap.clone());
+                }
+            }
+            None => out.unknown(row, Gap::file(&file.path, Reason::PartUnread)),
+        }
+    }
+    for (id, gap) in view.unread_files() {
+        if let Some(file) = sources.file(*id)
+            && file.side.has(SideSet::HEAD)
+            && file.class.may_get_finding()
+            && file.language.is_some_and(|lang| out.reads(row, lang))
+        {
+            out.unknown(row, gap.clone());
+        }
+    }
+    Ok(())
+}
+fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let earlier = bases(view)?;
+    let head = view.head();
+    let mut due: Vec<_> = ROWS
+        .into_iter()
+        .enumerate()
+        .filter(|&(_, id)| out.is_due(id))
+        .map(|(i, id)| (i, id, Rank::default()))
+        .collect();
+
+    let complete = |p: &Project| {
+        p.settings().gaps.is_empty()
+            && p.unkept().is_empty()
+            && p.records().iter().all(|r| r.gaps.is_empty())
+    };
+    let weighed = view.all_files_available() && complete(head) && earlier.iter().all(complete);
+    for (_, id, _) in &due {
+        check_files(view, *id, out)?;
+        if weighed {
+            out.weighed(*id);
+        }
+    }
+
+    flow_site::visit(view, |site| {
+        let now = match count(head, site.at, view.work()) {
+            Ok(now) => now,
+            Err(why) => {
+                for (_, id, rank) in &mut due {
+                    rank.include(&site, None);
+                    if site.same_file {
+                        out.unknown_before(*id, site.place().gap(why));
+                    } else {
+                        out.unknown(*id, site.place().gap(why));
+                    }
+                }
+                return;
+            }
+        };
+        let (same_tokens, before) = site.before(view.work(), |p, id, work| {
+            count(p, id, work).map(|c| ROWS.map(|row| c.value(row)))
+        });
+        for (i, id, rank) in &mut due {
+            let value = now.value(*id);
+            rank.include(&site, value.amount.as_number());
+            let bases = &before[*i];
+            if same_tokens && is_unchanged(bases, value) {
+                rank.others += 1;
+                continue;
+            }
+            let location = site.place();
+            if *id == OUTSIDE {
+                out.explain(*id, &location, now.detail());
+            }
+            out.value(
+                *id,
+                location,
+                Sides {
+                    head: value,
+                    bases: bases.clone(),
+                },
+                Rests::OnPlace,
+            );
+        }
+    })?;
+    for (_, id, rank) in due {
+        rank.finish(id, out);
+    }
+    Ok(())
+}

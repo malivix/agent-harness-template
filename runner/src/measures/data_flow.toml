@@ -6,13 +6,13 @@ area = "Data flow in a function"
 claim = "value"
 scope = "change"
 level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200 }
-run = "verify"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "tree", "base"]
 trust = "approximate: locals only; aliases, fields, closures and pointers are missed"
-computes = "Reaching definitions per function with bit sets over the flow graph; dd = number of (definition, use) pairs; O(E x D / 64) per pass, two to three passes in practice."
-threshold = "growth in the top 5 % of the project's changes"
+computes = "Count each read once per local definition that can reach it. Scan the definitions of each read variable per block, subject to the work limit."
+threshold = "a larger count above the 95th percentile of the project's sampled functions"
 unknown_when = "part of the file unread; no merge base"
 fault = "A variable that five branches assign and ten later lines use."
 lookalike = "Ten constants, each used once."
@@ -26,11 +26,11 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "base"]
 trust = "approximate, as dep-degree; weights a and b are free, so print both parts"
-computes = "For each basic block count the outside definitions that reach variables used in it; sum; from the same bit sets, O(E x D / 64)."
+computes = "Count each incoming definition once in each basic block that reads it. Report the edge count separately. Share the work limit with the definition and read pairs."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"
 fault = "A block that reads a variable set in four earlier blocks."

@@ -139,3 +139,22 @@ fn explicitly_declared_availability_still_uses_each_entry_goal() {
     assert_eq!(reports[0].minimums.get(&place), Some(&0.9));
     assert!(reports[0].informational.contains(&other));
 }
+
+#[test]
+fn changed_values_do_not_appear_twice_in_a_fixed_sample() {
+    let catalog = Catalog::load().unwrap();
+    let mut answers = Answers::new(&[catalog.find(LENGTH.0).unwrap()]);
+    for n in [2, 9] {
+        answers.value(
+            LENGTH,
+            Place::project(),
+            Sides::head(Value::count(n)),
+            Rests::OnPlace,
+        );
+    }
+    answers.sample(LENGTH, vec![2., 1.], 1);
+    let reports = answers.finish(Ok(()), &work());
+    assert_eq!(reports[0].population, [1., 2.]);
+    assert_eq!(reports[0].answers.others, 1);
+    assert_eq!(reports[0].answers.values.len(), 2);
+}

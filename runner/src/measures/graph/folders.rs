@@ -129,25 +129,14 @@ impl<'a> Groups<'a> {
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
     view.remaining(|view| {
-        let old = view.bases()?;
-        if old.is_empty() {
-            return Err(Reason::NoMergeBase);
-        }
-        let head = Groups::new(view.head(), view.work())?;
-        let mut comparisons = Vec::new();
-        for base in old {
-            let groups = Groups::new(base, view.work())?;
-            view.work()
-                .draw(1 + u64::from(head.side.count()) * 3 + u64::from(groups.side.count()))?;
-            let twins = Twins::new(&head.side, &groups.side, view.sources());
-            comparisons.push((groups, twins));
-        }
+        let (head, comparisons) = super::compared(view, Groups::new, |g| &g.side, 3)?;
         out.looked(ROW, head.folders.len() as u64);
         for (name, amount) in [("Q", head.q), ("TurboMQ", head.turbo)] {
             let place = Place::project().named(name);
             let bases = comparisons
                 .iter()
-                .map(|(g, _)| {
+                .map(|base| {
+                    let g = &base.network;
                     BaseValue::same(Value::exact(Amount::Number(if name == "Q" {
                         g.q
                     } else {
@@ -177,7 +166,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
             .named("inside share");
             let bases = comparisons
                 .iter()
-                .map(|(g, twins)| g.before(folder, twins))
+                .map(|base| base.network.before(folder, &base.twins))
                 .collect();
             out.value(ROW, place, Sides { head: value, bases }, Rests::OnScope);
         }

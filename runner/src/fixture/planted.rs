@@ -50,6 +50,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("fixtures":
         "planted-fault-per-check"),
     cases!("graph":
+        "centrality-k-core",
         "cheapest-cycle-cut",
         "fan-in-fan-out",
         "forbidden-link",

@@ -228,17 +228,17 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
                         return with_minimum(row, minimum)
                             .crossing(&finding.sides, &report.population);
                     }
-                    let result = limit.crossing(&finding.sides, &report.population);
+                    let population = finding
+                        .place
+                        .name
+                        .as_deref()
+                        .and_then(|name| report.by_name.get(name))
+                        .unwrap_or(&report.population);
                     let upper = &report.upper_population;
-                    if upper.is_empty()
-                        || (open.is_empty()
-                            && upper.len() == report.population.len()
-                            && limit.crossing(&finding.sides, upper) == result)
-                    {
-                        result
-                    } else {
-                        Crossing::NotComparable
+                    if !upper.is_empty() && (!open.is_empty() || upper.len() != population.len()) {
+                        return Crossing::NotComparable;
                     }
+                    compare_populations(limit, finding, population, upper)
                 }
                 Claim::Presence | Claim::Absence => match newness {
                     Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
@@ -265,6 +265,21 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         covered_by_default: report.covered_by_default,
         startup: report.startup,
         test_runs: report.test_runs,
+    }
+}
+
+/// When the ranks have bounds, both must lead to the same decision.
+fn compare_populations(
+    limit: &super::Limit,
+    finding: &Finding,
+    population: &[f64],
+    upper: &[f64],
+) -> Crossing {
+    let result = limit.crossing(&finding.sides, population);
+    if upper.is_empty() || limit.crossing(&finding.sides, upper) == result {
+        result
+    } else {
+        Crossing::NotComparable
     }
 }
 

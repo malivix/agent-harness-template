@@ -1,0 +1,1 @@
+**Proposed.** Keep directed PageRank and betweenness separate from undirected core numbers. Compare each quantity with its own population. Use 50 PageRank iterations with damping 0.85 and estimate betweenness above 5,000 modules from 128 distinct starting modules chosen with seed 20270101. Label estimates.

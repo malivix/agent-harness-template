@@ -2,6 +2,7 @@
 //! `measures/graph.toml`; those that are not in [`ROWS`] have no honest answer yet.
 
 mod average;
+mod centrality;
 mod cut;
 mod cycles;
 mod fan_out;
@@ -18,6 +19,37 @@ pub(super) use twins::renames;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::{Gap, Reason};
+use crate::engine::{Project, Work};
+
+struct Before<T> {
+    network: T,
+    twins: twins::Twins,
+}
+
+/// Read and pair every graph before reporting values. Each caller pays for
+/// its passes over the head modules as well as the base lookup.
+fn compared<'a, T>(
+    view: &View<'a>,
+    read: impl Fn(&'a Project, &Work) -> Result<T, Reason>,
+    side: impl Fn(&T) -> &side::Side<'a>,
+    passes: u64,
+) -> Result<(T, Vec<Before<T>>), Reason> {
+    let old = view.bases()?;
+    if old.is_empty() {
+        return Err(Reason::NoMergeBase);
+    }
+    let head = read(view.head(), view.work())?;
+    let mut bases = Vec::with_capacity(old.len());
+    for project in old {
+        let network = read(project, view.work())?;
+        view.work().draw(
+            1 + u64::from(side(&head).count()) * passes + u64::from(side(&network).count()),
+        )?;
+        let twins = twins::Twins::new(side(&head), side(&network), view.sources());
+        bases.push(Before { network, twins });
+    }
+    Ok((head, bases))
+}
 
 /// The unit.
 pub(super) const UNIT: GraphRows = GraphRows;
@@ -42,6 +74,7 @@ const ROWS: &[RowAnswer] = &[
     (&[potential::ROW], potential::answer),
     (&[folders::ROW], folders::answer),
     (&[instability::ROW], instability::answer),
+    (&[centrality::ROW], centrality::answer),
 ];
 
 impl Unit for GraphRows {

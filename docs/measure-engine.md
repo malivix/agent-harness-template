@@ -439,6 +439,31 @@ Here stability describes dependencies. It cannot tell how often a
 package changes or fails. Missing links or types leave their respective
 shares and the distance undefined. The other share can still be shown.
 
+### Which modules connect the rest of the project?
+
+Run `harness verify measures` for three views of the same imports. A
+module is a file or a Go package. Repeating an import adds no weight.
+
+- PageRank follows the direction of imports. Start with equal shares,
+  follow imports with probability 0.85 and redistribute the rest evenly.
+  A module without imports redistributes its whole share. Run 50 rounds.
+- Betweenness measures the share of shortest paths that go through
+  the module. Equally short alternatives split credit. Divide by the
+  number of ordered pairs of other modules, including disconnected
+  pairs. Fewer than three modules leave this value open.
+- Core number is the largest k for which the module remains after
+  repeatedly removing modules with fewer than k neighbors. It ignores
+  direction. Two modules importing each other count as one pair.
+
+The report compares each quantity with its own 95th percentile across
+at least 30 modules. It marks a value above that point only when it has
+grown. These marks suggest where to start reading a change.
+
+Through 5,000 modules the runner checks paths from every starting
+module. Above that size it estimates betweenness from 128 distinct
+starting modules chosen with seed 20270101. The report identifies the
+estimate. Exhausting the work allowance leaves the calculation open.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

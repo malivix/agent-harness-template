@@ -212,6 +212,19 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a full population for each named quantity, never mixing their scales.
+    pub(super) fn distribution(
+        &mut self,
+        row: MeasureId,
+        name: &'static str,
+        mut values: Vec<f64>,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            values.sort_unstable_by(f64::total_cmp);
+            report.by_name.insert(name, values);
+        }
+    }
+
     /// A fixed sample already includes each of the changed functions chosen for it.
     /// Adding all changed functions would bias the rank towards the current edit.
     pub(super) fn sample(&mut self, row: MeasureId, values: Vec<f64>, others: u64) {
@@ -276,7 +289,7 @@ impl<'a> Answers<'a> {
                     add_fault(&mut report.answers, reason);
                 }
             }
-            if !report.sampled {
+            if !report.sampled && report.by_name.is_empty() {
                 let own = report.answers.values.iter();
                 let own = own.filter_map(|value| value.sides.head.amount.as_number());
                 report.population.extend(own);

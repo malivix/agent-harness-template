@@ -1,5 +1,6 @@
 //! The rows about the import graph against their plain definitions, on many small made projects.
 
+mod architecture;
 mod centrality;
 mod cochange;
 mod cut;

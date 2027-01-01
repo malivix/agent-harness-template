@@ -623,6 +623,57 @@ fn average_reach_shows_change_beside_the_average_in_the_profile() {
     assert!(report.contains("| 2.5 (+0.25 modules) | 2.25 |"));
 }
 
+#[test]
+fn architecture_preserves_the_original_level_and_names_missing_readings() {
+    let catalog = Catalog::load().unwrap();
+    let rows = [
+        judged(
+            &catalog,
+            "architecture-smells",
+            Level::Weak,
+            unknown(&[Reason::NotReported], Vec::new()),
+        ),
+        judged(
+            &catalog,
+            "new-dependency-cycle",
+            Level::Strong,
+            found(vec![(cycle(5), Newness::New)]),
+        ),
+        judged(
+            &catalog,
+            "lines-of-code",
+            Level::Weak,
+            found(vec![grown("a.py", 501, 1)]),
+        ),
+    ];
+    let report = page("architecture_missing", &rows, &catalog);
+    assert!(report.contains("## Structure"), "{report}");
+    assert!(report.contains("| New cycles | strong | 1 |"), "{report}");
+    assert!(report.contains("| New hubs | missing |"), "{report}");
+    assert!(
+        report.contains("| Files with size changes | weak | 1 |"),
+        "{report}"
+    );
+    assert_eq!(lines(&end_of(&rows, &catalog)).len(), 1);
+    let mut buffer = Vec::new();
+    super::json::write(
+        &[(catalog.find("architecture-smells").unwrap(), &rows[0])],
+        &catalog,
+        &mut buffer,
+    )
+    .unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    assert_eq!(
+        data["rows"][0]["sources"],
+        serde_json::json!([
+            "new-dependency-cycle",
+            "fan-in-fan-out",
+            "instability-distance",
+            "lines-of-code"
+        ])
+    );
+}
+
 fn page(name: &str, rows: &[Judged], catalog: &Catalog) -> String {
     let fixture = Fixture::new(name);
     write_profile(results(rows, catalog), fixture.root()).unwrap();

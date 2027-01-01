@@ -10,7 +10,7 @@ use super::line::{clean, plural};
 use super::standing::{self, Standing, at, what};
 use super::view::{self, settings_fault};
 use crate::engine::answer::{Claim, Finding, Gap, Outcome, Reason};
-use crate::measures::{Catalog, Judged, Level, Row};
+use crate::measures::{Catalog, Crossing, Judged, Level, Row, architecture};
 use crate::walk::path_text;
 
 /// The most lines of the page.
@@ -46,6 +46,9 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     all.extend(unknown(rows, results.unread));
     all.extend(areas(rows, catalog));
     all.extend(not_set_up(rows, catalog));
+    if rows.iter().any(|(row, _)| row.id == architecture::ROW) && all.len() + 9 < MOST {
+        all.extend(structure(rows));
+    }
     for (row, judged) in rows {
         if row.id.0 == "bounded-proof" {
             if judged.test_runs.is_empty() {
@@ -73,6 +76,50 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
     all
+}
+
+fn structure(results: &Rows<'_>) -> Vec<String> {
+    let mut lines = heading("Structure");
+    lines.push("| Observation | Level | Count | Source |".to_owned());
+    lines.push("| --- | --- | ---: | --- |".to_owned());
+    for (id, label) in architecture::SOURCES {
+        let Some((_, source)) = results.iter().find(|(row, _)| row.id == id) else {
+            lines.push(format!("| {label} | missing | — | `{id}` |"));
+            continue;
+        };
+        let count = match &source.outcome {
+            Outcome::NotHere => "not applicable".to_owned(),
+            Outcome::Unknown { .. } | Outcome::NoneNew { .. } => "unknown".to_owned(),
+            Outcome::Clear { .. } | Outcome::Unchanged { .. } => "0".to_owned(),
+            Outcome::Found { rows, open, .. } => {
+                if open.iter().any(|g| g.reason != Reason::Undefined)
+                    || source.crossings.contains(&Crossing::NotComparable)
+                {
+                    "unknown".to_owned()
+                } else if source.crossings.contains(&Crossing::TooFew) {
+                    "too few modules".to_owned()
+                } else if id.0 == "lines-of-code" {
+                    rows.len().to_string()
+                } else {
+                    let total = source
+                        .crossings
+                        .iter()
+                        .filter(|&&c| architecture::marked(c))
+                        .count();
+                    if open.is_empty() {
+                        total.to_string()
+                    } else {
+                        format!("{total} known, incomplete")
+                    }
+                }
+            }
+        };
+        lines.push(format!(
+            "| {label} | {} | {count} | `{id}` |",
+            level(source.level)
+        ));
+    }
+    lines
 }
 
 fn head() -> Vec<String> {

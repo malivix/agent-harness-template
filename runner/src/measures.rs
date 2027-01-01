@@ -4,6 +4,7 @@
 //! its place in [`UNITS`] and its name are there. Nothing outside of the unit changes.
 
 mod answers;
+pub(crate) mod architecture;
 mod catalog;
 mod changed;
 mod comment;

@@ -19,6 +19,7 @@ mod twins;
 
 pub(super) use twins::renames;
 
+use super::architecture;
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::{Gap, Reason};
 use crate::engine::{Project, Work};
@@ -67,6 +68,7 @@ pub(super) type RowAnswer = (
 );
 
 const ROWS: &[RowAnswer] = &[
+    (&[architecture::ROW], architecture::answer),
     (&[cycles::NEW, cycles::LARGEST], cycles::answer),
     (&[forbidden::ROW], forbidden::answer),
     (&[reach::ROW], reach::answer),

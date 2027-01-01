@@ -509,6 +509,24 @@ approximation. Compare results from the same runner. Each value shows
 its change from the mean of its last 20 saved readings when available.
 Neither sets a warning or stops a change.
 
+### Which parts of the structure changed?
+
+The Structure table in `harness verify measures` points to four results.
+Each keeps its own level and its original values in `profile.json`.
+
+- New cycles counts new groups that depend on each other at load time.
+- New hubs counts modules whose outgoing dependencies grew beyond the
+  project's usual range. A small project may have too few modules to tell.
+- Less stable dependencies counts new links from a more stable package
+  to a less stable one.
+- Files with size changes counts files whose lines of code changed.
+  A larger file by itself says nothing about its dependencies.
+
+The table gives no second warning. A missing source is labelled missing.
+An unresolved import or a missing merge base leaves the overall answer
+open. When a package has no meaningful ratio, known observations stay
+visible and the profile identifies the incomplete reading.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

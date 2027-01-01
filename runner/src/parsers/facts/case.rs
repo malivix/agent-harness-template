@@ -18,6 +18,7 @@ use crate::engine::{ByteSource, CommitFacts, CommitKind, History, Limits, ReadPl
 use crate::exit::HarnessError;
 use crate::formats::{project_settings, read_side};
 use crate::git::Commit;
+use crate::measures::architecture;
 use crate::measures::run::run_units;
 use crate::measures::{Crossing, Judged, PastRuns, Row, Runs, StepWay, Unit, ViewParts};
 use crate::mutants::{Mutant, MutantReport, ReportScope};
@@ -114,7 +115,16 @@ impl Case {
         };
         let set = Arc::new(self.sources(beside.disk));
         let bytes = Memory(self);
-        let work = || Work::new(CASE_STEPS, None, row.facts);
+        // A summary needs the same original readings as the scheduled profile.
+        let mut rows = vec![row];
+        let mut units = vec![unit];
+        if row.id == architecture::ROW {
+            architecture::add_sources(&mut rows, &mut units)?;
+        }
+        let needs = rows
+            .iter()
+            .fold(row.facts, |all, source| all.with(source.facts));
+        let work = || Work::new(CASE_STEPS, None, needs);
         let formats = read_side(&set, SideSet::HEAD, &bytes, &work(), 1);
         let base_formats = [read_side(&set, SideSet::base(0), &bytes, &work(), 1)];
         let settings = vec![
@@ -122,8 +132,8 @@ impl Case {
             project_settings(&base_formats[0], &set, SideSet::base(0)),
         ];
         let plan = ReadPlan {
-            units: &[unit],
-            needs: row.facts,
+            units: &units,
+            needs,
             settings,
         };
         let reading = read(&set, &bytes, plan, &limits)?;
@@ -169,7 +179,7 @@ impl Case {
             task: Err(Reason::NoTaskText),
             fixtures: beside.fixtures,
         };
-        let judged = run_units(&[unit], &parts, &[row], &limits)?;
+        let judged = run_units(&units, &parts, &rows, &limits)?;
         judged.into_iter().next().ok_or(Reason::NotReported)
     }
 

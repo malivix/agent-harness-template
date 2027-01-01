@@ -5,6 +5,8 @@
 
 mod coverage;
 
+use super::architecture;
+
 use std::collections::BTreeMap;
 use std::num::NonZero;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -85,7 +87,10 @@ pub(crate) fn run_units(
         .map(|report| (report.row, report))
         .collect();
     let scopes = Scopes::new(parts, limits);
-    let judged = rows.iter().map(|row| {
+    let mut overview = reports
+        .contains_key(&architecture::ROW)
+        .then(architecture::Overview::default);
+    let judged = rows.iter().enumerate().map(|(index, row)| {
         // Nobody asked for the joins of a planned row, so its coverage would start them.
         let is_planned = |unit: &&dyn Unit| unit.name() == row.unit && !unit.builds(row.id);
         let (report, coverage) = if units.iter().any(is_planned) {
@@ -96,14 +101,25 @@ pub(crate) fn run_units(
             let covered = scopes.of(row, &report);
             (report, covered)
         };
-        Ok(judged(
+        let mut tally = architecture::Tally::default();
+        let track = overview.is_some() && architecture::includes(row.id);
+        let result = judged(
             row,
             report,
             &coverage,
             &parts.reading.sources.change,
-        ))
+            track.then_some(&mut tally),
+        );
+        if let Some(all) = &mut overview {
+            all.keep(index, &result, &tally);
+        }
+        Ok(result)
     });
-    judged.collect()
+    let mut results = judged.collect::<Result<Vec<_>, Reason>>()?;
+    if let Some(all) = overview {
+        all.finish(&mut results);
+    }
+    Ok(results)
 }
 
 /// Runs one unit for its due rows.
@@ -184,7 +200,13 @@ fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
     criterion
 }
 
-fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
+fn judged(
+    row: &Row,
+    mut report: RowReport,
+    coverage: &Coverage,
+    change: &Change,
+    tally: Option<&mut architecture::Tally>,
+) -> Judged {
     let mut outcome = judge_items(row, report.answers, report.item_gaps, coverage);
     if (!report.notes.is_empty() || !report.newly_missing.is_empty())
         && let Outcome::Found { rows, open, .. } = &mut outcome
@@ -247,7 +269,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
                     }
                 },
             };
-            found.iter().map(crossing).collect()
+            architecture::collect(found.iter().map(crossing), tally)
         }
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }

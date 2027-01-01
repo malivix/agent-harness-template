@@ -147,3 +147,16 @@ fn the_schedule_reader_is_separate_from_event_order() {
     assert!(super::can_read(name, "run.orders.json"));
     assert!(!super::can_read(name, "run.events.json"));
 }
+
+#[test]
+fn the_handoff_inventory_and_wait_share_have_different_reports() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for (name, file) in [
+        ("sync-pair-coverage", "run.handoffs.json"),
+        ("lock-contention", "run.waits.json"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, file));
+        assert!(!super::can_read(name, "run.events.json"));
+    }
+}

@@ -2,6 +2,8 @@
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Finding, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
+const HAND: MeasureId = MeasureId("sync-pair-coverage");
+const WAITS: MeasureId = MeasureId("lock-contention");
 const ORDERS: MeasureId = MeasureId("schedules-explored");
 const STEPS: MeasureId = MeasureId("event-loop-slow-steps");
 const MONITOR: MeasureId = MeasureId("runtime-monitor");
@@ -15,11 +17,12 @@ impl Unit for Runtime {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, MONITOR | STEPS | ORDERS)
+        matches!(row, MONITOR | STEPS | ORDERS | HAND | WAITS)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         tool_reports::findings(view, out, MONITOR, NAME.0);
-        for row in [STEPS, ORDERS] {
+        tool_reports::shares(view, out, WAITS, NAME.0, "wait");
+        for row in [STEPS, ORDERS, HAND] {
             out.answer_due(&[row], |out| readings(view, out, row));
         }
         out.answer_due(&[MONITOR], |out| pending(view, out));
@@ -40,6 +43,20 @@ fn pending(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     Ok(())
 }
 
+fn units(row: MeasureId) -> &'static [&'static str] {
+    match row {
+        HAND => &["pairs", "eligible", "unpaired"],
+        STEPS => &["first", "second", "steps", "limit_ns"],
+        _ => &["schedules", "preemptions", "failed"],
+    }
+}
+
+fn read_count(value: f64) -> Result<usize, Reason> {
+    tool_reports::whole_number(value)
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or(Reason::UnknownForm)
+}
+
 fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let Some(report) = tool_reports::evidence(view, out, row, NAME.0) else {
         return Ok(());
@@ -47,21 +64,19 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
     view.work().draw(report.facts.len() as u64)?;
     let mut sets = BTreeMap::new();
     for fact in report.facts_of(row.0) {
+        if row == HAND && fact.unit.is_none() {
+            let note = fact.text.as_deref().ok_or(Reason::UnknownForm)?;
+            out.finding(HAND, Finding::new(tool_reports::place_of(fact), note));
+            continue;
+        }
         let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
-        let keys: &[&str] = if row == STEPS {
-            &["first", "second", "steps", "limit_ns"]
-        } else {
-            &["schedules", "preemptions", "failed"]
-        };
-        let unit = keys
+        let unit = units(row)
             .iter()
             .copied()
             .find(|k| Some(*k) == fact.unit.as_deref())
             .ok_or(Reason::UnknownForm)?;
         let place = tool_reports::place_of(fact);
-        let value = tool_reports::whole_number(fact.value)
-            .and_then(|n| usize::try_from(n).ok())
-            .ok_or(Reason::UnknownForm)?;
+        let value = read_count(fact.value)?;
         let (source, at, values) = sets
             .entry(name)
             .or_insert_with(|| (&fact.item, place.clone(), BTreeMap::new()));
@@ -71,6 +86,13 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
     }
     for (name, (_, place, counts)) in sets {
         let get = |key| counts.get(key).copied().ok_or(Reason::ReportCut);
+        if row == HAND {
+            if get("unpaired")? > get("eligible")? || counts.len() != 3 {
+                return Err(Reason::UnknownForm);
+            }
+            out.completed_test(HAND, name, counts);
+            continue;
+        }
         if row == ORDERS {
             let (n, bound, failed) = (get("schedules")?, get("preemptions")?, get("failed")?);
             if n == 0 || failed > n {

@@ -1,0 +1,1 @@
+- observed-handoffs: **Proposed.** Count distinct handoffs by lock and ordered block pair. List changed blocks missed on shared locks. A single run leaves a trend open.

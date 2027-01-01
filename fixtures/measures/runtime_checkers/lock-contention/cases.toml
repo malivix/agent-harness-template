@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 16 of 20 (80 %)"]
+[any.fault.files]
+'run.waits.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"workers":2,"unit":"ns","head":{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[8,8]},"bases":[{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[5,5]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 6 of 20 (30 %)"]
+[any.lookalike.files]
+'run.waits.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"workers":2,"unit":"ns","head":{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[3,3]},"bases":[{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[5,5]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 11 of 20 (55 %)"]
+[any.beyond.files]
+'run.waits.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"workers":2,"unit":"ns","head":{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[6,5]},"bases":[{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[5,5]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 10 of 20 (50 %)"]
+[any.within.files]
+'run.waits.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"workers":2,"unit":"ns","head":{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[5,5]},"bases":[{"revision":"0000000000000000000000000000000000000000","workload":"trace","host":"lab","dedicated":true,"complete":true,"elapsed":10,"waits":[5,5]}]}'''

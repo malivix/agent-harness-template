@@ -104,3 +104,48 @@ from one. Set `cutoff` if another limit ended the search. A failed
 assertion or a completed search with a bound below two calls for review.
 The profile keeps the bound, schedule count and failed count under
 `test_runs`. These counts apply to the model that ran.
+
+## Which blocks ran at a handoff?
+
+For Rust or Go, write one `.handoffs.json` report per test. Record
+completed visits in order. Each visit gives its number starting at one,
+the worker, the lock instance and the block. List the changed blocks in
+`blocks`. Use short labels made of letters, digits and underscores.
+
+```json
+{
+  "format": 1, "name": "batch", "language": "go", "path": "queue.go",
+  "line": 4, "revision": "HEAD_ID", "complete": true,
+  "blocks": ["open", "read", "close"], "count": 3,
+  "visits": [[1,"a","queue","open"],[2,"a","queue","read"],[3,"b","queue","close"]]
+}
+```
+
+Here worker b follows worker a on the same lock. The test covered
+`read` followed by `close`. It missed `open` at a handoff. The profile
+keeps counts of distinct ordered pairs by lock, eligible changed blocks
+and unpaired changed blocks. Locks used by one worker are exempt.
+An absent changed block or a block label used for different locks leaves
+the result open. The count describes this run alone.
+
+## How long did workers wait?
+
+For Rust or Go, give each lock one `.waits.json` report. Record one total
+wait per worker in nanoseconds. Compare the same workload with the same
+workers on a dedicated host. Use a short label for the machine. Replace
+the revision labels with full commit IDs.
+
+```json
+{
+  "format": 1, "name": "queue", "language": "go", "path": "queue.go",
+  "line": 4, "unit": "ns", "workers": 2,
+  "head": {"revision":"HEAD_ID","workload":"batch","host":"lab",
+    "dedicated":true,"complete":true,"elapsed":10000,"waits":[500,1500]},
+  "bases": [{"revision":"BASE_ID","workload":"batch","host":"lab",
+    "dedicated":true,"complete":true,"elapsed":10000,"waits":[500,500]}]
+}
+```
+
+The share rose from 5% to 10% of available worker time. The denominator
+is elapsed time times the number of workers. A shared host, a missing
+worker or a wait longer than elapsed time leaves the comparison open.

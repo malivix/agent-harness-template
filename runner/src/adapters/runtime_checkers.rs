@@ -1,7 +1,9 @@
 //! Read ordinary test events from a trusted report step.
+mod handoffs;
 mod monitor;
 mod orders;
 mod steps;
+mod waits;
 use super::records::{self, Layout};
 use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
@@ -28,6 +30,8 @@ impl Adapter for Runtime {
             |row| match row {
                 "event-loop-slow-steps" => "run.steps.json",
                 "schedules-explored" => "run.orders.json",
+                "sync-pair-coverage" => "run.handoffs.json",
+                "lock-contention" => "run.waits.json",
                 _ => "run.events.json",
             },
         ))
@@ -57,6 +61,8 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "sync-pair-coverage" => handoffs::read(&text, item, tree),
+        "lock-contention" => waits::read(&text, item, tree, bases),
         "schedules-explored" => orders::read(&text, item, tree),
         "event-loop-slow-steps" => steps::read(&text, item, tree),
         "runtime-monitor" => monitor::read(&text, item, tree, bases),

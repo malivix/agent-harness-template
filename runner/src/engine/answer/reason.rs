@@ -103,6 +103,8 @@ pub enum Reason {
     PendingEvent,
     /// A timing bucket includes values on both sides of the limit.
     SplitBucket,
+    /// A shared host cannot supply the dedicated reading.
+    SharedHost,
 }
 
 impl Reason {
@@ -174,6 +176,7 @@ impl Reason {
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
             Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::SharedHost => "the comparison needs a dedicated machine",
             Self::SplitBucket => "a duration bucket crosses the declared limit",
             Self::PendingEvent => "a stream did not reach its closing event",
             Self::InvalidEdit => "no usable edit remained after a build failure",

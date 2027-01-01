@@ -118,6 +118,7 @@ flowchart LR
 | [Check database recovery](database-recovery.md) | Time the last replica and test a backup against its saved contents. |
 | [Measure service load](service-load.md) | Include queueing in latency and count valid replies that finish inside the window. |
 | [Read service traces](service-traces.md) | Find overlapping calls, missing trace parents and undeclared service links. |
+| [Check API replies](service-replies.md) | Compare replies with OpenAPI and see which changed operations tests missed. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

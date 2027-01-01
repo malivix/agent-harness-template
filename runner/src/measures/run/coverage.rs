@@ -66,6 +66,9 @@ impl<'a> Scopes<'a> {
                             | "isolation-anomalies"
                             | "fan-out-tail"
                             | "broken-traces"
+                            | "operation-coverage"
+                            | "answers-off-contract"
+                            | "wrong-success-answers"
                             | "undeclared-service-links"
                     ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()

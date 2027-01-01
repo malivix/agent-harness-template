@@ -6,6 +6,8 @@ use crate::exit::HarnessError;
 use std::path::Path;
 
 mod load;
+mod replies;
+pub(crate) use replies::ReplyObservation;
 mod spans;
 pub(crate) use load::Statistic;
 pub(crate) use spans::TraceObservation;
@@ -46,6 +48,9 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
+            replies::read(row, &text, item, tree, bases)
+        }
         "broken-traces" | "fan-out-tail" | "undeclared-service-links" => {
             spans::read(row, &text, item, tree, bases)
         }

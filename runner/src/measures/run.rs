@@ -166,10 +166,16 @@ fn judge_items(
     mut item_gaps: Vec<crate::engine::answer::Gap>,
     coverage: &Coverage,
 ) -> Outcome {
-    // A validated single-function suite is complete for its own decision.
+    // A validated function or independently matched operation stands on its own.
     // Keep source, revision and malformed report gaps in the ordinary judge.
-    let independent =
-        matches!(row.id.0, "mcdc-unique-cause" | "mcdc-masking") && !answers.findings.is_empty();
+    let independent = matches!(
+        row.id.0,
+        "mcdc-unique-cause"
+            | "mcdc-masking"
+            | "operation-coverage"
+            | "answers-off-contract"
+            | "wrong-success-answers"
+    ) && !answers.findings.is_empty();
     if answers.values.is_empty() && !independent && !item_gaps.is_empty() {
         answers.gaps.append(&mut item_gaps);
     }

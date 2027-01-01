@@ -35,7 +35,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q", "tramp-data", "slice-cohesion", "repeated-check-downward", "changeable-state"),
     cases!("declared_tables": "decision-table-complete", "iso-25010-cover", "option-pair-coverage", "privacy-loss", "queue-drain-time", "quorum-overlap", "t-way-coverage"),
     cases!("database_rig": "constraint-coverage", "queries-off-schema","old-release-new-schema","calls-per-item","query-config-mutants","planner-q-error","pages-per-row","query-time","business-rule-under-parallel","db-lock-order-cycles","isolation-anomalies","replication-lag","restore-drill"),
-    cases!("service_rig": "latency-percentile", "throughput", "littles-law-check","broken-traces","fan-out-tail","undeclared-service-links"),
+    cases!("service_rig": "latency-percentile", "throughput", "littles-law-check","broken-traces","fan-out-tail","undeclared-service-links","answers-off-contract","wrong-success-answers","operation-coverage"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

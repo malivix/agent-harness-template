@@ -1,0 +1,1 @@
+- operation-coverage: **Proposed.** Count a changed operation only once per method and template. Exclude generated examples from test coverage and leave ambiguous calls unresolved.

@@ -45,7 +45,7 @@ mod proof_files;
 mod runtime_checkers;
 mod service_rig;
 pub(crate) use service_rig::Statistic as ServiceStatistic;
-pub(crate) use service_rig::TraceObservation;
+pub(crate) use service_rig::{ReplyObservation, TraceObservation};
 mod test_reports;
 mod tool_reports;
 

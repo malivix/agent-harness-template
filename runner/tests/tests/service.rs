@@ -1,6 +1,7 @@
 use super::{GATES, Scratch, commit, git, profile_of, project, write};
 use serde_json::{Value, json};
 
+mod replies;
 mod spans;
 
 fn fixture() -> (Scratch, String, String) {

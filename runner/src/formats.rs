@@ -2,7 +2,7 @@
 //! Terraform and style sheets. Each reader gives rows or a gap, and never a guess.
 
 mod contract;
-pub(crate) use contract::graphql_roles;
+pub(crate) use contract::{graphql_roles, response};
 pub(crate) use contract::{proto3, reservations};
 mod document;
 mod format_file;

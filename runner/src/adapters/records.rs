@@ -24,6 +24,9 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "restore-drill" => "run.restore.json",
         "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
         "latency-percentile" | "throughput" | "littles-law-check" => "run.load.json",
+        "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
+            "run.replies.json"
+        }
         "broken-traces" | "fan-out-tail" | "undeclared-service-links" => "run.spans.json",
         _ => return None,
     })

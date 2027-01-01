@@ -6,13 +6,13 @@ area = "Data flow in a function"
 claim = "value"
 scope = "change"
 level = "weak"
-limit = { kind = "percentile", bad = "above", at = 95, least = 200 }
-run = "verify"
+limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "tree", "base"]
 trust = "approximate: locals only; aliases, fields, closures and pointers are missed"
-computes = "Reaching definitions per function with bit sets over the flow graph; dd = number of (definition, use) pairs; O(E x D / 64) per pass, two to three passes in practice."
-threshold = "growth in the top 5 % of the project's changes"
+computes = "Count each read once per local definition that can reach it. Scan the definitions of each read variable per block, subject to the work limit."
+threshold = "a larger count above the 95th percentile of the project's sampled functions"
 unknown_when = "part of the file unread; no merge base"
 fault = "A variable that five branches assign and ten later lines use."
 lookalike = "Ten constants, each used once."
@@ -26,11 +26,11 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "base"]
 trust = "approximate, as dep-degree; weights a and b are free, so print both parts"
-computes = "For each basic block count the outside definitions that reach variables used in it; sum; from the same bit sets, O(E x D / 64)."
+computes = "Count each incoming definition once in each basic block that reads it. Report the edge count separately. Share the work limit with the definition and read pairs."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"
 fault = "A block that reads a variable set in four earlier blocks."
@@ -45,9 +45,9 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["def-use", "tree"]
+facts = ["def-use", "tree", "base"]
 trust = "approximate: the form with first and last use overstates what is alive"
 computes = "Per local take first and last use as an interval, sweep for the mean number open per statement and the mean gap between uses; O(tokens)."
 threshold = "top 5 % of the project"
@@ -64,11 +64,11 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "tree", "base"]
 trust = "heuristic: the class of a parameter comes from local uses only"
-computes = "Classify each parameter as control, modified, needed or passed through by its uses, weight and take the root; O(uses)."
+computes = "Give each parameter its highest weight. Control 3, modified 2, needed 1, passed directly 0.5, unused 0. Take the square root of the sum."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"
 fault = "A parameter that turns into the condition of a loop."
@@ -84,7 +84,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "def-use", "base"]
 trust = "heuristic: without types the called function is found by name and import; methods and interface calls are often doubtful and then make the chain unknown"
@@ -102,7 +102,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "below", at = 5, least = 200, grown = true }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "base"]
 trust = "approximate: no aliases, no calls opened; a function with one output is always 1"
@@ -122,7 +122,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "links", "tree", "def-use", "base"]
 trust = "heuristic: equality is textual after renaming, and unknown callers break the proof"
@@ -139,38 +139,19 @@ area = "Language and type safety"
 claim = "presence"
 looks_at = "head"
 scope = "change"
-level = "medium"
+level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "def-use", "text", "base"]
-trust = "approximate: a changeable global by its form (static with a cell or lock, module-level let or list, package var); once-filled tables look changeable"
-computes = "New module-level bindings that are assigned or changed by a method in a function; share = changeable bindings / bindings; O(tokens)."
+facts = ["items", "def-use", "flow", "text", "base"]
+trust = "approximate: direct writes and familiar method names in the same file. A method can have another meaning. Aliases, separate files and indirect writes can be missed."
+computes = "Count new module data bindings written by a function. Show the share written among all data bindings in the file."
 threshold = "0 new globals without a reason"
 unknown_when = "part of the file unread; no merge base"
 fault = "A new module dictionary that a function fills."
 lookalike = "A new module dictionary of constants that nobody writes."
 proof = "judged"
 note = "Uses def-use, not tokens: a local name can hide the global one."
-
-[lock-across-wait]
-name = "Lock held across a wait"
-area = "Runtime checkers and concurrency"
-claim = "presence"
-looks_at = "head"
-scope = "change"
-level = "medium"
-limit = { kind = "new" }
-run = "verify"
-languages = ["rust", "python", "go"]
-facts = ["evidence", "def-use", "base"]
-trust = "approximate: clippy has types and is near exact; own reader knows guards only by call name"
-computes = "Track guard variables from lock() to end of block or drop and flag await, sleep, channel or network calls between; Rust uses clippy await_holding_lock and already runs; O(function bytes)."
-threshold = "new = 0 for blocking locks"
-unknown_when = "tool absent; part of the file unread"
-fault = "let g = m.lock(); fetch().await; use(g)"
-lookalike = "drop(g) before the await, or an async mutex"
-proof = "planted"
 
 [check-act-split-by-wait]
 name = "Check and act split by a wait"

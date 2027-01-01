@@ -6,7 +6,7 @@ mod exit_code;
 pub use exit_code::ExitCode;
 
 /// An error that stops the harness before or outside a check.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum HarnessError {
     /// The command line is wrong. The text says how.
     Usage(String),

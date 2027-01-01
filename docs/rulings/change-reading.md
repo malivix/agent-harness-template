@@ -1,0 +1,1 @@
+- change-reading: **Proposed.** When the project asks about fixes without tests and a base exists, read the change from Git alongside the source analysis. Keep a single result for the step and the final view. If a worker cannot start, read the change on the calling thread.

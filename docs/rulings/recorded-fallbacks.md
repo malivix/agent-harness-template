@@ -1,0 +1,1 @@
+- recorded-fallbacks: **Proposed.** Ask about a changed literal fallback only when a completed example with a present integer returns the same value. Leave missing normal evidence open. Compare supported forms by name and literal and leave the age open when the old form is unknown.

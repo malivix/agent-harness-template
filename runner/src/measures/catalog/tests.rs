@@ -12,6 +12,39 @@ fn catalog() -> Catalog {
 }
 
 #[test]
+fn a_first_read_can_share_the_catalog_with_the_caller() {
+    let runs = std::cell::Cell::new(0);
+    let (own, other) = Catalog::alongside(|| {
+        runs.set(runs.get() + 1);
+        Catalog::load().unwrap()
+    });
+    assert_eq!(runs.get(), 1);
+    assert!(std::ptr::eq(own.rows(), other.unwrap().rows()));
+    let (value, cached) = Catalog::alongside(|| "source error");
+    assert_eq!(value, "source error");
+    assert!(std::ptr::eq(own.rows(), cached.unwrap().rows()));
+}
+
+#[test]
+fn reading_units_together_preserves_row_order_and_proofs() {
+    let serial = Catalog::read(UNITS, 1).unwrap();
+    assert_eq!(serial, Catalog::read(UNITS, 4).unwrap());
+    assert_eq!(serial, catalog());
+    let expected = UNITS.iter().flat_map(|entry| super::ids(entry.catalog));
+    assert!(serial.rows().iter().map(|row| row.id).eq(expected));
+}
+
+#[test]
+fn a_broken_catalog_names_the_first_file_even_across_workers() {
+    let mut entries = UNITS.to_vec();
+    entries[1].catalog = "[unfinished";
+    entries.last_mut().unwrap().catalog = "[also-unfinished";
+    let serial = Catalog::read(&entries, 1).unwrap_err().to_string();
+    assert!(serial.contains(&format!("measures/{}.toml", entries[1].unit.name())));
+    assert_eq!(serial, Catalog::read(&entries, 4).unwrap_err().to_string());
+}
+
+#[test]
 fn it_holds_each_of_the_446_rows_once() {
     let catalog = catalog();
     let mut seen = BTreeSet::new();
@@ -93,11 +126,26 @@ fn nothing_is_stronger_than_its_proof() {
             assert_eq!(proof.shown, "10 of 10 faults found, 0 of 20 false");
             assert!(row.is_built());
             Level::Medium
-        } else if matches!(row.id.0, "script-size" | "builds-per-target") {
-            let proof = row.proof.as_ref().expect("missing repeated build result");
+        } else if matches!(
+            row.id.0,
+            "script-size"
+                | "builds-per-target"
+                | "boundary-coverage"
+                | "mcdc-unique-cause"
+                | "mcdc-masking"
+                | "state-transition-coverage"
+        ) {
+            let proof = row
+                .proof
+                .as_ref()
+                .expect("missing repeated experiment result");
             assert_eq!(proof.experiment, "X17");
             assert_eq!(proof.level, Level::Medium);
-            let faults = if row.id.0 == "script-size" { 5 } else { 15 };
+            let faults = if row.id.0 == "builds-per-target" {
+                15
+            } else {
+                5
+            };
             assert_eq!(
                 proof.shown,
                 format!(
@@ -142,6 +190,10 @@ fn only_inherited_or_proven_rows_are_above_weak() {
     ]);
     wanted.insert(("script-size", Level::Medium));
     wanted.insert(("builds-per-target", Level::Medium));
+    wanted.insert(("boundary-coverage", Level::Medium));
+    wanted.insert(("mcdc-unique-cause", Level::Medium));
+    wanted.insert(("mcdc-masking", Level::Medium));
+    wanted.insert(("state-transition-coverage", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

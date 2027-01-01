@@ -1,0 +1,1 @@
+- recorded-boolean-decisions: **Proposed.** Keep executed Boolean occurrences separate from the complete arguments supplied by each example. Count only observed reads for condition coverage. Use the specified inputs to check independent effects on pure expressions. Leave coupled terms unknown for independence and reserve marks for declared critical functions.

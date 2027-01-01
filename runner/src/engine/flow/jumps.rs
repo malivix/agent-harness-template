@@ -10,7 +10,7 @@ impl Lowering<'_> {
     /// Leaves a part of the function: `return`, `throw`, `?`, `break` or `continue`.
     pub(super) fn leave(&mut self, node: usize) -> Result<(), Reason> {
         let own = self.node(node);
-        let is_loop = |frame: &Frame| matches!(frame.kind, FrameKind::Loop(_));
+        let is_loop = |frame: &Frame| matches!(frame.kind, FrameKind::Loop(..));
         let layout = self.layout;
         let label = own.token + 1;
         let has_name = |frame: &Frame| {
@@ -42,9 +42,17 @@ impl Lowering<'_> {
             Exit::Raise
         } else if let Some(at) = found {
             let frame = &self.make.frames[at];
-            if let (FrameKind::Loop(again), true) = (&frame.kind, is_continue) {
+            if let (FrameKind::Loop(again, resume), true) = (&frame.kind, is_continue) {
+                self.make
+                    .jumps
+                    .push((self.make.current, own.token, *resume));
                 Exit::To(*again, at + 1, EdgeKind::Back)
             } else {
+                if own.kind == NodeKind::Break {
+                    self.make
+                        .jumps
+                        .push((self.make.current, own.token, frame.end));
+                }
                 Exit::To(frame.after, at, kind)
             }
         } else if own.kind == NodeKind::Return {
@@ -61,10 +69,13 @@ impl Lowering<'_> {
         Ok(())
     }
 
-    pub(super) fn goto(&mut self, name: u32) {
+    pub(super) fn goto(&mut self, token: u32, name: u32) {
         match self.labels.get(&name) {
-            Some(&block) => self.make.edge(block, EdgeKind::Back),
-            None => self.jumps.push((self.make.current, name)),
+            Some(&(block, label)) => {
+                self.make.jumps.push((self.make.current, token, label));
+                self.make.edge(block, EdgeKind::Back);
+            }
+            None => self.jumps.push((self.make.current, token, name)),
         }
         self.make.start_dead();
     }
@@ -78,15 +89,16 @@ impl Lowering<'_> {
         let mut place = token;
         while let Some(label) = label_before(self.layout, place) {
             self.labels
-                .insert(self.layout.value(label), self.make.current);
+                .insert(self.layout.value(label), (self.make.current, label));
             place = label;
         }
     }
 
     pub(super) fn join_jumps(&mut self) -> Result<(), Reason> {
-        for (from, name) in std::mem::take(&mut self.jumps) {
-            let block = self.labels.get(&name).ok_or(Reason::UnknownForm)?;
-            self.make.edge_from(from, *block, EdgeKind::Next);
+        for (from, token, name) in std::mem::take(&mut self.jumps) {
+            let &(block, label) = self.labels.get(&name).ok_or(Reason::UnknownForm)?;
+            self.make.jumps.push((from, token, label));
+            self.make.edge_from(from, block, EdgeKind::Next);
         }
         Ok(())
     }

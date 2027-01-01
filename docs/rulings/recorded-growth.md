@@ -1,0 +1,1 @@
+- recorded-growth: **Proposed.** Compare visits to the same work block on identical size and seed grids. At each size use the maximum over seeds. Fit a straight line through the upper hull vertices in log space for the larger half of the sizes, rounding up. Leave missing comparisons open.

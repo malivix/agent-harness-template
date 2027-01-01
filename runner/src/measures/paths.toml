@@ -7,10 +7,10 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: needs our own flow graph; exceptions and panics are left out, and early return or break counts as unstructured, which modern code uses on purpose"
+trust = "approximate: the graph may omit hidden exits, and deliberate early exits can leave decisions after reduction"
 computes = "Build the flow graph per function, reduce one-entry one-exit blocks innermost first, ev = v of the rest; near O(N+E)."
 threshold = "no worse than the merge base; 1 is ideal"
 unknown_when = "part of the file unread; no merge base"
@@ -26,7 +26,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "links", "base"]
 trust = "heuristic: which call is a project call is decided by name and import"
@@ -44,12 +44,12 @@ area = "Size and complexity"
 claim = "value"
 scope = "change"
 level = "weak"
-limit = { kind = "new", over = 64 }
-run = "verify"
+limit = { kind = "worse", bad = "above", over = 64 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: exact on our graph, but exceptions, panics and impossible paths are not in it"
-computes = "Remove back edges, then P(v) = sum of P(w) over successors in reverse topological order, saturating at 2^63; short-circuit conditions split first; O(N+E)."
+trust = "counts paths in the graph, including choices that cannot occur together. Hidden exits are omitted and counts stop at 2^63"
+computes = "Split each back edge into a finish and a new start. Sum successor counts in reverse topological order, then add all starts. Short circuits split first. Counts at 2^63 are lower bounds. O(N+E)."
 threshold = "new or changed function above 64 and above its merge-base value: show"
 unknown_when = "part of the file unread; no merge base"
 fault = "A function that goes from 48 to 96 paths by one more independent if."
@@ -63,10 +63,10 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: needs source order; structured code has almost none, so the value is nearly always 0"
+trust = "approximate: explicit goto, break and continue targets by source line, excluding unreachable transfers"
 computes = "List jumps as intervals of line numbers and count crossing pairs with a sweep and an ordered tree; O(j log j + knots)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"
@@ -102,10 +102,10 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "def-use", "tree", "base"]
-trust = "heuristic: patterns only, no solver; unknown does not mean endless"
+trust = "heuristic: common collection methods are recognized by spelling. A custom iterator may behave differently. An unknown bound does not imply an endless loop."
 computes = "for over a collection or range = bounded; a counter with a fixed step to a fixed limit = bounded; a value that falls on each path = shrinking; else unknown; new unknown loops outside marked server loops are asked; O(N+E)."
 threshold = "new unknown loop outside a server loop: ask"
 unknown_when = "part of the file unread; no merge base"

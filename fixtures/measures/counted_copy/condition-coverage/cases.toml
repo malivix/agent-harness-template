@@ -1,0 +1,55 @@
+[any.fault]
+found = ["src/data.py:2 choose conditions = 2 of 4 (50 %)", "src/data.py:2 choose conditions and decision = 3 of 6 (50 %)", "src/data.py:2 choose full vectors = 1 of 4 (25 %)"]
+[any.fault.files]
+"src/data.py" = '''
+def choose(a, b):
+    if a and b:
+        return 1
+    return 0
+'''
+"tests/data.json" = '''
+[["11", 1]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"choose","line":1,"comparison_suite":"boolean-pairs-v1","original":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"38515757e70349535f87e7a76e48b82d329b3456a44bdd97eb8c1e2f150e60c1","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"38515757e70349535f87e7a76e48b82d329b3456a44bdd97eb8c1e2f150e60c1","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"38515757e70349535f87e7a76e48b82d329b3456a44bdd97eb8c1e2f150e60c1","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"complete":true,"count":4,"calls":[{"test":"case-0","id":0,"steps":[[0,0],[1,1],[2,3],[3,5]],"closed":true}]}'''
+
+[any.lookalike]
+found = ["src/data.py:2 choose conditions = 4 of 4 (100 %)", "src/data.py:2 choose conditions and decision = 6 of 6 (100 %)", "src/data.py:2 choose full vectors = 2 of 4 (50 %)"]
+[any.lookalike.files]
+"src/data.py" = '''
+def choose(a, b):
+    if a and b:
+        return 1
+    return 0
+'''
+"tests/data.json" = '''
+[["11", 1], ["10", 0], ["01", 0]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"choose","line":1,"comparison_suite":"boolean-pairs-v1","original":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"complete":true,"count":11,"calls":[{"test":"case-0","id":0,"steps":[[0,0],[1,1],[2,3],[3,5]],"closed":true},{"test":"case-1","id":0,"steps":[[0,0],[1,1],[2,4],[3,6]],"closed":true},{"test":"case-2","id":0,"steps":[[0,0],[1,2],[2,6]],"closed":true}]}'''
+
+[any.beyond]
+found = ["src/data.py:2 choose conditions = 3 of 4 (75 %)", "src/data.py:2 choose conditions and decision = 5 of 6 (83.33 %)", "src/data.py:2 choose full vectors = 2 of 4 (50 %)"]
+[any.beyond.files]
+"src/data.py" = '''
+def choose(a, b):
+    if a and b:
+        return 1
+    return 0
+'''
+"tests/data.json" = '''
+[["11", 1], ["10", 0]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"choose","line":1,"comparison_suite":"boolean-pairs-v1","original":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"74d1c8da4215e8d4cfa7123e8ce18a7cf1b46a4182961b27381c7c26a464194a","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"74d1c8da4215e8d4cfa7123e8ce18a7cf1b46a4182961b27381c7c26a464194a","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"74d1c8da4215e8d4cfa7123e8ce18a7cf1b46a4182961b27381c7c26a464194a","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"complete":true,"count":8,"calls":[{"test":"case-0","id":0,"steps":[[0,0],[1,1],[2,3],[3,5]],"closed":true},{"test":"case-1","id":0,"steps":[[0,0],[1,1],[2,4],[3,6]],"closed":true}]}'''
+
+[any.within]
+found = ["src/data.py:2 choose conditions = 4 of 4 (100 %)", "src/data.py:2 choose conditions and decision = 6 of 6 (100 %)", "src/data.py:2 choose full vectors = 2 of 4 (50 %)"]
+[any.within.files]
+"src/data.py" = '''
+def choose(a, b):
+    if a and b:
+        return 1
+    return 0
+'''
+"tests/data.json" = '''
+[["11", 1], ["10", 0], ["01", 0]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"choose","line":1,"comparison_suite":"boolean-pairs-v1","original":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"53d09e107c9b0ef1990d6c3d876392a171792107f6ccabf33140e95f55e01419","suite":"cc56961e6022683920fbd46e8fbb34e03d979ddea6ba7e4604bf1464e09c59d3","revision":"0000000000000000000000000000000000000000","build":"51ed5c57cb630e8537bacfe562fce69a6d1a1156abdcddb38703150515782b25","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-2","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"complete":true,"count":11,"calls":[{"test":"case-0","id":0,"steps":[[0,0],[1,1],[2,3],[3,5]],"closed":true},{"test":"case-1","id":0,"steps":[[0,0],[1,1],[2,4],[3,6]],"closed":true},{"test":"case-2","id":0,"steps":[[0,0],[1,2],[2,6]],"closed":true}]}'''

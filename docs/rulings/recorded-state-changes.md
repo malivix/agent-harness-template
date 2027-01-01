@@ -1,0 +1,1 @@
+- recorded-state-changes: **Proposed.** For a pure table with a unique function name, treat each ordered pair of declared states as a request. Require observed acceptance for allowed pairs and explicit refusal for the rest. Report adjacent legal transitions on findings for context only.

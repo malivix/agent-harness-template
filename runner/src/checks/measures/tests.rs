@@ -170,6 +170,54 @@ fn a_manifest_that_never_ends_does_not_hold_up_the_run() {
     assert!(!is_runner.expect("it needs no end of a file"));
 }
 
+#[test]
+fn reading_sources_also_gets_the_change_only_when_requested() {
+    let fixture = repository("change_with_sources");
+    let base = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.write("a.py", "A = 3\n");
+    fixture.commit("fix: count from three");
+    let when = RunWhen::Verify;
+    for (against, expected) in [(None, false), (Some(base.as_str()), true)] {
+        let cell = ReadingCell::new(
+            fixture.root().into(),
+            Some("main".to_owned()),
+            FactSet::default(),
+            Vec::new(),
+        );
+        let ctx = CheckContext {
+            merge_base: against,
+            ..context(&fixture, Some(&cell))
+        };
+        let project = cell.project(when).unwrap();
+        let shared = read_with_change(&ctx, &cell, project, when).unwrap();
+        assert!(std::ptr::eq(shared, cell.for_run(when).unwrap()));
+        assert_eq!(cell.change().is_some(), expected);
+    }
+
+    fixture.write(
+        "harness/measures.toml",
+        "[fix-without-test]\nlevel = \"off\"\n",
+    );
+    fixture.commit("chore: disable the question about fixes");
+    let disabled = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.write("b.py", "B = 4\n");
+    fixture.commit("fix: count from four");
+    let cell = ReadingCell::new(
+        fixture.root().into(),
+        Some(disabled.clone()),
+        FactSet::default(),
+        Vec::new(),
+    );
+    let ctx = CheckContext {
+        merge_base: Some(&disabled),
+        ..context(&fixture, Some(&cell))
+    };
+    let project = cell.project(when).unwrap();
+    assert!(!is_due(project.catalog.find(FIXES).unwrap(), when));
+    read_with_change(&ctx, &cell, project, when).unwrap();
+    assert!(cell.change().is_none());
+}
+
 /// The row about fixes and the view of the change ask Git once for both, and the view shows it.
 #[test]
 fn a_fix_without_a_test_is_read_once_and_said_once() {

@@ -56,6 +56,25 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         return true;
     }
     let wanted: &[Form] = match row {
+        "property-test-growth" => return path.ends_with(".growth.json"),
+        "fallback-looks-like-answer" => return path.ends_with(".fallback.json"),
+        "state-transition-coverage" => return path.ends_with(".states.json"),
+        "path-coverage"
+        | "basis-path-coverage"
+        | "prime-path-coverage"
+        | "lcsaj-coverage"
+        | "data-flow-coverage"
+        | "loop-coverage"
+        | "boundary-coverage"
+        | "cell-table"
+        | "branch-distance"
+        | "input-partition-coverage"
+        | "open-path-ledger"
+        | "condition-coverage"
+        | "mcdc-unique-cause"
+        | "mcdc-masking" => {
+            return path.ends_with(".counted.json");
+        }
         "type-coverage"
         | "live-mutants-changed-lines"
         | "emptied-functions"

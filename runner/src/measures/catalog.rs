@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use super::{Level, MeasureId, NotBuiltRow, Proof, Row, RowText, UNITS, UnitName};
+use super::{Level, MeasureId, NotBuiltRow, Proof, Row, RowText, UNITS, UnitEntry, UnitName};
 use crate::config::measures::MeasureSettings;
 use crate::engine::facts::FactSet;
 use crate::exit::HarnessError;
@@ -29,6 +29,10 @@ struct NotBuiltText {
     reason: String,
 }
 
+// The embedded files cannot change during a run. Concurrent first readers
+// share one parse, including any error in the built-in text.
+static READ: OnceLock<Result<Catalog, HarnessError>> = OnceLock::new();
+
 impl Catalog {
     /// Reads the catalog.
     ///
@@ -36,23 +40,36 @@ impl Catalog {
     ///
     /// When a file of it is wrong. A test reads all of them, so this cannot happen in a release.
     pub fn load() -> Result<Self, HarnessError> {
-        // A run asks for it at several places, and to read it takes far longer than to copy it.
-        static READ: OnceLock<Catalog> = OnceLock::new();
-        if let Some(known) = READ.get() {
-            return Ok(known.clone());
-        }
-        let read = Self::read()?;
-        Ok(READ.get_or_init(|| read).clone())
+        READ.get_or_init(|| {
+            let threads = std::thread::available_parallelism().map_or(1, usize::from);
+            Catalog::read(UNITS, threads.min(4))
+        })
+        .clone()
     }
 
-    fn read() -> Result<Self, HarnessError> {
+    /// Decode the embedded tables while the caller lists files. The worker
+    /// needs no project state and never waits on the caller's file list.
+    pub(crate) fn alongside<T>(list: impl FnOnce() -> T) -> (T, Result<Self, HarnessError>) {
+        if let Some(catalog) = READ.get() {
+            return (list(), catalog.clone());
+        }
+        crate::together::alongside(Self::load, list)
+    }
+
+    fn read(entries: &[UnitEntry], threads: usize) -> Result<Self, HarnessError> {
         let mut proofs: BTreeMap<String, Proof> =
             parse(include_str!("proof.toml"), "measures/proof.toml")?;
         let mut rows = Vec::new();
-        for entry in UNITS {
+        // A worker reads only its own files. Attach proofs in catalogue
+        // order so duplicate and malformed entries report the same error.
+        let groups = crate::engine::in_order(entries, threads, 1, |entry| {
+            let file = format!("measures/{}.toml", entry.unit.name());
+            parse::<BTreeMap<String, RowText>>(entry.catalog, &file)
+        });
+        for (entry, group) in entries.iter().zip(groups) {
             let unit = entry.unit.name();
             let file = format!("measures/{unit}.toml");
-            let mut texts: BTreeMap<String, RowText> = parse(entry.catalog, &file)?;
+            let mut texts = group?;
             for id in ids(entry.catalog) {
                 let Some(text) = texts.remove(id.0) else {
                     return Err(wrong(&file, id.0));

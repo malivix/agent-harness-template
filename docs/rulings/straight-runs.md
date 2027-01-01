@@ -1,0 +1,1 @@
+- straight-runs: **Proposed.** Use source order to count stretches of code between entry, jumps and return. A jump starts the next stretch at its target. Keep the start, last block and destination together. Count a triple once per function even if the tests run it many times. Leave unclear block order open.

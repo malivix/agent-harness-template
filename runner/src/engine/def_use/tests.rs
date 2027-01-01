@@ -240,3 +240,62 @@ fn another_graph_or_read_is_refused() {
     let read = used.definitions_of(used.reads.len(), &work);
     assert_eq!(read.err(), Some(Reason::UnknownForm));
 }
+
+#[test]
+fn rust_rebinding_in_one_block_keeps_the_initializer_on_the_old_variable() {
+    let code = "fn f() -> i32 { let x=1; let x=x+1; x }";
+    let function = functions(SourceLanguage::Rust, code).swap_remove(0);
+    let (uses, _) = used(&function);
+    let first = uses.definitions[0].variable;
+    let second = uses.definitions[1].variable;
+    assert_ne!(first, second);
+    assert_eq!(uses.reads[0].variable, first);
+    assert_eq!(uses.reads[1].variable, second);
+}
+
+#[test]
+fn go_short_declarations_reuse_parameters_only_in_the_outer_body() {
+    for (body, reuse) in [
+        ("x,y := x,2; send(x,y)", true),
+        ("if ok { x,y := x,2; send(x,y) }", false),
+        ("if x,y := x,2; y>0 { send(x,y) }", false),
+    ] {
+        let text = format!("package a\nfunc f(x int) {{ {body} }}");
+        let function = functions(SourceLanguage::Go, &text).swap_remove(0);
+        let (facts, _) = used(&function);
+        let parameter = facts.definitions.iter().find(|d| d.is_parameter).unwrap();
+        let write = facts
+            .definitions
+            .iter()
+            .find(|d| !d.is_parameter && function.tokens.text(d.token, &function.text) == b"x")
+            .unwrap();
+        assert_eq!(write.variable == parameter.variable, reuse, "{body}");
+    }
+}
+
+#[test]
+fn visiting_a_block_does_not_prove_a_skippable_read_ran() {
+    for (lang, text) in [
+        (
+            SourceLanguage::Python,
+            "def f(x,y):\n    return x < 0 < y\n",
+        ),
+        (
+            SourceLanguage::TypeScript,
+            "function f(a, x) { return a?.use(x); }",
+        ),
+        (
+            SourceLanguage::Python,
+            "def f(x,y):\n    assert x, y\n    return x\n",
+        ),
+    ] {
+        let function = functions(lang, text).swap_remove(0);
+        let work = Work::new(1_000_000, None, FactSet::default());
+        let graph = flow(&function, &work).unwrap();
+        assert_eq!(
+            graph.recorded_uses(&function, &work),
+            Err(Reason::UnclearLink),
+            "{text}"
+        );
+    }
+}

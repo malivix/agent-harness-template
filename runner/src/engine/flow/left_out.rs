@@ -23,6 +23,13 @@ pub(super) fn can_be_left_out(layout: &Layout<'_>, token: u32, first: u32) -> bo
     found.unwrap_or(true)
 }
 
+impl Layout<'_> {
+    /// A step can run without evaluating every operand in it.
+    pub(in crate::engine) fn skips_read(&self, token: u32, first: u32) -> bool {
+        self.keyword(first) == Some(Keyword::Assert) || can_be_left_out(self, token, first)
+    }
+}
+
 /// Each answer is `None` when it takes too many tokens.
 struct Look<'a> {
     layout: &'a Layout<'a>,

@@ -43,10 +43,11 @@ impl<'a> Scopes<'a> {
     }
 
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
-        // The runner pairs manifests and compiler targets at each best base.
+        // Some units join reports to source records. Include unread files in
+        // their coverage even if the adapter answered every requested item.
         if row.text.scope == Scope::Evidence
             && (matches!(row.id.0, "scorecard" | "slsa-level" | "cvss" | "epss")
-                || !matches!(row.unit.0, "outside_lists" | "licences"))
+                || !matches!(row.unit.0, "outside_lists" | "licences" | "counted_copy"))
         {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();
@@ -148,7 +149,11 @@ impl<'a> Scopes<'a> {
         };
         let mut expected = BitSet::default();
         for (id, file) in set.numbered() {
+            // A table recording selects one product function by name. Even a
+            // suite-only change needs the whole source index to prove uniqueness.
             let is_in_scope = row.text.scope == Scope::Project
+                || (row.id.0 == "state-transition-coverage"
+                    && file.class == crate::engine::facts::PathClass::Product)
                 || near.contains(id.0)
                 || self.changed.contains(id.0);
             // A file that a tool wrote can hold the only user of an item.

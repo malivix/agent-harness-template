@@ -25,12 +25,14 @@ const CASES: &[(&str, Rows)] = &[
         "copy-left-behind",
         "near-copies",
         "new-copies"),
+    cases!("counted_copy": "path-coverage", "basis-path-coverage", "prime-path-coverage", "lcsaj-coverage","data-flow-coverage","loop-coverage","boundary-coverage","cell-table","branch-distance","input-partition-coverage","open-path-ledger","condition-coverage","mcdc-unique-cause","mcdc-masking","state-transition-coverage","fallback-looks-like-answer","property-test-growth"),
     cases!("coverage":
         "branch-coverage",
         "crap",
         "error-paths-tested",
         "function-coverage",
         "line-coverage"),
+    cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q", "tramp-data", "slice-cohesion", "repeated-check-downward", "changeable-state"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",
@@ -112,6 +114,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("security": "split-effect", "test-data-leakage"),
     cases!("services": "service-coupling-indices","service-cycles-foreign-tables","time-budget-inversion","retry-amplification","availability-bound","single-points-of-failure","worst-case-bill"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
+    cases!("paths": "ball-larus-paths", "knots", "essential-complexity", "module-design-complexity", "loop-termination"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",
@@ -144,6 +147,7 @@ const CASES: &[(&str, Rows)] = &[
         "tests-without-check",
         "weakened-tests"),
     cases!("tool_reports":
+        "lock-across-wait",
         "formatter-differences",
         "match-exhaustiveness",
         "type-and-lint-findings",

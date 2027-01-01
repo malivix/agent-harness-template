@@ -1,0 +1,305 @@
+# Six binary decisions have 64 paths. A seventh doubles that number.
+
+[rust.fault]
+found = ["src/a.rs:1 choose = 128"]
+[rust.fault.files]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..7@)) != 0 { n += 1; }
+    n
+}
+'''
+[rust.fault.base]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..6@)) != 0 { n += 1; }
+    n
+}
+'''
+
+[rust.lookalike]
+found = ["src/a.rs:1 choose = 64"]
+[rust.lookalike.files]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..6@)) != 0 { n += 1; }
+    n
+}
+'''
+[rust.lookalike.base]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..7@)) != 0 { n += 1; }
+    n
+}
+'''
+
+[rust.beyond]
+found = ["src/a.rs:1 choose = 256"]
+[rust.beyond.files]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..8@)) != 0 { n += 1; }
+    n
+}
+'''
+[rust.beyond.base]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..7@)) != 0 { n += 1; }
+    n
+}
+'''
+
+[rust.within]
+found = ["src/a.rs:1 choose = 64"]
+[rust.within.files]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..6@)) != 0 { n += 1; }
+    n
+}
+'''
+[rust.within.base]
+"src/a.rs" = '''
+fn choose(x: u32) -> u32 {
+    let mut n = 0;
+    if (x & (1 << @1..5@)) != 0 { n += 1; }
+    n
+}
+'''
+
+[python.fault]
+found = ["src/a.py:1 choose = 128"]
+[python.fault.files]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..7@)) != 0: n += 1
+    return n
+'''
+[python.fault.base]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..6@)) != 0: n += 1
+    return n
+'''
+
+[python.lookalike]
+found = ["src/a.py:1 choose = 64"]
+[python.lookalike.files]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..6@)) != 0: n += 1
+    return n
+'''
+[python.lookalike.base]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..7@)) != 0: n += 1
+    return n
+'''
+
+[python.beyond]
+found = ["src/a.py:1 choose = 256"]
+[python.beyond.files]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..8@)) != 0: n += 1
+    return n
+'''
+[python.beyond.base]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..7@)) != 0: n += 1
+    return n
+'''
+
+[python.within]
+found = ["src/a.py:1 choose = 64"]
+[python.within.files]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..6@)) != 0: n += 1
+    return n
+'''
+[python.within.base]
+"src/a.py" = '''
+def choose(x):
+    n = 0
+    if (x & (1 << @1..5@)) != 0: n += 1
+    return n
+'''
+
+[go.fault]
+found = ["src/a.go:2 choose = 128"]
+[go.fault.files]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..7@)) != 0 { n++ }
+    return n
+}
+'''
+[go.fault.base]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..6@)) != 0 { n++ }
+    return n
+}
+'''
+
+[go.lookalike]
+found = ["src/a.go:2 choose = 64"]
+[go.lookalike.files]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..6@)) != 0 { n++ }
+    return n
+}
+'''
+[go.lookalike.base]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..7@)) != 0 { n++ }
+    return n
+}
+'''
+
+[go.beyond]
+found = ["src/a.go:2 choose = 256"]
+[go.beyond.files]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..8@)) != 0 { n++ }
+    return n
+}
+'''
+[go.beyond.base]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..7@)) != 0 { n++ }
+    return n
+}
+'''
+
+[go.within]
+found = ["src/a.go:2 choose = 64"]
+[go.within.files]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..6@)) != 0 { n++ }
+    return n
+}
+'''
+[go.within.base]
+"src/a.go" = '''
+package example
+func choose(x int) int {
+    n := 0
+    if (x & (1 << @1..5@)) != 0 { n++ }
+    return n
+}
+'''
+
+[typescript.fault]
+found = ["src/a.ts:1 choose = 128"]
+[typescript.fault.files]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..7@)) !== 0) { n++; }
+    return n;
+}
+'''
+[typescript.fault.base]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..6@)) !== 0) { n++; }
+    return n;
+}
+'''
+
+[typescript.lookalike]
+found = ["src/a.ts:1 choose = 64"]
+[typescript.lookalike.files]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..6@)) !== 0) { n++; }
+    return n;
+}
+'''
+[typescript.lookalike.base]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..7@)) !== 0) { n++; }
+    return n;
+}
+'''
+
+[typescript.beyond]
+found = ["src/a.ts:1 choose = 256"]
+[typescript.beyond.files]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..8@)) !== 0) { n++; }
+    return n;
+}
+'''
+[typescript.beyond.base]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..7@)) !== 0) { n++; }
+    return n;
+}
+'''
+
+[typescript.within]
+found = ["src/a.ts:1 choose = 64"]
+[typescript.within.files]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..6@)) !== 0) { n++; }
+    return n;
+}
+'''
+[typescript.within.base]
+"src/a.ts" = '''
+function choose(x: number) {
+    let n = 0;
+    if ((x & (1 << @1..5@)) !== 0) { n++; }
+    return n;
+}
+'''

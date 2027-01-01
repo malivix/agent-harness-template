@@ -13,7 +13,7 @@ use crate::engine::{self, Checkout, History, HistoryScope, Limits, ReadPlan, Wor
 use crate::exit::HarnessError;
 use crate::formats::{self, FormatKind, Formats};
 use crate::git::{self, FilesTree};
-use crate::measures::{Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
+use crate::measures::{Catalog, Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
 use crate::store::{Store, StoreMode};
 use crate::verify::plan::Tier;
 
@@ -207,8 +207,12 @@ impl ReadingCell {
     /// The fault in words.
     pub fn project(&self, when: RunWhen) -> Result<&ProjectFacts, String> {
         let read = || {
-            let read = ProjectFacts::read(self.sources()?, when);
-            read.map_err(|error| error.to_string())
+            let (sources, catalog) = Catalog::alongside(|| self.sources());
+            Ok(ProjectFacts::read(
+                sources?,
+                when,
+                catalog.map_err(|error| error.to_string())?,
+            ))
         };
         let project = self.read().project.get_or_init(read);
         project.as_ref().map_err(Clone::clone)

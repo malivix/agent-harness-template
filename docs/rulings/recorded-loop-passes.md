@@ -1,0 +1,1 @@
+- recorded-loop-passes: **Proposed.** Use explicit recordings to ask for zero and repeated passes of a changed loop. Count an entry even when a break or return follows it. Start fresh at each visit from outside. Keep zero, one and several separate. Leave unsupported headers open.

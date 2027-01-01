@@ -1,0 +1,1 @@
+- recorded-integer-partitions: **Proposed.** Accept disjoint, closed ranges in the hashed test inputs for one integer parameter. Count a range only from a completed test with the matching branch and answer. Keep an overlapping declaration or an unmatched example unknown. Name unused ranges by position without copying inputs.

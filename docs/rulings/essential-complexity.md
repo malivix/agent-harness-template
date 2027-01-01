@@ -1,0 +1,1 @@
+- essential-complexity: **Proposed.** Reduce whole choices and single-test loops in the reachable flow graph. Leave the answer open if a reachable block has no path to the exit. Do not remove part of a choice just because some alternatives have the same target.

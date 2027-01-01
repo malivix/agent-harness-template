@@ -186,6 +186,15 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Display a comparison shared by the row without adding it to the sample.
+    pub(super) fn explain_all(&mut self, row: MeasureId, text: &str) {
+        if let Some((_, report)) = self.find(row) {
+            for value in &report.answers.values {
+                report.notes.insert(value.place.clone(), text.to_owned());
+            }
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {
@@ -200,6 +209,16 @@ impl<'a> Answers<'a> {
         if let Some((_, report)) = self.find(row) {
             report.population.extend(values);
             report.answers.others = report.population.len() as u64;
+        }
+    }
+
+    /// A fixed sample already includes each of the changed functions chosen for it.
+    /// Adding all changed functions would bias the rank towards the current edit.
+    pub(super) fn sample(&mut self, row: MeasureId, values: Vec<f64>, others: u64) {
+        if let Some((_, report)) = self.find(row) {
+            report.sampled = true;
+            report.population = values;
+            report.answers.others = others;
         }
     }
 
@@ -257,9 +276,11 @@ impl<'a> Answers<'a> {
                     add_fault(&mut report.answers, reason);
                 }
             }
-            let own = report.answers.values.iter();
-            let own = own.filter_map(|value| value.sides.head.amount.as_number());
-            report.population.extend(own);
+            if !report.sampled {
+                let own = report.answers.values.iter();
+                let own = own.filter_map(|value| value.sides.head.amount.as_number());
+                report.population.extend(own);
+            }
             report.population.sort_unstable_by(f64::total_cmp);
             report
         });

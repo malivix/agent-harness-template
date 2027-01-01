@@ -42,8 +42,8 @@ pub(super) struct Lowering<'a> {
     /// The last block that wrote each name.
     written: HashMap<u32, u32>,
     /// The block at each label, and the jumps that wait for theirs. Only Go has `goto`.
-    pub(super) labels: HashMap<u32, u32>,
-    pub(super) jumps: Vec<(u32, u32)>,
+    pub(super) labels: HashMap<u32, (u32, u32)>,
+    pub(super) jumps: Vec<(u32, u32, u32)>,
     pub(super) has_goto: bool,
     /// The names of the results in Go, which a `return` alone reads.
     results: Vec<u32>,
@@ -148,6 +148,7 @@ impl Lowering<'_> {
         let after = self.make.block();
         self.make.push(Frame {
             token: self.node(node).token,
+            end: self.layout.end(node),
             kind: frame,
             after,
         });
@@ -208,7 +209,7 @@ impl Lowering<'_> {
         let token = self.node(node).token;
         if self.layout.keyword(token) == Some(Keyword::Goto) {
             self.make.step(node);
-            self.goto(self.layout.value(token + 1));
+            self.goto(token, self.layout.value(token + 1));
             return Ok(());
         }
         self.value(node)

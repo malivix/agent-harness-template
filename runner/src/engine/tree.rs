@@ -11,6 +11,7 @@ mod usage;
 
 pub use moment::Moment;
 pub use reader::TreeReader;
+pub(super) use script::starts_operand;
 
 use super::Fuel;
 use super::answer::Reason;

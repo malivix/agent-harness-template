@@ -1,0 +1,1 @@
+- module-design-complexity: **Proposed.** Keep decisions that affect calls to known project functions. Use the existing name resolver and leave uncertain calls open. Show the integration count S1 alongside each value only when the project set is complete. Never mix S1 into the function percentile.

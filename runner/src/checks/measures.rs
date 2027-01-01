@@ -45,8 +45,8 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         return Err(HarnessError::Usage("this run has no engine".to_owned()));
     };
     let judge = || -> Result<_, String> {
-        let shared = cell.for_run(when)?;
         let project = cell.project(when)?;
+        let shared = read_with_change(ctx, cell, project, when)?;
         let rows = due_rows(&project.catalog, when);
         let mut notes = Vec::new();
         let past = Past::read(ctx, (cell, project, shared), when, (&limits, &mut notes));
@@ -69,6 +69,29 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     output.note = Some(note.replace(char::is_control, " "));
     cell.keep_judged(judged);
     Ok(output)
+}
+
+/// The comparison with Git needs the base and the project's settings, but no
+/// result of the source analysis. Both the step and the final view reuse it.
+fn read_with_change<'a>(
+    ctx: &CheckContext<'_>,
+    cell: &'a ReadingCell,
+    project: &ProjectFacts,
+    when: RunWhen,
+) -> Result<&'a SharedReading, String> {
+    let read = || cell.for_run(when);
+    let Some(base) = ctx.merge_base else {
+        return read();
+    };
+    if !project
+        .catalog
+        .find(FIXES)
+        .is_some_and(|row| is_due(row, when))
+    {
+        return read();
+    }
+    let change = || cell.read_change(ctx, base);
+    crate::together::alongside(change, read).0
 }
 
 /// Nothing was read. The row is then unknown and ends the run: the engine is broken.

@@ -43,7 +43,7 @@ pub(super) fn is_question(step: &Step) -> bool {
 // A build is valid only on a clean checkout of this exact commit.
 // Other adapters can answer for the working copy.
 fn requested_tree(adapter: &str, set: &SourceSet) -> String {
-    if matches!(adapter, "builds" | "named_tests") {
+    if matches!(adapter, "builds" | "named_tests" | "counted_copy") {
         set.change.head.clone().unwrap_or_default()
     } else {
         tree_of(set)
@@ -122,7 +122,10 @@ fn requested_rows(
                 || specific
                 || matches!(row.id.0, "slsa-level" | "cvss" | "epss"))
                 || selected(row.id.0))
-            && (!matches!(adapter, "outside_lists" | "builds" | "named_tests") || row.is_built())
+            && (!matches!(
+                adapter,
+                "outside_lists" | "builds" | "named_tests" | "counted_copy"
+            ) || row.is_built())
     };
     rows.filter(is_asked).map(|row| row.id).collect()
 }

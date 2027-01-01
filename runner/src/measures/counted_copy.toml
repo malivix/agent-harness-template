@@ -1,17 +1,18 @@
 # The rows of the unit `counted_copy`. See `measures/row_text.rs` for the fields.
 
 [fallback-looks-like-answer]
-name = "Fallback that looks like an answer **(own)**"
+name = "Fallback that looks like an answer"
 area = "Error handling"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "literals", "evidence", "change"]
+facts = ["tree", "literals", "evidence", "change", "base"]
 trust = "heuristic: needs return values recorded in tests; values that tests never return are missed"
-computes = "Find new fallbacks with a literal (unwrap_or, ??, or, except return); look for the same value among the recorded normal results of the function; no recording gives place found, level unknown; O(tokens), then a lookup."
+computes = "Compare the literal in an optional integer function with observed returns on present inputs. Without a normal example leave the site open."
 threshold = "new = 0 or named in the task"
 unknown_when = "input unread"
 fault = "A price lookup that returns 0 on a network error, while 0 is also a real price."
@@ -26,11 +27,11 @@ looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "evidence", "change", "base"]
-trust = "approximate: exact path numbers on our graph; impossible paths stay open without a solver; checked is not known. Finding 76: a list of outcomes named the missing case in 3 of 47"
-computes = "Engine part: P(f) in O(N+E) and conditions per number; adapter part: instrumented copy of the changed functions, set of executed numbers from passing tests; open = P - taken - shown impossible by intervals; above 64 uncounted."
+trust = "one signed integer argument and up to six direct literal comparisons in the example recorder; a recorded route can still lack a useful assertion"
+computes = "List missing outcomes in decision order. Exclude impossible signed integer combinations by checking constant intervals. Leave more than 64 routes uncounted."
 threshold = "changed function: Open not above the merge base, new function: 0 or a reason; uncounted is shown, not passed"
 unknown_when = "copy does not build; report absent or cut"
 fault = "A changed function with 6 paths of which the tests take 5: prints the chain of conditions of the sixth."
@@ -45,14 +46,14 @@ claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["flow", "evidence"]
+facts = ["flow", "evidence", "change"]
 trust = "approximate: impossible paths lower the share; loops are cut at back edges"
-computes = "Ball-Larus edge values, instrumented copy of the changed functions, one bit per path; PC = bits / P; O(N+E) to prepare, a few additions at run time. Same instrument as open-path-ledger."
+computes = "Number complete test walks with Ball-Larus offsets. Keep distinct numbers in a sorted set. Show the fraction taken and up to 64 ranges of missing numbers. The example recorder handles an integer decision with two returns or consecutive assignments to one local."
 threshold = "no share; the list of open paths in changed functions"
-unknown_when = "copy does not build; report absent or cut"
-fault = "Tests that take 3 of 8 paths: 0.375 and the list."
+unknown_when = "unread file, missing or inconsistent recording, unclear deletion, or more than 2^32 - 1 missing paths"
+fault = "Tests that take 3 of 8 paths leave 5 numbers missing."
 lookalike = "A function with one path that is run: 1."
 proof = "smoke"
 
@@ -63,13 +64,13 @@ claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "literals", "evidence"]
-trust = "heuristic: only comparisons with literals make cells; computed limits are missed"
-computes = "Constants compared with each parameter cut its range to 2k+1 cells; a recorder in the tests marks cells; list empty ones; above 4,096 pairs only; O(tokens), then O(calls)."
-threshold = "empty single-parameter cell in a changed function: show; full product only for critical functions"
-unknown_when = "input unread"
+trust = "one literal comparison of a signed integer in the example recorder"
+computes = "Report which nonempty ranges below, at or above the literal have no recorded input."
+threshold = "show each empty range for a single integer comparison in a changed function"
+unknown_when = "missing test pairs, multiple parameters or decisions, or a mismatch in the trace"
 fault = "age < 18 and tests with only 30 and 40: cells below 18 and at 18 are empty."
 lookalike = "A parameter that is never compared: no cell."
 proof = "smoke"
@@ -81,10 +82,10 @@ claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "tree", "runs"]
-trust = "approximate: own instrumentation must keep short circuit and types; feasible vectors are not known, so MCC is a lower bound"
+trust = "two to four plain Boolean operands, full vectors only when every operand ran"
 computes = "Rewrite each decision with 2 or more conditions in a throwaway copy to record the evaluated vector as a bit set, then compute condition, C/DC and MCC shares; O(1) for each evaluation."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "copy does not build"
@@ -100,10 +101,10 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "declared"]
-trust = "exact: given the vectors; coupled conditions can never reach it"
+trust = "single Boolean inputs from the suite with executed decision paths; coupled terms stay unknown"
 computes = "From the recorded vectors of each decision search pairs that differ in one condition and in the outcome; O(V^2 x n) for V vectors."
 threshold = "100 % only for declared critical functions; else show decisions with 3 or more conditions"
 unknown_when = "nothing declared; copy does not build"
@@ -119,15 +120,15 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "declared"]
-trust = "exact: given the vectors and a pure expression"
+trust = "a pure Boolean expression over distinct arguments whose values are specified by the tests"
 computes = "Same vectors; condition i is covered when flipping it alone in the evaluated expression flips the outcome, both in a run where it is true and in a run where it is false, and these two runs have different outcomes; O(V x n) expression evaluations."
 threshold = "100 % only for declared critical functions; else show decisions with 3 or more conditions"
 unknown_when = "nothing declared; copy does not build"
 fault = "a and b tested only with (T,T): neither shown false"
-lookalike = "(T,T), (T,F), (F,not run): fully covered with short circuit"
+lookalike = "(T,T), (T,F), (F,T skipped): fully covered with short circuit"
 proof = "rig"
 limit_test = "one case just beyond the limit and one just inside it"
 
@@ -138,11 +139,11 @@ claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "tree"]
-trust = "exact: for syntactic loops; iterator chains are not counted"
-computes = "Insert a saturating counter (0,1,2+) in each loop of a throwaway copy, dump at exit, report missing classes for changed loops; O(1) for each pass."
+facts = ["evidence", "flow", "tree", "change", "runs"]
+trust = "approximate: pre-tested loops with one recorded decision. Other loop shapes can leave the result open."
+computes = "Count entries to each loop body up to two, starting fresh on each visit from outside. Report missing extremes for changed loops."
 threshold = "changed loop never run with 0 or with 2 or more: show"
 unknown_when = "input unread"
 fault = "A changed for loop only ever run with one item"
@@ -158,9 +159,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "flow", "runs"]
+facts = ["evidence", "flow", "runs", "change"]
 trust = "approximate: ordinary coverage has no order, needs the edge trace; triples depend on line layout"
-computes = "Enumerate (start,end,jump) triples from the line-ordered flow graph and mark those in the ordered edge trace; O(N^2) triples at worst."
+computes = "Count start, last block and destination triples in source order. Mark each distinct triple from completed calls. Quadratic work at worst."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "copy does not build; part of the file unread"
 fault = "An if inside a loop where the skip-then-repeat jump never ran"
@@ -177,11 +178,11 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "flow", "runs"]
-trust = "exact: linear algebra given the trace; infeasible paths keep it below 100 %"
-computes = "Gaussian elimination over edge-count vectors of executed runs of each function, rank divided by E-N+2; O(V^2 x E)."
+facts = ["evidence", "flow", "runs", "change"]
+trust = "exact for the recorded walks. Infeasible paths can keep the share below 100 %"
+computes = "Use integer elimination on edge counts for completed calls. Divide their rank by edges minus blocks plus two. Keep at most a million coefficients."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "copy does not build; part of the file unread"
+unknown_when = "incomplete recording, unread source, disconnected graph, arithmetic or work limit"
 fault = "Two ifs in a row tested only TT and FF: rank 2 of 3"
 lookalike = "Correlated ifs where TF is impossible"
 proof = "smoke"
@@ -196,7 +197,7 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "flow", "runs"]
+facts = ["evidence", "flow", "runs", "change"]
 trust = "exact: below the cap; infeasible paths are counted as missing"
 computes = "Enumerate prime paths by extending simple paths up to 64 for each function, else unknown, and match them against executed edge sequences; exponential, so capped."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: use for functions with at most 64 paths)"
@@ -215,9 +216,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["def-use", "evidence", "runs"]
+facts = ["def-use", "flow", "evidence", "runs", "change"]
 trust = "approximate: locals only, no aliasing, captured or shared state"
-computes = "Bit-vector reaching definitions give def-use pairs for locals; the edge trace marks pairs with a def-clear run; O(N x D / 64) static, trace linear."
+computes = "Count writes, reaching pairs and simple routes to reads. Follow each recorded call up to reassignment. Bound route enumeration in loops by the work limit."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: new pair across functions never run: show)"
 unknown_when = "copy does not build; part of the file unread"
 fault = "x set in one branch and used after it, never run together"
@@ -232,11 +233,11 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "tree"]
-trust = "exact: for integer comparisons run; floats have no step 1"
-computes = "Record for each integer comparison three bits (e=c-1, e=c, e=c+1) in an instrumented copy and list changed comparisons without e=c; O(1) for each run."
+facts = ["evidence", "tree", "flow", "change", "runs"]
+trust = "exact for a single integer comparison with two literal returns and matching recorded tests. Other forms stay open."
+computes = "Use the signed integer examples from a matching suite. Check the observed branch and result. Keep three bits for the exact value and its neighbors. Report changed comparisons missing the exact value."
 threshold = "changed comparison without a run at e = c: ask"
 unknown_when = "tool absent; copy does not build"
 fault = "if age >= 18 with tests 5 and 40 only: 18 is missing"
@@ -246,17 +247,17 @@ proof = "rig"
 [branch-distance]
 name = "Branch distance and approach level"
 area = "Tests: coverage and input space"
-claim = "value"
+claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "tree"]
-trust = "approximate: strings, objects and calls in conditions have no useful d"
-computes = "Keep the minimum of approach level + d/(d+1) for each untaken outcome from the comparison trace and syntactic control nesting; O(1) for each comparison."
+trust = "one directly evaluated signed integer comparison in the example recorder"
+computes = "For an unseen outcome report d/(d+1), where d is the smallest integer distance over the recorded comparisons. The approach level is zero."
 threshold = "each untaken outcome of a changed condition, nearest first"
-unknown_when = "copy does not build"
+unknown_when = "missing pairs, nested decisions, no representable alternative or a mismatch in the trace"
 fault = "if x == 1000 with nearest input 999 shows 0.5"
 lookalike = "A taken branch shows 0 and is not listed"
 proof = "smoke"
@@ -268,11 +269,11 @@ claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["declared", "evidence", "runs"]
-trust = "exact: given declared blocks; without them unknown, blocks cannot be guessed"
-computes = "Take declared blocks of each parameter as predicates, evaluate them on recorded or literal test inputs, report unused blocks; O(inputs x blocks)."
+trust = "one signed integer argument in the example recorder, with disjoint ranges declared in the suite"
+computes = "Count the declared inclusive ranges reached by at least one recorded example. Show the positions of unused ranges."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "nothing declared; copy does not build"
 fault = 'Declared block "negative amount" with no test input'
@@ -281,17 +282,17 @@ proof = "smoke"
 limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
 
 [state-transition-coverage]
-name = "State and transition coverage, n-switch, W-method"
+name = "Coverage of allowed and forbidden state changes"
 area = "Tests: coverage and input space"
 claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "evidence"]
-trust = "exact: given table and log; needs a hook that logs transitions"
-computes = "Read a declared state table, replay logged (state,event,next) triples of the tests, report allowed transitions not run and forbidden ones not refused; O(events); n-switch by walks of length n+1."
+facts = ["declared", "evidence", "tree"]
+trust = "One pure table per named function with two to four states. Each event requests a destination."
+computes = "Replay complete test sequences. Check every ordered pair for acceptance or explicit refusal and count adjacent legal transitions."
 threshold = "declared state machine: every allowed transition run, every forbidden one refused"
 unknown_when = "nothing declared"
 fault = "Declared paid to refunded never run"
@@ -300,16 +301,16 @@ proof = "rig"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [property-test-growth]
-name = "Growth from existing property tests **(variant)**"
+name = "Growth of measured work in property tests"
 area = "Performance"
 claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "worse", bad = "above", step = 0.5 }
-run = "ci"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
-facts = ["evidence", "tests", "base"]
-trust = "heuristic: input size is guessed from length or number of items"
+facts = ["evidence", "tests", "base", "tree"]
+trust = "Growth over the observed sizes and seeds for a consistently counted work block. No conclusion about elapsed time."
 computes = "Rerun property tests with doubling size, take counted block runs for each function and input size, fit the slope of the upper hull of ln C over ln n in the top half, head minus base on the same seeds; O(second pass)."
 threshold = "b_head - b_base above 0.5: ask"
 unknown_when = "no merge base"

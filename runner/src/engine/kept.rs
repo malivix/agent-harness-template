@@ -34,6 +34,7 @@ pub(super) fn keep(
         language: file.language,
         in_sample: false,
         parameters: parameters.collect::<Result<Box<[NameId]>, Reason>>()?,
+        single_arguments: part.single_arguments(file, mark),
         first_line: file.tokens.line_of(part.start),
         text: text.ok_or(Reason::UnknownForm)?.into(),
         tokens: part.tokens(texts)?,
@@ -168,6 +169,22 @@ impl<'a> Part<'a> {
             Ok(TextName { token, name })
         });
         moved.collect()
+    }
+
+    // Calls are in node order. Use the parser's value spans so that type
+    // arguments, optional calls and named arguments need no second parser.
+    fn single_arguments(&self, file: &FileText<'_>, mark: &FunctionMark) -> Box<[u32]> {
+        let start = mark.node.index();
+        let size = file.tree.nodes.get(start).map_or(0, |n| n.size as usize);
+        let calls = &file.tree.calls;
+        let first = calls.partition_point(|c| c.node.index() < start);
+        calls[first..]
+            .iter()
+            .take_while(|c| c.node.index() <= start + size)
+            .flat_map(|c| c.arguments.of(&file.tree.arguments))
+            .filter(|a| a.value.first == a.value.last)
+            .filter_map(|a| self.local(a.value.first))
+            .collect()
     }
 
     fn nodes(&self, file: &FileText<'_>, mark: &FunctionMark) -> Box<[Node]> {

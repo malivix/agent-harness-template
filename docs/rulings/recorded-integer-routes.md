@@ -1,0 +1,1 @@
+- recorded-integer-routes: **Proposed.** Check at most six successive comparisons of an unchanged signed integer with literal limits. Exclude impossible combinations using constant intervals. For an existing function compare the open count only when a matching recording agrees with the source and tests at the single merge base.

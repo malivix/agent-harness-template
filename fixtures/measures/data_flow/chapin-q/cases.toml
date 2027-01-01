@@ -1,0 +1,114 @@
+# The other 199 functions each need three parameters. The boundary cases
+# weigh three needed parameters, then three needed and one forwarded.
+
+[python.fault]
+found = ["src/a.py:1 run = 2.236"]
+[python.fault.base]
+"src/a.py" = "def run(a,b,c,d):\n    return 0\ndef other@001..199@(a,b,c): return a+b+c\n"
+[python.fault.files]
+"src/a.py" = "def run(a,b,c,d):\n    if a > 0: return 1\n    return b+c\ndef other@001..199@(a,b,c): return a+b+c\n"
+
+[python.lookalike]
+found = ["src/a.py:1 run = 1"]
+[python.lookalike.base]
+"src/a.py" = "def run(a,b,c,d):\n    return 0\ndef other@001..199@(a,b,c): return a+b+c\n"
+[python.lookalike.files]
+"src/a.py" = "def run(a,b,c,d):\n    return a+1\ndef other@001..199@(a,b,c): return a+b+c\n"
+
+[python.beyond]
+found = ["src/a.py:1 run = 1.871"]
+[python.beyond.base]
+"src/a.py" = "def run(a,b,c,d):\n    return 0\ndef other@001..199@(a,b,c): return a+b+c\n"
+[python.beyond.files]
+"src/a.py" = "def run(a,b,c,d):\n    send(d)\n    return a+b+c\ndef other@001..199@(a,b,c): return a+b+c\n"
+
+[python.within]
+found = ["src/a.py:1 run = 1.732"]
+[python.within.base]
+"src/a.py" = "def run(a,b,c,d):\n    return 0\ndef other@001..199@(a,b,c): return a+b+c\n"
+[python.within.files]
+"src/a.py" = "def run(a,b,c,d):\n    return a+b+c\ndef other@001..199@(a,b,c): return a+b+c\n"
+
+[go.fault]
+found = ["src/a.go:2 run = 2.236"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return 0\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    if a > 0 { return 1 }\n    return b+c\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+
+[go.lookalike]
+found = ["src/a.go:2 run = 1"]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return 0\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return a+1\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+
+[go.beyond]
+found = ["src/a.go:2 run = 1.871"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return 0\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    send(d)\n    return a+b+c\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+
+[go.within]
+found = ["src/a.go:2 run = 1.732"]
+[go.within.base]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return 0\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc run(a,b,c,d int) int {\n    return a+b+c\n}\nfunc other@001..199@(a,b,c int) int { return a+b+c}\n"
+
+[rust.fault]
+found = ["src/a.rs:1 run = 2.236"]
+[rust.fault.base]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    0\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+[rust.fault.files]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    if a > 0 { return 1; }\n    b+c\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 1"]
+[rust.lookalike.base]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    0\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+[rust.lookalike.files]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    a+1\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 1.871"]
+[rust.beyond.base]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    0\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+[rust.beyond.files]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    send(d);\n    a+b+c\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+
+[rust.within]
+found = ["src/a.rs:1 run = 1.732"]
+[rust.within.base]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    0\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+[rust.within.files]
+"src/a.rs" = "fn run(a:i32,b:i32,c:i32,d:i32) -> i32 {\n    a+b+c\n}\nfn other@001..199@(a:i32,b:i32,c:i32) -> i32 { a+b+c}\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 2.236"]
+[typescript.fault.base]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return 0;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+[typescript.fault.files]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    if (a > 0) { return 1; }\n    return b+c;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 1"]
+[typescript.lookalike.base]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return 0;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+[typescript.lookalike.files]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return a+1;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 1.871"]
+[typescript.beyond.base]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return 0;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+[typescript.beyond.files]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    send(d);\n    return a+b+c;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+
+[typescript.within]
+found = ["src/a.ts:1 run = 1.732"]
+[typescript.within.base]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return 0;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"
+[typescript.within.files]
+"src/a.ts" = "function run(a:number,b:number,c:number,d:number) {\n    return a+b+c;\n}\nfunction other@001..199@(a:number,b:number,c:number) { return a+b+c;}\n"

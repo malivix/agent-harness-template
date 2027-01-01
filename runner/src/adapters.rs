@@ -23,6 +23,7 @@ mod browser;
 mod builds;
 pub(crate) use builds::Observation;
 mod counted_copy;
+pub(crate) use counted_copy::fallback_form;
 mod coverage;
 mod data_rows;
 mod database_rig;

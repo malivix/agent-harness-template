@@ -1,0 +1,1 @@
+- collection-loop-bounds: **Proposed.** Recognize common collection operations by syntax when asking about a new loop. Keep the question for unknown operations after the collection. Treat an unrelated callback as separate from the counter update. Recognizing a pattern gives no guarantee of termination.

@@ -1,0 +1,1 @@
+- shared-bindings: **Proposed.** Count each top-level data binding once in its file. Ask about direct writes to a new binding from a function in that file. Keep a binding old when only its writers change. Treat method names as weak evidence.

@@ -95,12 +95,42 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "card-glass",
         "henry-kafura",
         "half-finished-move",
+        "ball-larus-paths",
+        "knots",
+        "essential-complexity",
+        "module-design-complexity",
+        "loop-termination",
+        "dep-degree",
+        "oviedo-data-flow",
+        "live-variables-span",
+        "chapin-q",
+        "tramp-data",
+        "slice-cohesion",
+        "repeated-check-downward",
+        "changeable-state",
+        "lock-across-wait",
+        "path-coverage",
+        "basis-path-coverage",
+        "prime-path-coverage",
+        "lcsaj-coverage",
+        "data-flow-coverage",
+        "loop-coverage",
+        "boundary-coverage",
+        "cell-table",
+        "branch-distance",
+        "input-partition-coverage",
+        "open-path-ledger",
+        "condition-coverage",
+        "mcdc-unique-cause",
+        "mcdc-masking",
+        "state-transition-coverage",
+        "fallback-looks-like-answer",
+        "property-test-growth",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());
         assert_eq!(row.text.run, RunWhen::Schedule);
     }
-    assert!(!catalog.find("dep-degree").unwrap().is_built());
 }
 
 const STALE: &str = "stale-names-in-documents";

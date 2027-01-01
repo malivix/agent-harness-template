@@ -1,0 +1,1 @@
+- loop-bounds: **Proposed.** Ask about a newly unrecognized loop header once per occurrence in a matched function. A standalone `harness: server loop` comment on the preceding line marks one loop or the first loop in the marked function. A missing bound is a question, never a claim that execution cannot finish.

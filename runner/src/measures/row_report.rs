@@ -39,6 +39,8 @@ pub struct RowReport {
     pub notes: BTreeMap<Place, String>,
     /// A fixed lower limit that depends on the category of the measured item.
     pub(super) minimums: BTreeMap<Place, f64>,
+    /// Comparisons with per-item declarations, including unbounded outcomes.
+    pub(super) declared_results: BTreeMap<Place, super::Crossing>,
     /// Companion values with different units from the row's limit.
     pub(super) informational: BTreeSet<Place>,
     /// Independently unresolved items at otherwise readable locations.
@@ -61,6 +63,7 @@ impl RowReport {
             notes: BTreeMap::new(),
             item_gaps: Vec::new(),
             minimums: BTreeMap::new(),
+            declared_results: BTreeMap::new(),
             informational: BTreeSet::new(),
             newly_missing: BTreeMap::new(),
             test_only: Vec::new(),

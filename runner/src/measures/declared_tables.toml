@@ -61,12 +61,12 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "Queue drain time"
 area = "Messaging and distributed consistency"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "run"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared", "formats"]
+facts = ["declared"]
 trust = "exact: arithmetic on guesses; undeclared is unknown"
 computes = "B/(c m d - l) from declared numbers, infinite if capacity is not above arrival; O(1)."
 threshold = "T <= declared recovery time; no declared time = unknown"
@@ -80,14 +80,14 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "Quorum overlap"
 area = "Messaging and distributed consistency"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "run"
+level = "weak"
 limit = { kind = "fixed", under = 1 }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared"]
+facts = ["declared"]
 trust = "exact: arithmetic; settings changed for one call in code are missed"
-computes = "Read N, R, W by known keys or declaration, compute R+W-N; O(1)."
+computes = "For a declared fixed membership compute R+W-N. The minimum shared count is max(0, R+W-N). O(1) per store."
 threshold = "overlap >= 1 where the design claims fresh reads"
 unknown_when = "nothing declared"
 fault = "N=3, R=W=1 with a claim of fresh reads"

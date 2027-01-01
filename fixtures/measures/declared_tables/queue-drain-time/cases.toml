@@ -1,0 +1,69 @@
+# 100 incoming per second. At 200 per second the spare capacity matches the arrival rate.
+
+[any.fault]
+found = ["mail never drains = 1"]
+base = {}
+[any.fault.files]
+"harness/declared.toml" = '''
+[[queue]]
+version = 1
+name = "mail"
+source = "capacity example"
+workers = 3
+per_worker_per_second = 30
+active_fraction = 1.0
+arrivals_per_second = 100
+outage_seconds = 600
+recovery_seconds = 600
+'''
+
+[any.lookalike]
+found = ["mail seconds = 600"]
+base = {}
+[any.lookalike.files]
+"harness/declared.toml" = '''
+[[queue]]
+version = 1
+name = "mail"
+source = "capacity example"
+workers = 2
+per_worker_per_second = 100
+active_fraction = 1.0
+arrivals_per_second = 100
+outage_seconds = 600
+recovery_seconds = 600
+'''
+
+[any.beyond]
+found = ["mail seconds = 601"]
+base = {}
+[any.beyond.files]
+"harness/declared.toml" = '''
+[[queue]]
+version = 1
+name = "mail"
+source = "capacity example"
+workers = 4
+per_worker_per_second = 50
+active_fraction = 1.0
+arrivals_per_second = 100
+outage_seconds = 601
+recovery_seconds = 600
+'''
+
+[any.within]
+found = ["mail seconds = 600"]
+base = {}
+[any.within.files]
+"harness/declared.toml" = '''
+[[queue]]
+version = 1
+name = "mail"
+source = "capacity example"
+workers = 4
+per_worker_per_second = 50
+active_fraction = 1.0
+arrivals_per_second = 100
+outage_seconds = 600
+recovery_seconds = 600
+'''

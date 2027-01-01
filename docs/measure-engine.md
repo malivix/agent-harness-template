@@ -729,6 +729,63 @@ one kind. Write every condition and a `then` value in each rule.
 pair and one verified missing input when both exist. It leaves unsupported
 or oversized tables open. It cannot tell whether an answer is correct.
 
+### Can a queue catch up?
+
+The optional `queue-drain-time` check compares the backlog with the
+processing capacity left after serving new arrivals. This example in
+`harness/declared.toml` has 60,000 waiting items and spare capacity of
+100 items per second. It meets its target exactly.
+
+```toml
+[[queue]]
+name = "mail"
+version = 1
+source = "capacity example"
+workers = 4
+per_worker_per_second = 100
+active_fraction = 0.5
+arrivals_per_second = 100
+outage_seconds = 600
+recovery_seconds = 600
+```
+
+Give either `backlog` in items or `outage_seconds` with no processing.
+Use nonnegative whole numbers for rates, times and counts. Use a
+fraction between zero and one for the share of time each worker is
+active. A positive backlog never drains if arrivals meet or exceed
+capacity. An empty queue needs zero seconds. These are estimates under
+constant rates. The runner does not measure live traffic.
+
+### Must a read and a write share a replica?
+
+The optional `quorum-overlap` check counts the fewest replicas shared by
+any read and write under a fixed membership. In this example each needs
+two of the same three replicas, so they share at least one.
+
+```toml
+[[quorum]]
+name = "stock"
+version = 1
+source = "fixed membership example"
+replicas = 3
+read = 2
+write = 2
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+```
+
+Use the identifiers of the current, read and write configurations.
+A mismatch or an impossible size leaves the answer open. The runner
+flags zero overlap only if the design promises fresh reads. Overlap
+alone cannot prove freshness.
+
+For both models, give each entry a distinct name and describe the source
+of its assumptions. The runner uses the new inputs and keeps an earlier
+promise for the same name if the change relaxes it. Removing an entry
+leaves the earlier model in effect for the change.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

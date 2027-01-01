@@ -20,6 +20,7 @@ mod named_test;
 mod partner;
 mod personal_data;
 mod project_option;
+mod recovery;
 mod service;
 mod service_call;
 mod state_table;
@@ -43,6 +44,8 @@ pub use named_test::{NamedTest, TestCheck};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
+pub(crate) use recovery::Promise;
+pub use recovery::{Queue, Quorum};
 pub use service::{Service, ServicePrice, ServiceRole};
 pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
@@ -122,6 +125,12 @@ pub struct Declared {
     /// Decision tables.
     #[serde(rename = "table")]
     pub tables: Vec<DecisionTable>,
+    /// Rates, backlogs and recovery targets.
+    #[serde(rename = "queue")]
+    pub queues: Vec<Queue>,
+    /// Read and write requirements for fixed sets of replicas.
+    #[serde(rename = "quorum")]
+    pub quorums: Vec<Quorum>,
     /// Allowed steps between states.
     pub states: Vec<StateTable>,
     /// Personal data.

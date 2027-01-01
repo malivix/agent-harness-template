@@ -178,6 +178,20 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a declared comparison in its native units, even if its display is rounded.
+    pub(super) fn declared_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        result: super::Crossing,
+    ) {
+        if let Some((due, report)) = self.find(row)
+            && due.text.limit.kind == super::LimitKind::Declared
+        {
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
     /// One undecidable item cannot invalidate a different item on the same line.
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {

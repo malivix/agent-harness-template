@@ -40,6 +40,8 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
+            queues: models(self.queues, bases, |d| &d.queues),
+            quorums: models(self.quorums, bases, |d| &d.quorums),
             messages: counted(self.messages, bases, |d| &d.messages, |m| [&m.name, ""]),
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),
@@ -180,4 +182,26 @@ fn shared_entries<T: Clone + Eq + std::hash::Hash>(
         .filter(|item| others.iter().all(|index| index.contains(*item)))
         .cloned()
         .collect()
+}
+
+/// Use the latest inputs without relaxing an earlier promise by editing or
+/// deleting its declaration. Leave conflicting or duplicate entries visible.
+fn models<T: super::recovery::Promise>(
+    mut head: Vec<T>,
+    bases: &[Declared],
+    get: fn(&Declared) -> &Vec<T>,
+) -> Vec<T> {
+    let old = counted(Vec::new(), bases, get, |item| [item.name(), ""]);
+    let mut index = std::collections::BTreeMap::new();
+    for (i, t) in head.iter().enumerate() {
+        index.insert(t.name().to_owned(), i);
+    }
+    for earlier in old {
+        if let Some(i) = index.remove(earlier.name()) {
+            head[i].keep(&earlier);
+        } else {
+            head.push(earlier);
+        }
+    }
+    head
 }

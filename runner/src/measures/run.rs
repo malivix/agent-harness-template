@@ -209,6 +209,46 @@ fn quantity(row: super::MeasureId, name: &str) -> &str {
     }
 }
 
+fn compare_value(
+    row: &Row,
+    report: &RowReport,
+    finding: &Finding,
+    newness: &Newness,
+    open: &[crate::engine::answer::Gap],
+) -> Crossing {
+    let limit = &row.text.limit;
+    if limit.kind == super::LimitKind::New
+        && let Some(&count) = report.newly_missing.get(&finding.place)
+    {
+        return if matches!(newness, Newness::New | Newness::Old) {
+            limit.edge(crate::engine::answer::Value::count(count))
+        } else {
+            Crossing::NotComparable
+        };
+    }
+    if let Some(&result) = report.declared_results.get(&finding.place) {
+        return if finding.sides.head.bound == crate::engine::answer::Bound::Exact {
+            result
+        } else {
+            Crossing::NotComparable
+        };
+    }
+    if let Some(&minimum) = report.minimums.get(&finding.place) {
+        return with_minimum(row, minimum).crossing(&finding.sides, &report.population);
+    }
+    let population = finding
+        .place
+        .name
+        .as_deref()
+        .and_then(|name| report.by_name.get(quantity(row.id, name)))
+        .unwrap_or(&report.population);
+    let upper = &report.upper_population;
+    if !upper.is_empty() && (!open.is_empty() || upper.len() != population.len()) {
+        return Crossing::NotComparable;
+    }
+    compare_populations(limit, finding, population, upper)
+}
+
 fn judged(
     row: &Row,
     mut report: RowReport,
@@ -216,7 +256,12 @@ fn judged(
     change: &Change,
     tally: Option<&mut architecture::Tally>,
 ) -> Judged {
-    let mut outcome = judge_items(row, report.answers, report.item_gaps, coverage);
+    let mut outcome = judge_items(
+        row,
+        std::mem::take(&mut report.answers),
+        std::mem::take(&mut report.item_gaps),
+        coverage,
+    );
     if (!report.notes.is_empty() || !report.newly_missing.is_empty())
         && let Outcome::Found { rows, open, .. } = &mut outcome
     {
@@ -245,32 +290,7 @@ fn judged(
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
                 _ if report.informational.contains(&finding.place) => Crossing::NoMark,
-                Claim::Value => {
-                    if limit.kind == super::LimitKind::New
-                        && let Some(&count) = report.newly_missing.get(&finding.place)
-                    {
-                        return if matches!(newness, Newness::New | Newness::Old) {
-                            limit.edge(crate::engine::answer::Value::count(count))
-                        } else {
-                            Crossing::NotComparable
-                        };
-                    }
-                    if let Some(&minimum) = report.minimums.get(&finding.place) {
-                        return with_minimum(row, minimum)
-                            .crossing(&finding.sides, &report.population);
-                    }
-                    let population = finding
-                        .place
-                        .name
-                        .as_deref()
-                        .and_then(|name| report.by_name.get(quantity(row.id, name)))
-                        .unwrap_or(&report.population);
-                    let upper = &report.upper_population;
-                    if !upper.is_empty() && (!open.is_empty() || upper.len() != population.len()) {
-                        return Crossing::NotComparable;
-                    }
-                    compare_populations(limit, finding, population, upper)
-                }
+                Claim::Value => compare_value(row, &report, finding, newness, open),
                 Claim::Presence | Claim::Absence => match newness {
                     Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
                     Newness::NotAsked | Newness::New | Newness::Old | Newness::NotKnown(_) => {

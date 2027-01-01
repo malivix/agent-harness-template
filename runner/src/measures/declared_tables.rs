@@ -1,6 +1,9 @@
 //! The unit `declared_tables`. Its rows stand in `measures/declared_tables.toml`.
 
 mod decision;
+mod recovery;
+#[cfg(test)]
+mod recovery_tests;
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;
 #[cfg(test)]
@@ -16,11 +19,17 @@ impl Unit for Tables {
         UnitName("declared_tables")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == decision::ROW
+        matches!(row, decision::ROW | recovery::QUEUE | recovery::QUORUM)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[decision::ROW], |rows| {
             view.remaining(|v| decision::answer(v, rows))
+        });
+        out.answer_due(&[recovery::QUEUE], |rows| {
+            view.remaining(|v| recovery::queues(v, rows))
+        });
+        out.answer_due(&[recovery::QUORUM], |rows| {
+            view.remaining(|v| recovery::quorums(v, rows))
         });
         Ok(())
     }

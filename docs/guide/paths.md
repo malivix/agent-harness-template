@@ -209,3 +209,22 @@ direct call. A reassignment, a callback or an unresolved caller can
 prevent the question. It skips public entry points. It cannot see
 every indirect change to a value or every call made from outside
 the project.
+
+## Which shared values can a function change?
+
+Suppose a module defines a table and a scale factor. A function
+adds an entry to the table and reads the scale factor. The optional
+check names the table and shows that functions appear to change
+one of the two bindings. A binding is a name for a value. Repeated
+writes to the same table count once.
+
+The check marks a new binding. Adding a writer to an existing table
+leaves the table old. It looks at variables and constants at the top
+level of each changed file. A local variable with the same name can
+hide a module variable. A Rust constant supplies a value at each use,
+so only a static can count as shared storage in Rust.
+
+The check recognizes direct assignments and familiar operations such
+as appending to a list. A method can have another meaning, and a table
+can be filled only once. Writes through another name, in a nested
+function or in another file can be missed.

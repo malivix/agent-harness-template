@@ -107,6 +107,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "tramp-data",
         "slice-cohesion",
         "repeated-check-downward",
+        "changeable-state",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

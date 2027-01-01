@@ -190,3 +190,34 @@ impl DefUse {
 
 #[cfg(test)]
 mod tests;
+
+impl FlowGraph {
+    /// Names outside the current function, paired with whether the
+    /// operation assigns the name itself. Only requested by measures
+    /// that inspect module data. A field name alone is not a read.
+    pub(crate) fn outer_names(
+        &self,
+        function: &KeptFunction,
+        work: &Work,
+    ) -> Result<Vec<(u32, bool)>, Reason> {
+        use super::facts::TokenKind;
+        if self.function != function.row {
+            return Err(Reason::UnknownForm);
+        }
+        work.draw((function.tokens.len() + function.nodes.len()) as u64 * 5)?;
+        let layout = Layout::new(function);
+        let names = variables(function, &layout, &self.writes);
+        let mut outer = Vec::new();
+        for token in 0..layout.count() {
+            if layout.kind(token) != TokenKind::Name {
+                continue;
+            }
+            let used = names.uses[token as usize];
+            let assigned = names.assigned.contains(&token);
+            if used.variable.is_none() && !used.is_captured && (used.reads || assigned) {
+                outer.push((token, assigned));
+            }
+        }
+        Ok(outer)
+    }
+}

@@ -63,7 +63,7 @@ impl Index {
         let links = project.links(work)?;
         let mut this = Self::default();
         let mut functions = project.kept(work)?.iter().peekable();
-        this.custom_length = pattern::custom_lengths(project, work)?;
+        this.custom_length = super::shadows("len", project, work)?;
         for r in project.records() {
             let args = targets.arguments(project, r, work)?;
             work.draw(1 + r.calls.len() as u64)?;

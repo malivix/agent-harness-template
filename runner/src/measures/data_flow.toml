@@ -139,13 +139,13 @@ area = "Language and type safety"
 claim = "presence"
 looks_at = "head"
 scope = "change"
-level = "medium"
+level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "def-use", "text", "base"]
-trust = "approximate: a changeable global by its form (static with a cell or lock, module-level let or list, package var); once-filled tables look changeable"
-computes = "New module-level bindings that are assigned or changed by a method in a function; share = changeable bindings / bindings; O(tokens)."
+facts = ["items", "def-use", "flow", "text", "base"]
+trust = "approximate: direct writes and familiar method names in the same file. A method can have another meaning. Aliases, separate files and indirect writes can be missed."
+computes = "Count new module data bindings written by a function. Show the share written among all data bindings in the file."
 threshold = "0 new globals without a reason"
 unknown_when = "part of the file unread; no merge base"
 fault = "A new module dictionary that a function fills."

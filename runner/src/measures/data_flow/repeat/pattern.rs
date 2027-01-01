@@ -1,8 +1,8 @@
 //! Direct early returns on a value or its length.
 use crate::engine::answer::Reason;
-use crate::engine::facts::{FileId, SourceLanguage};
+use crate::engine::facts::FileId;
 use crate::engine::facts::{KeptFunction, NameId, NodeKind, TokenKind};
-use crate::engine::{DefUse, Project, Work};
+use crate::engine::{DefUse, Work};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -177,44 +177,4 @@ impl Guard {
         }
         Ok(true)
     }
-}
-
-pub(super) fn custom_lengths(project: &Project, work: &Work) -> Result<HashSet<FileId>, Reason> {
-    let mut files = HashSet::new();
-    let mut packages = HashSet::new();
-    let Some(len) = project.names().find("len") else {
-        return Ok(files);
-    };
-    let directory = |id| {
-        project
-            .sources()
-            .file(id)
-            .and_then(|f| f.path.parent())
-            .ok_or(Reason::PartUnread)
-    };
-    for r in project.records() {
-        work.draw((1 + r.items.len() + r.import_names.len() + r.imports.len()) as u64)?;
-        if r.items
-            .iter()
-            .any(|item| item.name == len && item.owner.is_none())
-        {
-            files.insert(r.file);
-            if r.language == SourceLanguage::Go {
-                packages.insert(directory(r.file)?);
-            }
-        }
-        if r.import_names
-            .iter()
-            .any(|entry| entry.here == len || project.name(entry.name) == "*")
-            || r.imports.iter().any(|entry| entry.here == Some(len))
-        {
-            files.insert(r.file);
-        }
-    }
-    for r in project.records() {
-        if r.language == SourceLanguage::Go && packages.contains(directory(r.file)?) {
-            files.insert(r.file);
-        }
-    }
-    Ok(files)
 }

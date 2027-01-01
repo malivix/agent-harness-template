@@ -1,0 +1,109 @@
+# A module binding that a function changes and a similar read.
+
+[python.fault]
+found = ["src/a.py:1 counter = 1"]
+[python.fault.base]
+"src/a.py" = ""
+[python.fault.files]
+"src/a.py" = "counter = {}\ndef record(x): counter[x]=1\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"src/a.py" = ""
+[python.lookalike.files]
+"src/a.py" = "counter = {}\ndef record(x): return counter.get(x)\n"
+
+[python.beyond]
+found = ["src/a.py:1 counter = 1"]
+[python.beyond.base]
+"src/a.py" = ""
+[python.beyond.files]
+"src/a.py" = "counter = {}\ndef record(x): counter[x]=1\n"
+
+[python.within]
+found = ["src/a.py:1 counter = 1"]
+[python.within.base]
+"src/a.py" = "counter = {}\ndef record(x): counter[x]=1\n"
+[python.within.files]
+"src/a.py" = "counter = {}\ndef record(x): counter[x]=1\n\n"
+
+[go.fault]
+found = ["src/a.go:2 counter = 1"]
+[go.fault.base]
+"src/a.go" = "package demo\n"
+[go.fault.files]
+"src/a.go" = "package demo\nvar counter int\nfunc record(){counter++}\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"src/a.go" = "package demo\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nvar counter int\nfunc record() int {return counter}\n"
+
+[go.beyond]
+found = ["src/a.go:2 counter = 1"]
+[go.beyond.base]
+"src/a.go" = "package demo\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nvar counter int\nfunc record(){counter++}\n"
+
+[go.within]
+found = ["src/a.go:2 counter = 1"]
+[go.within.base]
+"src/a.go" = "package demo\nvar counter int\nfunc record(){counter++}\n"
+[go.within.files]
+"src/a.go" = "package demo\nvar counter int\nfunc record(){counter++}\n\n"
+
+[rust.fault]
+found = ["src/a.rs:2 counter = 1"]
+[rust.fault.base]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\n"
+[rust.fault.files]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\nstatic counter: AtomicU32=AtomicU32::new(0);\nfn record(){counter.store(2,Ordering::Relaxed);}\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\n"
+[rust.lookalike.files]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\nstatic counter: AtomicU32=AtomicU32::new(0);\nfn record()->u32{counter.load(Ordering::Relaxed)}\n"
+
+[rust.beyond]
+found = ["src/a.rs:2 counter = 1"]
+[rust.beyond.base]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\n"
+[rust.beyond.files]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\nstatic counter: AtomicU32=AtomicU32::new(0);\nfn record(){counter.store(2,Ordering::Relaxed);}\n"
+
+[rust.within]
+found = ["src/a.rs:2 counter = 1"]
+[rust.within.base]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\nstatic counter: AtomicU32=AtomicU32::new(0);\nfn record(){counter.store(2,Ordering::Relaxed);}\n"
+[rust.within.files]
+"src/a.rs" = "use std::sync::atomic::{AtomicU32, Ordering};\nstatic counter: AtomicU32=AtomicU32::new(0);\nfn record(){counter.store(2,Ordering::Relaxed);}\n\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 counter = 1"]
+[typescript.fault.base]
+"src/a.ts" = ""
+[typescript.fault.files]
+"src/a.ts" = "const counter:number[]=[];\nfunction record(){counter.push(1);}\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"src/a.ts" = ""
+[typescript.lookalike.files]
+"src/a.ts" = "const counter:number[]=[];\nfunction record(){return counter.length;}\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 counter = 1"]
+[typescript.beyond.base]
+"src/a.ts" = ""
+[typescript.beyond.files]
+"src/a.ts" = "const counter:number[]=[];\nfunction record(){counter.push(1);}\n"
+
+[typescript.within]
+found = ["src/a.ts:1 counter = 1"]
+[typescript.within.base]
+"src/a.ts" = "const counter:number[]=[];\nfunction record(){counter.push(1);}\n"
+[typescript.within.files]
+"src/a.ts" = "const counter:number[]=[];\nfunction record(){counter.push(1);}\n\n"

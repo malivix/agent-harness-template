@@ -1,0 +1,43 @@
+# Two proof declarations do not necessarily name two products.
+[rust.fault]
+found = ["proof lines = 2", "product lines = 2", "proof lines per product line = 1", "functions named by proofs = 1 of 2 (50 %)"]
+[rust.fault.files]
+"src/lib.rs" = """
+fn first() {}
+fn second() {}
+#[kani::proof]
+fn check_a() { first(); }
+#[kani::proof]
+fn check_b() { first(); }
+"""
+
+[rust.lookalike]
+found = ["proof lines = 2", "product lines = 2", "proof lines per product line = 1", "functions named by proofs = 2 of 2 (100 %)"]
+[rust.lookalike.files]
+"src/lib.rs" = """
+fn first() {}
+fn second() {}
+#[kani::proof]
+fn check_a() { first(); }
+#[kani::proof]
+fn check_b() { second(); }
+"""
+
+# One direct call changes the written share. No calibrated trend mark.
+[rust.beyond]
+found = ["proof lines = 1", "product lines = 1", "proof lines per product line = 1", "functions named by proofs = 0 of 1 (0 %)"]
+[rust.beyond.files]
+"src/lib.rs" = """
+fn size() -> u8 { 2 }
+#[kani::proof]
+fn check() { assert_eq!(2, 2); }
+"""
+
+[rust.within]
+found = ["proof lines = 1", "product lines = 1", "proof lines per product line = 1", "functions named by proofs = 1 of 1 (100 %)"]
+[rust.within.files]
+"src/lib.rs" = """
+fn size() -> u8 { 2 }
+#[kani::proof]
+fn check() { assert_eq!(size(), 2); }
+"""

@@ -20,7 +20,7 @@ lookalike = "The word sorry in a comment"
 proof = "planted"
 
 [proof-code-ratio]
-name = "Proof-to-code ratio and share of proven functions"
+name = "Rust proof lines and functions named by proofs"
 area = "Formal methods"
 claim = "value"
 scope = "project"
@@ -29,11 +29,11 @@ limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust"]
 facts = ["text", "tree", "runs"]
-trust = "heuristic: a proof that names a function need not prove much"
-computes = "Count lines in proof spans and product lines, and functions named by a proof; O(bytes)."
+trust = "heuristic: an unqualified call can name a different function. These counts say nothing about whether a proof ran or passed."
+computes = "Count lines with tokens in top-level Rust functions, separating explicit Kani proofs from product functions. Count each same-file product name called by a non-ignored proof once. O(bytes)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
-unknown_when = "no proof files"
-fault = "A core module with no proof shows 0"
-lookalike = 'A comment that says "proof"'
+unknown_when = "no supported proof, conditional proof or duplicate product name. Omit ratios with an empty denominator."
+fault = "Two proofs call the same function and leave another unnamed"
+lookalike = "Two proofs call different functions"
 proof = "smoke"
 limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"

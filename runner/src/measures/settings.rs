@@ -27,7 +27,7 @@ fn complete(view: &View<'_>, bases: &[Project]) -> bool {
     view.all_files_available() && read(view.head()) && bases.iter().all(read)
 }
 
-fn approved<'a>(
+pub(super) fn approved<'a>(
     row: MeasureId,
     bases: &'a [crate::config::declared::Declared],
     today: &str,

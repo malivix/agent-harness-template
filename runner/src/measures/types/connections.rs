@@ -47,7 +47,7 @@ impl Components {
 
 /// Follow private calls transitively. A mark for this traversal prevents
 /// recursion and diamond paths from charging a field twice.
-fn connected(
+pub(super) fn connected(
     ty: &Record,
     calls: &Calls,
     count: usize,

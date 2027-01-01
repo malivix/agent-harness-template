@@ -1,0 +1,1 @@
+**Proposed.** Identify field uses by owner and name. Ask about a new cluster of foreign uses only when the class or method meets every published condition. Accept an intentional omission only for the named function and member with a reason already in the bases. Keep both checks on request.

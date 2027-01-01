@@ -1,5 +1,8 @@
 //! The unit `types`. Its rows stand in `measures/types.toml`.
 
+mod access;
+#[cfg(test)]
+mod access_tests;
 mod cohesion;
 mod connections;
 #[cfg(test)]
@@ -32,6 +35,7 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
 const ROWS: &[RowAnswer] = &[
+    (&[access::FOREIGN, access::MISSED], access::answer),
     (
         &[family::design::FACTORS, family::design::QUALITY],
         family::design::answer,
@@ -65,7 +69,8 @@ impl Unit for Types {
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         let code = super::marks::code::Code::new(file);
         members::visibility(&code, notes)?;
-        family::notes(&code, notes)
+        family::notes(&code, notes)?;
+        access::variants(&code, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         answer_all(ROWS, view, out);

@@ -1,0 +1,263 @@
+# Count distinct fields of one known type. Retain the old declaration for comparison.
+
+[rust.fault]
+found = ["src/lib.rs:2 copy Data.f = 1"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32, pub f: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c+v.d+v.e }
+'''
+[rust.fault.base]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c+v.d+v.e }
+'''
+
+[rust.lookalike]
+found = []
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32, pub f: i32, pub g: i32 }
+pub fn copy(v: &Data) -> i32 { v.a }
+'''
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32, pub f: i32 }
+pub fn copy(v: &Data) -> i32 { v.a }
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:2 copy Data.f = 1"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32, pub f: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c+v.d }
+'''
+[rust.beyond.base]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c+v.d }
+'''
+
+[rust.within]
+found = []
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32, pub f: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c }
+'''
+[rust.within.base]
+"src/lib.rs" = '''
+pub struct Data { pub a: i32, pub b: i32, pub c: i32, pub d: i32, pub e: i32 }
+pub fn copy(v: &Data) -> i32 { v.a+v.b+v.c }
+'''
+
+[python.fault]
+found = ["a.py:8 copy Data.f = 1"]
+[python.fault.files]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+    f:int
+def copy(v:Data): return v.a+v.b+v.c+v.d+v.e
+'''
+[python.fault.base]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+def copy(v:Data): return v.a+v.b+v.c+v.d+v.e
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.files]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+    f:int
+    g:int
+def copy(v:Data): return v.a
+'''
+[python.lookalike.base]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+    f:int
+def copy(v:Data): return v.a
+'''
+
+[python.beyond]
+found = ["a.py:8 copy Data.f = 1"]
+[python.beyond.files]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+    f:int
+def copy(v:Data): return v.a+v.b+v.c+v.d
+'''
+[python.beyond.base]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+def copy(v:Data): return v.a+v.b+v.c+v.d
+'''
+
+[python.within]
+found = []
+[python.within.files]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+    f:int
+def copy(v:Data): return v.a+v.b+v.c
+'''
+[python.within.base]
+"a.py" = '''
+class Data:
+    a:int
+    b:int
+    c:int
+    d:int
+    e:int
+def copy(v:Data): return v.a+v.b+v.c
+'''
+
+[typescript.fault]
+found = ["a.ts:2 copy Data.f = 1"]
+[typescript.fault.files]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; f: number; }
+function copy(v:Data) { return v.a+v.b+v.c+v.d+v.e; }
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; }
+function copy(v:Data) { return v.a+v.b+v.c+v.d+v.e; }
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.files]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; f: number; g: number; }
+function copy(v:Data) { return v.a; }
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; f: number; }
+function copy(v:Data) { return v.a; }
+'''
+
+[typescript.beyond]
+found = ["a.ts:2 copy Data.f = 1"]
+[typescript.beyond.files]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; f: number; }
+function copy(v:Data) { return v.a+v.b+v.c+v.d; }
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; }
+function copy(v:Data) { return v.a+v.b+v.c+v.d; }
+'''
+
+[typescript.within]
+found = []
+[typescript.within.files]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; f: number; }
+function copy(v:Data) { return v.a+v.b+v.c; }
+'''
+[typescript.within.base]
+"a.ts" = '''
+class Data { a: number; b: number; c: number; d: number; e: number; }
+function copy(v:Data) { return v.a+v.b+v.c; }
+'''
+
+[go.fault]
+found = ["a.go:3 copyRow Data.f = 1"]
+[go.fault.files]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e, f int }
+func copyRow(v Data) int { return v.a+v.b+v.c+v.d+v.e }
+'''
+[go.fault.base]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e int }
+func copyRow(v Data) int { return v.a+v.b+v.c+v.d+v.e }
+'''
+
+[go.lookalike]
+found = []
+[go.lookalike.files]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e, f, g int }
+func copyRow(v Data) int { return v.a }
+'''
+[go.lookalike.base]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e, f int }
+func copyRow(v Data) int { return v.a }
+'''
+
+[go.beyond]
+found = ["a.go:3 copyRow Data.f = 1"]
+[go.beyond.files]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e, f int }
+func copyRow(v Data) int { return v.a+v.b+v.c+v.d }
+'''
+[go.beyond.base]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e int }
+func copyRow(v Data) int { return v.a+v.b+v.c+v.d }
+'''
+
+[go.within]
+found = []
+[go.within.files]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e, f int }
+func copyRow(v Data) int { return v.a+v.b+v.c }
+'''
+[go.within.base]
+"a.go" = '''
+package sample
+type Data struct { a, b, c, d, e int }
+func copyRow(v Data) int { return v.a+v.b+v.c }
+'''

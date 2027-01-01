@@ -654,6 +654,36 @@ Inferred types and dynamic calls can hide links.
 Each figure can show a change from its own last 20 exact readings.
 There is no combined grade or automatic warning.
 
+### Who uses the fields of a type?
+
+The optional field checks follow the receiver, typed parameters and
+written field types. A shared spelling alone does not establish a match.
+The runner asks two [questions about responsibilities](https://citeseerx.ist.psu.edu/document?doi=5b9f1e1c092a9683a767f86a1169a08e8e3e6a09&repid=rep1&type=pdf#page=5)
+when the combination first appears.
+
+- A method uses more than five distinct fields from at most five other
+  types. Fewer than one third of the fields it uses belong to its own type.
+  An adapter can do this deliberately.
+- A type uses more than five distinct fields on other types, its method
+  complexities sum to at least 47, and fewer than one third of its
+  public method pairs share a field.
+
+When a type gains a field or variant, the runner also asks about functions
+using at least four fifths of the old members and missing the new one.
+There must be at least three old members at each merge base. A narrow
+projection can be deliberate. An existing `[[allow]]` entry in
+`harness/declared.toml` can explain one omission.
+
+```toml
+[[allow]]
+row = "forgotten-sibling-field"
+place = "report.py:summary:Invoice.currency"
+reason = "The summary counts invoices without displaying amounts."
+```
+
+Use the project path, the function or `Type.method`, and the member.
+The reason must be nonempty and unexpired at every merge base.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

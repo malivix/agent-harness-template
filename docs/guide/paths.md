@@ -651,3 +651,35 @@ machines with hidden state.
 A separate operator ran five repetitions on Linux and Apple silicon.
 Each found all five faults across the four languages and kept all twelve
 controls silent. The check earns medium weight for the table form above.
+
+## Can a fallback be mistaken for an ordinary answer?
+
+`fallback-looks-like-answer` asks about a changed integer fallback that
+also occurred as a normal result. For example, a missing quantity might
+give zero, and an actual count might be zero. A match asks for review.
+It cannot tell whether the result was intended.
+
+Save this example as `src/quantity.py`.
+
+```python
+def quantity(value):
+    if value is None:
+        return 0
+    return value
+```
+
+With `[[null,0],[0,0],[4,4]]` in `tests/quantity.json`, the second
+test shows that a normal result can match the fallback. Without that
+test, the missing input alone cannot establish a match. Without any
+normal results the site stays open.
+
+Use `uv run --no-project tools/record_fallback.py src/quantity.py tests/quantity.json`
+in the trusted step. Save the output in a fresh file ending in
+`.fallback.json`. Use the same explicit schedule as the other recordings.
+
+The helper accepts a single optional integer function in the exact Python,
+Go, Rust or TypeScript form in its `source` function. It uses an explicit
+missing value, a presence flag, `unwrap_or` or `??` respectively. Compare
+only signed 32-bit integers. A new mark requires a known base. When the
+previous function does not match the same form, the age stays open.
+This weak check cannot infer which values were approved in the task.

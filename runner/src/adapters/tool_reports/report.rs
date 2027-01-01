@@ -56,6 +56,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         return true;
     }
     let wanted: &[Form] = match row {
+        "fallback-looks-like-answer" => return path.ends_with(".fallback.json"),
         "state-transition-coverage" => return path.ends_with(".states.json"),
         "path-coverage"
         | "basis-path-coverage"

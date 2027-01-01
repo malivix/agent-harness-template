@@ -1,17 +1,18 @@
 # The rows of the unit `counted_copy`. See `measures/row_text.rs` for the fields.
 
 [fallback-looks-like-answer]
-name = "Fallback that looks like an answer **(own)**"
+name = "Fallback that looks like an answer"
 area = "Error handling"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tree", "literals", "evidence", "change"]
+facts = ["tree", "literals", "evidence", "change", "base"]
 trust = "heuristic: needs return values recorded in tests; values that tests never return are missed"
-computes = "Find new fallbacks with a literal (unwrap_or, ??, or, except return); look for the same value among the recorded normal results of the function; no recording gives place found, level unknown; O(tokens), then a lookup."
+computes = "Compare the literal in an optional integer function with observed returns on present inputs. Without a normal example leave the site open."
 threshold = "new = 0 or named in the task"
 unknown_when = "input unread"
 fault = "A price lookup that returns 0 on a network error, while 0 is also a real price."

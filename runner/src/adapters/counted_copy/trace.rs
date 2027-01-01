@@ -1,6 +1,7 @@
 //! Validate an owner's recording before crediting a single path.
 mod comparisons;
 mod decision;
+pub(super) mod fallback;
 mod source;
 pub(super) mod states;
 use crate::engine::answer::Reason;
@@ -110,6 +111,36 @@ impl Run {
             }
         }
         Ok(tests)
+    }
+}
+
+struct Examples {
+    report: Report,
+    data: Vec<u8>,
+    bytes: Vec<u8>,
+    walks: Vec<Vec<usize>>,
+}
+
+impl Examples {
+    fn read(path: &Path, root: &Path, revision: &str, protocol: &str) -> Result<Self, Reason> {
+        let text = super::text_of(path)?;
+        if text.len() > 8 << 20 || revision.is_empty() {
+            return Err(Reason::UnknownForm);
+        }
+        let report: Report = serde_json::from_str(&text).map_err(|_error| Reason::UnknownForm)?;
+        if report.comparison_suite.as_deref() != Some(protocol) || report.calls.len() > 256 {
+            return Err(Reason::UnknownForm);
+        }
+        let walks = report.check(revision)?;
+        let inputs = &report.original.input;
+        let data = source::verified(root, &report.suite, &inputs.suite)?;
+        let bytes = source::verified(root, &report.path, &inputs.source)?;
+        Ok(Self {
+            report,
+            data,
+            bytes,
+            walks,
+        })
     }
 }
 

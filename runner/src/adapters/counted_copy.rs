@@ -14,11 +14,13 @@ use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 use std::path::Path;
 use trace::Record;
+pub(crate) use trace::fallback::fallback_form;
 
 pub(super) const ADAPTER: CountedCopy = CountedCopy;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CountedCopy;
 
+const FALLBACK: &str = "fallback-looks-like-answer";
 const STATES: &str = "state-transition-coverage";
 const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
@@ -48,6 +50,8 @@ impl Adapter for CountedCopy {
                 let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
                 let read = if row == STATES {
                     trace::states::read(path, root, revision, item)
+                } else if row == FALLBACK {
+                    trace::fallback::read(path, root, revision, item)
                 } else {
                     let record = loaded
                         .entry(item)
@@ -80,6 +84,8 @@ impl Adapter for CountedCopy {
             let report = folder.join("run.counted.json");
             let read = if probe.row == STATES {
                 trace::states::read(&report, &folder, FIXTURE, &probe.id)
+            } else if probe.row == FALLBACK {
+                trace::fallback::read(&report, &folder, FIXTURE, &probe.id)
             } else {
                 facts(&load(&report, &folder, FIXTURE), &probe.row, &probe.id)
             };

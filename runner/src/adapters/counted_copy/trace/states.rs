@@ -1,6 +1,6 @@
 //! Match each recorded request to its test and to the transition table.
-use super::super::{EvidenceFact, STATES, text_of};
-use super::{Reason, Report, source};
+use super::super::{EvidenceFact, STATES};
+use super::{Examples, Reason, Report};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -18,18 +18,12 @@ pub(in crate::adapters::counted_copy) fn read(
     revision: &str,
     item: &str,
 ) -> Result<Vec<EvidenceFact>, Reason> {
-    let text = text_of(path)?;
-    if text.len() > 8 << 20 || revision.is_empty() {
-        return Err(Reason::UnknownForm);
-    }
-    let report: Report = serde_json::from_str(&text).map_err(|_error| Reason::UnknownForm)?;
-    if report.comparison_suite.as_deref() != Some("state-requests-v1") || report.calls.len() > 256 {
-        return Err(Reason::UnknownForm);
-    }
-    let walks = report.check(revision)?;
-    let inputs = &report.original.input;
-    let data = source::verified(root, &report.suite, &inputs.suite)?;
-    let bytes = source::verified(root, &report.path, &inputs.source)?;
+    let Examples {
+        report,
+        data,
+        bytes,
+        walks,
+    } = Examples::read(path, root, revision, "state-requests-v1")?;
     let suite: Suite = serde_json::from_slice(&data).map_err(|_error| Reason::UnknownForm)?;
     let n = suite.states.len();
     let valid = |s: &String| {

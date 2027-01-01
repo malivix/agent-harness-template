@@ -1,0 +1,57 @@
+[any.fault]
+base = {}
+found = ["src/data.py:3 price = 1"]
+[any.fault.files]
+"src/data.py" = '''
+def price(value):
+    if value is None:
+        return 0
+    return value
+'''
+"tests/data.json" = '''
+[[null, 0], [0, 0]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"price","line":1,"comparison_suite":"optional-integer-v1","original":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"complete":true,"count":2,"calls":[{"id":0,"test":"case-0","steps":[[0,0]],"closed":true},{"id":0,"test":"case-1","steps":[[0,1]],"closed":true}]}'''
+
+[any.lookalike]
+base = {}
+[any.lookalike.files]
+"src/data.py" = '''
+def price(value):
+    if value is None:
+        return 0
+    return value
+'''
+"tests/data.json" = '''
+[[null, 0], [7, 7]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"price","line":1,"comparison_suite":"optional-integer-v1","original":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"d660008149a5d0515dc1f1262c3d64ce74705c7ea5a98a14ba5dbc22a85352ed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"d660008149a5d0515dc1f1262c3d64ce74705c7ea5a98a14ba5dbc22a85352ed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"d660008149a5d0515dc1f1262c3d64ce74705c7ea5a98a14ba5dbc22a85352ed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451","calls":1}],"exit":0,"finished":true},"complete":true,"count":2,"calls":[{"id":0,"test":"case-0","steps":[[0,0]],"closed":true},{"id":0,"test":"case-1","steps":[[0,1]],"closed":true}]}'''
+
+[any.beyond]
+base = {}
+found = ["src/data.py:3 price = 1"]
+[any.beyond.files]
+"src/data.py" = '''
+def price(value):
+    if value is None:
+        return 0
+    return value
+'''
+"tests/data.json" = '''
+[[null, 0], [0, 0]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"price","line":1,"comparison_suite":"optional-integer-v1","original":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"23cf4478be2b729057e3f4d976e88e537ae780f08af3d96ae0ca21db8faa9692","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1}],"exit":0,"finished":true},"complete":true,"count":2,"calls":[{"id":0,"test":"case-0","steps":[[0,0]],"closed":true},{"id":0,"test":"case-1","steps":[[0,1]],"closed":true}]}'''
+
+[any.within]
+base = {}
+[any.within.files]
+"src/data.py" = '''
+def price(value):
+    if value is None:
+        return 0
+    return value
+'''
+"tests/data.json" = '''
+[[null, 0], [1, 1]]'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"price","line":1,"comparison_suite":"optional-integer-v1","original":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"8b302ec0def38b2010f3b9d09c6130d0ba74028c250ef39e29cbe718fe841aed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"copy":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"8b302ec0def38b2010f3b9d09c6130d0ba74028c250ef39e29cbe718fe841aed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"recorded":{"input":{"source":"2226d85d7d61fb971e0dbb2151dc2dc65581c33bd7334fafbb5553a74285427e","suite":"8b302ec0def38b2010f3b9d09c6130d0ba74028c250ef39e29cbe718fe841aed","revision":"0000000000000000000000000000000000000000","build":"173aecaf30dd3a6f47970632c31804754da41fd44bdf66ca472fe82465e802ee","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9","calls":1},{"id":"case-1","passed":true,"observed":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b","calls":1}],"exit":0,"finished":true},"complete":true,"count":2,"calls":[{"id":0,"test":"case-0","steps":[[0,0]],"closed":true},{"id":0,"test":"case-1","steps":[[0,1]],"closed":true}]}'''

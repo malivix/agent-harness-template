@@ -1,6 +1,7 @@
 //! Match each changed function against a complete recording.
 mod comparisons;
 mod decisions;
+mod fallback;
 mod states;
 
 use super::changed::change_of;
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const FALLBACK: MeasureId = MeasureId("fallback-looks-like-answer");
 const STATES: MeasureId = MeasureId("state-transition-coverage");
 const CONDITION: MeasureId = MeasureId("condition-coverage");
 const UNIQUE: MeasureId = MeasureId("mcdc-unique-cause");
@@ -51,12 +53,13 @@ impl Unit for CountedCopy {
                 | UNIQUE
                 | MASKING
                 | STATES
+                | FALLBACK
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
             PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS, LEDGER,
-            CONDITION, UNIQUE, MASKING, STATES,
+            CONDITION, UNIQUE, MASKING, STATES, FALLBACK,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -75,6 +78,9 @@ fn unavailable(out: &mut Answers<'_>, row: MeasureId, gap: Gap) {
 }
 
 fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
+    if row == FALLBACK && out.is_due(row) {
+        return fallback::report(view, out);
+    }
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };

@@ -43,3 +43,32 @@ stream name and a label. Events on different streams can interleave.
 A stream still waiting to start or finish is unresolved. A broken
 sequence stays broken. Set `complete` only if the step recorded all
 events, including when a stream itself never closed.
+
+## Did a callback run too long?
+
+Write a `.steps.json` report for a named callback in a Rust, Python or
+TypeScript test. Measure the callback itself. Queueing delay and the time
+a future spends waiting between polls describe different work.
+
+Give the target `name`, `language`, `path` and `line` as above. Set
+`format` to 1, `scope` to `callback`, `revision` to the checked commit
+and `limit` to a positive integer in the declared `unit` of `ns`, `us` or
+`ms`. Include two entries in `runs` for the same workload.
+
+```json
+[
+  {"id":"first", "complete":true, "steps":4, "buckets":[[0,10,3],[11,15,1]]},
+  {"id":"second","complete":true, "steps":4, "buckets":[[9,9,2],[13,13,2]]}
+]
+```
+
+Each bucket gives the lowest duration, the highest duration and a count.
+Both ends are inclusive. Sort buckets by duration and keep them disjoint.
+Use equal endpoints for an exact observation. Only durations strictly
+above the limit count. A nonempty bucket spanning the limit leaves the
+answer open.
+
+With a limit of 10 the example has one slow step in the first run and
+two in the second. The profile shows three slow steps across the two
+runs and keeps the separate counts. A slow step in only one run is
+visible without a mark. A busy host can affect both runs.

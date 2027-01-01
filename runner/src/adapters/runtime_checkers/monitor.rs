@@ -2,7 +2,6 @@
 use super::{EvidenceFact, Reason, records};
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::path::Path;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,19 +80,11 @@ impl Report {
     }
 
     fn validate(&self, item: &str) -> Result<(), Reason> {
-        let ext = Path::new(&self.path).extension().and_then(|s| s.to_str());
         let [start, work, close] = &self.rule;
         if self.format != 1
             || self.line == 0
             || self.streams.is_empty()
-            || !records::valid_target(&self.name, &self.path)
-            || !matches!(
-                (self.language.as_str(), ext),
-                ("go", Some("go"))
-                    | ("python", Some("py"))
-                    | ("rust", Some("rs"))
-                    | ("typescript", Some("ts" | "tsx"))
-            )
+            || !super::source(&self.path, &self.name, &self.language)
             || self.rule.iter().any(|s| !records::label(s))
             || start == work
             || start == close

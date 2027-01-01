@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 2"]
+[any.fault.files]
+'run.steps.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"language":"rust","unit":"us","limit":10,"revision":"0000000000000000000000000000000000000000","scope":"callback","runs":[{"id":"run0","complete":true,"steps":1,"buckets":[[50,50,1]]},{"id":"run1","complete":true,"steps":1,"buckets":[[50,50,1]]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 1"]
+[any.lookalike.files]
+'run.steps.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"language":"rust","unit":"us","limit":10,"revision":"0000000000000000000000000000000000000000","scope":"callback","runs":[{"id":"run0","complete":true,"steps":1,"buckets":[[50,50,1]]},{"id":"run1","complete":true,"steps":1,"buckets":[[5,5,1]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 2"]
+[any.beyond.files]
+'run.steps.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"language":"rust","unit":"us","limit":10,"revision":"0000000000000000000000000000000000000000","scope":"callback","runs":[{"id":"run0","complete":true,"steps":1,"buckets":[[11,11,1]]},{"id":"run1","complete":true,"steps":1,"buckets":[[11,11,1]]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 1"]
+[any.within.files]
+'run.steps.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"language":"rust","unit":"us","limit":10,"revision":"0000000000000000000000000000000000000000","scope":"callback","runs":[{"id":"run0","complete":true,"steps":1,"buckets":[[11,11,1]]},{"id":"run1","complete":true,"steps":1,"buckets":[[10,10,1]]}]}'''

@@ -1,0 +1,1 @@
+- callback-durations: **Proposed.** Keep the number of callback durations above the project limit in each of two equal runs. Mark the count only when both runs exceed the limit. A nonempty bucket across the boundary leaves the count open.

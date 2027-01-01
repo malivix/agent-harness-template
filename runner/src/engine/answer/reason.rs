@@ -101,6 +101,8 @@ pub enum Reason {
     InvalidEdit,
     /// A stream still has an outstanding event.
     PendingEvent,
+    /// A timing bucket includes values on both sides of the limit.
+    SplitBucket,
 }
 
 impl Reason {
@@ -172,6 +174,7 @@ impl Reason {
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
             Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::SplitBucket => "a duration bucket crosses the declared limit",
             Self::PendingEvent => "a stream did not reach its closing event",
             Self::InvalidEdit => "no usable edit remained after a build failure",
             Self::IncompleteLoop => "the loop did not finish within the checked bound",

@@ -129,3 +129,12 @@ fn runtime_events_are_optional_and_belong_to_their_own_question() {
     assert!(!super::can_read(name, "run.contract.json"));
     assert!(!super::can_read("data-races", "run.events.json"));
 }
+
+#[test]
+fn the_slow_step_count_uses_measured_durations() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let name = "event-loop-slow-steps";
+    assert!(catalog.find(name).unwrap().is_built());
+    assert!(super::can_read(name, "run.steps.json"));
+    assert!(!super::can_read(name, "run.events.json"));
+}

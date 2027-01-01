@@ -2,7 +2,7 @@
 //! function and item, so it must neither replace nor repeat those calls.
 use super::super::side::Side;
 use crate::engine::answer::Reason;
-use crate::engine::facts::{Link, RowRef};
+use crate::engine::facts::{FileId, Link, RowRef};
 use crate::engine::{Project, Work};
 use std::collections::{HashMap, HashSet};
 
@@ -25,6 +25,12 @@ impl Weight {
 
 pub(super) type Weights = HashMap<(u32, u32), Weight>;
 
+fn indexed<T>(file: FileId, entries: &[T]) -> impl Iterator<Item = (RowRef, &T)> {
+    (0..)
+        .zip(entries)
+        .map(move |(row, entry)| (RowRef { file, row }, entry))
+}
+
 pub(super) fn count(
     project: &Project,
     side: &Side<'_>,
@@ -35,16 +41,15 @@ pub(super) fn count(
     let links = project.links(work)?;
     let uses = project.uses(work)?;
     let mut called = HashSet::new();
-    for file in project.records() {
-        let Some(from) = side.module(file.file).filter(|m| members.contains(m)) else {
-            continue;
-        };
+    let files = || {
+        side.records().filter_map(|file| {
+            let module = side.module(file.file).filter(|m| members.contains(m))?;
+            Some((module, file))
+        })
+    };
+    for (from, file) in files() {
         work.draw(1 + file.calls.len() as u64)?;
-        for (row, call) in (0..).zip(&file.calls) {
-            let at = RowRef {
-                file: file.file,
-                row,
-            };
+        for (at, call) in indexed(file.file, &file.calls) {
             match links.target(at) {
                 Link::Doubtful { .. } | Link::Missing => return Err(Reason::UnclearLink),
                 Link::Local | Link::Outside(_) => (),
@@ -66,16 +71,9 @@ pub(super) fn count(
             }
         }
     }
-    for file in project.records() {
-        let Some(to) = side.module(file.file).filter(|m| members.contains(m)) else {
-            continue;
-        };
+    for (to, file) in files() {
         work.draw(1 + file.items.len() as u64)?;
-        for (row, _) in (0..).zip(&file.items) {
-            let item = RowRef {
-                file: file.file,
-                row,
-            };
+        for (item, _) in indexed(file.file, &file.items) {
             let Some((users, counts)) = uses.users(item) else {
                 continue;
             };

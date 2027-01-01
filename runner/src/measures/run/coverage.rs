@@ -55,8 +55,10 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if matches!(row.id.0, "constraint-coverage" | "queries-off-schema")
-                        && let Ok(bases) = &self.parts.reading.sources.change.bases
+                    if matches!(
+                        row.id.0,
+                        "constraint-coverage" | "queries-off-schema" | "old-release-new-schema"
+                    ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {
                         own.comparison_coverage(row, Ok(bases.len()))

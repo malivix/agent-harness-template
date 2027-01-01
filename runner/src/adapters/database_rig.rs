@@ -1,4 +1,5 @@
 //! Read completed test database reports. The runner never opens the database.
+mod compatibility;
 mod constraints;
 mod queries;
 pub(crate) use queries::Preparation;
@@ -31,6 +32,7 @@ impl Adapter for Database {
             read,
             |row| match row {
                 "queries-off-schema" => "run.prepared.json",
+                "old-release-new-schema" => "run.compatibility.json",
                 _ => "run.constraints.json",
             },
         ))
@@ -51,6 +53,38 @@ fn read(
     match row {
         "constraint-coverage" => constraints::read(&text, item, tree, bases),
         "queries-off-schema" => queries::read(&text, item, tree, bases),
+        "old-release-new-schema" => compatibility::read(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
+}
+
+fn validate(
+    format: u32,
+    producer: &str,
+    version: &str,
+    head: &str,
+    tree: &str,
+) -> Result<(), Reason> {
+    if format != 1
+        || !records::label(producer)
+        || version.trim().is_empty()
+        || version.len() > 128
+        || version.chars().any(char::is_control)
+    {
+        return Err(Reason::UnknownForm);
+    }
+    if tree.is_empty() || head != tree {
+        return Err(Reason::OtherTree);
+    }
+    Ok(())
+}
+
+fn check_bases(count: usize, bases: &[String]) -> Result<(), Reason> {
+    if bases.is_empty() || bases.len() != count {
+        return Err(Reason::NoBaseReport);
+    }
+    if bases.len() > 4 {
+        return Err(Reason::TooManyBases);
+    }
+    Ok(())
 }

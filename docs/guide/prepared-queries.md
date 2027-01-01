@@ -69,3 +69,40 @@ Without a usable report, the runner can compare simple
 PostgreSQL migration history. This partial check skips scripts
 that may create their own tables. A name match cannot prove that
 the database accepts the query.
+
+## Can the previous release still run?
+
+During a rollout an older caller may still read the original column.
+The updated query can work while the old one fails. To check for this,
+prepare the old queries twice on the same populated test database.
+
+```python
+from record_queries import Query, compatibility
+
+
+def previous(db, revision):
+    db.execute("CREATE TABLE orders (qty INTEGER)")
+    db.execute("INSERT INTO orders VALUES (3)")
+    db.commit()
+    return {"quantity": Query("src/orders.py", 8, "SELECT qty FROM orders")}
+
+
+def migrate(db, old, new):
+    db.execute("ALTER TABLE orders RENAME COLUMN qty TO amount")
+```
+
+In the trusted test call `compatibility(head, bases, previous, migrate)`
+and write its return value as JSON to `out/orders.compatibility.json`.
+Include that file in the list of reports for the same adapter. For each
+merge base, build its schema and seed representative synthetic data.
+Apply only the migrations from that base to the change. Finish each
+transaction in the callback. Both sides need populated tables.
+
+Here the old query works before the rename and breaks afterward.
+Adding a nullable column instead would keep it working. The
+`old-release-new-schema` row identifies the old caller. When there
+are several bases its name includes the old revision. See
+`test_runs.compatibility` for the working, broken and unresolved
+counts across all upgrades. An already broken query or an unreadable
+statement stays unresolved. This tests query preparation. It cannot
+prove that a migration preserved the meaning of the stored data.

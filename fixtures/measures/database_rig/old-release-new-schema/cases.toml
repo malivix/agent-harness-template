@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.sql:2 previous_caller = 1"]
+[any.fault.files]
+'run.compatibility.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":"0000000000000000000000000000000000000000","trials":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"seeded_rows":1,"migrated_rows":1,"count":1,"queries":[{"name":"previous_caller","path":"orders.sql","line":2,"before":"fits","after":"invalid"}]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.compatibility.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":"0000000000000000000000000000000000000000","trials":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"seeded_rows":1,"migrated_rows":1,"count":1,"queries":[{"name":"previous_caller","path":"orders.sql","line":2,"before":"fits","after":"fits"}]}]}'''
+
+[any.beyond]
+found = ["orders.sql:2 previous_amount = 1"]
+[any.beyond.files]
+'run.compatibility.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":"0000000000000000000000000000000000000000","trials":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"seeded_rows":1,"migrated_rows":1,"count":1,"queries":[{"name":"previous_amount","path":"orders.sql","line":2,"before":"fits","after":"wrong_type"}]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.compatibility.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":"0000000000000000000000000000000000000000","trials":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"seeded_rows":1,"migrated_rows":1,"count":1,"queries":[{"name":"previous_amount","path":"orders.sql","line":2,"before":"fits","after":"fits"}]}]}'''

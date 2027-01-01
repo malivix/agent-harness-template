@@ -1,0 +1,1 @@
+- old-caller-compatibility: **Proposed.** Use a separate populated test database for each merge base and keep the old caller fixed while applying the migration. Report a newly broken query only if it prepared successfully before the upgrade and failed afterward. Leave failed controls, incomplete runs and empty stores unresolved.

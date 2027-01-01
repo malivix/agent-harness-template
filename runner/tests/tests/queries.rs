@@ -1,12 +1,11 @@
 use super::{GATES, commit, git, profile_of, project, write};
 use serde_json::{Value, json};
 
-#[test]
-fn a_migration_can_break_one_query_while_another_remains_unread() {
+fn configured(input: &str) -> (super::Scratch, String, String) {
     let root = project();
     let gates = GATES
         .replace("tool_reports", "database_rig")
-        .replace("lint.sarif", "run.prepared.json");
+        .replace("lint.sarif", input);
     write(&root, "harness/gates.toml", &gates);
     write(
         &root,
@@ -24,6 +23,25 @@ fn a_migration_can_break_one_query_while_another_remains_unread() {
             "refs/remotes/origin/main",
         ],
     );
+    (root, head, base)
+}
+
+fn read_row(root: &std::path::Path, input: &str, row: &str, data: &Value) -> Value {
+    write(root, &format!("in/{input}"), &data.to_string());
+    let (file, log) = profile_of(root, &["fast", "--ci", "--rerun"]);
+    let profile: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    profile["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["row"] == row)
+        .expect(&log)
+        .clone()
+}
+
+#[test]
+fn a_migration_can_break_one_query_while_another_remains_unread() {
+    let (root, head, base) = configured("run.prepared.json");
     let snapshot = |revision: &str, first: &str, second: &str| {
         json!({
             "revision":revision,"complete":true,"migrated":true,"count":2,"queries":[
@@ -33,18 +51,7 @@ fn a_migration_can_break_one_query_while_another_remains_unread() {
     };
     let mut report = json!({"format":1,"complete":true,"producer":"sqlite","version":"3.46.1",
         "head":snapshot(&head,"invalid","unknown"),"bases":[snapshot(&base,"fits","fits")]});
-    let run = |data: &Value| {
-        write(&root, "in/run.prepared.json", &data.to_string());
-        let (file, log) = profile_of(&root, &["fast", "--ci", "--rerun"]);
-        let profile: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-        profile["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["row"] == "queries-off-schema")
-            .expect(&log)
-            .clone()
-    };
+    let run = |data: &Value| read_row(&root, "run.prepared.json", "queries-off-schema", data);
     let row = run(&report);
     assert_eq!(row["found"][0]["item"], "quantity", "{row}");
     assert_eq!(row["found"][0]["new"], "yes", "{row}");
@@ -61,5 +68,26 @@ fn a_migration_can_break_one_query_while_another_remains_unread() {
     report["head"] = snapshot(&head, "fits", "fits");
     assert_eq!(run(&report)["outcome"], "clear");
     report["head"]["migrated"] = json!(false);
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
+fn only_a_previously_working_query_can_demonstrate_a_broken_upgrade() {
+    let file = "run.compatibility.json";
+    let (root, head, base) = configured(file);
+    let run = |data: &Value| read_row(&root, file, "old-release-new-schema", data);
+    let mut report = json!({"format":1,"complete":true,"producer":"sqlite","version":"3.46.1",
+        "head":head,"trials":[{"revision":base,"complete":true,"migrated":true,
+        "seeded_rows":10,"migrated_rows":10,"count":1,"queries":[
+        {"name":"old_quantity","path":"orders.sql","line":1,"before":"fits","after":"invalid"}]}]});
+    let broken = run(&report);
+    assert_eq!(broken["found"][0]["new"], "yes", "{broken}");
+    assert_eq!(broken["test_runs"]["compatibility"]["broken"], 1);
+    report["trials"][0]["queries"][0]["before"] = json!("invalid");
+    assert_eq!(run(&report)["outcome"], "unknown");
+    report["trials"][0]["queries"][0]["before"] = json!("fits");
+    report["trials"][0]["queries"][0]["after"] = json!("fits");
+    assert_eq!(run(&report)["outcome"], "clear");
+    report["trials"][0]["seeded_rows"] = json!(0);
     assert_eq!(run(&report)["outcome"], "unknown");
 }

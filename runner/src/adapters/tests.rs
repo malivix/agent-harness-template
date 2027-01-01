@@ -180,6 +180,15 @@ fn recorded_go_test_results_have_their_own_input() {
 }
 
 #[test]
+fn old_release_tests_need_a_populated_upgrade_report() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "old-release-new-schema";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.compatibility.json"));
+    assert!(!super::can_read(row, "run.prepared.json"));
+}
+
+#[test]
 fn prepared_queries_do_not_share_the_constraint_inventory() {
     let catalog = crate::measures::Catalog::load().unwrap();
     let row = "queries-off-schema";

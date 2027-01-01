@@ -99,17 +99,15 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let report: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    if report.format != 1
-        || !records::valid_target(&report.producer, &report.path)
-        || report.path.len() > 4096
-        || report.version.trim().is_empty()
-        || report.version.len() > 128
-        || report.version.chars().any(char::is_control)
-    {
+    super::validate(
+        report.format,
+        &report.producer,
+        &report.version,
+        &report.head.revision,
+        tree,
+    )?;
+    if !records::valid_target(&report.producer, &report.path) || report.path.len() > 4096 {
         return Err(Reason::UnknownForm);
-    }
-    if tree.is_empty() || report.head.revision != tree {
-        return Err(Reason::OtherTree);
     }
     if !report.complete {
         return Err(Reason::ReportCut);

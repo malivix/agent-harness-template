@@ -8,6 +8,7 @@ mod queries;
 
 const NAME: UnitName = UnitName("database_rig");
 const CONSTRAINTS: MeasureId = MeasureId("constraint-coverage");
+const COMPATIBILITY: MeasureId = MeasureId("old-release-new-schema");
 
 pub(super) const UNIT: Database = Database;
 #[derive(Debug)]
@@ -19,28 +20,31 @@ impl Unit for Database {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, CONSTRAINTS | queries::ROW)
+        matches!(row, CONSTRAINTS | COMPATIBILITY | queries::ROW)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[queries::ROW], |rows| queries::answer(view, rows));
-        out.answer_due(&[CONSTRAINTS], |rows| constraints(view, rows));
+        for row in [CONSTRAINTS, COMPATIBILITY] {
+            out.answer_due(&[row], |rows| pairs(view, rows, row));
+        }
         Ok(())
     }
 }
 
-fn constraints(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let Some(report) = tool_reports::for_grouping(view, out, CONSTRAINTS, NAME.0)? else {
+fn pairs(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
+    let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {
         return Ok(());
     };
-    // The reader excludes a rule found at any base before emitting a pair.
+    // A finding needs either a new rule absent from every base or a
+    // previously working caller paired with its own migrated test store.
     // Only a single base also has a scalar value in the adapter protocol.
     let bases = view.sources().change.bases.as_ref().map_or(0, Vec::len);
     if bases > 4 {
         return Err(Reason::TooManyBases);
     }
     let (mut total, mut covered, mut unresolved) = (0, 0, 0);
-    for fact in report.facts_of(CONSTRAINTS.0) {
+    for fact in report.facts_of(row.0) {
         let place = tool_reports::place_of(fact);
         total += 1;
         if bases <= 1 && fact.base != Some(0.0) {
@@ -49,33 +53,48 @@ fn constraints(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         match (fact.unit.as_deref(), fact.value) {
             (None, 1.0) => {
                 let mut finding =
-                    Finding::new(place, "the new constraint accepted the invalid example");
+                    Finding::new(place, fact.text.as_deref().ok_or(Reason::ReportCut)?);
                 finding.at_base = vec![BaseMatch::NotThere; bases.max(1)];
-                out.finding(CONSTRAINTS, finding);
+                out.finding(row, finding);
             }
             (None, 0.0) => covered += 1,
             (Some("unresolved"), 0.0) => {
                 unresolved += 1;
-                out.unknown(CONSTRAINTS, place.gap(Reason::InconclusiveConstraint));
+                let reason = if row == CONSTRAINTS {
+                    Reason::InconclusiveConstraint
+                } else {
+                    Reason::QueryNotChecked
+                };
+                out.unknown(row, place.gap(reason));
             }
             _ => return Err(Reason::UnknownForm),
         }
     }
-    if report
-        .done
-        .get(CONSTRAINTS.0)
-        .is_some_and(|done| !done.is_empty())
-        && report.left_out_of(CONSTRAINTS.0).next().is_none()
+    if report.done.get(row.0).is_some_and(|done| !done.is_empty())
+        && report.left_out_of(row.0).next().is_none()
     {
-        out.completed_test(
-            CONSTRAINTS,
-            "constraints",
-            BTreeMap::from([
-                ("new", total),
-                ("covered", covered),
-                ("unresolved", unresolved),
-            ]),
-        );
+        if row == CONSTRAINTS {
+            out.completed_test(
+                row,
+                "constraints",
+                BTreeMap::from([
+                    ("new", total),
+                    ("covered", covered),
+                    ("unresolved", unresolved),
+                ]),
+            );
+        } else {
+            out.completed_test(
+                row,
+                "compatibility",
+                BTreeMap::from([
+                    ("total", total),
+                    ("working", covered),
+                    ("broken", total - covered - unresolved),
+                    ("unresolved", unresolved),
+                ]),
+            );
+        }
     }
     Ok(())
 }

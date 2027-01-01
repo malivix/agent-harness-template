@@ -73,26 +73,17 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let report: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    if report.format != 1
-        || !records::label(&report.producer)
-        || report.version.trim().is_empty()
-        || report.version.len() > 128
-        || report.version.chars().any(char::is_control)
-    {
-        return Err(Reason::UnknownForm);
-    }
     if !report.complete {
         return Err(Reason::ReportCut);
     }
-    if tree.is_empty() || report.head.revision != tree {
-        return Err(Reason::OtherTree);
-    }
-    if bases.is_empty() || bases.len() != report.bases.len() {
-        return Err(Reason::NoBaseReport);
-    }
-    if bases.len() > 4 {
-        return Err(Reason::TooManyBases);
-    }
+    super::validate(
+        report.format,
+        &report.producer,
+        &report.version,
+        &report.head.revision,
+        tree,
+    )?;
+    super::check_bases(report.bases.len(), bases)?;
     report.head.inventory()?;
     let mut previous = BTreeMap::new();
     for snapshot in &report.bases {

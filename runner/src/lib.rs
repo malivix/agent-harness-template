@@ -24,6 +24,7 @@ pub mod github;
 pub mod hash;
 mod jj;
 pub mod language;
+mod launch;
 pub mod ledger;
 pub mod markdown;
 pub mod measures;

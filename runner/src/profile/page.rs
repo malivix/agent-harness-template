@@ -46,6 +46,30 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     all.extend(unknown(rows, results.unread));
     all.extend(areas(rows, catalog));
     all.extend(not_set_up(rows, catalog));
+    for (row, judged) in rows {
+        if row.id.0 == "bounded-proof" {
+            if judged.test_runs.is_empty() {
+                continue;
+            }
+            // Keep the numbers heading and room for the omission notices.
+            let most = MOST.saturating_sub(
+                all.len() + heading("Loop bounds").len() + heading("Numbers").len() + 9,
+            );
+            all.extend(heading("Loop bounds"));
+            for (name, counts) in judged.test_runs.iter().take(most) {
+                for (state, k) in counts {
+                    let result = match *state {
+                        "incomplete" => "loop unfinished",
+                        "completed" => "check completed",
+                        "refuted" => "assertion failed",
+                        _ => continue,
+                    };
+                    all.push(format!("- {} at bound {k}, {result}", escaped(name)));
+                }
+            }
+            all.extend(left_out(judged.test_runs.len(), most));
+        }
+    }
     let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
     all

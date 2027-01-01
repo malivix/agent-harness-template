@@ -217,12 +217,13 @@ pub(super) fn unreadable<E>(_error: E) -> Reason {
 }
 
 fn start(command: &mut Command) -> Result<Child, Reason> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(unreadable)
+    crate::launch::spawn(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()),
+    )
+    .map_err(unreadable)
 }
 
 fn answer(child: Child) -> Result<Vec<u8>, Reason> {

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 pieces/left = 1"]
+[any.fault.files]
+'run.events.json' = '''{"format":1,"name":"pieces","path":"pieces.rs","line":4,"language":"rust","rule":["start","work","close"],"streams":["left"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":4,"events":[[1,"left","start"],[2,"left","work"],[3,"left","close"],[4,"left","work"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":3,"events":[[1,"left","start"],[2,"left","work"],[3,"left","close"]]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.events.json' = '''{"format":1,"name":"pieces","path":"pieces.rs","line":4,"language":"rust","rule":["start","work","close"],"streams":["left"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":4,"events":[[1,"left","start"],[2,"left","work"],[3,"left","work"],[4,"left","close"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":3,"events":[[1,"left","start"],[2,"left","work"],[3,"left","close"]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 pieces/left = 1"]
+[any.beyond.files]
+'run.events.json' = '''{"format":1,"name":"pieces","path":"pieces.rs","line":4,"language":"rust","rule":["start","work","close"],"streams":["left"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":3,"events":[[1,"left","start"],[2,"left","close"],[3,"left","close"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":3,"events":[[1,"left","start"],[2,"left","work"],[3,"left","close"]]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.events.json' = '''{"format":1,"name":"pieces","path":"pieces.rs","line":4,"language":"rust","rule":["start","work","close"],"streams":["left"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"events":[[1,"left","start"],[2,"left","close"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":3,"events":[[1,"left","start"],[2,"left","work"],[3,"left","close"]]}]}'''

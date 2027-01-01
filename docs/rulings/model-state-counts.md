@@ -1,0 +1,1 @@
+- model-state-counts: **Proposed.** Read the final TLC state totals once. Show generated states, distinct states, states still queued and the estimate d × (g − d) / 2^64. Only the queue and the estimate carry marks. Leave a clipped or inconsistent report open. Never use a nonempty queue to infer that an action is dead.

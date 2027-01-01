@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 1"]
+[any.fault.files]
+'run.orders.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"revision":"0000000000000000000000000000000000000000","tool":"loom","version":"0.7.3","preemptions":2,"completed":true,"cutoff":false,"schedules":2,"checks":[[1,true],[2,false]]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.orders.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"revision":"0000000000000000000000000000000000000000","tool":"loom","version":"0.7.3","preemptions":2,"completed":true,"cutoff":false,"schedules":2,"checks":[[1,true],[2,true]]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 1"]
+[any.beyond.files]
+'run.orders.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"revision":"0000000000000000000000000000000000000000","tool":"loom","version":"0.7.3","preemptions":1,"completed":true,"cutoff":false,"schedules":2,"checks":[[1,true],[2,true]]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.orders.json' = '''{"format":1,"name":"batch","path":"pieces.rs","line":4,"revision":"0000000000000000000000000000000000000000","tool":"loom","version":"0.7.3","preemptions":2,"completed":true,"cutoff":false,"schedules":2,"checks":[[1,true],[2,true]]}'''

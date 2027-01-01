@@ -94,10 +94,10 @@ pub(crate) fn watch(
     leader
         .stderr(into.try_clone().map_err(failed)?)
         .stdout(into);
-    let mut leader = leader.spawn().map_err(failed)?;
+    let mut leader = crate::launch::spawn(&mut leader).map_err(failed)?;
     let mut guard = shell(GUARD);
     guard.arg(leader.id().to_string()).arg(folder);
-    let guard = guard.stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let guard = crate::launch::spawn(guard.stdout(Stdio::null()).stderr(Stdio::null()));
     let Ok(mut guard) = guard else {
         // Nothing runs yet: the leader waits for its word.
         drop(leader.stdin.take());

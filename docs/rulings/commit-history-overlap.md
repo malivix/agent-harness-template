@@ -1,0 +1,1 @@
+Proposed. When the measures step needs commit history, use the final token count to set its work limit and read the named commits alongside the last checkout check. Publish the reading only after both finish.

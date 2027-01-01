@@ -1,0 +1,1 @@
+- runtime-events: **Proposed.** Compare complete event records under one declared start, work and close rule, separately for each test stream. A broken prefix remains broken. A missing close on an otherwise valid stream leaves the result open.

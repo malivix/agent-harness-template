@@ -223,12 +223,12 @@ impl Tree {
         }
         let mut git = self.git();
         git.args(["checkout-index", "--force", "--quiet", "-z", "--stdin"]);
-        let mut git = git
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(failed)?;
+        let mut git = crate::launch::spawn(
+            git.stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null()),
+        )
+        .map_err(failed)?;
         let mut names = Vec::new();
         for path in paths {
             names.extend_from_slice(path.as_os_str().as_encoded_bytes());
@@ -251,7 +251,7 @@ fn side([base, head]: &[String; 2], side: Side) -> &str {
 }
 
 fn text_of(git: &mut Command) -> Result<String, Reason> {
-    let output = git.output().map_err(|_error| Reason::ToolFailed)?;
+    let output = crate::launch::output(git).map_err(|_error| Reason::ToolFailed)?;
     if !output.status.success() {
         return Err(Reason::ToolFailed);
     }

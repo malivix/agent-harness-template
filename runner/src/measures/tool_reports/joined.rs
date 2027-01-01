@@ -56,7 +56,7 @@ pub(in super::super) fn whole_number(value: f64) -> Option<u64> {
 }
 
 /// Where a fact stands.
-fn place_of(fact: &EvidenceFact) -> Place {
+pub(in super::super) fn place_of(fact: &EvidenceFact) -> Place {
     let line = fact.line.filter(|line| *line > 0);
     let place = Place {
         path: fact.path.as_deref().map(|path| Arc::from(Path::new(path))),
@@ -165,4 +165,18 @@ fn share(part: f64, whole: f64) -> Option<Value> {
         whole: whole_number(whole)?,
     };
     amount.is_defined().then(|| Value::exact(amount))
+}
+
+/// Reserve a pass over all the records before grouping them by test.
+pub(in super::super) fn for_grouping<'a>(
+    view: &View<'a>,
+    answers: &mut Answers<'_>,
+    row: MeasureId,
+    adapter: &str,
+) -> Result<Option<&'a Evidence>, Reason> {
+    let report = evidence(view, answers, row, adapter);
+    if let Some(data) = report {
+        view.work().draw(data.facts.len() as u64)?;
+    }
+    Ok(report)
 }

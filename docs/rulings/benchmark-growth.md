@@ -1,0 +1,1 @@
+- benchmark-growth: **Proposed.** Compare growth only when all three warmed trials agree at each size. The exponent describes the last two sizes of the observed range.

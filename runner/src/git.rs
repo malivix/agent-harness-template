@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::exit::HarnessError;
+use crate::launch;
 
 pub(crate) mod blobs;
 pub(crate) use blobs::ObjectId;
@@ -17,6 +18,7 @@ pub use commit::Commit;
 
 mod files_tree;
 mod ignore_rule;
+
 pub mod partial;
 pub(crate) mod reader;
 pub(crate) mod staged;
@@ -176,7 +178,7 @@ fn run_hookless_ok(root: &Path, args: &[&str]) -> Result<String, HarnessError> {
 }
 
 fn git_output(command: &mut Command) -> Result<Output, HarnessError> {
-    command.output().map_err(|error| start_error(&error))
+    launch::output(command).map_err(|error| start_error(&error))
 }
 
 /// Describe a Git process that could not start.
@@ -197,7 +199,7 @@ impl Started {
         let mut git = command(root, Index::Drop);
         git.args(args);
         // The thread empties the pipe, so that Git ends also when nobody asks.
-        let answer = std::thread::Builder::new().spawn(move || git.output());
+        let answer = std::thread::Builder::new().spawn(move || launch::output(&mut git));
         Ok(Self {
             root: root.to_owned(),
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
@@ -269,13 +271,9 @@ pub(crate) fn resolve_all<const N: usize>(
         return Ok(revs.map(|_| ids.next().flatten()));
     }
     let specs = specs.map(|spec| spec + "\n");
-    let mut child = command(root, Index::Drop)
-        .args(["cat-file", "--batch-check=%(objectname)"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|error| start_error(&error))?;
+    let mut child =
+        launch::batch(command(root, Index::Drop).args(["cat-file", "--batch-check=%(objectname)"]))
+            .map_err(|error| start_error(&error))?;
     if let Some(mut input) = child.stdin.take() {
         // Git reads nothing outside a repository. Its empty answer then tells.
         let _closed = input.write_all(specs.concat().as_bytes()).is_err();
@@ -538,7 +536,7 @@ pub fn branch_commit(root: &Path, default_branch: &str) -> Result<Option<String>
 /// Returns [`HarnessError::Environment`] when git cannot run.
 pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
     let mut list = command(root, Index::Drop);
-    let output = match list.args(["ls-files", "--stage", "-z"]).output() {
+    let output = match launch::output(list.args(["ls-files", "--stage", "-z"])) {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(start_error(&error)),

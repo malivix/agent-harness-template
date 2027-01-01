@@ -104,6 +104,9 @@ flowchart LR
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
 | [Count paths through a changed function](paths.md) | `harness verify measures` shows how branches and loops affect the count. |
+| [Check a proof](proofs.md) | Count proof lines, check assumptions and see which questions a proof run left open. |
+| [Review events from a test](test-events.md) | Find missing steps and compare how workers shared the work. |
+| [Compare benchmarks](benchmarks.md) | Check time, work, memory and accuracy under matching conditions. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
@@ -215,7 +218,7 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.12.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source checks. For [recorded paths](paths.md#which-paths-did-the-tests-miss), set up the trusted recorder and run `harness verify record read-paths measures`.
+For 0.13.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source counts. For [proofs](proofs.md), [test events](test-events.md) and [benchmarks](benchmarks.md), run the trusted recorder, the report step and `measures` together. The runner reads the reports without installing or starting the tools that produced them.
 
 If you are upgrading from before 0.10.0, rename any existing project step called `fetch-lists`. The runner reserves that name for the local import.
 

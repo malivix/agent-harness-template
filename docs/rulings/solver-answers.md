@@ -1,0 +1,1 @@
+- solver-answers: **Proposed.** Compare complete Z3 query lists with the same declared identifiers and settings at head and one merge base. Count both satisfiable and unsatisfiable as answered. Only an explicit timeout or unknown answer enters the numerator. A missing or repeated question leaves the comparison open.

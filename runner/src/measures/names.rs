@@ -4,6 +4,7 @@ mod claims;
 mod definitions;
 mod documents;
 mod interface;
+pub(super) use interface::by_commit as announced_break;
 mod mentions;
 mod migration;
 mod reach;

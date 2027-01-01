@@ -109,3 +109,10 @@ level = "medium"
 experiment = "X17"
 shown = "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
 date = "2027-01-01"
+
+# Only the recorded start, work and close rule. See docs/guide/test-events.md.
+[runtime-monitor]
+level = "medium"
+experiment = "X17"
+shown = "Per language and system, 5 of 5 faults found in all 5 runs, 0 of 20 controls flagged in any run"
+date = "2027-01-01"

@@ -93,6 +93,22 @@ pub enum Reason {
     NotRecorded,
     /// Training and evaluation samples have not been compared for duplicate rows.
     NoSamples,
+    /// The prover stopped before the loop finished.
+    IncompleteLoop,
+    /// All planned edits were equivalent.
+    EquivalentEdits,
+    /// There was no usable edit and at least one failed to compile.
+    InvalidEdit,
+    /// A stream still has an outstanding event.
+    PendingEvent,
+    /// A timing bucket includes values on both sides of the limit.
+    SplitBucket,
+    /// A shared host cannot supply the dedicated reading.
+    SharedHost,
+    /// A benchmark needs repeatable work at each size.
+    VariableWork,
+    /// Which revision ran first changed the timing decision.
+    OrderBias,
 }
 
 impl Reason {
@@ -163,6 +179,14 @@ impl Reason {
             Self::NoBuildStep => "no step only builds",
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
+            Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::OrderBias => "the timing decision depends on which revision ran first",
+            Self::VariableWork => "work counts varied between repetitions",
+            Self::SharedHost => "the comparison needs a dedicated machine",
+            Self::SplitBucket => "a duration bucket crosses the declared limit",
+            Self::PendingEvent => "a stream did not reach its closing event",
+            Self::InvalidEdit => "no usable edit remained after a build failure",
+            Self::IncompleteLoop => "the loop did not finish within the checked bound",
         }
     }
 }

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch/start = 1"]
+[any.fault.files]
+'run.handoffs.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","complete":true,"blocks":["start","middle","end"],"visits":[[1,"a","table","start"],[2,"a","table","middle"],[3,"b","table","end"]],"count":3}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.handoffs.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","complete":true,"blocks":["start","middle","end"],"visits":[[1,"a","table","start"],[2,"b","table","middle"],[3,"a","table","end"]],"count":3}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch/start = 1"]
+[any.beyond.files]
+'run.handoffs.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","complete":true,"blocks":["start","middle","end"],"visits":[[1,"a","table","start"],[2,"a","table","middle"],[3,"b","table","end"]],"count":3}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.handoffs.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","complete":true,"blocks":["start","middle","end"],"visits":[[1,"a","table","start"],[2,"a","table","middle"],[3,"a","table","end"]],"count":3}'''

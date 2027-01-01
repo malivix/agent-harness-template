@@ -1,0 +1,1 @@
+- benchmark-paired-times: **Proposed.** Use 4,096 paired resamples of log ratios with seed 2027010113 and the central 95% interval. Keep the result open when reversing the order gives opposite decisions.

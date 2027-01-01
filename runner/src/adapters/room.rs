@@ -140,7 +140,8 @@ impl Room {
         fill(&mut command)
             .current_dir(&self.folder)
             .stdin(Stdio::null());
-        let output = command.output().map_err(|error| git::start_error(&error))?;
+        let output =
+            crate::launch::output(&mut command).map_err(|error| git::start_error(&error))?;
         if output.status.success() {
             return Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned());
         }

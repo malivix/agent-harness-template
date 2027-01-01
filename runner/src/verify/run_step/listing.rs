@@ -149,7 +149,7 @@ pub(crate) fn capture_output(
         })
     };
     let Some(deadline) = deadline.or_else(supervised) else {
-        return Ok(match command.output() {
+        return Ok(match crate::launch::output(command) {
             Ok(output) => Listing::Output(ProgramOutput {
                 status: output.status.code(),
                 signal: super::signal_of(output.status),
@@ -180,7 +180,7 @@ pub(crate) fn bounded_output(
     }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let group = prepare_group(command, deadline.place);
-    let mut child = match command.spawn() {
+    let mut child = match crate::launch::spawn(command) {
         Ok(child) => child,
         Err(error) => return Ok(Listing::StartError(error)),
     };

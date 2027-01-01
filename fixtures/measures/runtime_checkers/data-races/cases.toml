@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.go:4 batch/left+right = 1"]
+[any.fault.files]
+'run.counters.json' = '''{"format":1,"name":"batch","path":"pieces.go","language":"go","line":4,"tool":"go-test-race","tests":["count"],"functions":["left","right"],"changed":["left"],"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"reported","count":1,"pairs":[["left","right"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"passed","count":0,"pairs":[]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.counters.json' = '''{"format":1,"name":"batch","path":"pieces.go","language":"go","line":4,"tool":"go-test-race","tests":["count"],"functions":["left"],"changed":["left"],"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"passed","count":0,"pairs":[]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"passed","count":0,"pairs":[]}]}'''
+
+[any.beyond]
+found = ["pieces.go:4 batch/left+left = 1"]
+[any.beyond.files]
+'run.counters.json' = '''{"format":1,"name":"batch","path":"pieces.go","language":"go","line":4,"tool":"go-test-race","tests":["count"],"functions":["left"],"changed":["left"],"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"reported","count":1,"pairs":[["left","left"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"passed","count":0,"pairs":[]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.counters.json' = '''{"format":1,"name":"batch","path":"pieces.go","language":"go","line":4,"tool":"go-test-race","tests":["count"],"functions":["left","other","right"],"changed":["left"],"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"reported","count":1,"pairs":[["other","right"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","ran":["count"],"status":"passed","count":0,"pairs":[]}]}'''

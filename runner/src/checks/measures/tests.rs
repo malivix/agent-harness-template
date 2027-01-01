@@ -189,7 +189,7 @@ fn reading_sources_also_gets_the_change_only_when_requested() {
             ..context(&fixture, Some(&cell))
         };
         let project = cell.project(when).unwrap();
-        let shared = read_with_change(&ctx, &cell, project, when).unwrap();
+        let shared = read_with_change(&ctx, &cell, project, when, || cell.for_run(when)).unwrap();
         assert!(std::ptr::eq(shared, cell.for_run(when).unwrap()));
         assert_eq!(cell.change().is_some(), expected);
     }
@@ -214,7 +214,7 @@ fn reading_sources_also_gets_the_change_only_when_requested() {
     };
     let project = cell.project(when).unwrap();
     assert!(!is_due(project.catalog.find(FIXES).unwrap(), when));
-    read_with_change(&ctx, &cell, project, when).unwrap();
+    read_with_change(&ctx, &cell, project, when, || cell.for_run(when)).unwrap();
     assert!(cell.change().is_none());
 }
 

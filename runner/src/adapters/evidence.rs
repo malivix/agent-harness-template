@@ -177,7 +177,9 @@ impl Evidence {
                 Ok(_) => BaseCoverage::Unknown(Reason::TooManyBases),
                 Err(why) => BaseCoverage::Unknown(why),
             }
-        } else if row == "scorecard"
+        // Handoff totals describe this test alone. Their trend has no
+        // calibrated step and makes no claim about the merge base.
+        } else if matches!(row, "scorecard" | "sync-pair-coverage")
             || matches!(
                 limit,
                 LimitKind::Fixed | LimitKind::Declared | LimitKind::Each

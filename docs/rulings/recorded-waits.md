@@ -1,0 +1,1 @@
+- recorded-waits: **Proposed.** Compare total wait divided by available worker time for the same lock and workload on a dedicated host. Reject incomplete or impossible readings.

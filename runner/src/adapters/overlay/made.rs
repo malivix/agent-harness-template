@@ -38,7 +38,7 @@ pub(super) fn change(
         .repository(&project)
         .map_err(|_error| Reason::ToolFailed)?;
     let git = |words: &[&str]| {
-        let output = partial::offline(&project).args(words).output();
+        let output = crate::launch::output(partial::offline(&project).args(words));
         let is_done = output.map_err(failed)?.status.success();
         is_done.then_some(()).ok_or(Reason::ToolFailed)
     };

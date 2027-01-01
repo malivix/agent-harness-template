@@ -6,7 +6,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::{Index, command, is_object_id};
@@ -103,13 +103,9 @@ fn ask(root: &Path, names: &[String], what: &str) -> Option<Vec<Answer>> {
 
 impl Process {
     fn start(root: &Path) -> Option<Self> {
-        let mut child = command(root, Index::Drop)
-            .args(["cat-file", "--batch-command"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
+        let mut child =
+            crate::launch::batch(command(root, Index::Drop).args(["cat-file", "--batch-command"]))
+                .ok()?;
         let (input, output) = (child.stdin.take()?, child.stdout.take()?);
         Some(Self {
             child,

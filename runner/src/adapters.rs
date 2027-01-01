@@ -14,6 +14,7 @@ mod old_reports;
 mod placed_probe;
 mod probe;
 mod project_root;
+mod records;
 mod request;
 mod request_probe;
 mod room;
@@ -39,6 +40,7 @@ pub(crate) use outside_lists::{
     criticality_stamp, fetch_lists, release_day,
 };
 pub(crate) mod overlay;
+mod proof_files;
 mod runtime_checkers;
 mod service_rig;
 mod test_reports;
@@ -78,6 +80,7 @@ pub const ADAPTERS: &[&dyn Adapter] = &[
     &operations::ADAPTER,
     &outside_lists::ADAPTER,
     &overlay::ADAPTER,
+    &proof_files::ADAPTER,
     &runtime_checkers::ADAPTER,
     &service_rig::ADAPTER,
     &test_reports::ADAPTER,

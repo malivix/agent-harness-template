@@ -147,7 +147,9 @@ fn tree_of(root: &Path, scratch: &Path) -> Option<String> {
 
 /// What the command prints, or `None` when it fails.
 fn line_of(git: &mut std::process::Command) -> Option<String> {
-    let output = git.output().ok().filter(|output| output.status.success())?;
+    let output = crate::launch::output(git)
+        .ok()
+        .filter(|output| output.status.success())?;
     Some(String::from_utf8(output.stdout).ok()?.trim_end().to_owned())
 }
 

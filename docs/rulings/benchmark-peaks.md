@@ -1,0 +1,1 @@
+- benchmark-peaks: **Proposed.** Compare the median of three child peaks with a declared byte limit. Without a declaration, report an increase only when every new peak exceeds every previous peak.

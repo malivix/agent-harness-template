@@ -46,7 +46,7 @@ fn declares(message: &str) -> bool {
     found
 }
 
-pub(super) fn by_commit(view: &View<'_>) -> Result<bool, Reason> {
+pub(in crate::measures) fn by_commit(view: &View<'_>) -> Result<bool, Reason> {
     for commit in &view.change()?.commits {
         view.work().draw(1 + commit.message.len() as u64)?;
         if declares(&commit.message) {

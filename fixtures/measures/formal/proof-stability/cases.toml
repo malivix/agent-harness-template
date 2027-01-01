@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces = 3 of 4 (75 %)"]
+[any.fault.files]
+'run.repeats.json' = '''{"format":1,"name":"pieces","language":"rust","tool":"kani","version":"0.69.0","settings":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ids":["case_0","case_1","case_2","case_3"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"results":[{"id":"case_0","status":"passed"},{"id":"case_1","status":"passed"},{"id":"case_2","status":"passed"},{"id":"case_3","status":"failed"}]},"bases":[]}'''
+
+[any.lookalike]
+found = ["pieces = 4 of 4 (100 %)"]
+[any.lookalike.files]
+'run.repeats.json' = '''{"format":1,"name":"pieces","language":"rust","tool":"kani","version":"0.69.0","settings":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ids":["case_0","case_1","case_2","case_3"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"results":[{"id":"case_0","status":"passed"},{"id":"case_1","status":"passed"},{"id":"case_2","status":"passed"},{"id":"case_3","status":"passed"}]},"bases":[]}'''
+
+[any.beyond]
+found = ["pieces = 19 of 20 (95 %)"]
+[any.beyond.files]
+'run.repeats.json' = '''{"format":1,"name":"pieces","language":"rust","tool":"kani","version":"0.69.0","settings":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ids":["case_0","case_1","case_2","case_3","case_4","case_5","case_6","case_7","case_8","case_9","case_10","case_11","case_12","case_13","case_14","case_15","case_16","case_17","case_18","case_19"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"results":[{"id":"case_0","status":"passed"},{"id":"case_1","status":"passed"},{"id":"case_2","status":"passed"},{"id":"case_3","status":"passed"},{"id":"case_4","status":"passed"},{"id":"case_5","status":"passed"},{"id":"case_6","status":"passed"},{"id":"case_7","status":"passed"},{"id":"case_8","status":"passed"},{"id":"case_9","status":"passed"},{"id":"case_10","status":"passed"},{"id":"case_11","status":"passed"},{"id":"case_12","status":"passed"},{"id":"case_13","status":"passed"},{"id":"case_14","status":"passed"},{"id":"case_15","status":"passed"},{"id":"case_16","status":"passed"},{"id":"case_17","status":"passed"},{"id":"case_18","status":"passed"},{"id":"case_19","status":"failed"}]},"bases":[]}'''
+
+[any.within]
+found = ["pieces = 20 of 20 (100 %)"]
+[any.within.files]
+'run.repeats.json' = '''{"format":1,"name":"pieces","language":"rust","tool":"kani","version":"0.69.0","settings":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ids":["case_0","case_1","case_2","case_3","case_4","case_5","case_6","case_7","case_8","case_9","case_10","case_11","case_12","case_13","case_14","case_15","case_16","case_17","case_18","case_19"],"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"results":[{"id":"case_0","status":"passed"},{"id":"case_1","status":"passed"},{"id":"case_2","status":"passed"},{"id":"case_3","status":"passed"},{"id":"case_4","status":"passed"},{"id":"case_5","status":"passed"},{"id":"case_6","status":"passed"},{"id":"case_7","status":"passed"},{"id":"case_8","status":"passed"},{"id":"case_9","status":"passed"},{"id":"case_10","status":"passed"},{"id":"case_11","status":"passed"},{"id":"case_12","status":"passed"},{"id":"case_13","status":"passed"},{"id":"case_14","status":"passed"},{"id":"case_15","status":"passed"},{"id":"case_16","status":"passed"},{"id":"case_17","status":"passed"},{"id":"case_18","status":"passed"},{"id":"case_19","status":"passed"}]},"bases":[]}'''

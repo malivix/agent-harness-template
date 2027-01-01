@@ -291,3 +291,12 @@ fn a_helper_that_a_new_caller_uses_is_tried_before_and_after_the_change() {
     );
     assert_eq!(old, [pair("tests::old", "tests::old")]);
 }
+
+#[test]
+fn tree_lookup_shares_the_start_path_with_source_readers() {
+    let project = rust("mutants_launch", "fn sample() {}", "");
+    let root = project.root();
+    let before = crate::launch::STARTS.get();
+    assert!(tree_of(root, "HEAD").is_some());
+    assert_eq!(crate::launch::STARTS.get() - before, 1);
+}

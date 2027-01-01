@@ -1,0 +1,1 @@
+- functional-replay: **Proposed.** Count a failed functional assertion only after the trusted project step has reproduced it on a concrete input. Match a single tool result to the declared target and both revisions.

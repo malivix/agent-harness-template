@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 2"]
+[any.fault.files]
+'run.allocations.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,200],[2,200],[3,200]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 1"]
+[any.lookalike.files]
+'run.allocations.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 1.01"]
+[any.beyond.files]
+'run.allocations.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,101],[2,101],[3,101]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 1"]
+[any.within.files]
+'run.allocations.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"workload":"batch","settings":"fixed","tool":"allocation_counter","scope":"thread","warm":true,"operations":100,"unit":"events","samples":[[1,100],[2,100],[3,100]]}]}'''

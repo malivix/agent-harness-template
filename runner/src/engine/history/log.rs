@@ -4,7 +4,7 @@
 //! caller waits with a limit, so a process that hangs cannot stop the run.
 
 use std::io::{BufReader, Write as _};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::time::Instant;
 
@@ -97,12 +97,7 @@ fn run<T: Send>(
 }
 
 fn start(command: &mut Command) -> Result<(Child, ChildStdin, ChildStdout), Reason> {
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(unreadable)?;
+    let mut child = crate::launch::batch(command).map_err(unreadable)?;
     match (child.stdin.take(), child.stdout.take()) {
         (Some(writer), Some(reader)) => Ok((child, writer, reader)),
         _ => Err(Reason::Unreadable),

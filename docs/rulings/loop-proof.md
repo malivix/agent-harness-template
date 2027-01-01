@@ -1,0 +1,1 @@
+- loop-proof: **Proposed.** Keep the requested loop bound next to the result in the profile. An unfinished loop leaves the answer open. Only a separate replay can establish an assertion failure.

@@ -1,0 +1,1 @@
+- proof-repetitions: **Proposed.** Show the passed share of two or more declared Kani variants at the checked revision. Require exactly one completed outcome per variant. Do not mark a trend without a calibrated history.

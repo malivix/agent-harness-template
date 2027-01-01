@@ -9,9 +9,9 @@ level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["python", "rust"]
-facts = ["declared", "evidence"]
+facts = ["evidence"]
 trust = "exact: a counterexample is replayed; closed holds only within the tool's model"
-computes = "Run CrossHair or Kani on declared functions with limits, map output to closed, open or counterexample; exponential in branches."
+computes = "Check CrossHair or Kani output for a declared target at both revisions. Require a recorded concrete replay before counting a counterexample."
 threshold = "counterexample = 0; open is unknown, not pass"
 unknown_when = "nothing declared; tool absent"
 fault = "abs() of the smallest i32 overflows"
@@ -19,7 +19,7 @@ lookalike = "A function whose solver timed out says open, not passed"
 proof = "rig"
 
 [solver-timeout-share]
-name = "Solver share and timeouts in concolic runs"
+name = "Solver questions left unanswered"
 area = "Formal methods"
 claim = "value"
 scope = "evidence"
@@ -29,10 +29,10 @@ run = "ci"
 languages = ["python", "rust"]
 facts = ["evidence"]
 trust = "exact: where printed, else unknown"
-computes = "Count unknown and timeout answers over all queries in the statistics the prover prints; O(log)."
+computes = "Compare the share of timed out and unknown answers in two complete lists of the same solver questions. O(queries)."
 threshold = "worse than at the merge base; mark only"
 unknown_when = "input unread"
-fault = "A nonlinear hash check with 40 % timeouts"
+fault = "Two arithmetic queries time out where one did before"
 lookalike = "A refuted query is an answer, not a timeout"
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
@@ -45,10 +45,10 @@ scope = "evidence"
 level = "strong"
 limit = { kind = "new" }
 run = "ci"
-languages = ["rust", "go"]
-facts = ["declared", "text"]
+languages = ["rust"]
+facts = ["evidence"]
 trust = "exact: within the tool's model and declared bound"
-computes = "Run Kani harnesses with unwinding assertions, map to complete, proven to k, failed or unknown; SAT exponential at worst."
+computes = "Read Kani reports with unwinding checks enabled. Keep the requested bound, incomplete loops and replayed failures separate."
 threshold = "failed = 0; proven to k is printed with k, never as proven"
 unknown_when = "nothing declared; no proof files"
 fault = "Index i+1 on a slice of length n fails with a trace"
@@ -56,7 +56,7 @@ lookalike = "A loop needing 11 steps with k=10 says proven to 10, never proven"
 proof = "rig"
 
 [model-states-explored]
-name = "Explored states and hash collision chance"
+name = "Explored states and work still queued"
 area = "Formal methods"
 claim = "value"
 scope = "evidence"
@@ -64,11 +64,11 @@ level = "weak"
 limit = { kind = "fixed", over = 0.000001 }
 run = "ci"
 languages = ["any"]
-facts = ["formats"]
+facts = ["evidence"]
 trust = "exact: arithmetic; the formula is an estimate"
-computes = "Parse the state counts and queue length of the TLC report, compute d(g-d)/2^64; O(1)."
+computes = "Read the TLC totals for generated states g, distinct states d and queue length. Show d(g-d)/2^64 as a separate estimate. O(report bytes)."
 threshold = "queue empty; chance below 1e-6, else run again with another hash"
-unknown_when = "no model"
+unknown_when = "no matching TLC run, a cut report or inconsistent state totals"
 fault = "A run stopped with a non-empty queue"
 lookalike = "A small complete model with 200 states"
 proof = "smoke"
@@ -83,9 +83,9 @@ level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust"]
-facts = ["text", "formats"]
+facts = ["evidence"]
 trust = "exact: for unreachable preconditions; other vacuity only as far as mutated"
-computes = "For each rule add a cover check of its precondition, or replace a part by false, and rerun the prover; one extra check for each rule."
+computes = "Check a dedicated Kani cover of the premise in two completed runs. Only an explicit unreachable result counts."
 threshold = "0"
 unknown_when = "no proof files; no model"
 fault = "assume(x>5 and x<3) before the assertion"
@@ -93,7 +93,7 @@ lookalike = "A rarely met but possible precondition"
 proof = "rig"
 
 [dead-model-actions]
-name = "Action and named-state coverage of a model"
+name = "Model actions never taken"
 area = "Formal methods"
 claim = "absence"
 scope = "evidence"
@@ -101,11 +101,11 @@ level = "medium"
 limit = { kind = "new" }
 run = "ci"
 languages = ["any"]
-facts = ["formats"]
+facts = ["evidence"]
 trust = "exact: for a finished run; for a cut run unknown"
-computes = "Read action counts of the model checker coverage output, list declared actions with 0; O(actions)."
+computes = "Compare two complete TLC coverage tables with matching declared actions. Report transitions with zero uses, including a comparison with one merge base. O(report bytes)."
 threshold = "dead action = 0"
-unknown_when = "no model"
+unknown_when = "missing or ambiguous model, action, base or coverage table, an outstanding queue or inconsistent totals"
 fault = "Action Timeout with a guard that is never true"
 lookalike = "An action enabled once"
 proof = "rig"
@@ -119,9 +119,9 @@ level = "medium"
 limit = { kind = "each" }
 run = "schedule"
 languages = ["rust"]
-facts = ["text", "evidence"]
-trust = "approximate: equivalent mutants look uncovered"
-computes = "Mutate each statement of a proven function, rerun the proof, list elements whose change breaks no rule; one proof for each mutant."
+facts = ["evidence"]
+trust = "approximate: an edit with the same effect can escape every property"
+computes = "Compare all declared Kani properties before and after each planned edit. List statements where all eligible edits went unnoticed."
 threshold = "uncovered element in a changed proven function: ask"
 unknown_when = "no proof files; tool absent"
 fault = "A sort proof that checks order but not that items are kept"
@@ -132,15 +132,14 @@ proof = "rig"
 name = "Contract weakened"
 area = "Formal methods"
 claim = "presence"
-looks_at = "both"
 scope = "evidence"
 level = "medium"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python"]
-facts = ["text", "base"]
-trust = "exact: within the translated fragment"
-computes = "Translate old and new pre and post of a changed contract to SMT and ask two implications; outside linear arithmetic and booleans the answer is unknown; two solver calls."
+facts = ["change", "evidence"]
+trust = "exact for the supplied predicates, assuming faithful translation and correct negative solver answers"
+computes = "Rebuild two Z3 questions from linear integer conditions and a Boolean flag. Check witnesses for rejected calls and newly allowed results. List announced breaks separately."
 threshold = "weaker = 0 without a stated break"
 unknown_when = "no proof files; no merge base"
 fault = "requires n >= 0 becomes requires n > 0: weaker"
@@ -156,9 +155,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust"]
-facts = ["text", "runs"]
+facts = ["evidence", "runs"]
 trust = "approximate: only r variants"
-computes = "Rerun each proof with r seeds or renamings and print the share that passes; r proofs."
+computes = "Read the complete list of Kani results for declared seeds or renamings and print the share that passed. O(repetitions)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "no proof files"
 fault = "A proof that passes with 3 of 10 seeds"

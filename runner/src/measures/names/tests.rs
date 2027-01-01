@@ -99,6 +99,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "dep-degree",
         "oviedo-data-flow",
         "live-variables-span",
+        "chapin-q",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

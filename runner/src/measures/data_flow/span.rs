@@ -36,11 +36,7 @@ impl Metric for Span {
 }
 
 pub(super) fn count(project: &Project, row: RowRef, work: &Work) -> Result<Span, Reason> {
-    let kept = project.kept(work)?;
-    let index = kept
-        .binary_search_by_key(&row, |f| f.row)
-        .map_err(|_insertion| Reason::PartUnread)?;
-    let f = &kept[index];
+    let f = super::function(project, row, work)?;
     let uses = project.def_use(row, work)?;
     let n = f.tokens.kind.len();
     work.draw(

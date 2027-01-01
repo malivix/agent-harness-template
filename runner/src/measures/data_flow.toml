@@ -64,11 +64,11 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "tree", "base"]
 trust = "heuristic: the class of a parameter comes from local uses only"
-computes = "Classify each parameter as control, modified, needed or passed through by its uses, weight and take the root; O(uses)."
+computes = "Give each parameter its highest weight. Control 3, modified 2, needed 1, passed directly 0.5, unused 0. Take the square root of the sum."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"
 fault = "A parameter that turns into the condition of a loop."

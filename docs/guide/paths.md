@@ -52,3 +52,23 @@ The mark compares the mean number of overlapping variables with the 95th
 percentile of the same sample. This comparison needs no increase. A branch
 can skip a use, so this estimate can overstate how many variables a program
 needs at once.
+
+## What does the function do with its parameters?
+
+The Chapin Q estimate gives more weight to a parameter that controls a
+decision than one that the function simply passes to another call.
+
+| Strongest use | Weight |
+| --- | ---: |
+| Controls a branch or loop | 3 |
+| Gets assigned a new value | 2 |
+| Contributes to an expression or return value | 1 |
+| Goes directly into another call as an argument | 0.5 |
+| Unused | 0 |
+
+Expanding a list into separate arguments counts as an expression.
+Each parameter counts once. The result is the square root of the sum of
+these weights. The report shows the number of parameters in each used
+category. A mark needs an increase above the 95th percentile of the sample.
+The estimate follows local uses. It cannot see what another function does
+with an argument.

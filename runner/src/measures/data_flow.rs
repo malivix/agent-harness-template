@@ -1,6 +1,9 @@
 //! Compare local reads with the writes that reach them.
 mod blocks;
 mod pairs;
+#[cfg(test)]
+mod role_tests;
+mod roles;
 mod span;
 #[cfg(test)]
 mod tests;
@@ -17,6 +20,7 @@ pub(super) const UNIT: DataFlow = DataFlow;
 const PAIRS: MeasureId = MeasureId("dep-degree");
 const OUTSIDE: MeasureId = MeasureId("oviedo-data-flow");
 const LIVE: MeasureId = MeasureId("live-variables-span");
+const Q: MeasureId = MeasureId("chapin-q");
 const ROWS: [MeasureId; 2] = [PAIRS, OUTSIDE];
 
 #[derive(Clone, Copy, Debug)]
@@ -26,7 +30,7 @@ impl Unit for DataFlow {
         UnitName("data_flow")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row) || row == LIVE
+        ROWS.contains(&row) || row == LIVE || row == Q
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&ROWS, |out| {
@@ -35,8 +39,23 @@ impl Unit for DataFlow {
         out.answer_due(&[LIVE], |out| {
             view.remaining(|local| answer(local, out, [LIVE], span::count))
         });
+        out.answer_due(&[Q], |out| {
+            view.remaining(|local| answer(local, out, [Q], roles::count))
+        });
         Ok(())
     }
+}
+
+fn function<'a>(
+    project: &'a Project,
+    row: RowRef,
+    work: &Work,
+) -> Result<&'a crate::engine::facts::KeptFunction, Reason> {
+    let kept = project.kept(work)?;
+    let index = kept
+        .binary_search_by_key(&row, |f| f.row)
+        .map_err(|_insertion| Reason::PartUnread)?;
+    Ok(&kept[index])
 }
 
 trait Metric {

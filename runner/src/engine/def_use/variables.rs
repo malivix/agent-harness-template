@@ -374,13 +374,23 @@ fn parameters(function: &KeptFunction, layout: &Layout<'_>) -> Vec<Declared> {
             by_name.entry(name).or_insert(token);
         }
     }
+    // In Go, a short declaration can reuse a parameter only in the
+    // function body itself. An inner block or header has a fresh scope.
+    let scope = if layout.language == SourceLanguage::Go {
+        layout
+            .children(0)
+            .find(|&node| layout.nodes[node].kind == NodeKind::Block)
+            .unwrap_or(0)
+    } else {
+        0
+    };
     let names = function.parameters.iter();
     let found = names.map(|&name| Declared {
         // Without its token the name counts from the start.
         from: by_name.get(&name).copied().unwrap_or(0),
         to: layout.count(),
         name,
-        scope: 0,
+        scope,
         is_inner: false,
         write: None,
     });

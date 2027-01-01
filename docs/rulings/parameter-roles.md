@@ -1,0 +1,1 @@
+- parameter-roles: **Proposed.** Give each parameter its highest weight. A branch or loop test takes precedence over reassignment, then other uses and finally bare forwarding. An unused parameter adds nothing. Take the square root of the sum and show each role count separately.

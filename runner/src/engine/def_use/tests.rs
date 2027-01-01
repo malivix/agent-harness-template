@@ -252,3 +252,23 @@ fn rust_rebinding_in_one_block_keeps_the_initializer_on_the_old_variable() {
     assert_eq!(uses.reads[0].variable, first);
     assert_eq!(uses.reads[1].variable, second);
 }
+
+#[test]
+fn go_short_declarations_reuse_parameters_only_in_the_outer_body() {
+    for (body, reuse) in [
+        ("x,y := x,2; send(x,y)", true),
+        ("if ok { x,y := x,2; send(x,y) }", false),
+        ("if x,y := x,2; y>0 { send(x,y) }", false),
+    ] {
+        let text = format!("package a\nfunc f(x int) {{ {body} }}");
+        let function = functions(SourceLanguage::Go, &text).swap_remove(0);
+        let (facts, _) = used(&function);
+        let parameter = facts.definitions.iter().find(|d| d.is_parameter).unwrap();
+        let write = facts
+            .definitions
+            .iter()
+            .find(|d| !d.is_parameter && function.tokens.text(d.token, &function.text) == b"x")
+            .unwrap();
+        assert_eq!(write.variable == parameter.variable, reuse, "{body}");
+    }
+}

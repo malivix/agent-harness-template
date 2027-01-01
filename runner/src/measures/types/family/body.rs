@@ -98,13 +98,15 @@ pub(in crate::measures::types) fn notes(
         } else if stub(code, f) {
             notes.add(STUB, f.item, None, 0)?;
         }
-        let start = f.name.saturating_sub(4);
-        if file.language != SourceLanguage::Python
-            && (start..f.name)
+        let is_static = if file.language == SourceLanguage::Python {
+            f.flags.has(FunctionFlags::STATIC_METHOD)
+        } else {
+            (f.name.saturating_sub(4)..f.name)
                 .rev()
                 .take_while(|&n| !matches!(code.text(n), ";" | "{" | "}"))
                 .any(|n| code.text(n) == "static")
-        {
+        };
+        if is_static {
             notes.add(STATIC, f.item, None, 0)?;
         }
     }

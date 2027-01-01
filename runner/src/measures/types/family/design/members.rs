@@ -1,6 +1,6 @@
 //! Local declarations, distinct parameter types and names that a child can use.
 use super::super::super::{NAME, members};
-use super::super::{body, graph::Family};
+use super::super::{body, graph::Family, private_python};
 use crate::engine::answer::Reason;
 use crate::engine::facts::{
     FileRecord, FunctionFlags, MemberKind, NameId, ParameterKind, SourceLanguage, Visibility,
@@ -38,10 +38,6 @@ pub(super) struct Declarations {
     pub parameters: BTreeSet<NameId>,
     pub occurrences: u64,
     pub untyped: bool,
-}
-
-fn private_python(name: &str) -> bool {
-    name.starts_with("__") && !name.ends_with("__")
 }
 
 struct File<'a> {

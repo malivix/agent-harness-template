@@ -151,8 +151,11 @@ impl Family {
             };
             let class = &mut self.classes[i];
             let name = project.name(f.name);
-            let private = file.language != SourceLanguage::Python
-                && file.items[f.item as usize].visibility == Visibility::Private;
+            let private = if file.language == SourceLanguage::Python {
+                super::private_python(name)
+            } else {
+                file.items[f.item as usize].visibility == Visibility::Private
+            };
             if private
                 || f.flags.has(FunctionFlags::TEST)
                 || marks.contains(&(f.item, body::STATIC))

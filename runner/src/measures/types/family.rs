@@ -117,3 +117,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> 
     })
     .map_err(Gap::whole)
 }
+
+fn private_python(name: &str) -> bool {
+    name.starts_with("__") && !name.ends_with("__")
+}

@@ -171,3 +171,30 @@ fn inheritance_checks_do_not_change_default_work() {
         assert!(run::is_due(row, RunWhen::Schedule));
     }
 }
+
+#[test]
+fn only_shared_instance_names_can_refuse_an_inherited_method() {
+    for (definition, shared) in [
+        ("def __save(self)", false),
+        ("@staticmethod\n    def save()", false),
+        ("@staticmethod\n    def save(value)", false),
+        ("def _save(self)", true),
+        ("def __len__(self)", true),
+    ] {
+        let head =
+            format!("class A:\n    {definition}: return 1\nclass C(A):\n    {definition}: pass\n");
+        let old = head.replace(": pass", ": return 2");
+        let j = judged(STUB, &[("a.py", &head)], &[("a.py", &old)]);
+        if shared {
+            assert!(
+                matches!(&j.outcome,Outcome::Found{rows,..} if rows.len()==1 && rows[0].1==Newness::New),
+                "{definition}: {j:?}"
+            );
+        } else {
+            assert!(
+                matches!(&j.outcome, Outcome::Clear { .. } | Outcome::NoneNew { .. }),
+                "{definition}: {j:?}"
+            );
+        }
+    }
+}

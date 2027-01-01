@@ -45,7 +45,11 @@ fn functions_have_items_and_owners() {
         functions,
         [
             ("__init__", Some("Table"), FunctionFlags::PUBLIC),
-            ("_make", Some("Table"), FunctionFlags::ASYNC),
+            (
+                "_make",
+                Some("Table"),
+                FunctionFlags::ASYNC.with(FunctionFlags::STATIC_METHOD)
+            ),
             ("inner", Some("_make"), none),
             ("run", Some("Local"), none),
         ]

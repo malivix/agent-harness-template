@@ -329,8 +329,11 @@ impl Case {
 
     /// The commits of 12 months, newest first.
     fn year(&self) -> History {
-        let mut commits = case_commit::facts(&self.own, OWN);
-        commits.extend(case_commit::facts(&self.past, 0));
+        // A path first seen before the merge base is not added again by the change.
+        let mut seen = BTreeSet::new();
+        let past = case_commit::facts(&self.past, 0, &mut seen);
+        let mut commits = case_commit::facts(&self.own, OWN, &mut seen);
+        commits.extend(past);
         History {
             commits,
             reaches_back_to: 0,

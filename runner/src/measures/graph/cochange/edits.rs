@@ -106,6 +106,11 @@ fn collect<'a>(
             if lines != (0, 0) {
                 edits.record(module, index, work)?;
             }
+            // Walk backwards only as far as the birth of this file.
+            // A prior occupant of this path has a different history.
+            if matches!(file.status, ChangeStatus::Added | ChangeStatus::Copied) {
+                names.remove(path);
+            }
         }
         for &(path, _, _) in &moved {
             names.remove(path);

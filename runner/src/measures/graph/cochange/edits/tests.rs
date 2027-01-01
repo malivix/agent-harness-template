@@ -83,3 +83,24 @@ fn missing_history_and_partial_clones_cannot_clear_a_module() {
     }
     assert_eq!(matches(&year), Err(Reason::PartialClone));
 }
+
+#[test]
+fn additions_and_copies_do_not_inherit_the_reused_paths_edits() {
+    for status in [ChangeStatus::Added, ChangeStatus::Copied] {
+        let mut year = history();
+        for i in [3, 4, 5] {
+            year.commits[i].files = vec![change("one"), change("two")];
+        }
+        let mut created = change("one");
+        created.status = status;
+        if status == ChangeStatus::Copied {
+            created.old_path = Some("other".into());
+        }
+        year.commits[2].files = vec![created, change("two")];
+        assert_eq!(matches(&year), Ok(false), "{status:?}");
+        for i in [0, 1] {
+            year.commits[i].files = vec![change("one"), change("two")];
+        }
+        assert_eq!(matches(&year), Ok(true), "{status:?}");
+    }
+}

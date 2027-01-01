@@ -180,3 +180,21 @@ fn project_class_measures_stay_off_the_default_path() {
         assert!(super::ROWS.iter().any(|(ids, _)| ids.contains(&row.id)));
     }
 }
+
+#[test]
+fn static_methods_do_not_change_instance_ratios() {
+    for head in [
+        "def make():",
+        "def make(value:int):",
+        "async def make(value:int):",
+    ] {
+        let more = format!("    @staticmethod\n    {head} return 1\n    def work");
+        check(
+            MOOD,
+            "a.py",
+            &PY.replacen("    def work", &more, 1),
+            PY,
+            &FACTORS,
+        );
+    }
+}

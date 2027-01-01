@@ -58,8 +58,11 @@ pub(super) fn messages(commits: &[CaseCommit], last: usize) -> Vec<Commit> {
 
 /// The facts of the commits, newest first, each on the one before. A file is new where it stands for
 /// the first time.
-pub(super) fn facts(commits: &[CaseCommit], last: usize) -> Vec<CommitFacts> {
-    let mut seen: BTreeSet<&Path> = BTreeSet::new();
+pub(super) fn facts<'a>(
+    commits: &'a [CaseCommit],
+    last: usize,
+    seen: &mut BTreeSet<&'a Path>,
+) -> Vec<CommitFacts> {
     let count = each(commits).count();
     let commits = each(commits).zip((last..last + count).rev());
     let commits = commits.filter_map(|(commit, at)| {

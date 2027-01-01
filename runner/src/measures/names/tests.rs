@@ -105,6 +105,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "live-variables-span",
         "chapin-q",
         "tramp-data",
+        "slice-cohesion",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

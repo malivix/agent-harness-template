@@ -52,7 +52,7 @@ impl<'a> Layout<'a> {
             type_commas: HashSet::new(),
             ends: Vec::new(),
         };
-        layout.type_commas = layout.type_commas();
+        layout.type_commas = layout.type_commas(|_, _| true);
         layout.places = layout.places();
         layout.ends = layout.ends();
         layout
@@ -104,12 +104,12 @@ impl<'a> Layout<'a> {
         places
     }
 
-    fn type_commas(&self) -> HashSet<u32> {
+    fn type_commas(&self, include: impl Fn(u32, u32) -> bool) -> HashSet<u32> {
         let mut commas = HashSet::new();
         let has_types = self.is_script() || self.language == SourceLanguage::Rust;
         let mut token = 0;
         while has_types && token < self.count() {
-            let end = self.types_end(token);
+            let end = self.types_end(token).filter(|&close| include(token, close));
             if let Some(end) = end {
                 let inside = token..end;
                 commas.extend(inside.filter(|&own| self.operator(own) == Some(Operator::Comma)));
@@ -459,5 +459,24 @@ impl KeptFunction {
     /// End token of each syntax node, using the same expression boundaries as flow.
     pub(crate) fn node_ends(&self) -> Vec<u32> {
         Layout::new(self).ends
+    }
+
+    /// Keep type argument commas distinct from expression separators.
+    pub(crate) fn node_boundaries(&self) -> (Vec<u32>, HashSet<u32>) {
+        let layout = Layout::new(self);
+        // In expressions Rust requires :: before generic arguments.
+        // In script, a sign after > can start a comparison operand.
+        let commas = layout.type_commas(|open, close| {
+            if layout.language == SourceLanguage::Rust {
+                layout.operator_before(open) == Some(Operator::PathSeparator)
+            } else {
+                let after = close + 1;
+                let pair = (layout.kind(after), layout.value(after));
+                layout.operator(after) == Some(Operator::ParenOpen)
+                    || pair.0 == TokenKind::TemplateStart
+                    || !crate::engine::tree::starts_operand(pair)
+            }
+        });
+        (layout.ends, commas)
     }
 }

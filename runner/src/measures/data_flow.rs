@@ -4,6 +4,9 @@ mod pairs;
 #[cfg(test)]
 mod role_tests;
 mod roles;
+mod slice;
+#[cfg(test)]
+mod slice_tests;
 mod span;
 #[cfg(test)]
 mod tests;
@@ -20,6 +23,7 @@ pub(super) const UNIT: DataFlow = DataFlow;
 const PAIRS: MeasureId = MeasureId("dep-degree");
 const OUTSIDE: MeasureId = MeasureId("oviedo-data-flow");
 const LIVE: MeasureId = MeasureId("live-variables-span");
+const SLICE: MeasureId = MeasureId("slice-cohesion");
 const TRAMP: MeasureId = MeasureId("tramp-data");
 const Q: MeasureId = MeasureId("chapin-q");
 const ROWS: [MeasureId; 2] = [PAIRS, OUTSIDE];
@@ -31,7 +35,7 @@ impl Unit for DataFlow {
         UnitName("data_flow")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row) || row == LIVE || row == Q || row == TRAMP
+        ROWS.contains(&row) || row == LIVE || row == Q || row == TRAMP || row == SLICE
     }
     fn read(
         &self,
@@ -52,6 +56,9 @@ impl Unit for DataFlow {
         });
         out.answer_due(&[TRAMP], |out| {
             view.remaining(|local| tramp::answer(local, out))
+        });
+        out.answer_due(&[SLICE], |out| {
+            view.remaining(|local| answer(local, out, [SLICE], slice::count))
         });
         Ok(())
     }

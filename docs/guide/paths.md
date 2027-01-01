@@ -166,3 +166,29 @@ The check needs an unambiguous project function and a known argument
 position or keyword at each step. A callback, an expanded argument
 list or an unchanged function outside the sample can leave the result
 open. Forwarding a value can be intentional.
+
+## How much work do the results share?
+
+For each value a function returns, the check follows the assignments
+and conditions that can affect it. Those statements form a slice.
+If a function calculates two totals independently and then returns
+them together, the slices may share only the return statement.
+
+- Tightness is the fraction of body statements in every slice.
+- Coverage is the average fraction in one slice. The report also gives
+  the smallest and largest fractions.
+- Overlap is the average fraction of each slice shared with all the others.
+
+The optional check marks a fall in tightness below the fifth percentile
+when it has at least 200 functions for comparison. The check gives a
+single result a value of one by convention.
+
+It counts the positions in a returned tuple, a Go return list or a
+TypeScript array literal. Each return statement contributes to every
+position. Assignments used by just one position count only for that
+one. The check follows local variables. It does not look inside calls
+or trace values through pointers. Unclear result counts or control
+flow can leave the answer open.
+
+For the formulas, see the discussion of Ott and Thuss in
+[Green and colleagues, section 3](https://uhra.herts.ac.uk/id/eprint/12083/1/slice-based-cohesion-and-coupling-metrics-intro.pdf).

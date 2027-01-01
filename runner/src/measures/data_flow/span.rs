@@ -89,7 +89,7 @@ pub(super) fn count(project: &Project, row: RowRef, work: &Work) -> Result<Span,
 
 /// The parser gives the three parts of a ternary condition nodes of
 /// their own. Those expressions still belong to one source statement.
-fn statements(f: &KeptFunction) -> Vec<bool> {
+pub(super) fn statements(f: &KeptFunction) -> Vec<bool> {
     use NodeKind as K;
     let mut marker = vec![false; f.tokens.kind.len()];
     let body = f.nodes.get(1).map_or(0, |node| node.token);

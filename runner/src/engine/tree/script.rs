@@ -29,6 +29,7 @@ mod item;
 mod literal;
 mod object;
 mod operand;
+pub(in crate::engine) use operand::starts_operand;
 mod pattern;
 mod scope;
 mod statement;

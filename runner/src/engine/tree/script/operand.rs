@@ -174,38 +174,7 @@ impl Script<'_> {
 
     /// True when the token `offset` places on can be the first one of an operand.
     pub(super) fn starts_operand(&self, offset: u32) -> bool {
-        let pair = self.reader.ahead(offset);
-        match pair.0 {
-            TokenKind::Number | TokenKind::Text | TokenKind::TemplateStart | TokenKind::Name => {
-                true
-            }
-            TokenKind::Keyword => {
-                !matches!(keyword_of(pair), Some(Keyword::In | Keyword::Instanceof))
-            }
-            TokenKind::Operator => matches!(
-                operator_of(pair),
-                Some(
-                    Operator::ParenOpen
-                        | Operator::BracketOpen
-                        | Operator::BraceOpen
-                        | Operator::Less
-                        | Operator::Not
-                        | Operator::Minus
-                        | Operator::Plus
-                        | Operator::Tilde
-                        | Operator::Increment
-                        | Operator::Decrement
-                        | Operator::At
-                )
-            ),
-            TokenKind::LineEnd
-            | TokenKind::Indent
-            | TokenKind::Dedent
-            | TokenKind::Lifetime
-            | TokenKind::TemplateEnd
-            | TokenKind::Markup
-            | TokenKind::End => false,
-        }
+        starts_operand(self.reader.ahead(offset))
     }
 
     /// The value itself. `first` is where the operand began, with its signs.
@@ -546,4 +515,34 @@ enum Signs {
     Update,
     /// A `yield` without a value.
     Nothing,
+}
+
+pub(in crate::engine) fn starts_operand(pair: super::Pair) -> bool {
+    match pair.0 {
+        TokenKind::Number | TokenKind::Text | TokenKind::TemplateStart | TokenKind::Name => true,
+        TokenKind::Keyword => !matches!(keyword_of(pair), Some(Keyword::In | Keyword::Instanceof)),
+        TokenKind::Operator => matches!(
+            operator_of(pair),
+            Some(
+                Operator::ParenOpen
+                    | Operator::BracketOpen
+                    | Operator::BraceOpen
+                    | Operator::Less
+                    | Operator::Not
+                    | Operator::Minus
+                    | Operator::Plus
+                    | Operator::Tilde
+                    | Operator::Increment
+                    | Operator::Decrement
+                    | Operator::At
+            )
+        ),
+        TokenKind::LineEnd
+        | TokenKind::Indent
+        | TokenKind::Dedent
+        | TokenKind::Lifetime
+        | TokenKind::TemplateEnd
+        | TokenKind::Markup
+        | TokenKind::End => false,
+    }
 }

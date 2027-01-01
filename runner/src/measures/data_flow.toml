@@ -102,7 +102,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "below", at = 5, least = 200, grown = true }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["def-use", "flow", "base"]
 trust = "approximate: no aliases, no calls opened; a function with one output is always 1"

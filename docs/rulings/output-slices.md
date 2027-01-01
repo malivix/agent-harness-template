@@ -1,0 +1,1 @@
+- output-slices: **Proposed.** Take one slice per returned position. Count a return statement in all slices and each expression’s dependencies only in its own slice. Treat a single result as one by convention. Use tightness for the comparison and show coverage and overlap separately.

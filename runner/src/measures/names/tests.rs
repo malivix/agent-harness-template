@@ -99,6 +99,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "knots",
         "essential-complexity",
         "module-design-complexity",
+        "loop-termination",
         "dep-degree",
         "oviedo-data-flow",
         "live-variables-span",

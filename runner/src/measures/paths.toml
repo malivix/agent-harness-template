@@ -102,7 +102,7 @@ looks_at = "head"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "def-use", "tree", "base"]
 trust = "heuristic: patterns only, no solver; unknown does not mean endless"

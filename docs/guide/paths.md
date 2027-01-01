@@ -129,3 +129,23 @@ settle it.
 
 The calculation follows the design reductions in section 7.4 of
 [NIST Special Publication 500-235](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication500-235.pdf).
+
+## What limits this loop?
+
+The optional check asks about a new loop when it cannot see a limit.
+For example, it asks about a countdown that skips the decrement on
+one branch. It recognizes simple literal ranges, list literals and
+counters whose step moves toward a number on each pass. It cannot
+prove that the loop finishes. A custom iterator, a break inside the
+body or a limit read from a setting may still prompt a question.
+
+A standalone `# harness: server loop` in Python or
+`// harness: server loop` in Go, Rust or TypeScript marks an intentional
+service loop. Put it immediately above that loop or above the function
+to mark its first loop. One comment covers one loop.
+
+The check compares loop headers within matched functions. It also
+checks loops outside functions in the same file. Removing the step
+from a recognized countdown can raise a new question. A body edit
+that leaves the same unrecognized header in place will usually keep
+the earlier question.

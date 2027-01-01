@@ -1,0 +1,105 @@
+# These loops are parsed as text and are never run.
+
+[python.fault]
+found = ["src/a.py:2 run = 1"]
+[python.fault.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.fault.files]
+"src/a.py" = "def run(x):\n    while True: x += 1\n    return x\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.lookalike.files]
+"src/a.py" = "# harness: server loop\ndef run(x):\n    while True: x += 1\n    return x\n"
+
+[python.beyond]
+found = ["src/a.py:2 run = 1"]
+[python.beyond.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.beyond.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x += 1\n    return x\n"
+
+[python.within]
+[python.within.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.within.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x -= 1\n    return x\n"
+
+[go.fault]
+found = ["src/a.go:3 run = 1"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for { x++ }\n    return x\n}\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\n// harness: server loop\nfunc run(x int) int {\n    for { x++ }\n    return x\n}\n"
+
+[go.beyond]
+found = ["src/a.go:3 run = 1"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x += 1\n    }\n    return x\n}\n"
+
+[go.within]
+[go.within.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x -= 1\n    }\n    return x\n}\n"
+
+[rust.fault]
+found = ["src/a.rs:2 run = 1"]
+[rust.fault.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.fault.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    loop { x = x.wrapping_add(1); }\n    x\n}\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.lookalike.files]
+"src/a.rs" = "// harness: server loop\nfn run(mut x:i32) -> i32 {\n    loop { x = x.wrapping_add(1); }\n    x\n}\n"
+
+[rust.beyond]
+found = ["src/a.rs:2 run = 1"]
+[rust.beyond.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.beyond.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x += 1;\n    }\n    x\n}\n"
+
+[rust.within]
+[rust.within.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.within.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x -= 1;\n    }\n    x\n}\n"
+
+[typescript.fault]
+found = ["src/a.ts:2 run = 1"]
+[typescript.fault.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.fault.files]
+"src/a.ts" = "function run(x:number) {\n    while (true) { x++; }\n    return x;\n}\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.lookalike.files]
+"src/a.ts" = "// harness: server loop\nfunction run(x:number) {\n    while (true) { x++; }\n    return x;\n}\n"
+
+[typescript.beyond]
+found = ["src/a.ts:2 run = 1"]
+[typescript.beyond.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.beyond.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x += 1;\n    }\n    return x;\n}\n"
+
+[typescript.within]
+[typescript.within.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.within.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x -= 1;\n    }\n    return x;\n}\n"

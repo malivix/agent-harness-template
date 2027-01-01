@@ -3,6 +3,9 @@
 mod design;
 mod essential;
 mod knots;
+#[cfg(test)]
+mod loop_tests;
+mod loops;
 mod segments;
 #[cfg(test)]
 mod tests;
@@ -18,6 +21,7 @@ pub(super) const UNIT: Paths = Paths;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Paths;
 
+const LOOPS: MeasureId = MeasureId("loop-termination");
 const DESIGN: MeasureId = MeasureId("module-design-complexity");
 const ESSENTIAL: MeasureId = MeasureId("essential-complexity");
 const KNOTS: MeasureId = MeasureId("knots");
@@ -29,7 +33,15 @@ impl Unit for Paths {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | KNOTS | ESSENTIAL | DESIGN)
+        matches!(row, PATHS | KNOTS | ESSENTIAL | DESIGN | LOOPS)
+    }
+
+    fn read(
+        &self,
+        file: &crate::engine::facts::FileText<'_>,
+        notes: &mut crate::engine::Notes<'_>,
+    ) -> Result<(), Reason> {
+        loops::read(file, notes)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -43,6 +55,9 @@ impl Unit for Paths {
         });
         out.answer_due(&[DESIGN], |out| {
             view.remaining(|local| design::answer(local, out))
+        });
+        out.answer_due(&[LOOPS], |out| {
+            view.remaining(|local| loops::answer(local, out))
         });
         Ok(())
     }

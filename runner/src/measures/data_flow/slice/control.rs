@@ -48,7 +48,10 @@ fn common(
     Ok(a)
 }
 
-fn parents(next: &[Vec<usize>], work: &Work) -> Result<Vec<usize>, Reason> {
+pub(in crate::measures::data_flow) fn parents(
+    next: &[Vec<usize>],
+    work: &Work,
+) -> Result<Vec<usize>, Reason> {
     let order = order(next)?;
     let mut rank = vec![0; next.len()];
     for (i, &at) in order.iter().enumerate() {

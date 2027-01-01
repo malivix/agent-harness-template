@@ -7,12 +7,12 @@ use crate::engine::{Project, Work};
 use crate::measures::is_changed;
 use crate::measures::shape::functions::{Old, bases, old};
 use std::collections::{HashMap, HashSet};
-pub(super) use uses::read;
+pub(super) use uses::{Targets, read};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-struct Param {
-    owner: RowRef,
-    name: NameId,
+pub(super) struct Param {
+    pub(super) owner: RowRef,
+    pub(super) name: NameId,
 }
 
 type Edge = Result<Option<Param>, Reason>;
@@ -207,13 +207,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     // Every link that can carry a parameter is represented in next.
     // Unknown links travel back to all their potential starting points.
-    if view.all_files_available()
-        && std::iter::once(head).chain(earlier).all(|p| {
-            p.settings().gaps.is_empty()
-                && p.unkept().is_empty()
-                && p.records().iter().all(|r| r.gaps.is_empty())
-        })
-    {
+    if super::complete(view, earlier) {
         out.weighed(TRAMP);
     }
     out.looked(TRAMP, candidates.len() as u64);

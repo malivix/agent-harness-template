@@ -1,0 +1,109 @@
+# The helper and both callers work only with locally supplied arithmetic inputs.
+
+[python.fault]
+found = ["src/a.py:1 _total = 1"]
+[python.fault.base]
+"src/a.py" = "def _total(xs):\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    if len(y)==0: return 0\n    return _total(y)\n"
+[python.fault.files]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    if len(y)==0: return 0\n    return _total(y)\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"src/a.py" = "def _total(xs):\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    return _total(y)\n"
+[python.lookalike.files]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    return _total(y)\n"
+
+[python.beyond]
+found = ["src/a.py:1 _total = 1"]
+[python.beyond.base]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    return _total(y)\n"
+[python.beyond.files]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    if len(y)==0: return 0\n    return _total(y)\n"
+
+[python.within]
+found = ["src/a.py:1 _total = 1"]
+[python.within.base]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    if len(y)==0: return 0\n    return _total(y)\n"
+[python.within.files]
+"src/a.py" = "def _total(xs):\n    if len(xs)==0: return 0\n    return 1\ndef first(x):\n    if len(x)==0: return 0\n    return _total(x)\ndef second(y):\n    if len(y)==0: return 0\n    return _total(y)\n\n"
+
+[go.fault]
+found = ["src/a.go:2 _total = 1"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    if len(y)==0 { return 0 }\n    return _total(y)\n}\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    if len(y)==0 { return 0 }\n    return _total(y)\n}\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    return _total(y)\n}\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    return _total(y)\n}\n"
+
+[go.beyond]
+found = ["src/a.go:2 _total = 1"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    return _total(y)\n}\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    if len(y)==0 { return 0 }\n    return _total(y)\n}\n"
+
+[go.within]
+found = ["src/a.go:2 _total = 1"]
+[go.within.base]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    if len(y)==0 { return 0 }\n    return _total(y)\n}\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc _total(xs []int) int {\n    if len(xs)==0 { return 0 }\n    return 1\n}\nfunc first(x []int) int {\n    if len(x)==0 { return 0 }\n    return _total(x)\n}\nfunc second(y []int) int {\n    if len(y)==0 { return 0 }\n    return _total(y)\n}\n\n"
+
+[rust.fault]
+found = ["src/a.rs:1 _total = 1"]
+[rust.fault.base]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    if y.is_empty() { return 0; }\n    return _total(y);\n}\n"
+[rust.fault.files]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    if y.is_empty() { return 0; }\n    return _total(y);\n}\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    return _total(y);\n}\n"
+[rust.lookalike.files]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    return _total(y);\n}\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 _total = 1"]
+[rust.beyond.base]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    return _total(y);\n}\n"
+[rust.beyond.files]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    if y.is_empty() { return 0; }\n    return _total(y);\n}\n"
+
+[rust.within]
+found = ["src/a.rs:1 _total = 1"]
+[rust.within.base]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    if y.is_empty() { return 0; }\n    return _total(y);\n}\n"
+[rust.within.files]
+"src/a.rs" = "fn _total(xs:&[i32]) -> i32 {\n    if xs.is_empty() { return 0; }\n    return 1;\n}\nfn first(x:&[i32]) -> i32 {\n    if x.is_empty() { return 0; }\n    return _total(x);\n}\nfn second(y:&[i32]) -> i32 {\n    if y.is_empty() { return 0; }\n    return _total(y);\n}\n\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 _total = 1"]
+[typescript.fault.base]
+"src/a.ts" = "function _total(xs:number[]) {\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    if (y.length===0) { return 0; }\n    return _total(y);\n}\n"
+[typescript.fault.files]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    if (y.length===0) { return 0; }\n    return _total(y);\n}\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"src/a.ts" = "function _total(xs:number[]) {\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    return _total(y);\n}\n"
+[typescript.lookalike.files]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    return _total(y);\n}\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 _total = 1"]
+[typescript.beyond.base]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    return _total(y);\n}\n"
+[typescript.beyond.files]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    if (y.length===0) { return 0; }\n    return _total(y);\n}\n"
+
+[typescript.within]
+found = ["src/a.ts:1 _total = 1"]
+[typescript.within.base]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    if (y.length===0) { return 0; }\n    return _total(y);\n}\n"
+[typescript.within.files]
+"src/a.ts" = "function _total(xs:number[]) {\n    if (xs.length===0) { return 0; }\n    return 1;\n}\nfunction first(x:number[]) {\n    if (x.length===0) { return 0; }\n    return _total(x);\n}\nfunction second(y:number[]) {\n    if (y.length===0) { return 0; }\n    return _total(y);\n}\n\n"

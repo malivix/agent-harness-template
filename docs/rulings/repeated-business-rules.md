@@ -1,0 +1,1 @@
+- repeated-business-rules: **Proposed.** Ask about matching early returns in private calculations only when every known direct call tests the argument first. Compare the condition, not the result. Unresolved users prevent a positive finding. Never recommend removing checks at an outside boundary.

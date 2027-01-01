@@ -122,7 +122,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "links", "tree", "def-use", "base"]
 trust = "heuristic: equality is textual after renaming, and unknown callers break the proof"

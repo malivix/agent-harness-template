@@ -192,3 +192,20 @@ flow can leave the answer open.
 
 For the formulas, see the discussion of Ott and Thuss in
 [Green and colleagues, section 3](https://uhra.herts.ac.uk/id/eprint/12083/1/slice-based-cohesion-and-coupling-metrics-intro.pdf).
+
+## Does a helper repeat a caller’s rule?
+
+Suppose a private discount calculation returns zero when an order
+contains fewer than five items. Every caller already returns early
+for orders of that size. The optional check asks whether the repeated
+condition is intentional. It compares the tests, even when the value
+has a different name in each function. It does not compare the amounts
+returned or recommend deleting either check.
+
+The check recognizes simple comparisons with nonnegative integers
+and common empty collection tests at the start of a private helper.
+It looks for a matching early return on every way to every known
+direct call. A reassignment, a callback or an unresolved caller can
+prevent the question. It skips public entry points. It cannot see
+every indirect change to a value or every call made from outside
+the project.

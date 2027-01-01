@@ -1,5 +1,6 @@
 //! Backward slices for the values a function returns.
 mod control;
+pub(super) use control::parents;
 mod outputs;
 
 use super::{MeasureId, Metric, span};

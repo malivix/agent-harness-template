@@ -46,14 +46,17 @@ pub(in crate::measures::data_flow) fn read(
 }
 
 #[derive(Default)]
-pub(super) struct Targets {
+pub(in crate::measures::data_flow) struct Targets {
     pub(super) kept: std::collections::HashSet<RowRef>,
     positions: HashMap<(RowRef, u32), Param>,
     names: HashMap<(RowRef, NameId), Param>,
 }
 
 impl Targets {
-    pub(super) fn new(project: &Project, work: &Work) -> Result<Self, Reason> {
+    pub(in crate::measures::data_flow) fn new(
+        project: &Project,
+        work: &Work,
+    ) -> Result<Self, Reason> {
         let mut this = Self {
             kept: project.kept(work)?.iter().map(|f| f.row).collect(),
             ..Self::default()
@@ -104,7 +107,7 @@ impl Targets {
         }
     }
 
-    pub(super) fn arguments(
+    pub(in crate::measures::data_flow) fn arguments(
         &self,
         project: &Project,
         r: &FileRecord,

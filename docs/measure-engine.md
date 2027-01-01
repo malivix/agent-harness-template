@@ -348,6 +348,24 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 
 **Marks.** `harness adapter mark` records for a finding whether it was useful, useless or wrong, and who said so. No skill calls it yet. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. It takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
 
+### Average reach
+
+Run `harness verify measures` to see how far imports lead. For each module, count
+itself and every project module it can reach, directly or indirectly. Count each
+target once, even when two paths meet or imports form a cycle. Divide the sum by
+the number of modules. A Go package counts once. In the other languages a module
+is a file.
+
+For example, if A imports B and B imports C, the counts are 3, 2 and 1. The
+average is 2. If C then imports A, every module reaches all three. The report
+shows an increase of one module. A direct import from A to C alone would leave
+the average unchanged.
+
+This weak measure uses the static import graph. It can miss imports chosen at
+run time. An unresolved import, an empty graph or a missing merge base leaves
+the comparison open. A larger value can help explain why a small change affects
+many files. It does not stop a change.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

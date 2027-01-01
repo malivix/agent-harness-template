@@ -118,13 +118,13 @@ proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [reach-acd]
-name = "Reach family: propagation cost, CCD, ACD, NCCD, stability"
+name = "Average modules reached, including the module itself (ACD)"
 area = "Architecture, graphs and modularity"
 claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
 trust = "approximate, as the import graph"

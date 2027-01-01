@@ -1,6 +1,7 @@
 //! The unit `graph`: cycles, forbidden links and reach in the import graph. Its rows stand in
 //! `measures/graph.toml`; those that are not in [`ROWS`] have no honest answer yet.
 
+mod average;
 mod cycles;
 mod fan_out;
 mod forbidden;
@@ -32,6 +33,7 @@ const ROWS: &[RowAnswer] = &[
     (&[forbidden::ROW], forbidden::answer),
     (&[reach::ROW], reach::answer),
     (&[fan_out::ROW], fan_out::answer),
+    (&[average::ROW], average::answer),
 ];
 
 impl Unit for GraphRows {

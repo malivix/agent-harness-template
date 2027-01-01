@@ -54,6 +54,7 @@ const CASES: &[(&str, Rows)] = &[
         "forbidden-link",
         "largest-cyclic-group",
         "new-dependency-cycle",
+        "reach-acd",
         "reach-of-change"),
     cases!("handlers":
         "lost-cause",

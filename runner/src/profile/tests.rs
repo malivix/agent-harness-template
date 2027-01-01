@@ -608,6 +608,21 @@ fn a_sample_has_each_part() {
     assert_eq!((done.found.len(), done.worse), (2, 2), "{done:#?}");
 }
 
+#[test]
+fn average_reach_shows_change_beside_the_average_in_the_profile() {
+    let catalog = Catalog::load().unwrap();
+    let mut hit = Finding::new(Place::project(), "");
+    let value = |n| Value::exact(Amount::Number(n));
+    hit.sides = Sides {
+        head: value(2.5),
+        bases: vec![BaseValue::same(value(2.25))],
+    };
+    let outcome = found(vec![(hit, Newness::NotAsked)]);
+    let rows = [judged(&catalog, "reach-acd", Level::Weak, outcome)];
+    let report = page("average_reach", &rows, &catalog);
+    assert!(report.contains("| 2.5 (+0.25 modules) | 2.25 |"));
+}
+
 fn page(name: &str, rows: &[Judged], catalog: &Catalog) -> String {
     let fixture = Fixture::new(name);
     write_profile(results(rows, catalog), fixture.root()).unwrap();

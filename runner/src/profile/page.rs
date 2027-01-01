@@ -437,7 +437,9 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
         } else {
             format!(" (and {others} more)")
         };
-        let now = if row.text.claim == Claim::Value {
+        let now = if row.id.0 == "reach-acd" {
+            cell(&format!("{} ({})", finding.sides.head, what(row, finding)))
+        } else if row.text.claim == Claim::Value {
             finding.sides.head.to_string()
         } else {
             cell(&finding.text)

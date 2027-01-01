@@ -119,8 +119,40 @@ pub(super) fn is_not_set_up(outcome: &Outcome) -> bool {
     matches!(outcome, Outcome::Unknown { why, .. } if why.iter().all(|own| own.is_not_set_up()))
 }
 
+/// A project-wide change has one difference per distinct base value.
+fn reach_change(finding: &Finding) -> Option<String> {
+    use crate::engine::answer::{Amount, Bound};
+    let head = finding.sides.head;
+    if head.bound != Bound::Exact || finding.sides.bases.is_empty() {
+        return None;
+    }
+    let mut changes = Vec::new();
+    for base in &finding.sides.bases {
+        let BaseValue::Known { value, .. } = base else {
+            return None;
+        };
+        if value.bound != Bound::Exact {
+            return None;
+        }
+        let delta = head.amount.as_number()? - value.amount.as_number()?;
+        let sign = if delta > 0.0 { "+" } else { "" };
+        let text = format!("{sign}{}", Amount::Number(delta));
+        if !changes.contains(&text) {
+            changes.push(text);
+        }
+    }
+    let unit = match changes.as_slice() {
+        [one] if one == "+1" || one == "-1" => "module",
+        _ => "modules",
+    };
+    Some(format!("{} {unit}", changes.join(" or ")))
+}
+
 /// What was found: the text of a finding, or the value with the one before.
 pub(super) fn what(row: &Row, finding: &Finding) -> String {
+    if row.id.0 == "reach-acd" {
+        return reach_change(finding).unwrap_or_else(|| "change in modules unknown".to_owned());
+    }
     if row.text.claim != Claim::Value {
         return finding.text.clone();
     }
@@ -160,6 +192,21 @@ mod tests {
     use super::{BaseValue, Crossing, Finding, Newness, Place, Standing, standing};
     use crate::engine::answer::{Amount, Sides, Value};
     use crate::measures::Catalog;
+
+    #[test]
+    fn average_reach_shows_the_change_in_modules_for_each_base() {
+        let catalog = Catalog::load().unwrap();
+        let row = catalog.find("reach-acd").unwrap();
+        let value = |n| Value::exact(Amount::Number(n));
+        let mut hit = Finding::new(Place::project(), "");
+        hit.sides = Sides::head(value(2.5));
+        for n in [2.25, 2.25, 3.0] {
+            hit.sides.bases.push(BaseValue::same(value(n)));
+        }
+        assert_eq!(super::what(row, &hit), "+0.25 or -0.5 modules");
+        hit.sides.bases.push(BaseValue::Absent);
+        assert_eq!(super::what(row, &hit), "change in modules unknown");
+    }
 
     #[test]
     fn lower_availability_is_worse_when_the_goal_is_missed() {

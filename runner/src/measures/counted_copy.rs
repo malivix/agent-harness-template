@@ -224,12 +224,18 @@ impl Group<'_> {
         }
         Ok(Sides::head(Value::exact(amount)))
     }
-    fn ledger(&self, place: Place, prior: usize, out: &mut Answers<'_>) -> Result<(), Reason> {
+    fn missed_paths(&self, place: Place) -> Result<Option<(Finding, u64)>, Reason> {
         let missing = self.count("")?;
-        if missing != 0 {
-            let text = self.values[""].text.clone().ok_or(Reason::UnknownForm)?;
-            let mut finding = Finding::new(place, text);
-            finding.sides = Sides::head(Value::count(missing));
+        if missing == 0 {
+            return Ok(None);
+        }
+        let text = self.values[""].text.clone().ok_or(Reason::UnknownForm)?;
+        let mut finding = Finding::new(place, text);
+        finding.sides = Sides::head(Value::count(missing));
+        Ok(Some((finding, missing)))
+    }
+    fn ledger(&self, place: Place, prior: usize, out: &mut Answers<'_>) -> Result<(), Reason> {
+        if let Some((mut finding, missing)) = self.missed_paths(place)? {
             finding.at_base = if prior == 0 {
                 self.values[""]
                     .base
@@ -348,11 +354,7 @@ impl Group<'_> {
                 out.value(row, place, self.share("rank", "all")?, Rests::OnPlace);
             }
             PATHS if self.values.len() == 1 => {
-                let missing = self.count("")?;
-                if missing > 0 {
-                    let text = self.values[""].text.clone().ok_or(Reason::UnknownForm)?;
-                    let mut finding = Finding::new(place, text);
-                    finding.sides = Sides::head(Value::count(missing));
+                if let Some((finding, _)) = self.missed_paths(place)? {
                     out.finding(PATHS, finding);
                 }
             }

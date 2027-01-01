@@ -683,3 +683,51 @@ missing value, a presence flag, `unwrap_or` or `??` respectively. Compare
 only signed 32-bit integers. A new mark requires a known base. When the
 previous function does not match the same form, the age stays open.
 This weak check cannot infer which values were approved in the task.
+
+## Does work grow faster as the inputs grow?
+
+`property-test-growth` compares a measured block of work at the merge
+base and in the current version. A slope near one means the count roughly
+doubled when the input size doubled. Near two means it roughly quadrupled.
+An increase above 0.5 raises a question. This is a weak signal about
+the chosen work block. Elapsed time and overall program cost can differ.
+
+For an example, use the same test file in both versions.
+
+```json
+{"sizes":[2,4,8,16,32,64],"seeds":[1,3]}
+```
+
+The example recorder checks that a function returns the larger of the seed
+and the largest index. It accepts the constant, single-pass and repeated-pass
+forms in `tools/record_growth.py` for Python, Rust, Go and TypeScript.
+It counts how often the marked calculation runs in a disposable copy.
+The following Python form takes one pass.
+
+```python
+def largest(size, seed):
+    value = seed
+    for i in range(size):
+        value = max(value, i);
+    return value;
+```
+
+Use the same recorder and toolchain on each checkout. For example, run
+`uv run --no-project tools/record_growth.py src/largest.py tests/sizes.json`
+on each version. Save both outputs afresh during the trusted recording
+step. For a report called `largest.growth.json`, put the previous output
+beside it as `largest.growth.base.json`. List just the current report
+for the adapter. Keep this check explicitly scheduled.
+
+Each size doubles and every seed runs at every size. Use at least three
+sizes, up to 128 for the example recorder. Each measurement must be
+positive. For each size the check keeps the largest measured count.
+It takes the larger half of the sizes, rounded up, and fits a line to the
+vertices of the upper boundary of the log counts against log size.
+
+Only changed product functions are shown. Missing or stale evidence,
+different seeds or results, an ambiguous function name within the file,
+a moved file and multiple merge bases leave the comparison open. A trusted test hook
+can supply counts for other properties using the same recording format.
+The hook must count comparable work on both versions. The runner checks
+the records and reads the two revisions. It never runs a reported command.

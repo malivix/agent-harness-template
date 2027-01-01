@@ -301,16 +301,16 @@ proof = "rig"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [property-test-growth]
-name = "Growth from existing property tests **(variant)**"
+name = "Growth of measured work in property tests"
 area = "Performance"
 claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "worse", bad = "above", step = 0.5 }
-run = "ci"
+run = "schedule"
 languages = ["python", "typescript", "go", "rust"]
-facts = ["evidence", "tests", "base"]
-trust = "heuristic: input size is guessed from length or number of items"
+facts = ["evidence", "tests", "base", "tree"]
+trust = "Growth over the observed sizes and seeds for a consistently counted work block. No conclusion about elapsed time."
 computes = "Rerun property tests with doubling size, take counted block runs for each function and input size, fit the slope of the upper hull of ln C over ln n in the top half, head minus base on the same seeds; O(second pass)."
 threshold = "b_head - b_base above 0.5: ask"
 unknown_when = "no merge base"

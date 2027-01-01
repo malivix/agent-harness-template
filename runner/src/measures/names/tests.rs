@@ -125,6 +125,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "mcdc-masking",
         "state-transition-coverage",
         "fallback-looks-like-answer",
+        "property-test-growth",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

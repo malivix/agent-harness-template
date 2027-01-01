@@ -2,6 +2,7 @@
 mod comparisons;
 mod decisions;
 mod fallback;
+mod growth;
 mod states;
 
 use super::changed::change_of;
@@ -12,6 +13,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const GROWTH: MeasureId = MeasureId("property-test-growth");
 const FALLBACK: MeasureId = MeasureId("fallback-looks-like-answer");
 const STATES: MeasureId = MeasureId("state-transition-coverage");
 const CONDITION: MeasureId = MeasureId("condition-coverage");
@@ -54,12 +56,13 @@ impl Unit for CountedCopy {
                 | MASKING
                 | STATES
                 | FALLBACK
+                | GROWTH
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
             PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS, LEDGER,
-            CONDITION, UNIQUE, MASKING, STATES, FALLBACK,
+            CONDITION, UNIQUE, MASKING, STATES, FALLBACK, GROWTH,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -84,6 +87,9 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
+    if row == GROWTH {
+        return growth::report(view, out, grouped(evidence, row)?);
+    }
     if row == STATES {
         return states::report(view, out, grouped(evidence, row)?);
     }

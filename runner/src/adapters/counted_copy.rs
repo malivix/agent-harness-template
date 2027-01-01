@@ -20,6 +20,7 @@ pub(super) const ADAPTER: CountedCopy = CountedCopy;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CountedCopy;
 
+const GROWTH: &str = "property-test-growth";
 const FALLBACK: &str = "fallback-looks-like-answer";
 const STATES: &str = "state-transition-coverage";
 const FIXTURE: &str = "0000000000000000000000000000000000000000";
@@ -48,7 +49,9 @@ impl Adapter for CountedCopy {
             }
             for item in items {
                 let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
-                let read = if row == STATES {
+                let read = if row == GROWTH {
+                    trace::growth::read(path, root, revision, &request.bases, item)
+                } else if row == STATES {
                     trace::states::read(path, root, revision, item)
                 } else if row == FALLBACK {
                     trace::fallback::read(path, root, revision, item)
@@ -82,7 +85,9 @@ impl Adapter for CountedCopy {
         for probe in &request.probes {
             let folder = Path::new(&request.folder).join(&probe.folder);
             let report = folder.join("run.counted.json");
-            let read = if probe.row == STATES {
+            let read = if probe.row == GROWTH {
+                trace::growth::read(&report, &folder, FIXTURE, &[FIXTURE.into()], &probe.id)
+            } else if probe.row == STATES {
                 trace::states::read(&report, &folder, FIXTURE, &probe.id)
             } else if probe.row == FALLBACK {
                 trace::fallback::read(&report, &folder, FIXTURE, &probe.id)

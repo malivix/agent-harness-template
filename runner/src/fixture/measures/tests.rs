@@ -432,3 +432,166 @@ fn a_changed_fallback_guard_and_a_recording_for_an_unchanged_file() {
     );
     assert_eq!(first.crossings, [crate::measures::Crossing::NotComparable]);
 }
+
+#[test]
+fn compare_work_only_for_the_same_examples_and_source_revisions() {
+    let fixture = Fixture::new("same_examples_and_revisions");
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("property-test-growth").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name().0 == "counted_copy")
+        .unwrap()
+        .unit;
+    let trial = Trial {
+        row,
+        unit,
+        room: &room,
+        catalog: &catalog,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/measures/counted_copy/property-test-growth/cases.toml");
+    let cases = RowCases::read(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
+    let fault = cases["any"].fault.as_ref().unwrap();
+    let check = |case: &crate::parsers::facts::Case| trial.judge(case).unwrap();
+    assert_eq!(check(fault).crossings, [crate::measures::Crossing::Beyond]);
+    let broken = |case: &crate::parsers::facts::Case| {
+        assert!(matches!(check(case).outcome, Outcome::Unknown { .. }));
+    };
+    let mut same = fault.clone();
+    same.base
+        .as_mut()
+        .unwrap()
+        .insert("src/data.py".into(), same.files["src/data.py"].clone());
+    same.files.insert(
+        "run.counted.base.json".into(),
+        same.files["run.counted.json"].clone(),
+    );
+    same.files
+        .insert("src/other.py".into(), "def extra():\n    return 7\n".into());
+    assert!(matches!(check(&same).outcome, Outcome::Unchanged { .. }));
+    let mut missing = fault.clone();
+    missing.files.remove("run.counted.base.json");
+    broken(&missing);
+    let mut no_base = fault.clone();
+    no_base.base = None;
+    broken(&no_base);
+    for target in ["src/data.py", "tests/data.json"] {
+        let mut stale = fault.clone();
+        stale
+            .base
+            .as_mut()
+            .unwrap()
+            .get_mut(target)
+            .unwrap()
+            .push('\n');
+        broken(&stale);
+    }
+    for (field, wrong) in [
+        ("/calls/0/steps/0/1", serde_json::json!(0)),
+        ("/calls/1/steps/0/1", serde_json::json!(4_294_967_296_u64)),
+        (
+            "/comparison_suite",
+            serde_json::json!("optional-integer-v1"),
+        ),
+        ("/line", serde_json::json!(2)),
+        ("/function", serde_json::json!("other")),
+        ("/recorded/finished", serde_json::json!(false)),
+        ("/copy/tests/1/passed", serde_json::json!(false)),
+    ] {
+        for file in ["run.counted.json", "run.counted.base.json"] {
+            let mut bad = fault.clone();
+            let mut data: serde_json::Value = serde_json::from_str(&bad.files[file]).unwrap();
+            *data.pointer_mut(field).unwrap() = wrong.clone();
+            bad.files.insert(file.into(), data.to_string());
+            broken(&bad);
+        }
+    }
+}
+
+#[test]
+fn the_same_method_name_does_not_identify_a_property_target() {
+    let fixture = Fixture::new("growth_methods");
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("property-test-growth").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name().0 == "counted_copy")
+        .unwrap()
+        .unit;
+    let trial = Trial {
+        row,
+        unit,
+        room: &room,
+        catalog: &catalog,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/measures/counted_copy/property-test-growth/cases.toml");
+    let cases = RowCases::read(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
+    let mut case = cases["any"].fault.clone().unwrap();
+    let first = "class A:\n    def largest(self, n, seed):\n        return max(n-1, seed)\n";
+    let both = format!(
+        "{first}class B:\n    def largest(self, n, seed):\n        return max(seed, n-1)\n"
+    );
+    case.base
+        .as_mut()
+        .unwrap()
+        .insert("src/data.py".into(), first.into());
+    case.files.insert("src/data.py".into(), both.clone());
+    for (file, code, line) in [
+        ("run.counted.json", both.as_str(), 5),
+        ("run.counted.base.json", first, 2),
+    ] {
+        let mut data: serde_json::Value = serde_json::from_str(&case.files[file]).unwrap();
+        data["line"] = serde_json::json!(line);
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = serde_json::json!(crate::sha256::hex(code.as_bytes()));
+        }
+        case.files.insert(file.into(), data.to_string());
+    }
+    assert!(matches!(
+        trial.judge(&case).unwrap().outcome,
+        Outcome::Unknown { .. }
+    ));
+}
+
+#[test]
+fn removing_the_break_that_limited_work_changes_the_function() {
+    let fixture = Fixture::new("remove_break");
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("property-test-growth").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name().0 == "counted_copy")
+        .unwrap()
+        .unit;
+    let trial = Trial {
+        row,
+        unit,
+        room: &room,
+        catalog: &catalog,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/measures/counted_copy/property-test-growth/cases.toml");
+    let cases = RowCases::read(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
+    let mut case = cases["any"].fault.clone().unwrap();
+    let old =
+        case.files["src/data.py"].replace("    return value;", "        break\n    return value;");
+    let file = "run.counted.base.json";
+    let mut data: serde_json::Value = serde_json::from_str(&case.files[file]).unwrap();
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = serde_json::json!(crate::sha256::hex(old.as_bytes()));
+    }
+    case.base
+        .as_mut()
+        .unwrap()
+        .insert("src/data.py".into(), old);
+    case.files.insert(file.into(), data.to_string());
+    assert_eq!(
+        trial.judge(&case).unwrap().crossings,
+        [crate::measures::Crossing::Beyond]
+    );
+}

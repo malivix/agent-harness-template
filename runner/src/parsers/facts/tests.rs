@@ -380,6 +380,7 @@ fn licence_conflicts_with_uncertain_history_remain_named_gaps() {
         declared_breaks: vec![],
         covered_by_default: vec![],
         startup: None,
+        test_runs: crate::measures::TestRuns::new(),
         crossings: vec![Crossing::NotComparable, Crossing::Beyond],
     };
     let mut output = super::CheckOutput::default();
@@ -553,4 +554,27 @@ fn two_missing_score_publications_leave_two_named_gaps() {
         .map(|g| g.path.to_string_lossy())
         .collect::<Vec<_>>();
     assert_eq!(gaps, ["cvss", "epss"]);
+}
+
+#[test]
+fn one_test_name_can_be_missing_in_two_separate_reports() {
+    let catalog = Catalog::load().unwrap();
+    let mut evidence = Evidence::begin(
+        &Request {
+            adapter: "named_tests".into(),
+            ..Request::default()
+        },
+        "named-tests",
+        "1",
+    );
+    for row in ["full-small-domain", "bounded-exhaustive"] {
+        evidence.left_out.push(crate::adapters::LeftOut::new(
+            row,
+            "shape",
+            Reason::NotRecorded,
+        ));
+    }
+    let output = super::result_with(&evidence, &catalog, "quality", |_| Err(Reason::NotRecorded));
+    assert_eq!((output.examined, output.expected), (0, Some(2)));
+    assert_ne!(output.unread[0].path, output.unread[1].path);
 }

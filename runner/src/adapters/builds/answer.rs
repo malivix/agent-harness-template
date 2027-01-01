@@ -8,10 +8,16 @@ use super::{REPEAT, SCRIPT, TARGETS, repeat, scripts, targets};
 type Reader<T = Sizes> = fn(&Path, &str, &[String]) -> Result<Records<T>, Reason>;
 type Encode<T> = fn(&str, &str, &str, &T) -> Result<EvidenceFact, Reason>;
 
-fn example<T>(root: &Path, read: Reader<T>) -> Result<Records<T>, Reason> {
+fn example<T>(
+    root: &Path,
+    read: impl Fn(&Path, &str, &[String]) -> Result<Records<T>, Reason> + Copy,
+) -> Result<Records<T>, Reason> {
     read(&root.join("example"), "head", &["base".into()])
 }
-pub(super) fn data<T>(request: &Request, read: Reader<T>) -> Result<Records<T>, Reason> {
+pub(super) fn data<T>(
+    request: &Request,
+    read: impl Fn(&Path, &str, &[String]) -> Result<Records<T>, Reason> + Copy,
+) -> Result<Records<T>, Reason> {
     let root = project_root(request);
     if request.tree.is_empty() && root == Path::new(&request.folder) {
         return example(root, read);
@@ -73,10 +79,10 @@ fn response<T>(
         .map_err(|why| *why)?;
     encode(row, name, name, sizes)
 }
-fn respond<T>(
+pub(in crate::adapters) fn respond<T>(
     request: &Request,
     row: &str,
-    read: Reader<T>,
+    read: impl Fn(&Path, &str, &[String]) -> Result<Records<T>, Reason> + Copy,
     encode: Encode<T>,
     answer: &mut Evidence,
 ) {

@@ -54,7 +54,7 @@ pub fn parse(
     let declared = project.declared.as_ref().map_err(|reason| *reason);
     let result = if matches!(
         evidence.adapter.as_str(),
-        "outside_lists" | "licences" | "builds"
+        "outside_lists" | "licences" | "builds" | "named_tests"
     ) {
         let shared = question
             .cell
@@ -124,7 +124,7 @@ fn result_with(
             Err(reason) => output.unread.push(Gap::whole(reason)),
         }
         let items = evidence.done.get(name).map_or(&[][..], Vec::as_slice);
-        done += if evidence.adapter == "builds"
+        done += if matches!(evidence.adapter.as_str(), "builds" | "named_tests")
             || matches!(
                 name,
                 "look-alike-package"
@@ -142,6 +142,7 @@ fn result_with(
                 checked_items(name, items, evidence, &mut output.unread, start)
             };
             if let Some(label) = match name {
+                _ if evidence.adapter == "named_tests" => Some(name),
                 "reproducible-build" => Some("repeat build"),
                 "setup-idempotence" => Some("setup"),
                 "destroyed-stateful-parts" => Some("plan"),

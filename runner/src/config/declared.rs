@@ -16,6 +16,7 @@ mod error_codes;
 mod fault;
 mod layers;
 mod message;
+mod named_test;
 mod partner;
 mod personal_data;
 mod project_option;
@@ -38,6 +39,7 @@ pub use environment::Environment;
 pub use error_codes::ErrorCodes;
 pub use layers::Layers;
 pub use message::{Compatibility, Message};
+pub use named_test::{NamedTest, TestCheck};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
@@ -134,6 +136,9 @@ pub struct Declared {
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,
+    /// Completed test results requested at every merge base.
+    #[serde(rename = "named_test")]
+    pub named_tests: Vec<NamedTest>,
     /// Project files read by a named build step.
     #[serde(rename = "build_input")]
     pub build_inputs: Vec<BuildInput>,

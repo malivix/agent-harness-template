@@ -1,0 +1,14 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='full-small-domain',pure=true, arguments=['bool','bool']}\n"
+[any.fault.files]
+"example/full-small-domain.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"full-small-domain","arguments":["bool","bool"],"vs_bases":["===!"]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='full-small-domain',pure=true, arguments=['bool','bool']}\n"
+[any.lookalike.files]
+"example/full-small-domain.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"full-small-domain","arguments":["bool","bool"],"vs_bases":["===="]}}]}'

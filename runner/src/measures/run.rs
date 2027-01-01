@@ -257,6 +257,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         declared_breaks: report.declared_breaks,
         covered_by_default: report.covered_by_default,
         startup: report.startup,
+        test_runs: report.test_runs,
     }
 }
 

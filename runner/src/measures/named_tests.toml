@@ -4,20 +4,21 @@
 name = "Bounded exhaustive testing (declared test)"
 area = "Exhaustiveness: is every path clear?"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "fixtures"]
+facts = ["evidence", "declared", "base"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "Enumerate structures by size with cuts on fields that the validity check read, skip isomorphic ones, stop at the time limit and print s and N; exponential in s."
+computes = "Read the result of each candidate by size, separating invalid and symmetric examples. Compare the completed bound and failed cases with every base."
 threshold = "0 counterexamples; s no smaller than at the merge base"
 unknown_when = "tool absent; report absent or cut"
 fault = "A tree delete that fails for a tree of 3 nodes."
 lookalike = "A property that holds for all trees up to size 5."
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "size reached and structures run" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "The project supplies the enumerator and validity test. An unfinished size or a run with no valid structures leaves the result open."
 
 [full-small-domain]
 name = "Full run of a small domain (declared test)"
@@ -27,17 +28,17 @@ looks_at = "both"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "tree", "base"]
+facts = ["evidence", "declared", "base"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "N = product of the domain sizes from written types; if N <= 2^20 a generated loop runs old and new code and compares; else too big or not finite; O(N x call)."
+computes = "Compute the product of the declared argument types. Check one comparison per tuple against each merge base for up to 2^20 tuples."
 threshold = "pure changed function with N at most 2^20: all run, old equals new or the difference is stated"
 unknown_when = "tool absent; report absent or cut"
 fault = "A changed function on (bool, bool, u8) that differs for one of 1,024 inputs."
 lookalike = "A function with a text parameter: not finite, no finding."
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "inputs run and size of the domain" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "A project test compares both versions in tuple order. Only differences stated at every base are exempt."
 
 [contract-violations]
 name = "Contract violations at run time (declared test)"

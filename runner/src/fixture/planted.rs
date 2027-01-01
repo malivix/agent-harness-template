@@ -82,6 +82,7 @@ const CASES: &[(&str, Rows)] = &[
         "pie-sensitivity",
         "self-witness-share",
         "subsuming-mutation-score"),
+    cases!("named_tests": "full-small-domain","bounded-exhaustive"),
     cases!("names":
         "breaking-interface-change",
         "claims-without-change",

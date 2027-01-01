@@ -2,7 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use super::Declared;
+use super::{CriticalFunction, Declared};
+
+fn functions(
+    head: Vec<CriticalFunction>,
+    bases: &[Declared],
+    get: fn(&Declared) -> &Vec<CriticalFunction>,
+) -> Vec<CriticalFunction> {
+    counted(head, bases, get, |one| [&one.path, &one.function])
+}
 
 impl Declared {
     /// `self` as it counts beside the files at the merge bases. An entry of a base stays as it is
@@ -16,24 +24,14 @@ impl Declared {
         Self {
             layers: layers.unwrap_or(self.layers),
             error_codes: codes.or(self.error_codes),
-            criticals: counted(
-                self.criticals,
-                bases,
-                |of| &of.criticals,
-                |one| [&one.path, &one.function],
-            ),
+            criticals: functions(self.criticals, bases, |of| &of.criticals),
             bans: counted(
                 self.bans,
                 bases,
                 |of| &of.bans,
                 |one| [&one.path, one.kind.word()],
             ),
-            log_wrappers: counted(
-                self.log_wrappers,
-                bases,
-                |of| &of.log_wrappers,
-                |one| [&one.path, &one.function],
-            ),
+            log_wrappers: functions(self.log_wrappers, bases, |of| &of.log_wrappers),
             services: counted(
                 self.services,
                 bases,
@@ -67,6 +65,7 @@ impl Declared {
             drift: shared_entries(bases, |d| &d.drift),
             plans: shared_entries(bases, |d| &d.plans),
             setups: shared_entries(bases, |d| &d.setups),
+            named_tests: shared_entries(bases, |d| &d.named_tests),
             build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),
             reproducible: shared_entries(bases, |d| &d.reproducible),

@@ -862,6 +862,10 @@ Write `sizes.json` in the same folder after staging the files. Publish that mani
 
 The runner checks each file's size against the manifest and compares the recorded settings. It trusts the build to report the settings accurately, identify the files and strip the executable. It cannot detect a replacement of the same size or prove how a package was built. A missing file, mismatched build or changed checkout leaves a comparison open.
 
+### Compare completed tests
+
+The [named test guide](named-tests.md) shows how to compare every input of a small function and check the largest structure size a test finished. Both require a separate test report.
+
 ### Run the size check
 
 Add the following scheduled step to `harness/gates.toml`. Choose an unused measure ID and use it in both entries.

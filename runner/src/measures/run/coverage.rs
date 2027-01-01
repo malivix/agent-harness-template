@@ -54,17 +54,19 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if matches!(
-                        row.id.0,
-                        "slsa-level"
-                            | "cvss"
-                            | "builds-per-target"
-                            | "reproducible-build"
-                            | "undeclared-build-inputs"
-                            | "setup-idempotence"
-                            | "destroyed-stateful-parts"
-                            | "infrastructure-drift"
-                    ) {
+                    if row.unit.0 == "named_tests"
+                        || matches!(
+                            row.id.0,
+                            "slsa-level"
+                                | "cvss"
+                                | "builds-per-target"
+                                | "reproducible-build"
+                                | "undeclared-build-inputs"
+                                | "setup-idempotence"
+                                | "destroyed-stateful-parts"
+                                | "infrastructure-drift"
+                        )
+                    {
                         let count = self
                             .parts
                             .base_declared

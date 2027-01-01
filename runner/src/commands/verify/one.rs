@@ -613,6 +613,7 @@ mod tests {
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
             startup: None,
+            test_runs: crate::measures::TestRuns::new(),
         });
         let left = |names: &[&str]| {
             let record = StepRecord {

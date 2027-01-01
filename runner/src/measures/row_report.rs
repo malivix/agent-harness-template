@@ -27,6 +27,8 @@ pub struct RowReport {
     pub covered_by_default: Vec<Place>,
     /// Number of new keys read at startup and total new keys, when known.
     pub startup: Option<(u64, u64)>,
+    /// Counts for each completed test.
+    pub test_runs: super::TestRuns,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
     /// A fixed lower limit that depends on the category of the measured item.
@@ -57,6 +59,7 @@ impl RowReport {
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
             startup: None,
+            test_runs: super::TestRuns::new(),
         }
     }
 }

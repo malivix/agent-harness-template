@@ -1,0 +1,1 @@
+- completed-named-tests: **Proposed.** Require the same test and expectations at every merge base. For a finite function compare each tuple with each prior implementation. For a structural sweep keep the largest completed prior size. Store the counts even when no failure was found.

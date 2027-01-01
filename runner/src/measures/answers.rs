@@ -167,6 +167,18 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Record counts only after validating the complete comparison.
+    pub(super) fn completed_test(
+        &mut self,
+        row: MeasureId,
+        name: &str,
+        counts: std::collections::BTreeMap<&'static str, usize>,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            report.test_runs.insert(name.to_owned(), counts);
+        }
+    }
+
     /// Record the share even when every key was read at startup.
     pub(super) fn startup(&mut self, row: MeasureId, part: u64, whole: u64) {
         if let Some((_, report)) = self.find(row) {

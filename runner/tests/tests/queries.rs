@@ -83,6 +83,13 @@ fn only_a_previously_working_query_can_demonstrate_a_broken_upgrade() {
     let broken = run(&report);
     assert_eq!(broken["found"][0]["new"], "yes", "{broken}");
     assert_eq!(broken["test_runs"]["compatibility"]["broken"], 1);
+    report["trials"][0]["queries"][0]["after"] = json!("wrong_arity");
+    let mismatch = run(&report);
+    assert_eq!(
+        mismatch["found"][0]["text"], "the old insert supplies the wrong number of values",
+        "{mismatch}"
+    );
+    report["trials"][0]["queries"][0]["after"] = json!("invalid");
     report["trials"][0]["queries"][0]["before"] = json!("invalid");
     assert_eq!(run(&report)["outcome"], "unknown");
     report["trials"][0]["queries"][0]["before"] = json!("fits");

@@ -35,6 +35,8 @@ class Query:
                 return "invalid"
             if re.fullmatch(r"table .+ has no column named .+", str(exc)):
                 return "invalid"
+            if re.fullmatch(r"table .+ has [0-9]+ columns? but [0-9]+ values? (?:were|was) supplied", str(exc)):
+                return "wrong_arity"
             return "unknown"
         except sqlite3.ProgrammingError:
             return "unknown"

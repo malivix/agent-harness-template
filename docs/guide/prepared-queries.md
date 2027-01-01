@@ -99,7 +99,9 @@ Apply only the migrations from that base to the change. Finish each
 transaction in the callback. Both sides need populated tables.
 
 Here the old query works before the rename and breaks afterward.
-Adding a nullable column instead would keep it working. The
+Adding a nullable column instead would keep this selection working.
+An old insert that supplies values by position can still break when
+that column is added. An insert that names only `qty` still works. The
 `old-release-new-schema` row identifies the old caller. When there
 are several bases its name includes the old revision. See
 `test_runs.compatibility` for the working, broken and unresolved

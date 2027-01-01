@@ -54,6 +54,11 @@ impl Pair {
                 None,
                 Some("the old query now returns different column types".into()),
             ),
+            (Preparation::Fits, Preparation::WrongArity) => (
+                1.0,
+                None,
+                Some("the old insert supplies the wrong number of values".into()),
+            ),
             _ => (0.0, Some("unresolved".into()), None),
         };
         EvidenceFact {

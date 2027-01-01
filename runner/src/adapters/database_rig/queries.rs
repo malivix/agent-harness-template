@@ -39,6 +39,7 @@ pub(crate) enum Preparation {
     Fits,
     Invalid,
     WrongType,
+    WrongArity,
     Unknown,
 }
 
@@ -113,13 +114,18 @@ pub(super) fn read(
             path: Some(query.path),
             line: Some(query.line),
             name: Some(query.name),
-            value: if matches!(query.result, Preparation::Invalid | Preparation::WrongType) {
+            value: if matches!(
+                query.result,
+                Preparation::Invalid | Preparation::WrongType | Preparation::WrongArity
+            ) {
                 1.0
             } else {
                 0.0
             },
             base: match prior.as_slice() {
-                [Some(Preparation::Invalid | Preparation::WrongType)] => Some(1.0),
+                [Some(Preparation::Invalid | Preparation::WrongType | Preparation::WrongArity)] => {
+                    Some(1.0)
+                }
                 [None | Some(Preparation::Fits)] => Some(0.0),
                 _ => None,
             },

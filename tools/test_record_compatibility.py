@@ -56,6 +56,19 @@ class Compatibility(unittest.TestCase):
         queries = result["trials"][0]["queries"]
         self.assertEqual(next(q for q in queries if q["name"] == "quantity")["after"], "wrong_type")
 
+    def test_a_nullable_addition_still_breaks_a_positional_insert(self):
+        def setup(db, rev):
+            self.fixture(db, rev)
+            return {"bare": Query("old.sql", 2, "INSERT INTO sample VALUES(?)", (1,)),
+                    "named": Query("old.sql", 3, "INSERT INTO sample(qty) VALUES(?)", (1,))}
+
+        def migrate(db, old, new):
+            db.execute("ALTER TABLE sample ADD COLUMN note TEXT")
+
+        result = compatibility(HEAD, [BASE], setup, migrate)
+        outcomes = {q["name"]: (q["before"], q["after"]) for q in result["trials"][0]["queries"]}
+        self.assertEqual(outcomes, {"bare": ("fits", "wrong_arity"), "named": ("fits", "fits")})
+
     def test_empty_fixture_or_uncommitted_migration_never_yields_a_compatible_report(self):
         def empty(db, old):
             inventory = self.fixture(db, old)

@@ -42,6 +42,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let message = match head {
             Preparation::Invalid => "the database could not resolve a name in this query",
             Preparation::WrongType => "the result columns do not match the declared types",
+            Preparation::WrongArity => "the insert supplies the wrong number of values",
             Preparation::Fits | Preparation::Unknown => continue,
         };
         issues += 1;

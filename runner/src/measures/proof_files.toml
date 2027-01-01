@@ -8,7 +8,7 @@ looks_at = "both"
 scope = "change"
 level = "strong"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust"]
 facts = ["text", "tree", "base", "evidence"]
 trust = "heuristic: a spelling can refer to an unrelated function. Aliases, expansions and assumptions from libraries can escape this check."

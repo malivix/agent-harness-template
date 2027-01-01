@@ -25,6 +25,7 @@ struct Pair {
 #[serde(deny_unknown_fields)]
 pub(super) struct Run {
     revision: String,
+    root: Option<String>,
     pub(super) line: u32,
     code: i32,
     output: String,
@@ -88,7 +89,22 @@ impl Pair {
         let (path, status) = line
             .split_once(&format!(":{}: ", run.line))
             .ok_or(Reason::UnknownForm)?;
-        if !Path::new(path).ends_with(&self.path) {
+        let relative = match run.root.as_deref() {
+            None => path,
+            Some(root) => {
+                if !root.starts_with('/')
+                    || root[1..]
+                        .split('/')
+                        .any(|part| matches!(part, "" | "." | ".."))
+                {
+                    return Err(Reason::UnknownForm);
+                }
+                path.strip_prefix(root)
+                    .and_then(|tail| tail.strip_prefix('/'))
+                    .ok_or(Reason::OtherTree)?
+            }
+        };
+        if relative != self.path {
             return Err(Reason::OtherTree);
         }
         match (run.code, run.replayed) {
@@ -134,7 +150,8 @@ impl Kani<'_> {
     fn kani(&self, row: &str, run: &Run) -> Result<ResultOf, Reason> {
         let output = &run.output;
         let name = self.name;
-        if !output.starts_with("Kani Rust Verifier 0.69.0 (standalone)\n")
+        if run.root.is_some()
+            || !output.starts_with("Kani Rust Verifier 0.69.0 (standalone)\n")
             || output.matches("Checking harness ").count() != 1
             || !output.contains(&format!("Checking harness {name}...\n"))
             || output.matches("Complete -").count() != 1
@@ -396,7 +413,7 @@ pub(super) fn read(
         };
         bound.unit = Some(label.into());
         bound.value = f64::from(k);
-        bound.base = Some(bound.value);
+        bound.base = verdict.base.map(|_| bound.value);
         result.push(bound);
     }
     result.push(verdict);
@@ -453,6 +470,36 @@ Complete - 1 successfully verified harnesses, 0 failures, 1 total.
             RAW.replace("Complete -", "Cut -"),
         ] {
             form["head"]["output"] = bad.into();
+            check(&form).unwrap_err();
+        }
+    }
+
+    #[test]
+    fn crosshair_requires_the_declared_source_under_the_recorded_root() {
+        let run = serde_json::json!({"revision":"x","line":4,"code":0,"finished":true,
+            "replayed":false,"output":"sum.py:4: info: Confirmed over all paths."});
+        let mut form = serde_json::json!({"format":1,"name":"sum","path":"sum.py",
+            "language":"python","tool":"crosshair","version":"0.0.119","settings":"a".repeat(64),
+            "unwinding_assertions":false,"head":run,"bases":[run]});
+        let check = |v: &serde_json::Value| {
+            read(
+                "symbolic-paths-closed",
+                &v.to_string(),
+                "proof",
+                "x",
+                &["x".into()],
+            )
+        };
+        for path in ["other/sum.py", "/root/sum.py", "/root/other/sum.py"] {
+            form["head"]["output"] = format!("{path}:4: info: Confirmed over all paths.").into();
+            check(&form).unwrap_err();
+        }
+        form["head"]["root"] = "/root".into();
+        check(&form).unwrap_err();
+        form["head"]["output"] = "/root/sum.py:4: info: Confirmed over all paths.".into();
+        check(&form).unwrap();
+        for root in ["root", "/", "/tmp/../root", "/root/", ""] {
+            form["head"]["root"] = root.into();
             check(&form).unwrap_err();
         }
     }

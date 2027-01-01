@@ -1,0 +1,1 @@
+- proof-source-path: **Proposed.** Match a CrossHair result to the complete relative path. For absolute output require the trusted step to supply the checkout root for that run. Two files can share a name.

@@ -5,6 +5,15 @@ use crate::measures::shape::tests::judged;
 
 const RATIO: &str = "proof-code-ratio";
 
+#[test]
+fn ordinary_verification_does_not_schedule_a_proof_inventory() {
+    use crate::measures::{Catalog, RunWhen, run};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("honest-proof").unwrap();
+    assert!(!run::is_due(row, RunWhen::Verify));
+    assert!(run::is_due(row, RunWhen::Schedule));
+}
+
 fn read(text: &str) -> Outcome {
     judged(RATIO, &[("src/lib.rs", text)], None).outcome
 }

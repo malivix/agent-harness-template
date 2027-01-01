@@ -13,6 +13,46 @@ const BOUNDED: MeasureId = MeasureId("bounded-proof");
 const SPEC: MeasureId = MeasureId("spec-mutant-coverage");
 const CONTRACT: MeasureId = MeasureId("contract-weakened");
 const VACUOUS: MeasureId = MeasureId("vacuous-passes");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::answer::Outcome;
+    use crate::measures::Catalog;
+    use crate::parsers::facts::{Beside, Case};
+
+    #[test]
+    fn completed_head_cannot_clear_an_incomplete_base_loop() {
+        let report = serde_json::json!({
+            "format":1,"request":"study","request_hash":"","adapter":"formal",
+            "tool":"kani","tool_version":"0.69.0","tree":"",
+            "done":{"bounded-proof":["loop"]},"more_items":{},"left_out":[],
+            "facts":[
+                {"row":"bounded-proof","item":"loop","name":"sum","path":"sum.rs",
+                 "line":5,"unit":"completed","value":7},
+                {"row":"bounded-proof","item":"loop","name":"sum","path":"sum.rs",
+                 "line":5,"value":0}
+            ],"probe_facts":{},"complete":true
+        });
+        let evidence = serde_json::from_value(report).unwrap();
+        let catalog = Catalog::load().unwrap();
+        let result = Case::default()
+            .judge(
+                catalog.find(BOUNDED.0).unwrap(),
+                &UNIT,
+                Beside {
+                    evidence: Some(&evidence),
+                    ..Beside::NOTHING
+                },
+            )
+            .unwrap();
+        assert_eq!(result.test_runs["sum"]["completed"], 7);
+        assert!(
+            matches!(result.outcome, Outcome::Unknown { .. }),
+            "{result:?}"
+        );
+    }
+}
 pub(super) const UNIT: Formal = Formal;
 
 #[derive(Debug)]
@@ -74,7 +114,7 @@ fn bounds(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
             return Err(Reason::UnclearLink);
         }
         out.completed_test(BOUNDED, name, BTreeMap::from([(key, n)]));
-        if key == "incomplete" {
+        if key == "incomplete" || fact.base.is_none() {
             let path = fact.path.as_deref().ok_or(Reason::UnknownForm)?;
             out.unknown(BOUNDED, tool_reports::gap(path, Reason::IncompleteLoop));
         }

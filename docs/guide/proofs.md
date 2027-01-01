@@ -19,7 +19,8 @@ A project with a trusted proof step can also check whether a proof now
 ignores an obligation or assumes more than it used to. The step writes
 one fresh file ending in `.proofs.json`. Run `harness adapter proof_files`
 as a report step with parser `facts` and that file in `reports`. Include
-the `measures` step in the same run. Ordinary projects need no prover.
+the `measures` step in the same scheduled group. Select that group
+explicitly. Ordinary verification skips the proof inventory.
 
 The report is a project summary of a completed Kani run. Use the checked
 commit ID for `tree`, a project-relative path, the first declaration line
@@ -175,13 +176,18 @@ Write a JSON object with these fields.
   full commit ID in `revision`, the assertion or cover `line` starting
   at 1, the exit `code` and unedited standard output in `output`.
   Use Kani standalone with concrete playback printed, or CrossHair with
-  `--report_all`. Set `finished` only for a complete run. Set `replayed`
+  `--report_all`. If CrossHair prints an absolute path, also record the
+  absolute checkout directory in that run's `root`, without a trailing
+  slash. The remaining path must exactly match `path`. Omit `root` for
+  relative paths and for Kani. Keep machine paths local.
+  Set `finished` only for a complete run. Set `replayed`
   only if the step separately ran the concrete input and reproduced the
   failed assertion.
 
 The runner checks the output and trusts the step for the selected inputs,
 settings and replay. It never runs code from a report. A missing replay,
-an unresolved condition or an incomplete loop leaves the answer open.
+an unresolved condition or an incomplete loop on either revision leaves
+the answer open.
 The profile keeps the requested loop bound beside the result. A completed
 check applies within that bound and the tool's model. An unreachable
 premise counts only when the assertion was unreachable too.

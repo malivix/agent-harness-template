@@ -1,0 +1,1 @@
+- proof-inventory-schedule: **Proposed.** Run the proof inventory only when the project selects the scheduled checks. An ordinary run without a report would otherwise walk every source record again.

@@ -88,7 +88,7 @@ fn show_pairs(
         out.explain(
             PAIRS,
             place,
-            format!("{p} method pairs use separate fields and {q} share a field."),
+            format!("{p} method pairs share no fields and {q} share at least one."),
         );
         out.value(PAIRS, place.clone(), sides, Rests::OnPlace);
     }

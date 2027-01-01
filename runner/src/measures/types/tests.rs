@@ -86,6 +86,20 @@ fn no_pairs_is_zero_and_an_empty_denominator_is_explicit() {
 }
 
 #[test]
+fn a_method_that_reads_no_fields_does_not_need_a_separate_field() {
+    let code = "package demo\ntype C struct { x int }\nfunc (c C) A() int { return c.x }\nfunc (c C) B() int { return 1 }\nfunc (c C) D() int { return 2 }\n";
+    let now = [("go.mod", "module example.com/demo\n"), ("c.go", code)];
+    let rows = values(judged(PAIRS, &now, &[]));
+    assert_eq!(rows.len(), 1);
+    let finding = &rows[0].0;
+    assert_eq!(finding.sides.head.amount.as_number(), Some(3.));
+    assert_eq!(
+        finding.text,
+        "3 method pairs share no fields and 0 share at least one."
+    );
+}
+
+#[test]
 fn go_joins_methods_to_their_own_package_and_ignores_other_receivers() {
     let fields = "package demo\ntype C struct { x int; y int }\n";
     let methods = "package demo\nfunc (c C) A(other C) int { return c.x + other.y }\nfunc (d *C) B() int { return d.y }\n";

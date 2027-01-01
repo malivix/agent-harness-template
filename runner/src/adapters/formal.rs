@@ -1,5 +1,6 @@
 //! Read completed, revision-bound records from a trusted proof step.
 mod model;
+mod outcomes;
 
 use super::tool_reports::{REPORT, text_of};
 use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
@@ -50,9 +51,14 @@ impl Adapter for Formal {
             }
         }
         for probe in &request.probes {
-            let path = Path::new(&request.folder)
-                .join(&probe.folder)
-                .join("run.model.json");
+            let path =
+                Path::new(&request.folder)
+                    .join(&probe.folder)
+                    .join(match probe.row.as_str() {
+                        "solver-timeout-share" => "run.queries.json",
+                        "proof-stability" => "run.repeats.json",
+                        _ => "run.model.json",
+                    });
             if let Ok(facts) = read(&probe.row, &path, &probe.id, FIXTURE, &[FIXTURE.into()]) {
                 answer.probe_facts.insert(probe.id.clone(), facts);
             }
@@ -76,6 +82,7 @@ fn read(
         return Err(Reason::OtherTree);
     }
     match row {
+        "solver-timeout-share" | "proof-stability" => outcomes::read(row, &text, item, tree, bases),
         "model-states-explored" | "dead-model-actions" => {
             model::read(row, &text, item, tree, bases)
         }

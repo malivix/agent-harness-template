@@ -19,7 +19,7 @@ lookalike = "A function whose solver timed out says open, not passed"
 proof = "rig"
 
 [solver-timeout-share]
-name = "Solver share and timeouts in concolic runs"
+name = "Solver questions left unanswered"
 area = "Formal methods"
 claim = "value"
 scope = "evidence"
@@ -29,10 +29,10 @@ run = "ci"
 languages = ["python", "rust"]
 facts = ["evidence"]
 trust = "exact: where printed, else unknown"
-computes = "Count unknown and timeout answers over all queries in the statistics the prover prints; O(log)."
+computes = "Compare the share of timed out and unknown answers in two complete lists of the same solver questions. O(queries)."
 threshold = "worse than at the merge base; mark only"
 unknown_when = "input unread"
-fault = "A nonlinear hash check with 40 % timeouts"
+fault = "Two arithmetic queries time out where one did before"
 lookalike = "A refuted query is an answer, not a timeout"
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
@@ -156,9 +156,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust"]
-facts = ["text", "runs"]
+facts = ["evidence", "runs"]
 trust = "approximate: only r variants"
-computes = "Rerun each proof with r seeds or renamings and print the share that passes; r proofs."
+computes = "Read the complete list of Kani results for declared seeds or renamings and print the share that passed. O(repetitions)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "no proof files"
 fault = "A proof that passes with 3 of 10 seeds"

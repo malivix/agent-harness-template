@@ -57,3 +57,16 @@ fn the_model_reader_proves_the_queue_and_the_action_checks() {
         assert!(!super::can_read(name, "build/other.json"));
     }
 }
+
+#[test]
+fn the_solver_share_and_proof_repeats_read_different_reports() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for (name, suffix) in [
+        ("solver-timeout-share", "queries"),
+        ("proof-stability", "repeats"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, &format!("run.{suffix}.json")));
+        assert!(!super::can_read(name, "run.model.json"));
+    }
+}

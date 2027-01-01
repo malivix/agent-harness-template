@@ -98,3 +98,54 @@ counts that agree with the state totals. A transition that revisits
 an old state counts as used. An action with zero uses appears in the
 report. A missing entry leaves the comparison open. A complete run
 cannot tell you how often the action occurs in production.
+
+## How many questions got an answer?
+
+Use the same `formal` step for two more kinds of report. The runner
+checks a list of expected identifiers against the actual results.
+Leave an interrupted run incomplete. A missing result or duplicate
+identifier leaves the whole comparison open.
+
+A `.queries.json` report compares Z3 queries for Python or Rust at
+the checked revision and one merge base. A satisfiable or unsatisfiable
+answer counts as answered. A timeout or unknown answer counts as
+unanswered. A change from one unanswered question to two out of the
+same ten raises the reported share from 10% to 20%.
+
+```json
+{
+  "format": 1,
+  "name": "pieces",
+  "language": "python",
+  "tool": "z3",
+  "version": "5.5.0.0",
+  "settings": "<SHA-256 of the common settings>",
+  "ids": ["low", "high"],
+  "head": {
+    "revision": "<checked commit ID>",
+    "complete": true,
+    "results": [
+      {"id": "low", "status": "unsat"},
+      {"id": "high", "status": "timeout"}
+    ]
+  },
+  "bases": [{
+    "revision": "<merge base commit ID>",
+    "complete": true,
+    "results": [
+      {"id": "low", "status": "sat"},
+      {"id": "high", "status": "unknown"}
+    ]
+  }]
+}
+```
+
+A `.repeats.json` report uses the same structure with `rust` as the
+language, `kani` as the tool, the matching version and an empty `bases`
+array. Use at least two distinct seed or renaming identifiers. Record
+`passed` or `failed` once for each. The displayed fraction gives the
+passes among these repetitions. It carries no trend mark.
+
+The trusted step must keep the workload, tool version and settings
+consistent across runs. A summary of passed proofs alone cannot supply
+the list of solver questions.

@@ -57,6 +57,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
     }
     let wanted: &[Form] = match row {
         "honest-proof" => return path.ends_with(".proofs.json"),
+        "solver-timeout-share" => return path.ends_with(".queries.json"),
+        "proof-stability" => return path.ends_with(".repeats.json"),
         "model-states-explored" | "dead-model-actions" => return path.ends_with(".model.json"),
         "property-test-growth" => return path.ends_with(".growth.json"),
         "fallback-looks-like-answer" => return path.ends_with(".fallback.json"),

@@ -19,36 +19,32 @@ pub(super) const UNIT: Service = Service;
 #[derive(Debug)]
 pub(super) struct Service;
 
+type Handler = fn(&View<'_>, &mut Answers<'_>, MeasureId) -> Result<(), Reason>;
+
+const GROUPS: &[(&[MeasureId], Handler)] = &[
+    (dependencies::ROWS, dependencies::answer),
+    (overload::ROWS, overload::answer),
+    (LOAD, answer),
+    (replies::ROWS, replies::answer),
+    (spans::ROWS, spans::answer),
+];
+
 impl Unit for Service {
     fn name(&self) -> UnitName {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        dependencies::ROWS.contains(&row)
-            || overload::ROWS.contains(&row)
-            || row == totals::ROW
+        row == totals::ROW
             || row == register::ROW
-            || LOAD.contains(&row)
-            || replies::ROWS.contains(&row)
-            || spans::ROWS.contains(&row)
+            || GROUPS.iter().any(|(ids, _)| ids.contains(&row))
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[register::ROW], |rows| register::answer(view, rows));
         out.answer_due(&[totals::ROW], |rows| totals::answer(view, rows));
-        for &row in dependencies::ROWS {
-            out.answer_due(&[row], |rows| dependencies::answer(view, rows, row));
-        }
-        for &row in overload::ROWS {
-            out.answer_due(&[row], |rows| overload::answer(view, rows, row));
-        }
-        for &row in LOAD {
-            out.answer_due(&[row], |rows| answer(view, rows, row));
-        }
-        for &row in replies::ROWS {
-            out.answer_due(&[row], |rows| replies::answer(view, rows, row));
-        }
-        for &row in spans::ROWS {
-            out.answer_due(&[row], |rows| spans::answer(view, rows, row));
+        for &(ids, handle) in GROUPS {
+            for &row in ids {
+                out.answer_due(&[row], |rows| handle(view, rows, row));
+            }
         }
         Ok(())
     }

@@ -17,6 +17,9 @@ use crate::measures::{Catalog, Judged, Row, RunWhen, UNITS, Unit, UnitEntry};
 use crate::store::{Store, StoreMode};
 use crate::verify::plan::Tier;
 
+/// Independent work that needs the token count but no file contents.
+type OnCount<'a> = Option<&'a mut dyn FnMut(&SourceSet, u64)>;
+
 /// The reading of the engine, for all checks of a run. It is made when the first check asks.
 ///
 /// All callers of a run name the same due rows, so the answer does not depend on which check asks
@@ -226,12 +229,38 @@ impl ReadingCell {
     ///
     /// The fault in words.
     pub fn for_run(&self, when: RunWhen) -> Result<&SharedReading, String> {
+        self.for_step(when, None)
+    }
+
+    fn for_step(&self, when: RunWhen, task: OnCount<'_>) -> Result<&SharedReading, String> {
         let rows = self.project(when)?.catalog.rows().iter();
-        self.for_rows(
+        self.selected(
             &rows
                 .filter(|row| self.has_answer(row, when))
                 .collect::<Vec<_>>(),
+            task,
         )
+    }
+
+    /// Start the commit read as soon as its budget is known. When another
+    /// check already made the reading, use the same counts after it returns.
+    pub(super) fn with_counts<T>(
+        &self,
+        when: RunWhen,
+        mut task: impl FnMut(&SourceSet, u64) -> T,
+    ) -> Result<(&SharedReading, T), String> {
+        let mut answer = None;
+        let shared = self.for_step(
+            when,
+            Some(&mut |set, count| {
+                answer = Some(task(set, count));
+            }),
+        )?;
+        let read = &shared.reading;
+        Ok((
+            shared,
+            answer.unwrap_or_else(|| task(&read.sources, read.counts.tokens)),
+        ))
     }
 
     fn has_answer(&self, row: &Row, when: RunWhen) -> bool {
@@ -257,11 +286,18 @@ impl ReadingCell {
     ///
     /// The fault in words.
     pub fn for_rows(&self, rows: &[&Row]) -> Result<&SharedReading, String> {
+        self.selected(rows, None)
+    }
+
+    fn selected(&self, rows: &[&Row], task: OnCount<'_>) -> Result<&SharedReading, String> {
         let needs = rows.iter().fold(self.needs, |all, row| all.with(row.facts));
         let due = |entry: &&UnitEntry| rows.iter().any(|row| row.unit == entry.unit.name());
         let units = UNITS.iter().filter(due).map(|entry| entry.unit);
         let units: Vec<&'static dyn Unit> = self.units.iter().copied().chain(units).collect();
-        let made = self.read().made.get_or_init(|| self.make(needs, &units));
+        let made = self
+            .read()
+            .made
+            .get_or_init(|| self.make(needs, &units, task));
         made.as_ref().map_err(Clone::clone)
     }
 
@@ -300,11 +336,16 @@ impl ReadingCell {
         let made = self
             .read()
             .made
-            .get_or_init(|| self.make(self.needs, &self.units));
+            .get_or_init(|| self.make(self.needs, &self.units, None));
         made.as_ref().map_err(Clone::clone)
     }
 
-    fn make(&self, needs: FactSet, units: &[&'static dyn Unit]) -> Result<SharedReading, String> {
+    fn make(
+        &self,
+        needs: FactSet,
+        units: &[&'static dyn Unit],
+        task: OnCount<'_>,
+    ) -> Result<SharedReading, String> {
         let words = |error: HarnessError| error.to_string();
         let limits = Limits::gate();
         let set = Arc::clone(self.sources()?);
@@ -332,10 +373,14 @@ impl ReadingCell {
         };
         let mut reading = engine::read(&set, &bytes, plan, &limits)
             .map_err(|reason| format!("the source files were not read: {reason}"))?;
-        // Last of all, so that no byte of the run was read after it.
-        reading
-            .gaps
-            .add(engine::changed_since(&set).map_err(words)?);
+        // Recheck the checkout after the last source read. Only an independent
+        // read of immutable commits may overlap the check. Join before publishing.
+        let check = || engine::changed_since(&set).map_err(words);
+        let gaps = match task {
+            Some(run) => crate::together::alongside(check, || run(&set, reading.counts.tokens)).1,
+            None => check(),
+        };
+        reading.gaps.add(gaps?);
         Ok(SharedReading {
             reading,
             bytes,
@@ -395,6 +440,29 @@ mod tests {
         let second = std::ptr::from_ref(cell.read());
         cell.renew();
         assert_eq!(std::ptr::from_ref(cell.read()), second, "once in a run");
+    }
+
+    #[test]
+    fn history_can_use_final_counts_before_the_shared_reading_is_published() {
+        let fixture = crate::fixture::Fixture::new("source_history_join");
+        fixture.git_init();
+        fixture.write("app.py", "result = 1\n");
+        fixture.commit("feat: count");
+        let cell = ReadingCell::without_rows(fixture.root());
+        for cached in [false, true] {
+            let mut calls = 0;
+            let (shared, tokens) = cell
+                .with_counts(RunWhen::Verify, |set, count| {
+                    calls += 1;
+                    assert_eq!(cell.read().made.get().is_some(), cached);
+                    assert_eq!(set.root, fixture.root());
+                    count
+                })
+                .unwrap();
+            assert_eq!(calls, 1);
+            assert_eq!(tokens, shared.reading.counts.tokens);
+            assert!(std::ptr::eq(shared, cell.for_run(RunWhen::Verify).unwrap()));
+        }
     }
 
     #[test]

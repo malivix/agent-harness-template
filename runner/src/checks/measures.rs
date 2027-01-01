@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::change_view::ChangeFacts;
 use super::{CheckContext, CheckOutput, ProjectFacts, ReadingCell, SharedReading, past_runs};
 use crate::engine::answer::{Gap, Outcome, Reason};
-use crate::engine::facts::{FactGroup, FactSet, SideSet};
+use crate::engine::facts::{FactGroup, FactSet, SideSet, SourceSet};
 use crate::engine::{BitSet, History, HistoryScope, Limits, Reading, Work, history};
 use crate::exit::HarnessError;
 use crate::fixture::{FixtureReport, run_planted};
@@ -46,11 +46,18 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     };
     let judge = || -> Result<_, String> {
         let project = cell.project(when)?;
-        let shared = read_with_change(ctx, cell, project, when)?;
         let rows = due_rows(&project.catalog, when);
+        let read = || {
+            if needs_commits(&rows) {
+                cell.with_counts(when, |set, tokens| change_commits(set, tokens, &limits))
+            } else {
+                Ok((cell.for_run(when)?, Err(Reason::UndeclaredFact)))
+            }
+        };
+        let (shared, commits) = read_with_change(ctx, cell, project, when, read)?;
         let mut notes = Vec::new();
         let past = Past::read(ctx, (cell, project, shared), when, (&limits, &mut notes));
-        let judged = judge_with((shared, project), past, &rows, &limits);
+        let judged = judge_with((shared, project), past, &rows, &limits, &commits);
         let judged = judged.map_err(|reason| reason.text().to_owned())?;
         Ok((shared, project, judged, notes))
     };
@@ -73,13 +80,13 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
 
 /// The comparison with Git needs the base and the project's settings, but no
 /// result of the source analysis. Both the step and the final view reuse it.
-fn read_with_change<'a>(
+fn read_with_change<T>(
     ctx: &CheckContext<'_>,
-    cell: &'a ReadingCell,
+    cell: &ReadingCell,
     project: &ProjectFacts,
     when: RunWhen,
-) -> Result<&'a SharedReading, String> {
-    let read = || cell.for_run(when);
+    read: impl FnOnce() -> T,
+) -> T {
     let Some(base) = ctx.merge_base else {
         return read();
     };
@@ -143,7 +150,10 @@ impl<'a> Past<'a> {
         let catalog = &project.catalog;
         let is_asked = |id: &str| catalog.find(id).is_some_and(|row| is_due(row, when));
         let year = if OF_YEAR.iter().any(|id| is_asked(id)) {
-            cell.year(&work_of_commits(shared, limits), |faults| *notes = faults)
+            cell.year(
+                &work_of_commits(shared.reading.counts.tokens, limits),
+                |faults| *notes = faults,
+            )
         } else {
             Err(Reason::UndeclaredFact)
         };
@@ -191,7 +201,7 @@ pub(crate) fn judge_rows(
         year: Err(Reason::UndeclaredFact),
         fixes: Err(Reason::UndeclaredFact),
     };
-    judge_with(input, past, rows, limits)
+    judge_with(input, past, rows, limits, &commits(input.0, rows, limits))
 }
 
 /// Judges `rows` on the reading of the run.
@@ -204,27 +214,34 @@ fn judge_with(
     past: Past<'_>,
     rows: &[&Row],
     limits: &Limits,
+    commits: &Result<History, Reason>,
 ) -> Result<Vec<Judged>, Reason> {
-    let commits = commits(shared, rows, limits);
-    let parts = parts((shared, project), &commits, past);
+    let parts = parts((shared, project), commits, past);
     run::run(&parts, rows, limits)
 }
 
 /// The commits of the change, when a row asks for them. They need no store.
 fn commits(shared: &SharedReading, rows: &[&Row], limits: &Limits) -> Result<History, Reason> {
-    let mut asking = rows.iter().filter(|row| row.is_built());
-    let is_of_change = |row: &&Row| !OF_YEAR.contains(&row.id.0);
-    if !asking.any(|row| row.facts.has(FactGroup::History) && is_of_change(row)) {
+    if !needs_commits(rows) {
         return Err(Reason::UndeclaredFact);
     }
+    let read = &shared.reading;
+    change_commits(&read.sources, read.counts.tokens, limits)
+}
+
+fn needs_commits(rows: &[&Row]) -> bool {
+    rows.iter().any(|row| {
+        row.facts.has(FactGroup::History) && !OF_YEAR.contains(&row.id.0) && row.is_built()
+    })
+}
+
+fn change_commits(set: &SourceSet, tokens: u64, limits: &Limits) -> Result<History, Reason> {
     let store = Store::open(Path::new(""), StoreMode::Off);
-    let work = work_of_commits(shared, limits);
-    let set = &shared.reading.sources;
+    let work = work_of_commits(tokens, limits);
     history(set, HistoryScope::ThisChange, &store, &work)
 }
 
-fn work_of_commits(shared: &SharedReading, limits: &Limits) -> Work {
-    let steps = shared.reading.counts.tokens;
+fn work_of_commits(steps: u64, limits: &Limits) -> Work {
     let steps = steps.saturating_mul(limits.steps_per_token);
     let facts = FactSet::of(&[FactGroup::History]);
     Work::new(steps.saturating_add(1_000_000), limits.deadline, facts)

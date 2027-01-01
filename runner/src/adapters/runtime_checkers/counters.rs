@@ -87,9 +87,7 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let report: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    let ([base], [old]) = (bases, report.bases.as_slice()) else {
-        return Err(Reason::NoBaseReport);
-    };
+    let (base, old) = super::comparison(bases, &report.bases)?;
     if report.format != 1
         || report.line == 0
         || report.tool != "go-test-race"
@@ -115,17 +113,17 @@ pub(super) fn read(
     }
     Ok(now
         .into_iter()
-        .map(|(left, right)| EvidenceFact {
-            row: "data-races".into(),
-            item: item.into(),
-            path: Some(report.path.clone()),
-            line: Some(report.line),
-            name: Some(format!("{}/{left}+{right}", report.name)),
-            value: 1.0,
-            base: Some(f64::from(prior.contains(&(left, right)))),
-            unit: None,
-            tries: None,
-            text: Some("The completed Go test reported these two counter accesses together".into()),
+        .map(|(left, right)| {
+            super::occurrence(
+                (
+                    "data-races",
+                    "The completed Go test reported these two counter accesses together",
+                ),
+                item,
+                (&report.path, report.line),
+                format!("{}/{left}+{right}", report.name),
+                f64::from(prior.contains(&(left, right))),
+            )
         })
         .collect())
 }

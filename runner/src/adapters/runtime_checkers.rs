@@ -99,3 +99,31 @@ fn counts<const N: usize>(
         })
         .collect()
 }
+
+fn comparison<'a, T>(bases: &'a [String], runs: &'a [T]) -> Result<(&'a str, &'a T), Reason> {
+    match (bases, runs) {
+        ([base], [run]) => Ok((base, run)),
+        _ => Err(Reason::NoBaseReport),
+    }
+}
+
+fn occurrence(
+    (row, detail): (&str, &str),
+    item: &str,
+    (path, line): (&str, u32),
+    name: String,
+    before: f64,
+) -> EvidenceFact {
+    EvidenceFact {
+        row: row.into(),
+        item: item.into(),
+        path: Some(path.into()),
+        line: Some(line),
+        name: Some(name),
+        value: 1.0,
+        base: Some(before),
+        unit: None,
+        tries: None,
+        text: Some(detail.into()),
+    }
+}

@@ -59,9 +59,7 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let d: Pair = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    let ([base], [old]) = (bases, d.bases.as_slice()) else {
-        return Err(Reason::NoBaseReport);
-    };
+    let (base, old) = super::comparison(bases, &d.bases)?;
     if d.format != 1
         || d.line == 0
         || d.unit != "ns"

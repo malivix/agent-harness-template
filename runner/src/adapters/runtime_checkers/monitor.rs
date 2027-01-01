@@ -112,9 +112,7 @@ pub(super) fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let data: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
     data.validate(item)?;
-    let ([base], [prior]) = (bases, data.bases.as_slice()) else {
-        return Err(Reason::NoBaseReport);
-    };
+    let (base, prior) = super::comparison(bases, &data.bases)?;
     let now = data.replay(&data.head, tree)?;
     let then = data.replay(prior, base)?;
     let mut facts = Vec::new();

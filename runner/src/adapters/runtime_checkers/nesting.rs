@@ -179,9 +179,7 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let d: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    let ([base], [old]) = (bases, d.bases.as_slice()) else {
-        return Err(Reason::NoBaseReport);
-    };
+    let (base, old) = super::comparison(bases, &d.bases)?;
     if d.format != 1 || d.line == 0 || !super::source(&d.path, &d.name, &d.language) {
         return Err(Reason::UnknownForm);
     }
@@ -194,18 +192,16 @@ pub(super) fn read(
         if bytes > 8 << 20 {
             return Err(Reason::TooLarge);
         }
-        facts.push(EvidenceFact {
-            row: "lock-order-cycles".into(),
-            item: item.into(),
-            path: Some(d.path.clone()),
-            line: Some(d.line),
-            name: Some(format!("{}/{group}", d.name)),
-            value: 1.0,
-            base: Some(f64::from(prior.contains(&group))),
-            unit: None,
-            tries: None,
-            text: Some("Workers took these locks in a cyclic order during the test".into()),
-        });
+        facts.push(super::occurrence(
+            (
+                "lock-order-cycles",
+                "Workers took these locks in a cyclic order during the test",
+            ),
+            item,
+            (&d.path, d.line),
+            format!("{}/{group}", d.name),
+            f64::from(prior.contains(&group)),
+        ));
     }
     Ok(facts)
 }

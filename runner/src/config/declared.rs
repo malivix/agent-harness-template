@@ -14,7 +14,9 @@ mod database;
 mod decision_table;
 mod declared_limit;
 mod environment;
+mod erasure_store;
 mod error_codes;
+pub use erasure_store::ErasureStore;
 mod fault;
 mod layers;
 mod message;
@@ -162,6 +164,9 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Disposable stores in a record deletion test.
+    #[serde(rename = "erasure_store")]
+    pub erasure_stores: Vec<ErasureStore>,
     /// Schemas that need to remain compatible with released messages.
     #[serde(rename = "message")]
     pub messages: Vec<Message>,

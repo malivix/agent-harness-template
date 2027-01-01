@@ -41,6 +41,7 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "dependency-fault-coverage" | "optional-became-critical" | "fault-visibility" => {
             "run.dependencies.json"
         }
+        "erasure-completeness" => "run.erasure.json",
         "linearizability" => "run.register.json",
         "broken-traces" | "fan-out-tail" | "undeclared-service-links" => "run.spans.json",
         _ => return None,

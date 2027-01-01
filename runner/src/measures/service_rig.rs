@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 
 const NAME: UnitName = UnitName("service_rig");
 mod dependencies;
+mod erasure;
 mod overload;
 mod register;
 mod replies;
@@ -34,11 +35,13 @@ impl Unit for Service {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == totals::ROW
+        row == erasure::ROW
+            || row == totals::ROW
             || row == register::ROW
             || GROUPS.iter().any(|(ids, _)| ids.contains(&row))
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[erasure::ROW], |rows| erasure::answer(view, rows));
         out.answer_due(&[register::ROW], |rows| register::answer(view, rows));
         out.answer_due(&[totals::ROW], |rows| totals::answer(view, rows));
         for &(ids, handle) in GROUPS {

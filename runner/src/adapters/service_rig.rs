@@ -5,6 +5,7 @@ use crate::exit::HarnessError;
 use std::path::Path;
 
 mod dependencies;
+mod erasure;
 mod load;
 mod overload;
 pub(crate) use dependencies::{Attempt, Blocked, DependencyRun, DependencyTrace, Fault, Monitor};
@@ -58,6 +59,7 @@ fn read(
             overload::read(row, &text, item, tree, bases)
         }
         "cross-service-rule" => totals::read(&text, item, tree, bases),
+        "erasure-completeness" => erasure::read(&text, item, tree),
         "linearizability" => register::read(&text, item, tree),
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
             replies::read(row, &text, item, tree, bases)

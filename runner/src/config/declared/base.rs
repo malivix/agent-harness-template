@@ -50,6 +50,7 @@ impl Declared {
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
+            erasure_stores: super::ErasureStore::merge(&self.erasure_stores, bases),
             personal: counted(
                 self.personal,
                 bases,

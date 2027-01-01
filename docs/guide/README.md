@@ -123,6 +123,7 @@ flowchart LR
 | [Check overlapping reads and writes](register.md) | Find recorded values that no valid order of operations explains. |
 | [Compare two stores](store-totals.md) | Check whether totals still agree after a local failure and delayed delivery. |
 | [Test dependency failures](dependency-failures.md) | Check missing fault tests, optional fallbacks and local alerts. |
+| [Check record deletion](record-deletion.md) | Look for a fictitious record in disposable stores after deletion. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

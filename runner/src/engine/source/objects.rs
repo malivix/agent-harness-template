@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout};
 
 use super::call::{fault, stop};
 use crate::engine::Limits;
@@ -39,12 +39,7 @@ pub(super) struct Objects {
 
 impl Objects {
     pub(super) fn open(root: &Path) -> Result<Self, HarnessError> {
-        let mut child = partial::offline(root)
-            .args(["cat-file", "--batch"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
+        let mut child = crate::launch::batch(partial::offline(root).args(["cat-file", "--batch"]))
             .map_err(|error| git::start_error(&error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
         let pipes = pipes.map(|(input, output)| (input, BufReader::with_capacity(1 << 16, output)));

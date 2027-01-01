@@ -1,6 +1,6 @@
 //! Keep the process handle outside the pipe worker so a blocked read cannot prevent cleanup.
 
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -23,12 +23,7 @@ impl<T: Send + 'static> Process<T> {
         command: &mut Command,
         work: impl FnOnce(ChildStdin, ChildStdout) -> Result<T, HarnessError> + Send + 'static,
     ) -> Result<Self, HarnessError> {
-        let child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|error| io_fault(&error))?;
+        let child = crate::launch::batch(command).map_err(|error| io_fault(&error))?;
         let (send, result) = mpsc::sync_channel(1);
         let mut process = Self { child, result };
         let Some(input) = process.child.stdin.take() else {

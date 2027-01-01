@@ -1,7 +1,7 @@
 //! One start of Git that ends by itself.
 
 use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, Output};
 
 use crate::exit::HarnessError;
 use crate::git::{self, partial};
@@ -22,13 +22,8 @@ impl Call {
 
     /// As [`Call::start`], with a prepared command.
     pub(super) fn start_with(mut git: Command, args: &[&str]) -> Result<Self, HarnessError> {
-        let child = git
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| git::start_error(&error))?;
+        let child =
+            crate::launch::capture(git.args(args)).map_err(|error| git::start_error(&error))?;
         Ok(Self {
             child: Some(child),
             name: args.first().copied().unwrap_or_default().to_owned(),

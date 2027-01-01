@@ -17,6 +17,7 @@ The new checks are optional. Run `harness verify measures` for source counts. Fo
 - [Compare measured work](docs/guide/benchmarks.md) as the input grows.
 - Check allocation counts, peak memory and numerical error.
 - Compare paired timings and see how much extra processors helped.
+- Fixed a hang on Mac when Git read the change and its history at the same time.
 
 ## 0.12.0 (2027-01-01)
 

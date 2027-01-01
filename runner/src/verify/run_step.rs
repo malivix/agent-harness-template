@@ -353,15 +353,15 @@ pub(crate) fn run_program_at(spec: &ProgramSpec, place: Place) -> ProgramRun {
     };
     let mut command = Command::new(&spec.program);
     let stop_group = prepare_group(&mut command, place);
-    let child = command
+    command
         .args(&spec.args)
         .env_clear()
         .envs(&spec.env)
         .current_dir(&spec.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
-        .stderr(Stdio::from(err))
-        .spawn();
+        .stderr(Stdio::from(err));
+    let child = crate::launch::spawn(&mut command);
     let (mut run, cleanup_note) = match child {
         Ok(child) => wait(child, spec.timeout, start, stop_group),
         Err(error) => {

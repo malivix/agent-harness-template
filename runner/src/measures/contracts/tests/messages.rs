@@ -261,3 +261,44 @@ fn old_enum_readers_and_new_top_level_choices_are_distinct() {
     let new = r#"syntax="proto3"; enum Size { ZERO=0; } message Item { int32 id=1; Size size=2; }"#;
     clear(&compare(PROTO, "full", OLD, new));
 }
+
+#[test]
+fn explicit_boolean_and_null_choices_can_cover_the_whole_type() {
+    let both = r#"{"type":"boolean","enum":[false,true]}"#;
+    let plain = r#"{"type":"boolean"}"#;
+    let one = r#"{"type":"boolean","enum":[true]}"#;
+    clear(&compare(JSON, "full", plain, both));
+    clear(&compare(
+        JSON,
+        "backward",
+        plain,
+        r#"{"enum":[true,null,false]}"#,
+    ));
+    incompatible(&compare(JSON, "backward", plain, one));
+    incompatible(&compare(JSON, "forward", one, plain));
+    clear(&compare(JSON, "backward", one, both));
+    clear(&compare(
+        JSON,
+        "backward",
+        r#"{"type":"boolean","enum":[true,1]}"#,
+        one,
+    ));
+    incompatible(&compare(
+        JSON,
+        "backward",
+        plain,
+        r#"{"enum":[true,"false"]}"#,
+    ));
+    clear(&compare(
+        JSON,
+        "full",
+        r#"{"type":"null"}"#,
+        r#"{"type":"null","enum":[null]}"#,
+    ));
+    incompatible(&compare(
+        JSON,
+        "backward",
+        r#"{"type":"null"}"#,
+        r#"{"enum":["null"]}"#,
+    ));
+}

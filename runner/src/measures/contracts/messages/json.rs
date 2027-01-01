@@ -84,6 +84,20 @@ pub(super) fn accepts(work: &Work, writer: &Value, reader: &Value) -> Checked<bo
         return Ok(false);
     }
     if let Some(values) = reader["enum"].as_array() {
+        // An explicit choice list can cover the entire writer type. Ignore
+        // alternatives that the writer's own type already excludes.
+        let domain: &[Value] = match writer["type"].as_str() {
+            Some("boolean") => &[Value::Bool(false), Value::Bool(true)],
+            Some("null") => &[Value::Null],
+            _ => &[],
+        };
+        if !domain.is_empty() {
+            let sent = writer["enum"].as_array();
+            work.draw((values.len() + sent.map_or(0, Vec::len)) as u64 * domain.len() as u64)?;
+            return Ok(domain
+                .iter()
+                .all(|v| sent.is_some_and(|choices| !choices.contains(v)) || values.contains(v)));
+        }
         let Some(old) = writer["enum"].as_array() else {
             return Ok(false);
         };

@@ -2,8 +2,8 @@
 use super::NAME;
 use crate::engine::answer::{Place, Reason};
 use crate::engine::facts::{
-    FileRecord, FileText, FunctionFlags, ItemKind, MemberKind, NameId, ParameterKind,
-    SourceLanguage, TypeForm,
+    FileRecord, FileText, FunctionFlags, ItemKind, MemberKind, NameId, ParameterKind, RowRef,
+    SourceLanguage, TypeForm, Visibility,
 };
 use crate::engine::{Notes, Project, Work};
 use crate::measures::marks::code::Code;
@@ -46,12 +46,20 @@ pub(super) fn visibility(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(
 pub(super) type Key = (u32, Option<NameId>, NameId);
 pub(super) type Types = BTreeMap<Key, Record>;
 
+pub(super) struct Method {
+    pub item: RowRef,
+    pub function: RowRef,
+    pub visible: bool,
+    pub fields: BTreeSet<NameId>,
+}
+
 #[derive(Default)]
 pub(super) struct Record {
     pub place: Option<Place>,
     pub fields: BTreeMap<NameId, bool>,
-    pub methods: Vec<BTreeSet<NameId>>,
+    pub methods: Vec<Method>,
     pub unclear: bool,
+    pub fields_unclear: bool,
 }
 
 fn key(record: &FileRecord, scope: u32, at: u32) -> Option<Key> {
@@ -65,7 +73,7 @@ fn key(record: &FileRecord, scope: u32, at: u32) -> Option<Key> {
 
 fn methods(project: &Project, record: &FileRecord, scope: u32, types: &mut Types) {
     let mut locations = HashMap::new();
-    for (index, f) in record.functions.iter().enumerate() {
+    for (index, f) in (0_u32..).zip(&record.functions) {
         if f.flags.has(FunctionFlags::TEST) || f.flags.has(FunctionFlags::NO_BODY) {
             continue;
         }
@@ -81,11 +89,17 @@ fn methods(project: &Project, record: &FileRecord, scope: u32, types: &mut Types
             .find(|p| p.kind == ParameterKind::Receiver)
             .and_then(|p| p.name);
         locations.insert(index, (owner, ty.methods.len(), receiver));
-        ty.methods.push(BTreeSet::new());
+        let file = record.file;
+        ty.methods.push(Method {
+            item: RowRef { file, row: f.item },
+            function: RowRef { file, row: index },
+            visible: record.items[f.item as usize].visibility == Visibility::Public,
+            fields: BTreeSet::new(),
+        });
     }
     for usage in &record.field_uses {
         let Some(&(owner, index, receiver)) =
-            usage.function.and_then(|row| locations.get(&row.index()))
+            usage.function.and_then(|row| locations.get(&row.row()))
         else {
             continue;
         };
@@ -97,7 +111,7 @@ fn methods(project: &Project, record: &FileRecord, scope: u32, types: &mut Types
             }
         };
         if direct && let Some(ty) = types.get_mut(&owner) {
-            ty.methods[index].insert(usage.field);
+            ty.methods[index].fields.insert(usage.field);
         }
     }
 }
@@ -150,10 +164,10 @@ pub(super) fn read<'a>(
     types.retain(|_, r| r.place.is_some());
     // Resolve only after all files have contributed their declarations.
     for ty in types.values_mut() {
-        ty.unclear |= ty
+        ty.fields_unclear = ty
             .methods
             .iter()
-            .flatten()
+            .flat_map(|m| &m.fields)
             .any(|name| !ty.fields.contains_key(name));
     }
     Ok(types)

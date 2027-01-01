@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 const PAIRS: &str = "lcom1";
 const NORMAL: &str = "lcom-henderson-sellers";
 
-fn judged(id: &str, files: &[(&str, &str)], old: &[(&str, &str)]) -> Judged {
+pub(super) fn judged(id: &str, files: &[(&str, &str)], old: &[(&str, &str)]) -> Judged {
     static CATALOG: LazyLock<Catalog> = LazyLock::new(|| Catalog::load().unwrap());
     let row = CATALOG.find(id).unwrap();
     let own = |entries: &[(&str, &str)]| {
@@ -24,7 +24,7 @@ fn judged(id: &str, files: &[(&str, &str)], old: &[(&str, &str)]) -> Judged {
     case.judge(row, &super::UNIT, Beside::NOTHING).unwrap()
 }
 
-fn values(result: Judged) -> Vec<(Finding, Crossing)> {
+pub(super) fn values(result: Judged) -> Vec<(Finding, Crossing)> {
     let Outcome::Found { rows, .. } = result.outcome else {
         panic!("{:?}", result.outcome)
     };

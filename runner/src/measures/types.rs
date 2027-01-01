@@ -1,7 +1,11 @@
 //! The unit `types`. Its rows stand in `measures/types.toml`.
 
 mod cohesion;
+mod connections;
 mod members;
+#[cfg(test)]
+mod method_tests;
+mod responses;
 #[cfg(test)]
 mod tests;
 
@@ -16,7 +20,15 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 /// The unit.
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
-const ROWS: &[RowAnswer] = &[(&[cohesion::PAIRS, cohesion::NORMAL], cohesion::answer)];
+const ROWS: &[RowAnswer] = &[(
+    &[
+        cohesion::PAIRS,
+        cohesion::NORMAL,
+        connections::ROW,
+        responses::ROW,
+    ],
+    cohesion::answer,
+)];
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Types;

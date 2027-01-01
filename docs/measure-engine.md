@@ -546,6 +546,23 @@ or in the same package directory for Go.
 
 An unrecognized receiver field leaves both answers open for that type.
 
+### Which public methods are connected?
+
+On request, the runner compares every pair of public methods. A method
+also gets credit for fields used by nonpublic helpers it calls on the
+same type. TCC shows how many pairs share a field. LCC also includes
+pairs connected through other public methods. If A shares one field
+with B and B shares a different field with C, TCC counts two pairs and
+LCC counts all three. Both show the fraction and percentage. Neither
+is defined for a type without fields or with fewer than two public methods.
+
+The response count (RFC) includes the type's own methods and distinct
+targets they call directly. Two calls to the same function add one. A
+call to another method already counted on the type adds nothing. Calls
+inside an outside function stay outside the count. The runner compares
+this number with the earlier type and the project's usual range.
+If it cannot identify a call target, the affected answers stay open.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

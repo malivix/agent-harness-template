@@ -1,5 +1,6 @@
 //! Two different questions about the fields shared by a type's methods.
 use super::members::{self, Key, Record, Types};
+use super::{connections, responses};
 use crate::engine::answer::{Amount, BaseValue, Gap, PairKind, Place, Reason, Rests, Sides, Value};
 use crate::engine::{BitSet, Work};
 use crate::measures::shape::types::Scopes;
@@ -23,7 +24,7 @@ fn pairs(ty: &Record, work: &Work) -> Result<(u64, u64), Reason> {
     let mut together = 0;
     for method in &ty.methods {
         let mut bits = BitSet::with_room(count);
-        for name in method {
+        for name in &method.fields {
             if let Some(&n) = fields.get(name) {
                 bits.insert(n);
             }
@@ -40,21 +41,25 @@ fn old(base: &Types, key: &Key, place: &Place, work: &Work) -> Result<BaseValue,
     let Some(ty) = base.get(key) else {
         return Ok(BaseValue::Absent);
     };
-    if ty.unclear {
+    if ty.unclear || ty.fields_unclear {
         return Ok(BaseValue::Unknown(Reason::UnclearLink));
     }
     let (p, q) = pairs(ty, work)?;
+    Ok(previous(ty, place, p.saturating_sub(q)))
+}
+
+pub(super) fn previous(ty: &Record, place: &Place, value: u64) -> BaseValue {
     let path = ty.place.as_ref().and_then(|at| at.path.clone());
     let moved = place.path != path;
-    Ok(BaseValue::Known {
-        value: Value::count(p.saturating_sub(q)),
+    BaseValue::Known {
+        value: Value::count(value),
         pair: if moved {
             PairKind::Moved
         } else {
             PairKind::Same
         },
         path: path.filter(|_| moved),
-    })
+    }
 }
 
 fn show_pairs(
@@ -68,7 +73,7 @@ fn show_pairs(
         let Some(place) = &ty.place else {
             continue;
         };
-        if ty.unclear {
+        if ty.unclear || ty.fields_unclear {
             out.unresolved_item(PAIRS, place.gap(Reason::UnclearLink));
             continue;
         }
@@ -99,8 +104,8 @@ fn normalized(head: &Types, out: &mut Answers<'_>) -> Result<(), Reason> {
         };
         let m = u32::try_from(ty.methods.len()).map_err(|_overflow| Reason::TooLarge)?;
         let a = u32::try_from(ty.fields.len()).map_err(|_overflow| Reason::TooLarge)?;
-        if ty.unclear || m < 2 || a == 0 {
-            let why = if ty.unclear {
+        if ty.unclear || ty.fields_unclear || m < 2 || a == 0 {
+            let why = if ty.unclear || ty.fields_unclear {
                 Reason::UnclearLink
             } else {
                 Reason::Undefined
@@ -109,7 +114,7 @@ fn normalized(head: &Types, out: &mut Answers<'_>) -> Result<(), Reason> {
             continue;
         }
         let mut uses = HashMap::<_, u32>::new();
-        for field in ty.methods.iter().flatten() {
+        for field in ty.methods.iter().flat_map(|method| &method.fields) {
             *uses.entry(*field).or_default() += 1;
         }
         let mut total = 0.0;
@@ -134,35 +139,77 @@ fn normalized(head: &Types, out: &mut Answers<'_>) -> Result<(), Reason> {
     Ok(())
 }
 
-pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
-    view.remaining(|view| {
-        let old = if out.is_due(PAIRS) {
-            view.bases()
-        } else {
-            Ok(&[][..])
-        };
-        let scopes = Scopes::new(view, old.map_or(0, <[crate::engine::Project]>::len));
-        let head = members::read(view.head(), &scopes, view.work())?;
-        if out.is_due(NORMAL) {
-            normalized(&head, out)?;
+fn attempt(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    id: MeasureId,
+    run: impl FnOnce(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>,
+) {
+    if out.is_due(id)
+        && let Err(why) = view.remaining(|part| run(part, out))
+    {
+        out.unknown(id, Gap::whole(why));
+    }
+}
+
+fn current(view: &View<'_>, head: &Types, out: &Answers<'_>) -> Result<responses::Groups, Reason> {
+    let mut groups = responses::Groups::new();
+    if out.is_due(connections::ROW) || out.is_due(responses::ROW) {
+        view.remaining(|part| {
+            groups = responses::read(part.head(), head, part.work())?;
+            Ok(())
+        })?;
+    }
+    Ok(groups)
+}
+
+fn report(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let compare = out.is_due(PAIRS) || out.is_due(responses::ROW);
+    let old = if compare { view.bases() } else { Ok(&[][..]) };
+    let scopes = Scopes::new(view, old.map_or(0, <[crate::engine::Project]>::len));
+    let head = members::read(view.head(), &scopes, view.work())?;
+    if out.is_due(NORMAL) {
+        normalized(&head, out)?;
+    }
+    let calls = current(view, &head, out);
+    attempt(view, out, connections::ROW, |part, result| {
+        connections::show(
+            &head,
+            calls.as_ref().map_err(|why| *why)?,
+            part.work(),
+            result,
+        )
+    });
+    if !compare {
+        return Ok(());
+    }
+    let read_old = |part: &View<'_>| {
+        let projects = old?;
+        if projects.is_empty() {
+            return Err(Reason::NoMergeBase);
         }
-        if out.is_due(PAIRS) {
-            let compare = |part: &View<'_>| {
-                let projects = old?;
-                if projects.is_empty() {
-                    return Err(Reason::NoMergeBase);
-                }
-                let bases = projects
-                    .iter()
-                    .map(|p| members::read(p, &scopes, part.work()))
-                    .collect::<Result<Vec<_>, _>>()?;
-                show_pairs(&head, &bases, part.work(), out)
-            };
-            if let Err(why) = view.remaining(compare) {
-                out.unknown(PAIRS, Gap::whole(why));
+        let bases = projects
+            .iter()
+            .map(|p| members::read(p, &scopes, part.work()))
+            .collect::<Result<Vec<_>, _>>()?;
+        attempt(part, out, PAIRS, |v, result| {
+            show_pairs(&head, &bases, v.work(), result)
+        });
+        attempt(part, out, responses::ROW, |v, result| {
+            responses::show(&head, &calls?, (&bases, projects), v.work(), result)
+        });
+        Ok(())
+    };
+    if let Err(why) = view.remaining(read_old) {
+        for id in [PAIRS, responses::ROW] {
+            if out.is_due(id) {
+                out.unknown(id, Gap::whole(why));
             }
         }
-        Ok(())
-    })
-    .map_err(Gap::whole)
+    }
+    Ok(())
+}
+
+pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Gap> {
+    view.remaining(|part| report(part, out)).map_err(Gap::whole)
 }

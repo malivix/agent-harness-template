@@ -1,0 +1,221 @@
+# Disjoint pairs, no state, and 10 versus 11 connected pairs out of 21. A bridge reaches a sixth method.
+
+[rust.fault]
+found = ["src/lib.rs:1 C TCC = 2 of 6 (33.33 %)", "src/lib.rs:1 C LCC = 2 of 6 (33.33 %)"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+    pub fn m2(&self) -> i32 { self.x1 }
+    pub fn m3(&self) -> i32 { self.x1 }
+}
+'''
+
+[rust.lookalike]
+is_unknown = true
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct C {  }
+impl C {
+    pub fn m0(&self) -> i32 { 0 }
+    pub fn m1(&self) -> i32 { 0 }
+}
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 C TCC = 10 of 21 (47.62 %)", "src/lib.rs:1 C LCC = 10 of 21 (47.62 %)"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+    pub fn m2(&self) -> i32 { self.x0 }
+    pub fn m3(&self) -> i32 { self.x0 }
+    pub fn m4(&self) -> i32 { self.x0 }
+    pub fn m5(&self) -> i32 { self.x1 }
+    pub fn m6(&self) -> i32 { 0 }
+}
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 C TCC = 11 of 21 (52.38 %)", "src/lib.rs:1 C LCC = 15 of 21 (71.43 %)"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+    pub fn m2(&self) -> i32 { self.x0 }
+    pub fn m3(&self) -> i32 { self.x0 }
+    pub fn m4(&self) -> i32 { self.x0 + self.x1 }
+    pub fn m5(&self) -> i32 { self.x1 }
+    pub fn m6(&self) -> i32 { 0 }
+}
+'''
+
+[python.fault]
+found = ["a.py:1 C TCC = 2 of 6 (33.33 %)", "a.py:1 C LCC = 2 of 6 (33.33 %)"]
+[python.fault.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+    def m2(self): return self._last
+    def m3(self): return self._last
+'''
+
+[python.lookalike]
+is_unknown = true
+[python.lookalike.files]
+"a.py" = '''
+class C:
+    def m0(self): return 0
+    def m1(self): return 0
+'''
+
+[python.beyond]
+found = ["a.py:1 C TCC = 10 of 21 (47.62 %)", "a.py:1 C LCC = 10 of 21 (47.62 %)"]
+[python.beyond.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+    def m2(self): return self.x0
+    def m3(self): return self.x0
+    def m4(self): return self.x0
+    def m5(self): return self._last
+    def m6(self): return 0
+'''
+
+[python.within]
+found = ["a.py:1 C TCC = 11 of 21 (52.38 %)", "a.py:1 C LCC = 15 of 21 (71.43 %)"]
+[python.within.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+    def m2(self): return self.x0
+    def m3(self): return self.x0
+    def m4(self): return self.x0 + self._last
+    def m5(self): return self._last
+    def m6(self): return 0
+'''
+
+[go.fault]
+found = ["a.go:2 C TCC = 2 of 6 (33.33 %)", "a.go:2 C LCC = 2 of 6 (33.33 %)"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+func (c C) M2() int { return c.x1 }
+func (c C) M3() int { return c.x1 }
+'''
+
+[go.lookalike]
+is_unknown = true
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type C struct {  }
+func (c C) M0() int { return 0 }
+func (c C) M1() int { return 0 }
+'''
+
+[go.beyond]
+found = ["a.go:2 C TCC = 10 of 21 (47.62 %)", "a.go:2 C LCC = 10 of 21 (47.62 %)"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+func (c C) M2() int { return c.x0 }
+func (c C) M3() int { return c.x0 }
+func (c C) M4() int { return c.x0 }
+func (c C) M5() int { return c.x1 }
+func (c C) M6() int { return 0 }
+'''
+
+[go.within]
+found = ["a.go:2 C TCC = 11 of 21 (52.38 %)", "a.go:2 C LCC = 15 of 21 (71.43 %)"]
+[go.within.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+func (c C) M2() int { return c.x0 }
+func (c C) M3() int { return c.x0 }
+func (c C) M4() int { return c.x0 + c.x1 }
+func (c C) M5() int { return c.x1 }
+func (c C) M6() int { return 0 }
+'''
+
+[typescript.fault]
+found = ["a.ts:1 C TCC = 2 of 6 (33.33 %)", "a.ts:1 C LCC = 2 of 6 (33.33 %)"]
+[typescript.fault.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+    m2() { return this.x1; }
+    m3() { return this.x1; }
+}
+'''
+
+[typescript.lookalike]
+is_unknown = true
+[typescript.lookalike.files]
+"a.ts" = '''
+export class C {
+    m0() { return 0; }
+    m1() { return 0; }
+}
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 C TCC = 10 of 21 (47.62 %)", "a.ts:1 C LCC = 10 of 21 (47.62 %)"]
+[typescript.beyond.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+    m2() { return this.x0; }
+    m3() { return this.x0; }
+    m4() { return this.x0; }
+    m5() { return this.x1; }
+    m6() { return 0; }
+}
+'''
+
+[typescript.within]
+found = ["a.ts:1 C TCC = 11 of 21 (52.38 %)", "a.ts:1 C LCC = 15 of 21 (71.43 %)"]
+[typescript.within.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+    m2() { return this.x0; }
+    m3() { return this.x0; }
+    m4() { return this.x0 + this.x1; }
+    m5() { return this.x1; }
+    m6() { return 0; }
+}
+'''

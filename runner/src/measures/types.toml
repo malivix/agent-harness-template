@@ -63,7 +63,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "fixed", under = 0.5 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "links"]
 trust = "approximate, as lcom1; undefined for fewer than 2 visible methods"

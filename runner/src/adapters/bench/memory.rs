@@ -131,10 +131,9 @@ pub(super) fn allocations(
         "python" => "declared Python buffer site",
         _ => "measured Rust thread",
     };
-    let note = format!(
-        "Allocations per operation for the {scope} over {} operations after warm-up",
-        head.operations
-    );
+    let n = head.operations;
+    let unit = if n == 1 { "operation" } else { "operations" };
+    let note = format!("Allocations per operation for the {scope} over {n} {unit} after warm-up");
     Ok(d.result(
         "allocations-per-operation",
         item,
@@ -236,6 +235,24 @@ pub(super) fn memory(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn allocation_note_uses_the_actual_operation_count() {
+        for (n, phrase) in [(1, "1 operation after"), (2, "2 operations after")] {
+            let run = |rev: &str| {
+                serde_json::json!({
+                    "revision":rev,"workload":"sort","settings":"fixed","tool":"allocation_counter",
+                    "scope":"thread","unit":"events","complete":true,"warm":true,
+                    "operations":n,"samples":[[1,8],[2,8],[3,8]]
+                })
+            };
+            let data = serde_json::json!({"format":1,"language":"rust","name":"read",
+                "path":"src/lib.rs","line":3,"head":run("tip"),"bases":[run("old")]});
+            let facts = allocations(&data.to_string(), "run", "tip", &["old".into()]).unwrap();
+            let note = facts[0].text.as_deref().unwrap();
+            assert!(note.contains(phrase), "{note}");
+        }
+    }
+
     #[test]
     fn a_smaller_peak_can_still_exceed_the_budget() {
         let run = |revision: &str, n: u64| {

@@ -126,6 +126,16 @@ fn nothing_is_stronger_than_its_proof() {
             assert_eq!(proof.shown, "10 of 10 faults found, 0 of 20 false");
             assert!(row.is_built());
             Level::Medium
+        } else if row.id.0 == "runtime-monitor" {
+            let proof = row.proof.as_ref().expect("missing stream experiment");
+            assert_eq!(proof.experiment, "X17");
+            assert_eq!(proof.level, Level::Medium);
+            assert_eq!(
+                proof.shown,
+                "Per language and system, 5 of 5 faults found in all 5 runs, 0 of 20 controls flagged in any run"
+            );
+            assert!(row.is_built());
+            Level::Medium
         } else if matches!(
             row.id.0,
             "script-size"
@@ -194,6 +204,7 @@ fn only_inherited_or_proven_rows_are_above_weak() {
     wanted.insert(("mcdc-unique-cause", Level::Medium));
     wanted.insert(("mcdc-masking", Level::Medium));
     wanted.insert(("state-transition-coverage", Level::Medium));
+    wanted.insert(("runtime-monitor", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

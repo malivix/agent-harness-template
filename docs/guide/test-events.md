@@ -7,6 +7,15 @@ and omit payloads and personal identifiers.
 
 ## Did the events happen in order?
 
+This check earned medium for the recorded start, work and close rule.
+Independent trials on Linux and Apple silicon used Rust, Go, Python and
+TypeScript. In each language, five runs caught all five faults each time.
+The trials covered work or close before start, a second start or close,
+and work after close. None of the twenty valid examples per language
+raised a warning. A separate comparison gave the same answer for
+identical streams. These examples test the reader. A recorder that
+omits an event can still change the answer.
+
 Use one `.events.json` report per rule. It has a target `name`, a relative
 source `path`, one-based `line` and a `language` of `rust`, `python`, `go`
 or `typescript`. Give the same rule and stream names to both revisions.

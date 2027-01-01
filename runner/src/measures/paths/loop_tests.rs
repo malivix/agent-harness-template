@@ -132,3 +132,147 @@ fn post_tested_loops_compare_their_conditions() {
         "function run(){do { poll() } while(ready());}",
     );
 }
+
+#[test]
+fn ask_only_when_the_collection_limit_is_unclear() {
+    for (ext, code) in [
+        (
+            "go",
+            "package a\nfunc run(xs []int){ for _,x := range xs[1:] { show(x) } }",
+        ),
+        (
+            "go",
+            "package a\nfunc run(){ for _,x := range []int{1,2,3} { show(x) } }",
+        ),
+        (
+            "ts",
+            "function run(o:object){for(const k of Object.getOwnPropertyNames(o)){show(k)}}",
+        ),
+        ("ts", "function run(o:object){for(const k in o){show(k)}}"),
+        (
+            "py",
+            "def run(a):\n    for key,value in a.items(): use(key,value)\n",
+        ),
+        (
+            "py",
+            "def run(a):\n    for line in a.splitlines(): use(line)\n",
+        ),
+        (
+            "py",
+            "def run(n):\n    for i in reversed(range(n+1)): use(i)\n",
+        ),
+        (
+            "rs",
+            "fn run(xs:&[u32]){for (i,x) in xs.iter().enumerate(){use_it(i,x);}}",
+        ),
+        ("rs", "fn run(a:&Map){for key in a.keys(){use_it(key);}}"),
+    ] {
+        clear(&format!("src/a.{ext}"), code);
+    }
+}
+
+#[test]
+fn a_callback_that_leaves_the_counter_alone_does_not_hide_the_step() {
+    clear(
+        "src/a.tsx",
+        "function run(){for(let i=0;i<3;i++){visit(()=>{show();})}}",
+    );
+    question(
+        "src/a.tsx",
+        "function run(){for(let i=0;i<3;i++){visit(()=>{i=0;})}}",
+        "function run(){}",
+    );
+}
+
+#[test]
+fn a_custom_iterator_and_a_channel_can_keep_supplying_values() {
+    question(
+        "src/a.go",
+        "package a\nfunc run(c chan int){for x:=range c {show(x)}}",
+        "package a\nfunc run(c chan int){}",
+    );
+    question(
+        "src/a.rs",
+        "fn run(xs:&[u32]){for x in xs.iter().cycle(){show(x);}}",
+        "fn run(xs:&[u32]){}",
+    );
+    question(
+        "src/a.py",
+        "def run(x):\n    for v in x.stream(): use(v)\n",
+        BASE,
+    );
+    question(
+        "src/a.ts",
+        "function run(o){for(const k of o.keys().repeat()){show(k)}}",
+        "function run(o){}",
+    );
+}
+
+#[test]
+fn an_unknown_operation_after_a_collection_can_supply_unbounded_values() {
+    question(
+        "src/a.ts",
+        "function run(o){for(const k of Object.keys(o).repeat()){show(k)}}",
+        "function run(o){}",
+    );
+    question(
+        "src/a.py",
+        "def run(x):\n    for i in reversed(range(3)).repeat(f(x)): use(i)\n",
+        BASE,
+    );
+}
+
+#[test]
+fn a_collection_mentioned_in_an_expression_does_not_limit_the_loop() {
+    question(
+        "src/a.ts",
+        "function run(){ const o={ready:1}; for(; 'ready' in o;){poll()} }",
+        "function run(){}",
+    );
+    question(
+        "src/a.py",
+        "from itertools import count\ndef run(d):\n    for i in count() or d.items(): use(i)\n",
+        BASE,
+    );
+}
+
+#[test]
+fn rust_receiver_iterators_can_wait_for_a_sender() {
+    question(
+        "src/a.rs",
+        "fn run(rx:std::sync::mpsc::Receiver<u32>){for x in rx.iter(){show(x);}}",
+        "fn run(rx:std::sync::mpsc::Receiver<u32>){}",
+    );
+    question(
+        "src/a.rs",
+        "fn run(){let (_tx,rx)=std::sync::mpsc::channel::<u32>(); for _ in rx.iter() {}}",
+        "fn run(){}",
+    );
+}
+
+#[test]
+fn the_collection_must_still_own_the_name() {
+    question(
+        "src/a.rs",
+        "fn run(){let (_tx,rx)=std::sync::mpsc::channel::<u32>(); {let rx=vec![1];} for _ in rx.iter() {}}",
+        "fn run(){}",
+    );
+    question(
+        "src/a.rs",
+        "fn run(){let (_tx,c)=std::sync::mpsc::channel::<u32>(); let rx=vec![c].pop().unwrap(); for _ in rx.iter(){}}",
+        "fn run(){}",
+    );
+    clear(
+        "src/a.rs",
+        "fn run(){let xs=vec![1,2,3]; for x in xs.iter(){show(x);}}",
+    );
+}
+
+#[test]
+fn the_callback_parameter_is_not_the_binding_after_the_callback() {
+    question(
+        "src/a.rs",
+        "fn run(){let (_tx,rx)=std::sync::mpsc::channel::<u32>(); let f=|rx:Vec<u32>| 0; for _ in rx.iter(){}}",
+        "fn run(){}",
+    );
+}

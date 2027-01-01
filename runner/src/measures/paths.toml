@@ -105,7 +105,7 @@ limit = { kind = "new" }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "def-use", "tree", "base"]
-trust = "heuristic: patterns only, no solver; unknown does not mean endless"
+trust = "heuristic: common collection methods are recognized by spelling. A custom iterator may behave differently. An unknown bound does not imply an endless loop."
 computes = "for over a collection or range = bounded; a counter with a fixed step to a fixed limit = bounded; a value that falls on each path = shrinking; else unknown; new unknown loops outside marked server loops are asked; O(N+E)."
 threshold = "new unknown loop outside a server loop: ask"
 unknown_when = "part of the file unread; no merge base"

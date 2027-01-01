@@ -135,9 +135,14 @@ The calculation follows the design reductions in section 7.4 of
 The optional check asks about a new loop when it cannot see a limit.
 For example, it asks about a countdown that skips the decrement on
 one branch. It recognizes simple literal ranges, list literals and
-counters whose step moves toward a number on each pass. It cannot
-prove that the loop finishes. A custom iterator, a break inside the
-body or a limit read from a setting may still prompt a question.
+counters whose step moves toward a number on each pass.
+
+The runner also recognizes common signs of a finite collection, such
+as a Go slice, Python dictionary items, a Rust slice iterator or a
+list of object keys in TypeScript. It uses the spelling of operations.
+A custom method can have the same name and behave differently. A
+collection supplied through a variable can still prompt a question.
+Neither outcome proves whether the loop finishes.
 
 A standalone `# harness: server loop` in Python or
 `// harness: server loop` in Go, Rust or TypeScript marks an intentional

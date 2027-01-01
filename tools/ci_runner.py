@@ -201,7 +201,8 @@ def stage(revision, binary, directory):
     """Prepare a complete gzip member before adding its name to the store."""
     if not directory.is_absolute():
         raise ValueError("use an absolute runner directory")
-    compressor = zlib.compressobj(level=1, wbits=31)
+    # Match the Linux install trial. The unoptimized CI build needs the space.
+    compressor = zlib.compressobj(level=6, wbits=31)
     data = bytearray()
     for part in chunks(binary, MAX_EXECUTABLE):
         data.extend(compressor.compress(part))

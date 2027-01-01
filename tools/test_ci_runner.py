@@ -444,6 +444,17 @@ class WorkerRollout(unittest.TestCase):
             check=False,
         )
 
+    def test_stage_packs_repeated_sections_within_the_standard_gzip_size(self):
+        image = self.directory / "trusted"
+        data = GOOD + bytes(range(256)) * 1024
+        image.write_bytes(data)
+        result = self.stage(image)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (archive,) = self.store.glob("*.gz")
+        packed = archive.read_bytes()
+        self.assertLessEqual(len(packed), len(gzip.compress(data, 6, mtime=0)))
+        self.assertEqual(gzip.decompress(packed), data)
+
     def test_stage_is_repeatable_and_never_replaces_an_existing_archive(self):
         image = self.directory / "trusted"
         image.write_bytes(GOOD)

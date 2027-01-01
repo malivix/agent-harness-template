@@ -58,7 +58,8 @@ jobs:
           binary="$RUNNER_TEMP/trial/bin/harness"
           pin=$(python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$binary")
           export HARNESS_RUNNER_FILE="$RUNNER_TEMP/harness.gz"
-          gzip -1nc "$binary" > "$HARNESS_RUNNER_FILE"
+          gzip -6nc "$binary" > "$HARNESS_RUNNER_FILE"
+          wc -c "$binary" "$HARNESS_RUNNER_FILE"
           archive=$(sha256sum < "$HARNESS_RUNNER_FILE")
           mkdir -m 700 "$RUNNER_TEMP/restored"
           time python3 -I -B tools/ci_runner.py "$rev" "$pin" "$RUNNER_TEMP/restored" "file:${archive%% *}"

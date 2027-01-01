@@ -1,0 +1,1 @@
+- runner-compression: **Proposed**. Use gzip level 6 for staged runners and the Linux install trial. Level 1 left too little room for the unoptimized CI build. Packing takes longer once per build. The archive and executable limits, the two checks in R-221 and support for existing pins stay the same.

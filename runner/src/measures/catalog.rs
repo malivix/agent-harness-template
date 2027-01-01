@@ -53,17 +53,7 @@ impl Catalog {
         if let Some(catalog) = READ.get() {
             return (list(), catalog.clone());
         }
-        std::thread::scope(|scope| {
-            let worker = std::thread::Builder::new().spawn_scoped(scope, Self::load);
-            let files = list();
-            let catalog = match worker {
-                Ok(reader) => reader
-                    .join()
-                    .unwrap_or_else(|cause| std::panic::resume_unwind(cause)),
-                Err(_) => Self::load(),
-            };
-            (files, catalog)
-        })
+        crate::together::alongside(Self::load, list)
     }
 
     fn read(entries: &[UnitEntry], threads: usize) -> Result<Self, HarnessError> {

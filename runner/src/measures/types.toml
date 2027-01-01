@@ -45,7 +45,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "new", over = 1 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "links", "items", "base"]
 trust = "heuristic: items without a visible link (trait use, callbacks) look split"

@@ -583,6 +583,19 @@ open. A type's references to itself do not count as links to other types.
   Each count has its own comparison with the earlier code and its own
   range across the project.
 
+### Did a file or type split into separate groups?
+
+The connected parts check (LCOM4) in `harness verify measures` counts
+groups of methods in a type and groups of top-level items in a file.
+A call or a reference joins two items. Methods can also share a field.
+Constructors do not join methods by initializing their fields.
+
+Each group must cover at least 30 lines across its declarations.
+The runner marks a split when there are at least two such groups and
+every earlier version had fewer. A doubtful link that could join groups
+leaves the count open. A callback can hide a connection, so check the
+code before deciding whether to split it.
+
 ### How does class inheritance change?
 
 For Python and TypeScript, the inheritance checks in

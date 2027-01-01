@@ -9,20 +9,27 @@ use std::collections::HashMap;
 pub(super) const ROW: MeasureId = MeasureId("tcc-lcc");
 
 /// Join smaller components to larger ones and count only newly connected pairs.
-struct Components {
+pub(super) struct Components {
     parent: Vec<usize>,
     size: Vec<u64>,
 }
 
 impl Components {
-    fn root(&mut self, mut i: usize) -> usize {
+    pub(super) fn new(count: usize) -> Self {
+        Self {
+            parent: (0..count).collect(),
+            size: vec![1; count],
+        }
+    }
+
+    pub(super) fn root(&mut self, mut i: usize) -> usize {
         while self.parent[i] != i {
             self.parent[i] = self.parent[self.parent[i]];
             i = self.parent[i];
         }
         i
     }
-    fn join(&mut self, a: usize, b: usize) -> u64 {
+    pub(super) fn join(&mut self, a: usize, b: usize) -> u64 {
         let mut left = self.root(a);
         let mut right = self.root(b);
         if left == right {
@@ -51,10 +58,7 @@ fn connected(
     let pairs = m.saturating_mul(m - 1) / 2;
     work.draw((pairs + m).saturating_mul(u64::from(n.div_ceil(64))))?;
     let fields: HashMap<_, _> = ty.fields.keys().copied().zip(0..).collect();
-    let mut groups = Components {
-        parent: (0..count).collect(),
-        size: vec![1; count],
-    };
+    let mut groups = Components::new(count);
     let mut prior = Vec::with_capacity(count);
     let mut seen = vec![usize::MAX; ty.methods.len()];
     let mut next = Vec::new();

@@ -8,6 +8,9 @@ mod family_tests;
 mod members;
 #[cfg(test)]
 mod method_tests;
+mod parts;
+#[cfg(test)]
+mod parts_tests;
 #[cfg(test)]
 mod relation_tests;
 mod relations;
@@ -27,6 +30,7 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
 const ROWS: &[RowAnswer] = &[
+    (&[parts::ROW], parts::answer),
     (&[family::SIZE, family::REFUSED], family::answer),
     (
         &[relations::CBO, relations::BOTH, relations::H],

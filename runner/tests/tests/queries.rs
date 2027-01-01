@@ -1,6 +1,8 @@
 use super::{GATES, commit, git, profile_of, project, write};
 use serde_json::{Value, json};
 
+mod recovery;
+
 fn configured(input: &str) -> (super::Scratch, String, String) {
     let root = project();
     let gates = GATES

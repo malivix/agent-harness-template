@@ -11,6 +11,7 @@ mod locks;
 mod parallel;
 mod plans;
 mod queries;
+mod recovery;
 pub(super) use calls::crossing as calls_crossing;
 
 const NAME: UnitName = UnitName("database_rig");
@@ -37,6 +38,8 @@ impl Unit for Database {
                 | parallel::ROW
                 | locks::ROW
                 | isolation::ROW
+                | recovery::LAG
+                | recovery::RESTORE
                 | plans::TIME
                 | plans::PAGES
                 | plans::ERROR
@@ -52,6 +55,9 @@ impl Unit for Database {
         out.answer_due(&[isolation::ROW], |rows| isolation::answer(view, rows));
         for row in [plans::TIME, plans::PAGES, plans::ERROR] {
             out.answer_due(&[row], |rows| plans::answer(view, rows, row));
+        }
+        for row in [recovery::LAG, recovery::RESTORE] {
+            out.answer_due(&[row], |rows| recovery::answer(view, rows, row));
         }
         for row in [CONSTRAINTS, COMPATIBILITY] {
             out.answer_due(&[row], |rows| pairs(view, rows, row));

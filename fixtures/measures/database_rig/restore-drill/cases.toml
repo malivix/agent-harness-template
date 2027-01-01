@@ -1,0 +1,19 @@
+[any.fault]
+found = ["stock mismatched tables = 1"]
+[any.fault.files]
+'run.restore.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"incident_ms":100,"backups_ms":[80,95],"selected_ms":95,"empty":true,"duration_ms":30000,"time_limit_ms":10,"age_limit_ms":8,"expected":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}],"restored":[]}}'''
+
+[any.lookalike]
+found = ["stock restore ms = 2","stock age ms = 8"]
+[any.lookalike.files]
+'run.restore.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"incident_ms":100,"backups_ms":[80,95],"selected_ms":95,"empty":true,"duration_ms":2,"time_limit_ms":10,"age_limit_ms":8,"expected":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}],"restored":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}]}}'''
+
+[any.beyond]
+found = ["stock restore ms = 11","stock age ms = 8"]
+[any.beyond.files]
+'run.restore.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"incident_ms":100,"backups_ms":[80,95],"selected_ms":95,"empty":true,"duration_ms":11,"time_limit_ms":10,"age_limit_ms":8,"expected":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}],"restored":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}]}}'''
+
+[any.within]
+found = ["stock restore ms = 10","stock age ms = 8"]
+[any.within.files]
+'run.restore.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"incident_ms":100,"backups_ms":[80,95],"selected_ms":95,"empty":true,"duration_ms":10,"time_limit_ms":10,"age_limit_ms":8,"expected":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}],"restored":[{"name":"inventory","rows":2,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","newest_ms":92}]}}'''

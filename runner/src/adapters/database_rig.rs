@@ -12,6 +12,7 @@ pub(crate) use parallel::ConcurrentRuns;
 mod plans;
 pub(crate) use plans::PageGrowth;
 mod queries;
+mod recovery;
 pub(crate) use queries::Preparation;
 
 use super::records::{self, Layout};
@@ -50,6 +51,8 @@ impl Adapter for Database {
                 "business-rule-under-parallel" => "run.parallel.json",
                 "db-lock-order-cycles" => "run.lock-order.json",
                 "isolation-anomalies" => "run.isolation.json",
+                "replication-lag" => "run.replicas.json",
+                "restore-drill" => "run.restore.json",
                 "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
                 _ => "run.constraints.json",
             },
@@ -77,6 +80,7 @@ fn read(
         "business-rule-under-parallel" => parallel::read(&text, item, tree, bases),
         "db-lock-order-cycles" => locks::read(&text, item, tree),
         "isolation-anomalies" => isolation::read(&text, item, tree, bases),
+        "replication-lag" | "restore-drill" => recovery::read(row, &text, item, tree),
         "planner-q-error" | "pages-per-row" | "query-time" => {
             plans::read(row, &text, item, tree, bases)
         }

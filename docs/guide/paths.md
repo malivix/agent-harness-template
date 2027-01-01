@@ -87,3 +87,20 @@ adds nothing. Putting statements on one line can change the count.
 
 A mark needs an increase above the 95th percentile of the sample. Use
 it to find code that may take extra care to follow.
+
+## How much branching remains after simplifying the flow?
+
+Essential complexity starts at one. The check simplifies straight runs,
+choices whose arms all rejoin, and loops with a single test. It repeats
+this from the inside out. Each remaining two-way decision adds one.
+
+A loop with a condition at its start and an extra exit in its body can
+leave two decisions, for a value of three. An early exit may make the
+code clearer. Inspect the change before deciding whether to rewrite it.
+
+The report marks an increase over the previous value. A reachable block
+with no way to the exit leaves the value unknown. The graph may omit
+an exception that leaves a call.
+
+The reduction follows section 10.2 of
+[NIST Special Publication 500-235](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication500-235.pdf).

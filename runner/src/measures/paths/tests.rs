@@ -189,3 +189,55 @@ fn the_end_of_a_python_function_is_after_its_last_statement() {
         "def run(x):\n    while x:\n        if x == 3: break\n        x -= 1\n        continue\n";
     assert_eq!(change(KNOTS, "src/a.py", base, head), ["run 0 -> 1"]);
 }
+
+const ESSENTIAL: &str = "essential-complexity";
+
+#[test]
+fn a_conditional_exit_inside_a_tested_loop_leaves_two_decisions() {
+    let source = |middle: &str| {
+        format!(
+            "def run(x):\n    while x > 0:\n        x -= 1\n        {middle}\n        send(x)\n    return x\n"
+        )
+    };
+    let plain = source("if x == 3: send(x)");
+    let exit = source("if x == 3: break");
+    assert_eq!(
+        change(ESSENTIAL, "src/a.py", &plain, &exit),
+        ["run 1 -> 3!"]
+    );
+    assert_eq!(change(ESSENTIAL, "src/a.py", &exit, &plain), ["run 3 -> 1"]);
+}
+
+#[test]
+fn a_loop_inside_a_choice_inside_a_loop_folds_to_one() {
+    for (ext, base, head) in [
+        (
+            "rs",
+            "fn run(x:i32) -> i32 { x }",
+            "fn run(mut x:i32) -> i32 { while x>0 { if x>2 { while x>4 { x-=1; } } x-=1; } x }",
+        ),
+        (
+            "ts",
+            "function run(x:number) { return x; }",
+            "function run(x:number) { do { if(x>2) { do { x--; } while(x>4); } x--; } while (x>0); return x; }",
+        ),
+        (
+            "go",
+            "package a\nfunc run(x int) int { return x }",
+            "package a\nfunc run(x int) int { for x>0 { if x>2 { for x>4 { x-- } }; x-- }; return x }",
+        ),
+    ] {
+        assert_eq!(
+            change(ESSENTIAL, &format!("src/a.{ext}"), base, head),
+            ["run 1 -> 1"],
+            "{head}"
+        );
+    }
+}
+
+#[test]
+fn entering_a_cycle_at_two_different_places_is_not_a_structured_loop() {
+    let base = "package a\nfunc run(x int) int { return x }";
+    let head = "package a\nfunc run(x int) int {\n if x > 0 { goto inside }\nstart: x++\ninside: if x < 3 { goto start }\n return x\n}";
+    assert_eq!(change(ESSENTIAL, "src/a.go", base, head), ["run 1 -> 3!"]);
+}

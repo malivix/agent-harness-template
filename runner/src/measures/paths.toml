@@ -7,10 +7,10 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: needs our own flow graph; exceptions and panics are left out, and early return or break counts as unstructured, which modern code uses on purpose"
+trust = "approximate: the graph may omit hidden exits, and deliberate early exits can leave decisions after reduction"
 computes = "Build the flow graph per function, reduce one-entry one-exit blocks innermost first, ev = v of the rest; near O(N+E)."
 threshold = "no worse than the merge base; 1 is ideal"
 unknown_when = "part of the file unread; no merge base"

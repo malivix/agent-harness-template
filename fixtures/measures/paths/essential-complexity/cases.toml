@@ -1,0 +1,113 @@
+# The same residual complexity is marked when it grew, silent otherwise.
+
+[python.fault]
+found = ["src/a.py:1 run = 3"]
+[python.fault.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.fault.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x -= 1\n        if x == 3: break\n        x -= 1\n    return x\n"
+
+[python.lookalike]
+found = ["src/a.py:1 run = 1"]
+[python.lookalike.base]
+"src/a.py" = "def run(x):\n    return x\n"
+[python.lookalike.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        while x > 0:\n            x -= 1\n        x -= 1\n    return x\n"
+
+[python.beyond]
+found = ["src/a.py:1 run = 3"]
+[python.beyond.base]
+"src/a.py" = "def run(x):\n    while x > 0:\n        while x > 0:\n            x -= 1\n        x -= 1\n    return x\n"
+[python.beyond.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x -= 1\n        if x == 3: break\n        x -= 1\n    return x\n"
+
+[python.within]
+found = ["src/a.py:1 run = 3"]
+[python.within.base]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x -= 1\n        if x == 2: break\n        x -= 1\n    return x\n"
+[python.within.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        x -= 1\n        if x == 3: break\n        x -= 1\n    return x\n"
+
+[go.fault]
+found = ["src/a.go:2 run = 3"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x--\n        if x == 3 { goto done }\n        x--\n    }\ndone: x++\n    return x\n}\n"
+
+[go.lookalike]
+found = ["src/a.go:2 run = 1"]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        for x > 0 {\n            x--\n        }\n        x--\n    }\n    return x\n}\n"
+
+[go.beyond]
+found = ["src/a.go:2 run = 3"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        for x > 0 {\n            x--\n        }\n        x--\n    }\n    return x\n}\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x--\n        if x == 3 { break }\n        x--\n    }\n    return x\n}\n"
+
+[go.within]
+found = ["src/a.go:2 run = 3"]
+[go.within.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x--\n        if x == 2 { break }\n        x--\n    }\n    return x\n}\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        x--\n        if x == 3 { break }\n        x--\n    }\n    return x\n}\n"
+
+[rust.fault]
+found = ["src/a.rs:1 run = 3"]
+[rust.fault.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.fault.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x-=1;\n        if x == 3 { break; }\n        x-=1;\n    }\n    x\n}\n"
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 1"]
+[rust.lookalike.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\n"
+[rust.lookalike.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        while x > 0 {\n            x-=1;\n        }\n        x-=1;\n    }\n    x\n}\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 3"]
+[rust.beyond.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        while x > 0 {\n            x-=1;\n        }\n        x-=1;\n    }\n    x\n}\n"
+[rust.beyond.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x-=1;\n        if x == 3 { break; }\n        x-=1;\n    }\n    x\n}\n"
+
+[rust.within]
+found = ["src/a.rs:1 run = 3"]
+[rust.within.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x-=1;\n        if x == 2 { break; }\n        x-=1;\n    }\n    x\n}\n"
+[rust.within.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        x-=1;\n        if x == 3 { break; }\n        x-=1;\n    }\n    x\n}\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 3"]
+[typescript.fault.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.fault.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x--;\n        if (x === 3) break;\n        x--;\n    }\n    return x;\n}\n"
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 1"]
+[typescript.lookalike.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\n"
+[typescript.lookalike.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        while (x > 0) {\n            x--;\n        }\n        x--;\n    }\n    return x;\n}\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 3"]
+[typescript.beyond.base]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        while (x > 0) {\n            x--;\n        }\n        x--;\n    }\n    return x;\n}\n"
+[typescript.beyond.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x--;\n        if (x === 3) break;\n        x--;\n    }\n    return x;\n}\n"
+
+[typescript.within]
+found = ["src/a.ts:1 run = 3"]
+[typescript.within.base]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x--;\n        if (x === 2) break;\n        x--;\n    }\n    return x;\n}\n"
+[typescript.within.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        x--;\n        if (x === 3) break;\n        x--;\n    }\n    return x;\n}\n"

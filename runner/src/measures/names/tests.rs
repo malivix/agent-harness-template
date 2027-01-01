@@ -97,6 +97,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "half-finished-move",
         "ball-larus-paths",
         "knots",
+        "essential-complexity",
         "dep-degree",
         "oviedo-data-flow",
         "live-variables-span",

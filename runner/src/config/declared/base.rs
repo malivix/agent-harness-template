@@ -39,6 +39,7 @@ impl Declared {
                 |of| &of.services,
                 |one| [&one.name, ""],
             ),
+            call_alerts: call_alerts(self.call_alerts, bases),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
             queues: models(self.queues, bases, |d| &d.queues),
             quorums: models(self.quorums, bases, |d| &d.quorums),
@@ -98,6 +99,10 @@ impl Declared {
             allowed: in_each(bases, |of| &of.allowed),
         }
     }
+}
+
+fn call_alerts(head: Vec<super::CallAlert>, bases: &[Declared]) -> Vec<super::CallAlert> {
+    counted(head, bases, |d| &d.call_alerts, |r| [&r.caller, &r.to])
 }
 
 fn store_totals(head: Vec<super::StoreTotal>, bases: &[Declared]) -> Vec<super::StoreTotal> {

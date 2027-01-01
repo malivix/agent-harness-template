@@ -37,6 +37,9 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
             "run.replies.json"
         }
         "cross-service-rule" => "run.totals.json",
+        "dependency-fault-coverage" | "optional-became-critical" | "fault-visibility" => {
+            "run.dependencies.json"
+        }
         "linearizability" => "run.register.json",
         "broken-traces" | "fan-out-tail" | "undeclared-service-links" => "run.spans.json",
         _ => return None,

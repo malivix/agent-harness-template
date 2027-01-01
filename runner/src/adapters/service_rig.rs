@@ -4,7 +4,9 @@ use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
 use std::path::Path;
 
+mod dependencies;
 mod load;
+pub(crate) use dependencies::{Attempt, Blocked, DependencyRun, DependencyTrace, Fault, Monitor};
 mod register;
 mod replies;
 pub(crate) use replies::ReplyObservation;
@@ -47,6 +49,9 @@ fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
     match row {
+        "dependency-fault-coverage" | "optional-became-critical" | "fault-visibility" => {
+            dependencies::read(row, &text, item, tree, bases)
+        }
         "cross-service-rule" => totals::read(&text, item, tree, bases),
         "linearizability" => register::read(&text, item, tree),
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {

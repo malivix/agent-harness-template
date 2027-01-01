@@ -45,7 +45,10 @@ mod proof_files;
 mod runtime_checkers;
 mod service_rig;
 pub(crate) use service_rig::Statistic as ServiceStatistic;
-pub(crate) use service_rig::{PairedTotals, ReplyObservation, TraceObservation};
+pub(crate) use service_rig::{
+    Attempt, Blocked, DependencyRun, DependencyTrace, Fault, Monitor, PairedTotals,
+    ReplyObservation, TraceObservation,
+};
 mod test_reports;
 mod tool_reports;
 

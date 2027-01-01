@@ -5,6 +5,7 @@ use crate::engine::answer::{Amount, BaseMatch, Place, Reason, Rests, Sides, Valu
 use std::fmt::Write as _;
 
 const NAME: UnitName = UnitName("service_rig");
+mod dependencies;
 mod register;
 mod replies;
 mod spans;
@@ -22,7 +23,8 @@ impl Unit for Service {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == totals::ROW
+        dependencies::ROWS.contains(&row)
+            || row == totals::ROW
             || row == register::ROW
             || LOAD.contains(&row)
             || replies::ROWS.contains(&row)
@@ -31,6 +33,9 @@ impl Unit for Service {
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[register::ROW], |rows| register::answer(view, rows));
         out.answer_due(&[totals::ROW], |rows| totals::answer(view, rows));
+        for &row in dependencies::ROWS {
+            out.answer_due(&[row], |rows| dependencies::answer(view, rows, row));
+        }
         for &row in LOAD {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }

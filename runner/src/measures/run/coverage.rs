@@ -66,6 +66,8 @@ impl<'a> Scopes<'a> {
                             | "isolation-anomalies"
                             | "fan-out-tail"
                             | "broken-traces"
+                            | "dependency-fault-coverage"
+                            | "optional-became-critical"
                             | "cross-service-rule"
                             | "operation-coverage"
                             | "answers-off-contract"

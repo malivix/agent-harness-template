@@ -1,0 +1,1 @@
+- optional-helpers: **Proposed.** Try each reachable optional call with the helper disabled for the full exercise. Require a working control and an observed blocked call.

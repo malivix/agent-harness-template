@@ -5,6 +5,7 @@ mod ban;
 mod base;
 mod build_input;
 mod build_target;
+mod call_alert;
 mod combinations;
 mod contrast;
 mod critical_function;
@@ -33,6 +34,7 @@ pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
 pub use build_input::{BuildInput, Drift, Plan, Setup};
 pub use build_target::BuildTarget;
+pub use call_alert::CallAlert;
 pub use combinations::Combinations;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
@@ -137,6 +139,9 @@ pub struct Declared {
     /// Services.
     #[serde(rename = "service")]
     pub services: Vec<Service>,
+    /// Alert rules for critical dependency calls.
+    #[serde(rename = "call_alert")]
+    pub call_alerts: Vec<CallAlert>,
     /// Decision tables.
     #[serde(rename = "table")]
     pub tables: Vec<DecisionTable>,

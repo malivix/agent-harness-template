@@ -74,14 +74,7 @@ fn expected_bases(view: &View<'_>) -> usize {
         .map_or(1, |b| b.len().max(1))
 }
 
-fn payload<'a>(
-    view: &View<'_>,
-    fact: &'a crate::adapters::EvidenceFact,
-) -> Result<&'a str, Reason> {
-    let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
-    view.work().draw(text.len() as u64)?;
-    Ok(text)
-}
+use tool_reports::payload;
 
 fn pairs(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {

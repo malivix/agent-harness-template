@@ -75,11 +75,9 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
         return Ok(());
     };
     for fact in report.facts_of(row.0) {
+        let s: ServiceStatistic = serde_json::from_str(tool_reports::payload(view, fact)?)
+            .map_err(|_error| Reason::UnknownForm)?;
         let place = tool_reports::place_of(fact);
-        let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
-        view.work().draw(text.len() as u64)?;
-        let s: ServiceStatistic =
-            serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
         let mut note = format!(
             "{} requests per run over {} us. Runs {}. Seed {}.",
             s.samples, s.window_us, s.runs, s.seed

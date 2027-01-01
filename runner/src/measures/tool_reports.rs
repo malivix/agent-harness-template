@@ -36,6 +36,16 @@ impl Unit for ToolReports {
     }
 }
 
+/// Charge structured observations before decoding any of their fields.
+pub(super) fn payload<'a>(
+    view: &View<'_>,
+    fact: &'a crate::adapters::EvidenceFact,
+) -> Result<&'a str, Reason> {
+    let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
+    view.work().draw(text.len() as u64)?;
+    Ok(text)
+}
+
 /// Only facts about items an adapter finished can corroborate a source finding.
 pub(super) fn completed<'a>(
     view: &View<'a>,

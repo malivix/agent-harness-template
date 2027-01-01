@@ -91,6 +91,8 @@ fn an_unrelated_trace_cannot_explain_a_missing_parent() {
     let issue = &rows[PARENT]["found"][0];
     assert_eq!(issue["item"], "front to stock", "{}", rows[PARENT]);
     assert_eq!(issue["new"], "yes");
+    let ci = results(&root, SPANS, &data, &["fast", "--ci", "--rerun"]);
+    assert_eq!(ci[PARENT]["found"][0], *issue);
     assert!(issue["text"].as_str().unwrap().contains("1 of 2"));
     data["bases"][0]["spans"][2][3] = Value::Null;
     assert_eq!(run(&data)[PARENT]["found"][0]["new"], "no");

@@ -43,8 +43,7 @@ systems.
 Write the new report in a report-only step with program `harness`,
 arguments `["adapter", "service_rig"]`, parser `facts` and
 `reports = ["out/test.spans.json"]`. Include the measures step.
-Call overlap and undeclared links are available in CI. Missing parents
-are checked in the extended run.
+All three checks are available in CI when the test supplies a report.
 
 ## Interpret the results
 

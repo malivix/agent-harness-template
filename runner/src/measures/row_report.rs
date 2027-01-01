@@ -31,6 +31,8 @@ pub struct RowReport {
     pub covered_by_default: Vec<Place>,
     /// Number of new keys read at startup and total new keys, when known.
     pub startup: Option<(u64, u64)>,
+    /// Imports by language and job at each side of the change.
+    pub library_choices: Vec<super::LibraryChoice>,
     /// Counts for each completed test.
     pub test_runs: super::TestRuns,
     /// A note about how a value was counted. Most rows need none.
@@ -65,6 +67,7 @@ impl RowReport {
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
             startup: None,
+            library_choices: vec![],
             test_runs: super::TestRuns::new(),
         }
     }

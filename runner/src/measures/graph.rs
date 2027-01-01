@@ -16,8 +16,10 @@ mod potential;
 mod reach;
 mod side;
 mod twins;
+mod ways;
 
 pub(super) use twins::renames;
+pub(crate) use ways::valid_libraries;
 
 use super::architecture;
 use super::{Answers, MeasureId, Unit, UnitName, View};
@@ -81,6 +83,7 @@ const ROWS: &[RowAnswer] = &[
     (&[centrality::ROW], centrality::answer),
     (&[cochange::ROW], cochange::answer),
     (&[layers::ROW], layers::answer),
+    (&[ways::ROW], ways::answer),
 ];
 
 impl Unit for GraphRows {

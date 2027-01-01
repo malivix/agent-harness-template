@@ -197,6 +197,12 @@ impl<'a> Answers<'a> {
         }
     }
 
+    pub(super) fn library_choices(&mut self, row: MeasureId, choices: Vec<super::LibraryChoice>) {
+        if let Some((_, report)) = self.find(row) {
+            report.library_choices = choices;
+        }
+    }
+
     /// Record the share even when every key was read at startup.
     pub(super) fn startup(&mut self, row: MeasureId, part: u64, whole: u64) {
         if let Some((_, report)) = self.find(row) {

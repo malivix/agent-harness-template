@@ -286,6 +286,7 @@ fn judged(
         declared_breaks: report.declared_breaks,
         covered_by_default: report.covered_by_default,
         startup: report.startup,
+        library_choices: report.library_choices,
         test_runs: report.test_runs,
     }
 }

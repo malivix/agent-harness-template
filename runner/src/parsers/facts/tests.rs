@@ -380,6 +380,7 @@ fn licence_conflicts_with_uncertain_history_remain_named_gaps() {
         declared_breaks: vec![],
         covered_by_default: vec![],
         startup: None,
+        library_choices: vec![],
         test_runs: crate::measures::TestRuns::new(),
         crossings: vec![Crossing::NotComparable, Crossing::Beyond],
     };

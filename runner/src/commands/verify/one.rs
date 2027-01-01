@@ -613,6 +613,7 @@ mod tests {
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
             startup: None,
+            library_choices: vec![],
             test_runs: crate::measures::TestRuns::new(),
         });
         let left = |names: &[&str]| {

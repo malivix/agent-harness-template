@@ -64,6 +64,7 @@ fn it_counts_the_source_files_and_keeps_the_judged_rows() {
     // Unknown are `new-secrets`, 21 rows of the first four parts, the 14 rows about size and shape,
     // which have no base to compare with, the four rows of `words`, and
     // `fix-without-test`, because this run was given no merge base.
+    assert!(!judged.iter().any(|row| row.row.0 == "ways-to-do-one-job"));
     let note = output.note.unwrap();
     assert!(
         note.starts_with("rows: 1 found, 1 clear, 2 with nothing new, 41 unknown, "),

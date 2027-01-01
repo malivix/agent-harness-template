@@ -10,7 +10,7 @@ use crate::measures::{Catalog, Scope, UnitName};
 /// Rows of the units `graph`, `size` and `copies`, which these units stand for.
 const CYCLE: &str = "new-dependency-cycle";
 const LENGTH: &str = "function-length";
-const PLANNED: &str = "ways-to-do-one-job";
+const PLANNED: &str = "unimplemented-example";
 
 fn fail() {
     panic!("a fault of this unit");
@@ -151,7 +151,10 @@ fn a_unit_that_panics_loses_its_own_rows_only() {
 fn a_unit_can_hold_rows_with_and_without_code() {
     let fixture = repository("part", 0);
     let catalog = Catalog::load().unwrap();
-    let rows = [PLANNED, CYCLE].map(|id| catalog.find(id).unwrap());
+    // Keep an unimplemented sibling even after all graph rows ship.
+    let mut planned = catalog.find("ways-to-do-one-job").unwrap().clone();
+    planned.id = MeasureId(PLANNED);
+    let rows = [&planned, catalog.find(CYCLE).unwrap()];
     let cell = cell(&fixture);
     let shared = cell.for_rows(&rows[1..]).unwrap();
     let judged = run_units(&[&Part], &parts(shared), &rows, &Limits::gate()).unwrap();

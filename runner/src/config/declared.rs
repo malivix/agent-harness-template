@@ -58,6 +58,18 @@ use crate::git;
 /// Its place.
 const FILE: &str = "harness/declared.toml";
 
+/// An external library and the job it does in one language.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    /// One supported import syntax.
+    pub language: String,
+    /// The package as imported, before any local alias.
+    pub package: String,
+    /// A short name such as http or json.
+    pub job: String,
+}
+
 /// One exact dependency outside the target described by the named inventory.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +102,9 @@ impl MaintenanceReport {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Declared {
+    /// Extra entries common to every merge base.
+    #[serde(rename = "library")]
+    pub libraries: Vec<Library>,
     /// The allowed direction between parts.
     pub layers: Layers,
     /// Functions that must be tested harder.

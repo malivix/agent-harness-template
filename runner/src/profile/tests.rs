@@ -64,6 +64,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         declared_breaks: Vec::new(),
         covered_by_default: Vec::new(),
         startup: None,
+        library_choices: vec![],
         test_runs: crate::measures::TestRuns::new(),
     }
 }
@@ -621,6 +622,42 @@ fn average_reach_shows_change_beside_the_average_in_the_profile() {
     let rows = [judged(&catalog, "reach-acd", Level::Weak, outcome)];
     let report = page("average_reach", &rows, &catalog);
     assert!(report.contains("| 2.5 (+0.25 modules) | 2.25 |"));
+}
+
+#[test]
+fn effective_library_choices_are_visible_even_without_a_warning() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("ways-to-do-one-job").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let files = |text: &str| {
+        [("app.py".to_owned(), text.to_owned())]
+            .into_iter()
+            .collect()
+    };
+    let case = Case {
+        base: Some(files("import requests\nimport httpx\n")),
+        files: files("import requests as r\nimport httpx\nimport requests\n"),
+        ..Case::default()
+    };
+    let result = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &result)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    let job = &entry["library_choices"][0];
+    assert_eq!(job["language"], "python");
+    assert_eq!(job["job"], "http");
+    assert_eq!(job["head"]["imports"]["requests"], 2);
+    assert_eq!(job["bases"][0]["effective"], 2.0);
+    let effective = job["head"]["effective"].as_f64().unwrap();
+    assert!((effective - 1.889_881_574_842_31).abs() < 1e-10);
 }
 
 #[test]

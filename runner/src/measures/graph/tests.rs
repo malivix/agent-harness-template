@@ -7,6 +7,7 @@ mod cut;
 mod instability;
 mod layers;
 mod structure;
+mod ways;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;

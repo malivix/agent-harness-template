@@ -23,6 +23,7 @@ impl Declared {
         let codes = bases.iter().find_map(|b| b.error_codes.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
+            libraries: shared_entries(bases, |d| &d.libraries),
             error_codes: codes.or(self.error_codes),
             criticals: functions(self.criticals, bases, |of| &of.criticals),
             bans: counted(

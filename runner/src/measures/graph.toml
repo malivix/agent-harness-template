@@ -276,9 +276,9 @@ looks_at = "both"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "links", "base", "word-lists"]
+facts = ["imports", "links", "base", "word-lists", "declared"]
 trust = "heuristic: as good as the table from library to job, which must ship per language and may be extended by the project"
 computes = "Count call sites or imports per (job, way) at base and head; W = 2^H; report a way with share 0 at the base when one way has 80 %; O(imports)."
 threshold = "no new way while one covers 80 % or more"

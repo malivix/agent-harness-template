@@ -1,0 +1,1 @@
+**Proposed.** Compare external import sites by language and job on explicit runs. Use the existing 80% rule at each merge base and ask only about packages absent from all of them. Count aliases by their import path and omit type-only imports. Keep the effective number of choices visible even without a warning. Only shared project mappings extend the built-in list.

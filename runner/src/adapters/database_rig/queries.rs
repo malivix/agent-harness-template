@@ -5,17 +5,6 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Report {
-    format: u32,
-    producer: String,
-    version: String,
-    complete: bool,
-    head: Snapshot,
-    bases: Vec<Snapshot>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Snapshot {
     revision: String,
     migrated: bool,
@@ -73,35 +62,14 @@ pub(super) fn read(
     tree: &str,
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
-    let report: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    if !report.complete {
-        return Err(Reason::ReportCut);
-    }
-    super::validate(
-        report.format,
-        &report.producer,
-        &report.version,
-        &report.head.revision,
-        tree,
-    )?;
-    super::check_bases(report.bases.len(), bases)?;
-    report.head.inventory()?;
-    let mut previous = BTreeMap::new();
-    for snapshot in &report.bases {
-        if snapshot.revision.is_empty()
-            || previous
-                .insert(&snapshot.revision, snapshot.inventory()?)
-                .is_some()
-        {
-            return Err(Reason::UnclearLink);
-        }
-    }
-    let history = bases
+    let (head, previous) = super::snapshots::<Snapshot>(text, tree, bases, |s| &s.revision)?;
+    head.inventory()?;
+    let history = previous
         .iter()
-        .map(|base| previous.remove(base).ok_or(Reason::OtherTree))
+        .map(Snapshot::inventory)
         .collect::<Result<Vec<_>, _>>()?;
-    let mut facts = Vec::with_capacity(report.head.count);
-    for query in report.head.queries {
+    let mut facts = Vec::with_capacity(head.count);
+    for query in head.queries {
         let prior: Vec<_> = history
             .iter()
             .map(|map| map.get(query.name.as_str()).copied())

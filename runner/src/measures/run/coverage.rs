@@ -57,7 +57,10 @@ impl<'a> Scopes<'a> {
                 |own| {
                     if matches!(
                         row.id.0,
-                        "constraint-coverage" | "queries-off-schema" | "old-release-new-schema"
+                        "constraint-coverage"
+                            | "queries-off-schema"
+                            | "old-release-new-schema"
+                            | "calls-per-item"
                     ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {

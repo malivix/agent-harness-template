@@ -1,0 +1,1 @@
+- calls-per-item: **Proposed.** Compare driver calls for the same read at two matched sizes below the page limit. Keep SQL statements and service calls separate. Compare the increase per item with every available base. For a new operation with a batch form use the planned zero boundary. A new operation without a batch form stays informational. Keep project limits in effect.

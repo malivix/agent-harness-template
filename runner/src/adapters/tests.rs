@@ -180,6 +180,15 @@ fn recorded_go_test_results_have_their_own_input() {
 }
 
 #[test]
+fn per_item_calls_need_the_driver_counts() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "calls-per-item";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.item-calls.json"));
+    assert!(!super::can_read(row, "run.prepared.json"));
+}
+
+#[test]
 fn old_release_tests_need_a_populated_upgrade_report() {
     let catalog = crate::measures::Catalog::load().unwrap();
     let row = "old-release-new-schema";

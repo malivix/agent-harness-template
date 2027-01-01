@@ -34,7 +34,7 @@ const CASES: &[(&str, Rows)] = &[
         "line-coverage"),
     cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q", "tramp-data", "slice-cohesion", "repeated-check-downward", "changeable-state"),
     cases!("declared_tables": "decision-table-complete", "iso-25010-cover", "option-pair-coverage", "privacy-loss", "queue-drain-time", "quorum-overlap", "t-way-coverage"),
-    cases!("database_rig": "constraint-coverage", "queries-off-schema","old-release-new-schema"),
+    cases!("database_rig": "constraint-coverage", "queries-off-schema","old-release-new-schema","calls-per-item"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

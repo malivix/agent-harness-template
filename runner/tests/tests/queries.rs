@@ -72,6 +72,31 @@ fn a_migration_can_break_one_query_while_another_remains_unread() {
 }
 
 #[test]
+fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
+    let file = "run.item-calls.json";
+    let (root, head, base) = configured(file);
+    let run = |data: &Value| read_row(&root, file, "calls-per-item", data);
+    let snapshot = |revision: &str, calls: u32| {
+        json!({
+            "revision":revision,"complete":true,"count":1,"seed":17,"entries":[
+            {"name":"orders","path":"src/a.txt","line":1,"channel":"sql","page_limit":10,"batch":true,
+            "runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":calls,"complete":true}]}]
+        })
+    };
+    let mut report = json!({"format":1,"producer":"sqlite","version":"3.55","complete":true,
+        "head":snapshot(&head,7),"bases":[snapshot(&base,3)]});
+    let row = run(&report);
+    assert_eq!(row["found"][0]["value"]["number"], 1.0, "{row}");
+    assert_eq!(
+        row["found"][0]["before"][0]["value"]["number"], 0.0,
+        "{row}"
+    );
+    assert_eq!(row["test_runs"]["orders"]["extra_calls"], 4, "{row}");
+    report["head"]["entries"][0]["page_limit"] = json!(6);
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
 fn only_a_previously_working_query_can_demonstrate_a_broken_upgrade() {
     let file = "run.compatibility.json";
     let (root, head, base) = configured(file);

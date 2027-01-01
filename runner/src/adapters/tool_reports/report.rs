@@ -59,6 +59,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "constraint-coverage" => return path.ends_with(".constraints.json"),
         "queries-off-schema" => return path.ends_with(".prepared.json"),
         "old-release-new-schema" => return path.ends_with(".compatibility.json"),
+        "calls-per-item" => return path.ends_with(".item-calls.json"),
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),
         "numeric-error" => return path.ends_with(".numeric.json"),

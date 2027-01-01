@@ -1,4 +1,6 @@
 //! Read completed test database reports. The runner never opens the database.
+mod calls;
+pub(crate) use calls::DriverCounts;
 mod compatibility;
 mod constraints;
 mod queries;
@@ -9,6 +11,8 @@ use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
+use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(super) const ADAPTER: Database = Database;
@@ -33,6 +37,7 @@ impl Adapter for Database {
             |row| match row {
                 "queries-off-schema" => "run.prepared.json",
                 "old-release-new-schema" => "run.compatibility.json",
+                "calls-per-item" => "run.item-calls.json",
                 _ => "run.constraints.json",
             },
         ))
@@ -54,6 +59,7 @@ fn read(
         "constraint-coverage" => constraints::read(&text, item, tree, bases),
         "queries-off-schema" => queries::read(&text, item, tree, bases),
         "old-release-new-schema" => compatibility::read(&text, item, tree, bases),
+        "calls-per-item" => calls::read(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
 }
@@ -87,4 +93,48 @@ fn check_bases(count: usize, bases: &[String]) -> Result<(), Reason> {
         return Err(Reason::TooManyBases);
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Report<T> {
+    format: u32,
+    producer: String,
+    version: String,
+    complete: bool,
+    head: T,
+    bases: Vec<T>,
+}
+
+/// Return a complete comparison in Git's order, independent of serialization order.
+fn snapshots<T: serde::de::DeserializeOwned>(
+    text: &str,
+    tree: &str,
+    bases: &[String],
+    revision: fn(&T) -> &str,
+) -> Result<(T, Vec<T>), Reason> {
+    let report: Report<T> = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
+    if !report.complete {
+        return Err(Reason::ReportCut);
+    }
+    validate(
+        report.format,
+        &report.producer,
+        &report.version,
+        revision(&report.head),
+        tree,
+    )?;
+    check_bases(report.bases.len(), bases)?;
+    let mut previous = BTreeMap::new();
+    for snapshot in report.bases {
+        let id = revision(&snapshot);
+        if id.is_empty() || previous.insert(id.to_owned(), snapshot).is_some() {
+            return Err(Reason::UnclearLink);
+        }
+    }
+    let history = bases
+        .iter()
+        .map(|base| previous.remove(base).ok_or(Reason::OtherTree))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((report.head, history))
 }

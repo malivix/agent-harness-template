@@ -217,6 +217,9 @@ fn compare_value(
     open: &[crate::engine::answer::Gap],
 ) -> Crossing {
     let limit = &row.text.limit;
+    if row.id.0 == "calls-per-item" && !row.text.has_own_limit {
+        return super::database_rig::calls_crossing(&finding.sides);
+    }
     if limit.kind == super::LimitKind::New
         && let Some(&count) = report.newly_missing.get(&finding.place)
     {

@@ -111,6 +111,21 @@ class Mutations(unittest.TestCase):
         [item] = self.evaluate(sql, lambda run: len(run(sql)) == 2)
         self.assertEqual(item["outcome"], "invalid")
 
+    def test_equal_numbers_of_different_sqlite_types_can_be_observed(self):
+        sql = "SELECT amount FROM purchases WHERE discount IS NULL"
+
+        def setup(db):
+            db.executescript("CREATE TABLE purchases(amount, discount INTEGER);"
+                             "INSERT INTO purchases VALUES (1,NULL),(1.0,1);")
+
+        def check(run):
+            return type(run(sql)[0][0]) is int
+
+        query = Query("src/orders.py", 1, sql, (check,))
+        report = record(HEAD, [BASE], lambda rev: {"orders": query} if rev == HEAD else {}, setup)
+        [trial] = report["head"]["queries"][0]["edits"]
+        self.assertEqual(trial["outcome"], "caught")
+
     def test_unchanged_queries_are_excluded_even_when_base_order_changes(self):
         query = Query("src/a.py", 1, "SELECT id FROM purchases LIMIT 2", ())
         report = record(HEAD, [BASE, OTHER], lambda rev: {} if rev == BASE else {"orders": query}, self.setup)

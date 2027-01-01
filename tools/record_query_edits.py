@@ -78,7 +78,12 @@ def _attempt(setup, test, source, replacement):
                     raise _Invalid from error
                 raise
             if target:
-                seen.append(tuple(rows))
+                # SQLite returns distinct storage classes that Python can compare equal.
+                seen.append(tuple(
+                    tuple((type(value), value.hex() if type(value) is float else value)
+                          for value in row)
+                    for row in rows
+                ))
             return rows
 
         passed = test(run)

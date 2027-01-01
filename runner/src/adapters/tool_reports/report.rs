@@ -63,6 +63,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "query-config-mutants" => return path.ends_with(".query-edits.json"),
         "business-rule-under-parallel" => return path.ends_with(".parallel.json"),
         "db-lock-order-cycles" => return path.ends_with(".lock-order.json"),
+        "isolation-anomalies" => return path.ends_with(".isolation.json"),
         "planner-q-error" | "pages-per-row" | "query-time" => {
             return path.ends_with(".pg-plans.json");
         }

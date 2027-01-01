@@ -27,8 +27,18 @@ fn configured(input: &str) -> (super::Scratch, String, String) {
 }
 
 fn read_row(root: &std::path::Path, input: &str, row: &str, data: &Value) -> Value {
+    profile_row(root, input, row, data, &["fast", "--ci", "--rerun"])
+}
+
+fn profile_row(
+    root: &std::path::Path,
+    input: &str,
+    row: &str,
+    data: &Value,
+    args: &[&str],
+) -> Value {
     write(root, &format!("in/{input}"), &data.to_string());
-    let (file, log) = profile_of(root, &["fast", "--ci", "--rerun"]);
+    let (file, log) = profile_of(root, args);
     let profile: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     profile["rows"]
         .as_array()
@@ -121,6 +131,67 @@ fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
     assert_eq!(row["test_runs"]["orders"]["extra_calls"], 4, "{row}");
     report["head"]["entries"][0]["page_limit"] = json!(6);
     assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
+fn list_appends_expose_write_skew_only_when_the_level_forbids_it() {
+    let input = "run.isolation.json";
+    let (root, head, base) = configured(input);
+    let history = |revision: &str, seen: Vec<u32>| {
+        json!({
+        "revision":revision,"complete":true,"count":2,"seed":5,"level":"serializable","name":"stock","path":"orders.sql","line":2,
+        "transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",seen]],"appends":["b"]}],
+        "lists":[["a",[1]],["b",[2]]]})
+    };
+    let mut report = json!({"format":1,"producer":"driver","version":"16.10","complete":true,
+        "head":history(&head,vec![]),"bases":[history(&base,vec![1])]});
+    let read = |data: &Value| {
+        profile_row(
+            &root,
+            input,
+            "isolation-anomalies",
+            data,
+            &["measures", "lint", "lint-report", "--rerun"],
+        )
+    };
+    let row = read(&report);
+    assert_eq!(row["found"][0]["new"], "yes", "{row}");
+    assert!(row["found"][0]["text"].as_str().unwrap().contains("G2"));
+    let mut both = report.clone();
+    for pos in ["/head", "/bases/0"] {
+        let snap = both.pointer_mut(pos).unwrap();
+        snap["count"] = json!(4);
+        for id in [3, 4] {
+            snap["transactions"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":id,"reads":[],"appends":["c","d"]}));
+        }
+        snap["lists"]
+            .as_array_mut()
+            .unwrap()
+            .extend([json!(["c", [3, 4]]), json!(["d", [4, 3]])]);
+    }
+    let multiple = read(&both);
+    let findings = multiple["found"].as_array().unwrap();
+    assert_eq!(findings.len(), 2, "{multiple}");
+    for (name, new) in [("stock G0", "no"), ("stock G2", "yes")] {
+        assert!(
+            findings
+                .iter()
+                .any(|f| f["item"] == name && f["new"] == new),
+            "{multiple}"
+        );
+    }
+    report["bases"][0] = history(&base, vec![]);
+    assert_eq!(read(&report)["found"][0]["new"], "no");
+    report["head"]["level"] = json!("read_committed");
+    assert_eq!(read(&report)["outcome"], "unknown");
+    report["bases"][0]["level"] = json!("read_committed");
+    let weak = read(&report);
+    assert_eq!(weak["outcome"], "clear", "{weak}");
+    report["head"]["lists"][1][1] = json!([]);
+    assert_eq!(read(&report)["outcome"], "unknown");
 }
 
 #[test]

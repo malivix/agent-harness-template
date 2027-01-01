@@ -1,0 +1,9 @@
+[any.fault]
+found = ["orders.sql:2 orders G2 = 1"]
+[any.fault.files]
+'run.isolation.json' = '''{"format":1,"producer":"driver","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"seed":7,"level":"serializable","name":"orders","path":"orders.sql","line":2,"transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",[]]],"appends":["b"]}],"lists":[["a",[1]],["b",[2]]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"seed":7,"level":"serializable","name":"orders","path":"orders.sql","line":2,"transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",[1]]],"appends":["b"]}],"lists":[["a",[1]],["b",[2]]]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.isolation.json' = '''{"format":1,"producer":"driver","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"seed":7,"level":"read_committed","name":"orders","path":"orders.sql","line":2,"transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",[]]],"appends":["b"]}],"lists":[["a",[1]],["b",[2]]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"seed":7,"level":"read_committed","name":"orders","path":"orders.sql","line":2,"transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",[1]]],"appends":["b"]}],"lists":[["a",[1]],["b",[2]]]}]}'''

@@ -63,6 +63,7 @@ impl<'a> Scopes<'a> {
                             | "calls-per-item"
                             | "pages-per-row"
                             | "business-rule-under-parallel"
+                            | "isolation-anomalies"
                     ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {

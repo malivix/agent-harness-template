@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 mod calls;
 mod edits;
+mod isolation;
 mod locks;
 mod parallel;
 mod plans;
@@ -35,6 +36,7 @@ impl Unit for Database {
                 | edits::ROW
                 | parallel::ROW
                 | locks::ROW
+                | isolation::ROW
                 | plans::TIME
                 | plans::PAGES
                 | plans::ERROR
@@ -47,6 +49,7 @@ impl Unit for Database {
         out.answer_due(&[edits::ROW], |rows| edits::answer(view, rows));
         out.answer_due(&[parallel::ROW], |rows| parallel::answer(view, rows));
         out.answer_due(&[locks::ROW], |rows| locks::answer(view, rows));
+        out.answer_due(&[isolation::ROW], |rows| isolation::answer(view, rows));
         for row in [plans::TIME, plans::PAGES, plans::ERROR] {
             out.answer_due(&[row], |rows| plans::answer(view, rows, row));
         }

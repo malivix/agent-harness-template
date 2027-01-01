@@ -4,6 +4,7 @@ pub(crate) use calls::DriverCounts;
 mod compatibility;
 mod constraints;
 mod edits;
+mod isolation;
 mod locks;
 pub(crate) use locks::LockCounts;
 mod parallel;
@@ -48,6 +49,7 @@ impl Adapter for Database {
                 "query-config-mutants" => "run.query-edits.json",
                 "business-rule-under-parallel" => "run.parallel.json",
                 "db-lock-order-cycles" => "run.lock-order.json",
+                "isolation-anomalies" => "run.isolation.json",
                 "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
                 _ => "run.constraints.json",
             },
@@ -74,6 +76,7 @@ fn read(
         "query-config-mutants" => edits::read(&text, item, tree, bases),
         "business-rule-under-parallel" => parallel::read(&text, item, tree, bases),
         "db-lock-order-cycles" => locks::read(&text, item, tree),
+        "isolation-anomalies" => isolation::read(&text, item, tree, bases),
         "planner-q-error" | "pages-per-row" | "query-time" => {
             plans::read(row, &text, item, tree, bases)
         }

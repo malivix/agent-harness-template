@@ -114,6 +114,7 @@ flowchart LR
 | [Read PostgreSQL plans](postgres-plans.md) | Check estimates, extra blocks per result and warm execution time. |
 | [Try concurrent writes](parallel-rules.md) | See when simultaneous updates break a declared data rule. |
 | [Compare lock order](database-locks.md) | Distinguish a possible lock cycle from a deadlock or missing retry. |
+| [Check database isolation](database-isolation.md) | Check whether a transaction history fits the declared isolation level. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

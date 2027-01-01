@@ -86,6 +86,18 @@ pub(in crate::measures) fn answer<T: Metric, const N: usize>(
     rows: [MeasureId; N],
     measure: fn(&Project, RowRef, &Work) -> Result<T, Reason>,
 ) -> Result<(), Reason> {
+    observe(view, out, rows, measure, |_| {})
+}
+
+/// Observe each known head result once, including changed functions
+/// outside the sample. Never include a base value in a head total.
+pub(in crate::measures) fn observe<T: Metric, const N: usize>(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    rows: [MeasureId; N],
+    measure: fn(&Project, RowRef, &Work) -> Result<T, Reason>,
+    mut known: impl FnMut(&T),
+) -> Result<(), Reason> {
     let earlier = bases(view)?;
     let head = view.head();
     let mut due: Vec<_> = rows
@@ -123,6 +135,7 @@ pub(in crate::measures) fn answer<T: Metric, const N: usize>(
                 return;
             }
         };
+        known(&now);
         let (same_tokens, before) = site.before(view.work(), |p, id, work| {
             measure(p, id, work).map(|c| rows.map(|row| c.value(row)))
         });

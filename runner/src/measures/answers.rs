@@ -186,6 +186,15 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Display a comparison shared by the row without adding it to the sample.
+    pub(super) fn explain_all(&mut self, row: MeasureId, text: &str) {
+        if let Some((_, report)) = self.find(row) {
+            for value in &report.answers.values {
+                report.notes.insert(value.place.clone(), text.to_owned());
+            }
+        }
+    }
+
     /// Adds context for a measured value without changing its identity or rank.
     pub(super) fn explain(&mut self, row: MeasureId, place: &Place, text: String) {
         if let Some((_, report)) = self.find(row) {

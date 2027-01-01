@@ -104,3 +104,28 @@ an exception that leaves a call.
 
 The reduction follows section 10.2 of
 [NIST Special Publication 500-235](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication500-235.pdf).
+
+## Which decisions affect calls between functions?
+
+Module design complexity, or iv, starts at one for a function. A branch
+choosing between two project calls adds one. A branch that only sets
+the price passed to a shared call leaves the value at one. A loop can
+make a call run again, including a call in the loop test.
+
+The report marks an increase above the 95th percentile of the sample.
+Alongside each value, S1 shows one plus the sum of the extra choices
+across the project. S1 stays unknown if the sample leaves functions out
+or a function lacks a reliable value. It has no separate threshold.
+
+The check uses the project's names and imports. It treats an undeclared
+name with no matching project declaration as external. A callback with
+no known target leaves the value open. Calls to methods on unknown
+types can also leave too few reliable values to settle the percentile.
+
+Creating a closure does not count as running its body. Python evaluates
+default arguments at creation, so a call in a simple default counts then.
+A complicated branch may use up the work budget before the check can
+settle it.
+
+The calculation follows the design reductions in section 7.4 of
+[NIST Special Publication 500-235](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication500-235.pdf).

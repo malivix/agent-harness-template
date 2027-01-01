@@ -1,5 +1,6 @@
 //! Control flow in changed functions. Ask for the graphs only on explicit runs.
 
+mod design;
 mod essential;
 mod knots;
 mod segments;
@@ -17,6 +18,7 @@ pub(super) const UNIT: Paths = Paths;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Paths;
 
+const DESIGN: MeasureId = MeasureId("module-design-complexity");
 const ESSENTIAL: MeasureId = MeasureId("essential-complexity");
 const KNOTS: MeasureId = MeasureId("knots");
 const PATHS: MeasureId = MeasureId("ball-larus-paths");
@@ -27,7 +29,7 @@ impl Unit for Paths {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | KNOTS | ESSENTIAL)
+        matches!(row, PATHS | KNOTS | ESSENTIAL | DESIGN)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -38,6 +40,9 @@ impl Unit for Paths {
         }
         out.answer_due(&[KNOTS], |out| {
             view.remaining(|local| flow_site::ranked::answer(local, out, [KNOTS], knots::count))
+        });
+        out.answer_due(&[DESIGN], |out| {
+            view.remaining(|local| design::answer(local, out))
         });
         Ok(())
     }

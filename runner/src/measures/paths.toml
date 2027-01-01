@@ -26,7 +26,7 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "links", "base"]
 trust = "heuristic: which call is a project call is decided by name and import"

@@ -241,3 +241,136 @@ fn entering_a_cycle_at_two_different_places_is_not_a_structured_loop() {
     let head = "package a\nfunc run(x int) int {\n if x > 0 { goto inside }\nstart: x++\ninside: if x < 3 { goto start }\n return x\n}";
     assert_eq!(change(ESSENTIAL, "src/a.go", base, head), ["run 1 -> 3!"]);
 }
+
+const DESIGN: &str = "module-design-complexity";
+
+#[test]
+fn keep_a_decision_over_a_call_but_not_over_a_local_value() {
+    let source = |text: &str| {
+        format!("def adjust(x): return x+1\ndef other(x): return x+2\ndef run(x):\n    {text}\n")
+    };
+    let plain = source("return adjust(x)");
+    for (body, answer) in [
+        ("if x: x = x+2\n    return adjust(x)", "run 1 -> 1"),
+        ("if x: return adjust(x)\n    return other(x)", "run 1 -> 2"),
+        ("if adjust(x): return 1\n    return 0", "run 1 -> 1"),
+        ("while x: x-=1\n    return adjust(x)", "run 1 -> 1"),
+        ("while x: x=adjust(x)\n    return x", "run 1 -> 2"),
+        ("while adjust(x): x-=1\n    return x", "run 1 -> 2"),
+        ("if x and adjust(x): x=3\n    return x", "run 1 -> 2"),
+    ] {
+        assert_eq!(
+            change(DESIGN, "src/a.py", &plain, &source(body)),
+            [answer],
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn the_integration_count_is_separate_from_the_function_value() {
+    use crate::engine::answer::Outcome;
+    use crate::measures::shape::tests::judged;
+    let text = "def send(x): return x\ndef first(x):\n    if x: send(x)\ndef second(x):\n    if x: send(x)\n    if x>2: send(0)\n";
+    let got = judged(DESIGN, &[("src/a.py", text)], Some(&[]));
+    let Outcome::Found { rows, .. } = got.outcome else {
+        panic!("{got:?}")
+    };
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter().all(|(f, _)| f.text.contains("S1 = 4")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_callback_leaves_the_caller_open() {
+    let base = "def run(x, missing): return x\n";
+    let head = "def run(x, missing):\n    if x: return missing(x)\n    return x\n";
+    assert_eq!(change(DESIGN, "src/a.py", base, head), ["unknown"]);
+}
+
+#[test]
+fn an_argument_can_exit_before_invocation() {
+    let source = |value: &str| {
+        format!(
+            "fn send(x:u8)->Option<u8> {{Some(x)}}\nfn run(x:Option<u8>)->Option<u8> {{send({value})}}"
+        )
+    };
+    assert_eq!(
+        change(DESIGN, "src/a.rs", &source("1"), &source("x?")),
+        ["run 1 -> 2"]
+    );
+}
+
+#[test]
+fn a_branch_between_calls_on_one_line_matters() {
+    let source = |expr: &str| {
+        format!(
+            "function f(x:number) {{ return x+1; }} function g(x:number) {{return x+2;}} function run(x:number) {{ return {expr}; }}"
+        )
+    };
+    assert_eq!(
+        change(
+            DESIGN,
+            "src/a.ts",
+            &source("f(x)"),
+            &source("x ? f(x) : g(x)")
+        ),
+        ["run 1 -> 2"]
+    );
+}
+
+#[test]
+fn returning_a_closure_does_not_invoke_its_body() {
+    let source = |text: &str| {
+        format!(
+            "def send(x): return x\ndef run(x):\n    if x: return lambda: {text}\n    return None\n"
+        )
+    };
+    assert_eq!(
+        change(DESIGN, "src/a.py", &source("x"), &source("send(x)")),
+        ["run 1 -> 1"]
+    );
+}
+
+#[test]
+fn a_python_lambda_default_runs_at_creation() {
+    let source = |text: &str| {
+        format!(
+            "def send(x): return x\ndef run(x):\n    if x: return lambda y={text}: y\n    return None\n"
+        )
+    };
+    assert_eq!(
+        change(DESIGN, "src/a.py", &source("x"), &source("send(x)")),
+        ["run 1 -> 2"]
+    );
+}
+
+#[test]
+fn an_unmodeled_branch_inside_a_lambda_default_is_not_an_unconditional_call() {
+    let source =
+        |text: &str| format!("def send(x): return x\ndef run(x):\n    return lambda y={text}: y\n");
+    assert_eq!(
+        change(
+            DESIGN,
+            "src/a.py",
+            &source("x"),
+            &source("send(x) if x else 1")
+        ),
+        ["unknown"]
+    );
+}
+
+#[test]
+fn the_integration_count_is_unknown_if_a_function_has_an_unresolved_call() {
+    use crate::engine::answer::Outcome;
+    use crate::measures::shape::tests::judged;
+    let text = "def outer(callback): return callback()\ndef inner(x): return x\n";
+    let got = judged(DESIGN, &[("src/a.py", text)], Some(&[]));
+    let Outcome::Found { rows, .. } = got.outcome else {
+        panic!("{got:?}")
+    };
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].0.text.contains("S1 unknown"));
+}

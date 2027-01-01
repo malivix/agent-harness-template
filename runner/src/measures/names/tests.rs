@@ -98,6 +98,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "ball-larus-paths",
         "knots",
         "essential-complexity",
+        "module-design-complexity",
         "dep-degree",
         "oviedo-data-flow",
         "live-variables-span",

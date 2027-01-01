@@ -87,12 +87,12 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let report: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    let (base, old) = super::comparison(bases, &report.bases)?;
+    let (base, old) = super::records::comparison(bases, &report.bases)?;
     if report.format != 1
         || report.line == 0
         || report.tool != "go-test-race"
         || report.language != "go"
-        || !super::source(&report.path, &report.name, &report.language)
+        || !super::records::source(&report.path, &report.name, &report.language)
     {
         return Err(Reason::UnknownForm);
     }

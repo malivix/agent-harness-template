@@ -84,7 +84,7 @@ impl Report {
         if self.format != 1
             || self.line == 0
             || self.streams.is_empty()
-            || !super::source(&self.path, &self.name, &self.language)
+            || !super::records::source(&self.path, &self.name, &self.language)
             || self.rule.iter().any(|s| !records::label(s))
             || start == work
             || start == close
@@ -112,7 +112,7 @@ pub(super) fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let data: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
     data.validate(item)?;
-    let (base, prior) = super::comparison(bases, &data.bases)?;
+    let (base, prior) = super::records::comparison(bases, &data.bases)?;
     let now = data.replay(&data.head, tree)?;
     let then = data.replay(prior, base)?;
     let mut facts = Vec::new();

@@ -178,3 +178,21 @@ fn recorded_go_test_results_have_their_own_input() {
     assert!(super::can_read(row, "run.counters.json"));
     assert!(!super::can_read(row, "run.nesting.json"));
 }
+
+#[test]
+fn work_counts_and_growth_use_distinct_inputs() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    assert!(!super::can_read("growth-exponent", "run.growth.json"));
+    assert!(!super::can_read(
+        "property-test-growth",
+        "run.exponent.json"
+    ));
+    for (name, file) in [
+        ("growth-exponent", "run.exponent.json"),
+        ("work-count-change", "run.work.json"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, file));
+        assert!(!super::can_read(name, "run.waits.json"));
+    }
+}

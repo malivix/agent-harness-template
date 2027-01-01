@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 2"]
+[any.fault.files]
+'run.exponent.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,2500],[100,10000],[200,40000]]],[2,[[50,2500],[100,10000],[200,40000]]],[3,[[50,2500],[100,10000],[200,40000]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,200]]],[2,[[50,50],[100,100],[200,200]]],[3,[[50,50],[100,100],[200,200]]]]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 1"]
+[any.lookalike.files]
+'run.exponent.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,100],[100,200],[200,400]]],[2,[[50,100],[100,200],[200,400]]],[3,[[50,100],[100,200],[200,400]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,200]]],[2,[[50,50],[100,100],[200,200]]],[3,[[50,50],[100,100],[200,200]]]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 1.251"]
+[any.beyond.files]
+'run.exponent.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,238]]],[2,[[50,50],[100,100],[200,238]]],[3,[[50,50],[100,100],[200,238]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,200]]],[2,[[50,50],[100,100],[200,200]]],[3,[[50,50],[100,100],[200,200]]]]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 1.245"]
+[any.within.files]
+'run.exponent.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,237]]],[2,[[50,50],[100,100],[200,237]]],[3,[[50,50],[100,100],[200,237]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50],[100,100],[200,200]]],[2,[[50,50],[100,100],[200,200]]],[3,[[50,50],[100,100],[200,200]]]]}]}'''

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 100"]
+[any.fault.files]
+'run.work.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,100]]],[2,[[50,100]]],[3,[[50,100]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 50"]
+[any.lookalike.files]
+'run.work.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 51"]
+[any.beyond.files]
+'run.work.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,51]]],[2,[[50,51]]],[3,[[50,51]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 50"]
+[any.within.files]
+'run.work.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"size":50,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","conditions":{"tool":"native","settings":"fixed","workload":"batch","counter":"calls"},"warm":true,"trials":[[1,[[50,50]]],[2,[[50,50]]],[3,[[50,50]]]]}]}'''

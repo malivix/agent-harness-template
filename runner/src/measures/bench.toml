@@ -24,13 +24,13 @@ name = "Growth exponent of counted work"
 area = "Performance"
 claim = "value"
 scope = "evidence"
-level = "medium"
+level = "weak"
 limit = { kind = "worse", bad = "above", step = 0.25 }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "declared"]
+facts = ["evidence"]
 trust = "approximate: small n and additive constants bend b; needs a size parameter"
-computes = "Run a declared benchmark at n, 2n, 4n, count statements, calls or allocations, b=log2(C(4n)/C(2n)), subtract base; O(7n work)."
+computes = "Compare log2 of the work at 4n divided by the work at 2n. Require stable counts at n, 2n and 4n in both runs."
 threshold = "b_head - b_base at most 0.25"
 unknown_when = "nothing declared"
 fault = "List lookup inside a loop raises b from 1 to 2"
@@ -43,13 +43,13 @@ name = "Work count change"
 area = "Performance"
 claim = "value"
 scope = "evidence"
-level = "medium"
+level = "weak"
 limit = { kind = "worse", bad = "above" }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "base"]
-trust = "approximate: hash seeds and threads add noise; macOS and Windows lack a portable instruction counter"
-computes = "Read a deterministic counter (instructions under valgrind or perf on Linux, allocations and calls elsewhere) for the same benchmark at base and head, repeat 3 times for noise, print the ratio; O(runs)."
+facts = ["evidence"]
+trust = "recorded calls, statements or allocations only; hash seeds and threads can change counts"
+computes = "Compare the median of three counts at the same size after warm-up. Show the ranges and the ratio. An increase within the observed noise stays open."
 threshold = "no worse than the base within noise"
 unknown_when = "no merge base"
 fault = "A function called twice instead of once"

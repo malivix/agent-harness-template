@@ -84,7 +84,7 @@ pub(super) fn read(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFac
         || d.blocks.is_empty()
         || d.line == 0
         || !matches!(d.language.as_str(), "rust" | "go")
-        || !super::source(&d.path, &d.name, &d.language)
+        || !super::records::source(&d.path, &d.name, &d.language)
     {
         return Err(Reason::UnknownForm);
     }

@@ -105,6 +105,8 @@ pub enum Reason {
     SplitBucket,
     /// A shared host cannot supply the dedicated reading.
     SharedHost,
+    /// A benchmark needs repeatable work at each size.
+    VariableWork,
 }
 
 impl Reason {
@@ -176,6 +178,7 @@ impl Reason {
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
             Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::VariableWork => "work counts varied between repetitions",
             Self::SharedHost => "the comparison needs a dedicated machine",
             Self::SplitBucket => "a duration bucket crosses the declared limit",
             Self::PendingEvent => "a stream did not reach its closing event",

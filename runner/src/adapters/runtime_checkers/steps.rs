@@ -63,7 +63,7 @@ pub(super) fn read(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFac
         || data.limit == 0
         || data.line == 0
         || data.language == "go"
-        || !super::source(&data.path, &data.name, &data.language)
+        || !super::records::source(&data.path, &data.name, &data.language)
         || !records::label(&first.id)
         || !records::label(&second.id)
         || first.id == second.id

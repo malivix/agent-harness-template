@@ -28,7 +28,7 @@ pub(super) fn read(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFac
     if data.format != 1
         || data.tool != "loom"
         || data.version != "0.7.3"
-        || !super::source(&data.path, &data.name, "rust")
+        || !super::records::source(&data.path, &data.name, "rust")
         || data.line == 0
     {
         return Err(Reason::UnknownForm);

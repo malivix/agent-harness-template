@@ -86,3 +86,26 @@ pub(super) fn valid_target(name: &str, path: &str) -> bool {
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
 }
+
+pub(super) fn source(path: &str, name: &str, lang: &str) -> bool {
+    let ext = Path::new(path).extension().and_then(|s| s.to_str());
+    path.len() <= 4096
+        && valid_target(name, path)
+        && matches!(
+            (lang, ext),
+            ("go", Some("go"))
+                | ("python", Some("py"))
+                | ("rust", Some("rs"))
+                | ("typescript", Some("ts" | "tsx"))
+        )
+}
+
+pub(super) fn comparison<'a, T>(
+    bases: &'a [String],
+    runs: &'a [T],
+) -> Result<(&'a str, &'a T), Reason> {
+    match (bases, runs) {
+        ([base], [run]) => Ok((base, run)),
+        _ => Err(Reason::NoBaseReport),
+    }
+}

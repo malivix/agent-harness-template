@@ -59,17 +59,18 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let d: Pair = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    let (base, old) = super::comparison(bases, &d.bases)?;
     if d.format != 1
         || d.line == 0
         || d.unit != "ns"
         || !matches!(d.language.as_str(), "rust" | "go")
-        || !super::source(&d.path, &d.name, &d.language)
+        || !super::records::source(&d.path, &d.name, &d.language)
         || !records::label(&d.head.workload)
         || !records::label(&d.head.host)
-        || d.head.workload != old.workload
-        || d.head.host != old.host
     {
+        return Err(Reason::UnknownForm);
+    }
+    let (base, old) = super::records::comparison(bases, &d.bases)?;
+    if d.head.workload != old.workload || d.head.host != old.host {
         return Err(Reason::UnknownForm);
     }
     let (wait, capacity) = d.head.totals(tree, d.workers)?;

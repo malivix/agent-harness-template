@@ -83,10 +83,9 @@ fn bounds(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
 }
 
 fn states(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let Some(report) = tool_reports::evidence(view, out, STATES, NAME.0) else {
+    let Some(report) = tool_reports::for_grouping(view, out, STATES, NAME.0)? else {
         return Ok(());
     };
-    view.work().draw(report.facts.len() as u64)?;
     let mut groups = BTreeMap::new();
     for fact in report.facts_of(STATES.0) {
         let unit = fact.unit.as_deref().ok_or(Reason::UnknownForm)?;

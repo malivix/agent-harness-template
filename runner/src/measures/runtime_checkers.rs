@@ -60,10 +60,9 @@ fn read_count(value: f64) -> Result<usize, Reason> {
 }
 
 fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
-    let Some(report) = tool_reports::evidence(view, out, row, NAME.0) else {
+    let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {
         return Ok(());
     };
-    view.work().draw(report.facts.len() as u64)?;
     let mut sets = BTreeMap::new();
     for fact in report.facts_of(row.0) {
         if row == HAND && fact.unit.is_none() {

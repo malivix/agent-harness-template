@@ -5,7 +5,7 @@ use crate::engine::answer::Reason;
 
 mod joined;
 
-pub(super) use joined::{evidence, findings, gap, place_of, shares, whole_number};
+pub(super) use joined::{evidence, findings, for_grouping, gap, place_of, shares, whole_number};
 
 /// The unit.
 pub(super) const UNIT: ToolReports = ToolReports;

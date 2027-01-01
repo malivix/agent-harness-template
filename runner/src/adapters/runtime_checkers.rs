@@ -72,3 +72,27 @@ fn read(
         _ => Err(Reason::UnknownForm),
     }
 }
+
+fn counts<const N: usize>(
+    row: &str,
+    item: &str,
+    (path, line): (&str, u32),
+    name: &str,
+    readings: [(&str, f64); N],
+) -> Vec<EvidenceFact> {
+    readings
+        .into_iter()
+        .map(|(unit, value)| EvidenceFact {
+            row: row.into(),
+            item: item.into(),
+            path: Some(path.into()),
+            line: Some(line),
+            name: Some(name.into()),
+            value,
+            base: None,
+            unit: Some(unit.into()),
+            tries: None,
+            text: None,
+        })
+        .collect()
+}

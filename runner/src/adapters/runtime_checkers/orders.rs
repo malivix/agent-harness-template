@@ -52,21 +52,13 @@ pub(super) fn read(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFac
         ("preemptions", data.preemptions),
         ("failed", failed),
     ];
-    Ok(values
-        .into_iter()
-        .map(|(unit, value)| EvidenceFact {
-            row: "schedules-explored".into(),
-            item: item.into(),
-            path: Some(data.path.clone()),
-            line: Some(data.line),
-            name: Some(data.name.clone()),
-            value: f64::from(value),
-            base: None,
-            unit: Some(unit.into()),
-            tries: None,
-            text: None,
-        })
-        .collect())
+    Ok(super::counts(
+        "schedules-explored",
+        item,
+        (&data.path, data.line),
+        &data.name,
+        values.map(|(key, n)| (key, f64::from(n))),
+    ))
 }
 
 #[cfg(test)]

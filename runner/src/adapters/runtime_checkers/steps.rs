@@ -95,21 +95,13 @@ pub(super) fn read(text: &str, item: &str, tree: &str) -> Result<Vec<EvidenceFac
                 .map_err(|_error| Reason::TooLarge)?,
         ),
     ];
-    Ok(facts
-        .into_iter()
-        .map(|(unit, value)| EvidenceFact {
-            row: "event-loop-slow-steps".into(),
-            item: item.into(),
-            path: Some(data.path.clone()),
-            line: Some(data.line),
-            name: Some(data.name.clone()),
-            value,
-            base: None,
-            unit: Some(unit.into()),
-            tries: None,
-            text: None,
-        })
-        .collect())
+    Ok(super::counts(
+        "event-loop-slow-steps",
+        item,
+        (&data.path, data.line),
+        &data.name,
+        facts,
+    ))
 }
 
 #[cfg(test)]

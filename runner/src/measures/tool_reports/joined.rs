@@ -166,3 +166,17 @@ fn share(part: f64, whole: f64) -> Option<Value> {
     };
     amount.is_defined().then(|| Value::exact(amount))
 }
+
+/// Reserve a pass over all the records before grouping them by test.
+pub(in super::super) fn for_grouping<'a>(
+    view: &View<'a>,
+    answers: &mut Answers<'_>,
+    row: MeasureId,
+    adapter: &str,
+) -> Result<Option<&'a Evidence>, Reason> {
+    let report = evidence(view, answers, row, adapter);
+    if let Some(data) = report {
+        view.work().draw(data.facts.len() as u64)?;
+    }
+    Ok(report)
+}

@@ -5,6 +5,7 @@ mod ban;
 mod base;
 mod build_input;
 mod build_target;
+mod combinations;
 mod contrast;
 mod critical_function;
 mod data_rule;
@@ -31,6 +32,7 @@ pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
 pub use build_input::{BuildInput, Drift, Plan, Setup};
 pub use build_target::BuildTarget;
+pub use combinations::Combinations;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
@@ -136,6 +138,9 @@ pub struct Declared {
     /// Complete additive release histories by population.
     #[serde(rename = "privacy")]
     pub privacy_ledgers: Vec<PrivacyLedger>,
+    /// Valid options and completed test configurations per suite.
+    #[serde(rename = "combinations")]
+    pub combinations: Vec<Combinations>,
     /// Allowed steps between states.
     pub states: Vec<StateTable>,
     /// Personal data.

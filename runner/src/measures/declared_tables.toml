@@ -4,7 +4,7 @@
 name = "Decision table completeness"
 area = "Exhaustiveness: is every path clear?"
 claim = "absence"
-scope = "run"
+scope = "declared"
 level = "weak"
 limit = { kind = "declared" }
 run = "schedule"
@@ -22,17 +22,17 @@ limit_test = "one case just beyond the limit and one just inside it"
 [t-way-coverage]
 name = "t-way combination coverage"
 area = "Tests: coverage and input space"
-claim = "absence"
-scope = "project"
-level = "medium"
+claim = "value"
+scope = "run"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats"]
+facts = ["declared", "formats", "base"]
 trust = "exact: given the declarations; combinations set inside test code are unseen, then unknown"
-computes = "Read declared options and valid values plus the tested combinations from CI matrices and declared test configurations, fill a bit set for each t-subset, divide by valid tuples; O(tests x C(k,t)), t at most 3."
+computes = "Project completed configurations onto subsets of up to three options. Count distinct valid tuples using bit sets. With exclusions the bounded search may visit the full product."
 threshold = "declared options: S_2 = 100 % of valid pairs, else no worse"
-unknown_when = "nothing declared"
+unknown_when = "missing domains, invalid constraints, unreadable matrix or insufficient history"
 fault = "Options a,b,c each on or off, matrix only all-on and all-off: pair (a on, b off) named"
 lookalike = "A pair excluded by a declared constraint"
 proof = "planted"
@@ -41,17 +41,17 @@ limit_test = "one case just beyond the limit and one just inside it"
 [option-pair-coverage]
 name = "Pair coverage of options"
 area = "Configuration and infrastructure as code"
-claim = "absence"
-scope = "project"
-level = "medium"
-limit = { kind = "fixed" }
-run = "verify"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "fixed", under = 1 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats"]
+facts = ["declared", "formats", "base"]
 trust = "exact: given the declarations"
 computes = "Same bit sets as t-way-coverage with t=2, limited to pairs with a changed option. Merged into t-way-coverage; it keeps its own line and limit."
 threshold = "1 for pairs with a changed option"
-unknown_when = "nothing declared"
+unknown_when = "missing domains, invalid constraints, unreadable matrix or insufficient history"
 fault = "Changed option b=on never tested with a=off"
 lookalike = "A pair excluded by constraint"
 proof = "planted"

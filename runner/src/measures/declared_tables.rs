@@ -1,6 +1,9 @@
 //! The unit `declared_tables`. Its rows stand in `measures/declared_tables.toml`.
 
 mod decision;
+mod options;
+#[cfg(test)]
+mod options_tests;
 mod privacy;
 #[cfg(test)]
 mod privacy_tests;
@@ -12,6 +15,17 @@ use crate::engine::answer::Reason;
 #[cfg(test)]
 mod tests;
 
+type Check = (
+    &'static [MeasureId],
+    fn(&View<'_>, &mut Answers<'_>) -> Result<(), Reason>,
+);
+const CHECKS: &[Check] = &[
+    (&[options::GENERAL, options::PAIRS], options::answer),
+    (&[decision::ROW], decision::answer),
+    (&[privacy::ROW], privacy::answer),
+    (&[recovery::QUEUE], recovery::queues),
+    (&[recovery::QUORUM], recovery::quorums),
+];
 /// The unit.
 pub(super) const UNIT: Tables = Tables;
 
@@ -22,24 +36,12 @@ impl Unit for Tables {
         UnitName("declared_tables")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(
-            row,
-            decision::ROW | privacy::ROW | recovery::QUEUE | recovery::QUORUM
-        )
+        CHECKS.iter().any(|(ids, _)| ids.contains(&row))
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.answer_due(&[decision::ROW], |rows| {
-            view.remaining(|v| decision::answer(v, rows))
-        });
-        out.answer_due(&[privacy::ROW], |rows| {
-            view.remaining(|v| privacy::answer(v, rows))
-        });
-        out.answer_due(&[recovery::QUEUE], |rows| {
-            view.remaining(|v| recovery::queues(v, rows))
-        });
-        out.answer_due(&[recovery::QUORUM], |rows| {
-            view.remaining(|v| recovery::quorums(v, rows))
-        });
+        for &(ids, check) in CHECKS {
+            out.answer_due(ids, |rows| view.remaining(|v| check(v, rows)));
+        }
         Ok(())
     }
 }

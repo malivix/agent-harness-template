@@ -832,6 +832,46 @@ The runner cannot tell whether a release was omitted from both the
 count and the list, whether the populations overlap or whether a
 mechanism delivers its stated privacy guarantee.
 
+### Which option combinations did the tests exercise?
+
+In `harness/declared.toml`, list the available values for each option
+and the full configurations that completed a test. Give each suite
+a distinct name. Use public option labels only.
+
+```toml
+[[combinations]]
+name = "export"
+source = "completed suite report"
+version = 1
+strength = 2
+options = { format = ["csv", "text"], layout = ["wide", "narrow"] }
+exclude = [{ format = "text", layout = "wide" }]
+completed = [
+  { format = "csv", layout = "wide" },
+  { format = "text", layout = "narrow" }
+]
+```
+
+The optional `t-way-coverage` check reports two of three pairs here.
+It names the missing narrow CSV test. A tuple counts as possible only
+if it occurs in a full configuration that survives every exclusion.
+Repeating a test earns no extra credit. The default strength is two and
+the target is every pair. For strength one or three the runner compares
+coverage with earlier results of the same strength where available.
+
+The optional `option-pair-coverage` check counts just pairs involving
+an option added or changed since a merge base. A different set of
+values counts as a change. Reordering the same values does not.
+Removed options have no remaining pairs.
+
+If the suite comes from a workflow, give its project-relative
+`workflow` path and `job` name in the same declaration. The runner
+checks each completed configuration against the named job's literal
+matrix axes, exclusions and complete inclusions. Listing a configuration
+in the workflow alone earns no credit. Unsupported expressions,
+contradictory inputs and searches exceeding the work limit leave the
+answer open. The runner relies on the project to report completed tests.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

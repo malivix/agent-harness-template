@@ -1,0 +1,1 @@
+**Proposed.** Show separate coverage fractions for all valid option tuples and pairs involving a new or changed option. A planned workflow job gets credit only for declared completed configurations. Keep both checks on request.

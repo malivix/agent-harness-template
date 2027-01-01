@@ -79,7 +79,7 @@ fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing)
         // A row about the change or the run finds only what they brought. In the whole project
         // it can be old.
         Newness::NotAsked if finding.sides.bases.is_empty() => {
-            if row.text.scope == Scope::Project {
+            if matches!(row.text.scope, Scope::Project | Scope::Declared) {
                 Standing::Open
             } else {
                 Standing::Worse

@@ -103,3 +103,9 @@ level = "medium"
 experiment = "X17"
 shown = "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
 date = "2027-01-01"
+
+[state-transition-coverage]
+level = "medium"
+experiment = "X17"
+shown = "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
+date = "2027-01-01"

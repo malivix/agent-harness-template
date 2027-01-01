@@ -281,17 +281,17 @@ proof = "smoke"
 limit_test = "20 made past values with a known spread: a step just beyond the limit (marked), just inside it (silent), 19 values or a spread of 0 (value only)"
 
 [state-transition-coverage]
-name = "State and transition coverage, n-switch, W-method"
+name = "Coverage of allowed and forbidden state changes"
 area = "Tests: coverage and input space"
 claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "evidence"]
-trust = "exact: given table and log; needs a hook that logs transitions"
-computes = "Read a declared state table, replay logged (state,event,next) triples of the tests, report allowed transitions not run and forbidden ones not refused; O(events); n-switch by walks of length n+1."
+facts = ["declared", "evidence", "tree"]
+trust = "One pure table per named function with two to four states. Each event requests a destination."
+computes = "Replay complete test sequences. Check every ordered pair for acceptance or explicit refusal and count adjacent legal transitions."
 threshold = "declared state machine: every allowed transition run, every forbidden one refused"
 unknown_when = "nothing declared"
 fault = "Declared paid to refunded never run"

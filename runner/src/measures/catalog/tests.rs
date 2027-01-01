@@ -100,6 +100,7 @@ fn nothing_is_stronger_than_its_proof() {
                 | "boundary-coverage"
                 | "mcdc-unique-cause"
                 | "mcdc-masking"
+                | "state-transition-coverage"
         ) {
             let proof = row
                 .proof
@@ -159,6 +160,7 @@ fn only_inherited_or_proven_rows_are_above_weak() {
     wanted.insert(("boundary-coverage", Level::Medium));
     wanted.insert(("mcdc-unique-cause", Level::Medium));
     wanted.insert(("mcdc-masking", Level::Medium));
+    wanted.insert(("state-transition-coverage", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

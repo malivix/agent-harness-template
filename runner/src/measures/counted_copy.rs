@@ -1,6 +1,7 @@
 //! Match each changed function against a complete recording.
 mod comparisons;
 mod decisions;
+mod states;
 
 use super::changed::change_of;
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
@@ -10,6 +11,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const STATES: MeasureId = MeasureId("state-transition-coverage");
 const CONDITION: MeasureId = MeasureId("condition-coverage");
 const UNIQUE: MeasureId = MeasureId("mcdc-unique-cause");
 const MASKING: MeasureId = MeasureId("mcdc-masking");
@@ -48,12 +50,13 @@ impl Unit for CountedCopy {
                 | CONDITION
                 | UNIQUE
                 | MASKING
+                | STATES
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
             PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS, LEDGER,
-            CONDITION, UNIQUE, MASKING,
+            CONDITION, UNIQUE, MASKING, STATES,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -75,6 +78,9 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
+    if row == STATES {
+        return states::report(view, out, grouped(evidence, row)?);
+    }
     if matches!(
         row,
         PATHS | LEDGER | LOOPS | BOUNDARY | CELLS | DISTANCE | UNIQUE | MASKING

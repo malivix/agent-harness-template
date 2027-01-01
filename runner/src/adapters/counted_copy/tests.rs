@@ -952,3 +952,67 @@ fn a_valid_unrelated_walk_has_a_location_even_without_an_integer_suite() {
         assert_eq!(facts[0].path.as_deref(), Some("src/data.py"));
     }
 }
+
+#[test]
+fn transition_reports_need_an_ordered_test_with_actual_replies() {
+    use crate::adapters::{ADAPTERS, Request, Room};
+    let dir = Fixture::new("requests_between_states");
+    let row = "state-transition-coverage";
+    let examples: toml::Value = toml::from_str(include_str!(
+        "../../../../fixtures/measures/counted_copy/state-transition-coverage/cases.toml"
+    ))
+    .unwrap();
+    let files = &examples["any"]["lookalike"]["files"];
+    for path in ["src/data.py", "tests/data.json"] {
+        dir.write(path, files[path].as_str().unwrap());
+    }
+    let report = dir.root().join("steps.states.json");
+    let req = Request {
+        format: 1,
+        id: "requests".into(),
+        tree: "0".repeat(40),
+        folder: dir.root().display().to_string(),
+        adapter: "counted_copy".into(),
+        items: std::collections::BTreeMap::from([(
+            row.to_owned(),
+            vec![format!("report:{}", report.display())],
+        )]),
+        rows: vec![row.into()],
+        ..Request::default()
+    };
+    let room = Room::open(dir.root()).unwrap();
+    let adapter = ADAPTERS.iter().find(|a| a.name() == req.adapter).unwrap();
+    let check = |data: &Value| {
+        dir.write("steps.states.json", &data.to_string());
+        let evidence = adapter.run(&req, &room).unwrap().checked(&req, &[]);
+        evidence.left_out.is_empty() && !evidence.facts.is_empty()
+    };
+    let data: Value = serde_json::from_str(files["run.counted.json"].as_str().unwrap()).unwrap();
+    assert!(check(&data));
+    for (field, wrong) in [
+        ("/calls/0/steps/0/1", json!(1)),
+        ("/calls/1/steps/1/1", json!(0)),
+        ("/calls/2/steps/2/1", json!(1)),
+        ("/calls/3/closed", json!(false)),
+        ("/calls/1/id", json!(0)),
+        ("/comparison_suite", json!("boolean-pairs-v1")),
+        ("/count", json!(9)),
+        ("/complete", json!(false)),
+        ("/function", json!("other")),
+        ("/line", json!(2)),
+        ("/copy/exit", json!(1)),
+        ("/recorded/finished", json!(false)),
+    ] {
+        let mut bad = data.clone();
+        *bad.pointer_mut(field).unwrap() = wrong;
+        assert!(!check(&bad), "{field}");
+    }
+    let mut swapped = data.clone();
+    swapped["calls"].as_array_mut().unwrap().swap(1, 2);
+    assert!(!check(&swapped));
+    let mut wrong = data;
+    for side in ["original", "copy", "recorded"] {
+        wrong[side]["tests"][0]["observed"] = json!(hex(b"0000"));
+    }
+    assert!(!check(&wrong));
+}

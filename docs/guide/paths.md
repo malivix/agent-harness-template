@@ -596,3 +596,58 @@ Linux and Apple silicon. Each repetition identified all five planted
 faults and stayed silent on twelve controls across the four languages.
 This earns medium confidence for these small pure functions. The three
 coverage fractions are descriptive and carry weak weight.
+
+## Which state changes did tests try?
+
+`state-transition-coverage` checks an explicit table of allowed moves.
+It lists allowed moves never taken, forbidden moves that succeeded and
+forbidden moves nobody tried. A failed request leaves the state unchanged.
+Even a request to stay in the same state needs a test.
+
+Here is a two-state example. In `harness/declared.toml`, give the table
+the unique name of a product function. The optional `type` field does
+not select a function. Repeated names leave the check open.
+
+```toml
+[[states]]
+name = "toggle"
+allowed = [["off", "on"], ["on", "off"]]
+```
+
+Save this as `src/toggle.py`. Each row gives the responses to requests
+in the order of the state names. One means accepted and zero means refused.
+
+```python
+def toggle(state, event):
+    return [0, 1, 1, 0][state * 2 + event]
+```
+
+In `tests/toggle.json`, the first digit of a walk sets the initial state.
+Later digits request destinations. The second string gives the expected
+responses in order. This test tries all four pairs.
+
+```json
+{"states":["off","on"],"walks":[["00110","0101"]]}
+```
+
+Run `uv run --no-project tools/record_states.py src/toggle.py tests/toggle.json`
+in the trusted recording step. Save the output in a fresh file ending in
+`.states.json` for the same adapter as the path checks. Use one recording
+per declaration. Keep the step and the check explicitly scheduled.
+
+The helper accepts only the exact table forms in its `source` function
+for Python, Go, Rust and TypeScript, two to four distinct states and at
+most 256 requests. State names use up to 48 ASCII letters, digits or
+underscores. Each must occur in the declared pairs. The reader checks
+the order, source, test file and results of all three runs. An incomplete
+recording leaves the result open.
+
+Findings also show how many pairs of consecutive allowed transitions ran
+in the same walk, without an intervening refusal. This extra count has no
+threshold. A change to the tests alone can show a finding without marking
+the unchanged function as worse. There is no claim about longer walks or
+machines with hidden state.
+
+A separate operator ran five repetitions on Linux and Apple silicon.
+Each found all five faults across the four languages and kept all twelve
+controls silent. The check earns medium weight for the table form above.

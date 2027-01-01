@@ -1,0 +1,65 @@
+[any.fault]
+found = ["src/data.py:1 toggle = 1"]
+[any.fault.files]
+"src/data.py" = '''
+def toggle(state, event):
+    return [0, 1, 1, 0][state * 2 + event]
+'''
+"tests/data.json" = '''
+{"states": ["off", "on"], "walks": [["0011", "010"]]}'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"toggle","line":1,"comparison_suite":"state-requests-v1","original":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"e2a6a0971a86b0d1da05ec0ecb5cf5e0f8117071e43733660b008c049b2079b6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"13715f6c8b48ed1b00f509ca29bc826bd04fd6f1ce8d8ebe27fb286312ce3ba1","calls":3}],"exit":0,"finished":true},"copy":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"e2a6a0971a86b0d1da05ec0ecb5cf5e0f8117071e43733660b008c049b2079b6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"13715f6c8b48ed1b00f509ca29bc826bd04fd6f1ce8d8ebe27fb286312ce3ba1","calls":3}],"exit":0,"finished":true},"recorded":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"e2a6a0971a86b0d1da05ec0ecb5cf5e0f8117071e43733660b008c049b2079b6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"13715f6c8b48ed1b00f509ca29bc826bd04fd6f1ce8d8ebe27fb286312ce3ba1","calls":3}],"exit":0,"finished":true},"complete":true,"count":9,"calls":[{"test":"case-0","id":0,"closed":true,"steps":[[0,0],[1,0],[2,0]]},{"test":"case-0","id":1,"closed":true,"steps":[[0,0],[1,1],[2,1]]},{"test":"case-0","id":2,"closed":true,"steps":[[0,1],[1,1],[2,0]]}]}'''
+"harness/declared.toml" = '''
+[[states]]
+name="toggle"
+allowed=[["off","on"],["on","off"]]
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"src/data.py" = '''
+def toggle(state, event):
+    return [0, 1, 1, 0][state * 2 + event]
+'''
+"tests/data.json" = '''
+{"states": ["off", "on"], "walks": [["00110", "0101"]]}'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"toggle","line":1,"comparison_suite":"state-requests-v1","original":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"2f604921bef71131bffa1972020d345145ddffba876c45c9aa9226e9de42adf6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"07334386287751ba02a4588c1a0875dbd074a61bd9e6ab7c48d244eacd0c99e0","calls":4}],"exit":0,"finished":true},"copy":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"2f604921bef71131bffa1972020d345145ddffba876c45c9aa9226e9de42adf6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"07334386287751ba02a4588c1a0875dbd074a61bd9e6ab7c48d244eacd0c99e0","calls":4}],"exit":0,"finished":true},"recorded":{"input":{"source":"0b440ec220ead4b234e17c43207eea146d4f45dc44eb626a33551c08d8aabeb1","suite":"2f604921bef71131bffa1972020d345145ddffba876c45c9aa9226e9de42adf6","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"07334386287751ba02a4588c1a0875dbd074a61bd9e6ab7c48d244eacd0c99e0","calls":4}],"exit":0,"finished":true},"complete":true,"count":12,"calls":[{"test":"case-0","id":0,"closed":true,"steps":[[0,0],[1,0],[2,0]]},{"test":"case-0","id":1,"closed":true,"steps":[[0,0],[1,1],[2,1]]},{"test":"case-0","id":2,"closed":true,"steps":[[0,1],[1,1],[2,0]]},{"test":"case-0","id":3,"closed":true,"steps":[[0,1],[1,0],[2,1]]}]}'''
+"harness/declared.toml" = '''
+[[states]]
+name="toggle"
+allowed=[["off","on"],["on","off"]]
+'''
+
+[any.beyond]
+found = ["src/data.py:1 toggle = 1"]
+[any.beyond.files]
+"src/data.py" = '''
+def toggle(state, event):
+    return [1, 1, 1, 0][state * 2 + event]
+'''
+"tests/data.json" = '''
+{"states": ["off", "on"], "walks": [["00110", "1101"]]}'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"toggle","line":1,"comparison_suite":"state-requests-v1","original":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"copy":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"recorded":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"complete":true,"count":12,"calls":[{"test":"case-0","id":0,"closed":true,"steps":[[0,0],[1,0],[2,1]]},{"test":"case-0","id":1,"closed":true,"steps":[[0,0],[1,1],[2,1]]},{"test":"case-0","id":2,"closed":true,"steps":[[0,1],[1,1],[2,0]]},{"test":"case-0","id":3,"closed":true,"steps":[[0,1],[1,0],[2,1]]}]}'''
+"harness/declared.toml" = '''
+[[states]]
+name="toggle"
+allowed=[["off","on"],["on","off"]]
+'''
+
+[any.within]
+[any.within.files]
+"src/data.py" = '''
+def toggle(state, event):
+    return [1, 1, 1, 0][state * 2 + event]
+'''
+"tests/data.json" = '''
+{"states": ["off", "on"], "walks": [["00110", "1101"]]}'''
+"run.counted.json" = '''
+{"format":1,"path":"src/data.py","suite":"tests/data.json","function":"toggle","line":1,"comparison_suite":"state-requests-v1","original":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"copy":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"recorded":{"input":{"source":"e9c238bc87ba13540186d9d3278108ff4789e1a75f5b65cc7bfd1fe944a0c7c5","suite":"3989d8547df1e821d226332b558e6ecb3a7ddb9da4650258086ebfe6cfbd8665","revision":"0000000000000000000000000000000000000000","build":"b320ad4b82d4b9623e9fa067397777954a4b9fb4f8fcc769bf28d91e3b6481e4","target":"Darwin-arm64"},"tests":[{"id":"case-0","passed":true,"observed":"36ab771eba23f49d7ae43af88c601f3de8fccb201250906a4085444ae765f2db","calls":4}],"exit":0,"finished":true},"complete":true,"count":12,"calls":[{"test":"case-0","id":0,"closed":true,"steps":[[0,0],[1,0],[2,1]]},{"test":"case-0","id":1,"closed":true,"steps":[[0,0],[1,1],[2,1]]},{"test":"case-0","id":2,"closed":true,"steps":[[0,1],[1,1],[2,0]]},{"test":"case-0","id":3,"closed":true,"steps":[[0,1],[1,0],[2,1]]}]}'''
+"harness/declared.toml" = '''
+[[states]]
+name="toggle"
+allowed=[["off","off"],["off","on"],["on","off"]]
+'''

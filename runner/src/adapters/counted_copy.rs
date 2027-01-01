@@ -19,6 +19,7 @@ pub(super) const ADAPTER: CountedCopy = CountedCopy;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CountedCopy;
 
+const STATES: &str = "state-transition-coverage";
 const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
 impl Adapter for CountedCopy {
@@ -45,10 +46,15 @@ impl Adapter for CountedCopy {
             }
             for item in items {
                 let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
-                let record = loaded
-                    .entry(item)
-                    .or_insert_with(|| load(path, root, revision));
-                let mut fact = match facts(record, row, item) {
+                let read = if row == STATES {
+                    trace::states::read(path, root, revision, item)
+                } else {
+                    let record = loaded
+                        .entry(item)
+                        .or_insert_with(|| load(path, root, revision));
+                    facts(record, row, item)
+                };
+                let mut fact = match read {
                     Ok(values) => values,
                     Err(reason) => {
                         result.left_out.push(LeftOut::new(row, item, reason));
@@ -56,7 +62,7 @@ impl Adapter for CountedCopy {
                     }
                 };
                 if row == "open-path-ledger"
-                    && let Ok(head) = record
+                    && let Some(Ok(head)) = loaded.get(item)
                     && let [one] = fact.as_mut_slice()
                 {
                     one.base = prior(head, path, root, &request.bases).map(f64::from);
@@ -72,7 +78,12 @@ impl Adapter for CountedCopy {
         for probe in &request.probes {
             let folder = Path::new(&request.folder).join(&probe.folder);
             let report = folder.join("run.counted.json");
-            if let Ok(fact) = facts(&load(&report, &folder, FIXTURE), &probe.row, &probe.id) {
+            let read = if probe.row == STATES {
+                trace::states::read(&report, &folder, FIXTURE, &probe.id)
+            } else {
+                facts(&load(&report, &folder, FIXTURE), &probe.row, &probe.id)
+            };
+            if let Ok(fact) = read {
                 result.probe_facts.insert(probe.id.clone(), fact);
             }
         }

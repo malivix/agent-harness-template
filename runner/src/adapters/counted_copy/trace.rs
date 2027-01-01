@@ -2,6 +2,7 @@
 mod comparisons;
 mod decision;
 mod source;
+pub(super) mod states;
 use crate::engine::answer::Reason;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};

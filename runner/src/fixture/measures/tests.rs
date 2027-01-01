@@ -275,3 +275,53 @@ fn a_damaged_report_is_never_clear() {
     }
     assert!(judged > 300, "{judged}");
 }
+
+#[test]
+fn one_recording_cannot_clear_two_functions_or_a_test_helper() {
+    let fixture = Fixture::new("one_recording_cannot_clear_two_functions");
+    let room = Room::open(fixture.root()).unwrap();
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("state-transition-coverage").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name().0 == "counted_copy")
+        .unwrap()
+        .unit;
+    let trial = Trial {
+        row,
+        unit,
+        room: &room,
+        catalog: &catalog,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/measures/counted_copy/state-transition-coverage/cases.toml");
+    let cases = RowCases::read(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
+    let original = cases["any"].lookalike.as_ref().unwrap();
+    let mut untested = cases["any"].fault.clone().unwrap();
+    untested.base = Some(original.files.clone());
+    let judged = trial.judge(&untested).unwrap();
+    assert!(
+        matches!(judged.outcome, Outcome::Found { .. }),
+        "{judged:?}"
+    );
+    assert_eq!(judged.crossings, [crate::measures::Crossing::NotComparable]);
+    assert!(matches!(
+        trial.judge(original).unwrap().outcome,
+        Outcome::Clear { .. }
+    ));
+    let mut helper = original.clone();
+    let source = helper.files.remove("src/data.py").unwrap();
+    helper
+        .files
+        .insert("tests/helper.py".into(), source.clone());
+    let report = helper.files.get_mut("run.counted.json").unwrap();
+    *report = report.replace("src/data.py", "tests/helper.py");
+    let mut duplicate = original.clone();
+    duplicate.files.insert("src/other.py".into(), source);
+    for case in [duplicate, helper] {
+        assert!(matches!(
+            trial.judge(&case).unwrap().outcome,
+            Outcome::Unknown { .. }
+        ));
+    }
+}

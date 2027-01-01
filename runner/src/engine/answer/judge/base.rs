@@ -38,6 +38,7 @@ fn weakened(base_value: BaseValue, base: &SideGaps<'_>, place: &Place, rests: Re
         BaseValue::Known { value, pair, path } => {
             let is_whole = match (rests, &path) {
                 (Rests::OnScope, _) => side.is_whole(),
+                (Rests::CheckedScope, _) => side.is_read(),
                 // The lines of the base differ from those of the head, so each gap of the file
                 // counts.
                 (Rests::OnPlace, Some(old)) => !gaps.touch(Some(old), None),

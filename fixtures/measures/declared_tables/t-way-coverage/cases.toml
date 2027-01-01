@@ -1,0 +1,517 @@
+# Count completed assignments. The two boundary cases differ by one assignment.
+
+[rust.fault]
+found = ["build pairs = 6 of 12 (50 %)"]
+[rust.fault.files]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"], c = ["off", "on"] }
+completed = [
+  { a = 'off', b = 'off', c = 'off' },
+  { a = 'on', b = 'on', c = 'on' },
+]
+'''
+[rust.fault.base]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[rust.lookalike]
+found = ["build pairs = 3 of 3 (100 %)"]
+[rust.lookalike.files]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"] }
+exclude = [{ a = 'on', b = 'off' }]
+completed = [
+  { a = 'off', b = 'off' },
+  { a = 'off', b = 'on' },
+  { a = 'on', b = 'on' },
+]
+'''
+[rust.lookalike.base]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[rust.beyond]
+found = ["build pairs = 15 of 16 (93.75 %)"]
+[rust.beyond.files]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+]
+'''
+[rust.beyond.base]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[rust.within]
+found = ["build pairs = 16 of 16 (100 %)"]
+[rust.within.files]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+  { a = 'other', b = 'other' },
+]
+'''
+[rust.within.base]
+"src/lib.rs" = "pub fn run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[python.fault]
+found = ["build pairs = 6 of 12 (50 %)"]
+[python.fault.files]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"], c = ["off", "on"] }
+completed = [
+  { a = 'off', b = 'off', c = 'off' },
+  { a = 'on', b = 'on', c = 'on' },
+]
+'''
+[python.fault.base]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[python.lookalike]
+found = ["build pairs = 3 of 3 (100 %)"]
+[python.lookalike.files]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"] }
+exclude = [{ a = 'on', b = 'off' }]
+completed = [
+  { a = 'off', b = 'off' },
+  { a = 'off', b = 'on' },
+  { a = 'on', b = 'on' },
+]
+'''
+[python.lookalike.base]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[python.beyond]
+found = ["build pairs = 15 of 16 (93.75 %)"]
+[python.beyond.files]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+]
+'''
+[python.beyond.base]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[python.within]
+found = ["build pairs = 16 of 16 (100 %)"]
+[python.within.files]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+  { a = 'other', b = 'other' },
+]
+'''
+[python.within.base]
+"run.py" = "def run(): pass"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[typescript.fault]
+found = ["build pairs = 6 of 12 (50 %)"]
+[typescript.fault.files]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"], c = ["off", "on"] }
+completed = [
+  { a = 'off', b = 'off', c = 'off' },
+  { a = 'on', b = 'on', c = 'on' },
+]
+'''
+[typescript.fault.base]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[typescript.lookalike]
+found = ["build pairs = 3 of 3 (100 %)"]
+[typescript.lookalike.files]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"] }
+exclude = [{ a = 'on', b = 'off' }]
+completed = [
+  { a = 'off', b = 'off' },
+  { a = 'off', b = 'on' },
+  { a = 'on', b = 'on' },
+]
+'''
+[typescript.lookalike.base]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[typescript.beyond]
+found = ["build pairs = 15 of 16 (93.75 %)"]
+[typescript.beyond.files]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+]
+'''
+[typescript.beyond.base]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[typescript.within]
+found = ["build pairs = 16 of 16 (100 %)"]
+[typescript.within.files]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+  { a = 'other', b = 'other' },
+]
+'''
+[typescript.within.base]
+"run.ts" = "export function run() {}"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[go.fault]
+found = ["build pairs = 6 of 12 (50 %)"]
+[go.fault.files]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"], c = ["off", "on"] }
+completed = [
+  { a = 'off', b = 'off', c = 'off' },
+  { a = 'on', b = 'on', c = 'on' },
+]
+'''
+[go.fault.base]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[go.lookalike]
+found = ["build pairs = 3 of 3 (100 %)"]
+[go.lookalike.files]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off", "on"] }
+exclude = [{ a = 'on', b = 'off' }]
+completed = [
+  { a = 'off', b = 'off' },
+  { a = 'off', b = 'on' },
+  { a = 'on', b = 'on' },
+]
+'''
+[go.lookalike.base]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["off", "on"], b = ["off"] }
+'''
+
+[go.beyond]
+found = ["build pairs = 15 of 16 (93.75 %)"]
+[go.beyond.files]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+]
+'''
+[go.beyond.base]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''
+
+[go.within]
+found = ["build pairs = 16 of 16 (100 %)"]
+[go.within.files]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large", "other"] }
+completed = [
+  { a = 'small', b = 'small' },
+  { a = 'small', b = 'medium' },
+  { a = 'small', b = 'large' },
+  { a = 'small', b = 'other' },
+  { a = 'medium', b = 'small' },
+  { a = 'medium', b = 'medium' },
+  { a = 'medium', b = 'large' },
+  { a = 'medium', b = 'other' },
+  { a = 'large', b = 'small' },
+  { a = 'large', b = 'medium' },
+  { a = 'large', b = 'large' },
+  { a = 'large', b = 'other' },
+  { a = 'other', b = 'small' },
+  { a = 'other', b = 'medium' },
+  { a = 'other', b = 'large' },
+  { a = 'other', b = 'other' },
+]
+'''
+[go.within.base]
+"run.go" = "package example"
+"harness/declared.toml" = '''
+[[combinations]]
+name = 'build'
+source = 'test report example'
+version = 1
+options = { a = ["small", "medium", "large", "other"], b = ["small", "medium", "large"] }
+'''

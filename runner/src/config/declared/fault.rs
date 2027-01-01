@@ -10,6 +10,11 @@ impl Declared {
     /// The first fault, or `None`. A limit that is no number would never be passed, a date that
     /// is none would never end, and nobody would look at an entry for a row that does not exist.
     pub(super) fn fault(&self) -> Result<Option<String>, HarnessError> {
+        if !self.libraries.is_empty() && !crate::measures::valid_libraries(&self.libraries) {
+            return Ok(Some(
+                "each library needs a supported language, a new package and a job name".to_owned(),
+            ));
+        }
         if !super::Message::valid(&self.messages) {
             return Ok(Some("each message needs a distinct name and schema path with distinct earlier files of the same format".to_owned()));
         }

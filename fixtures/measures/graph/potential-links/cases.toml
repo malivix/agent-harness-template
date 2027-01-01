@@ -1,0 +1,141 @@
+# Five functions per module. Each public function allows five more potential links.
+
+[rust.fault]
+found = ["= 90 of 90 (100 %)"]
+[rust.fault.both]
+"a.rs" = "fn f0() {}\nfn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\n"
+"b.rs" = "fn f0() {}\nfn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\n"
+[rust.fault.files]
+"a.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+
+[rust.lookalike]
+found = ["= 40 of 90 (44.44 %)"]
+[rust.lookalike.both]
+"a.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+[rust.lookalike.files]
+"a.rs" = "fn f0() {}\nfn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\n"
+"b.rs" = "fn f0() {}\nfn f1() {}\nfn f2() {}\nfn f3() {}\nfn f4() {}\n"
+
+[rust.beyond]
+found = ["= 90 of 90 (100 %)"]
+[rust.beyond.both]
+"a.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\nfn f4() {}\n"
+[rust.beyond.files]
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+
+[rust.within]
+found = ["= 85 of 90 (94.44 %)"]
+[rust.within.both]
+"a.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\npub fn f4() {}\n"
+[rust.within.files]
+"b.rs" = "pub fn f0() {}\npub fn f1() {}\npub fn f2() {}\npub fn f3() {}\nfn f4() {}\n"
+
+[go.fault]
+found = ["= 90 of 90 (100 %)"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\nfunc f0() {}\nfunc f1() {}\nfunc f2() {}\nfunc f3() {}\nfunc f4() {}\n"
+"b/file.go" = "package b\nfunc f0() {}\nfunc f1() {}\nfunc f2() {}\nfunc f3() {}\nfunc f4() {}\n"
+[go.fault.files]
+"a/file.go" = "package a\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+
+[go.lookalike]
+found = ["= 40 of 90 (44.44 %)"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+[go.lookalike.files]
+"a/file.go" = "package a\nfunc f0() {}\nfunc f1() {}\nfunc f2() {}\nfunc f3() {}\nfunc f4() {}\n"
+"b/file.go" = "package b\nfunc f0() {}\nfunc f1() {}\nfunc f2() {}\nfunc f3() {}\nfunc f4() {}\n"
+
+[go.beyond]
+found = ["= 90 of 90 (100 %)"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc f4() {}\n"
+[go.beyond.files]
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+
+[go.within]
+found = ["= 85 of 90 (94.44 %)"]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"a/file.go" = "package a\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc F4() {}\n"
+[go.within.files]
+"b/file.go" = "package b\nfunc F0() {}\nfunc F1() {}\nfunc F2() {}\nfunc F3() {}\nfunc f4() {}\n"
+
+[python.fault]
+found = ["= 90 of 90 (100 %)"]
+[python.fault.both]
+"a.py" = "def _f0(): pass\ndef _f1(): pass\ndef _f2(): pass\ndef _f3(): pass\ndef _f4(): pass\n"
+"b.py" = "def _f0(): pass\ndef _f1(): pass\ndef _f2(): pass\ndef _f3(): pass\ndef _f4(): pass\n"
+[python.fault.files]
+"a.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+
+[python.lookalike]
+found = ["= 40 of 90 (44.44 %)"]
+[python.lookalike.both]
+"a.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+[python.lookalike.files]
+"a.py" = "def _f0(): pass\ndef _f1(): pass\ndef _f2(): pass\ndef _f3(): pass\ndef _f4(): pass\n"
+"b.py" = "def _f0(): pass\ndef _f1(): pass\ndef _f2(): pass\ndef _f3(): pass\ndef _f4(): pass\n"
+
+[python.beyond]
+found = ["= 90 of 90 (100 %)"]
+[python.beyond.both]
+"a.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef _f4(): pass\n"
+[python.beyond.files]
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+
+[python.within]
+found = ["= 85 of 90 (94.44 %)"]
+[python.within.both]
+"a.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef f4(): pass\n"
+[python.within.files]
+"b.py" = "def f0(): pass\ndef f1(): pass\ndef f2(): pass\ndef f3(): pass\ndef _f4(): pass\n"
+
+[typescript.fault]
+found = ["= 90 of 90 (100 %)"]
+[typescript.fault.both]
+"a.ts" = "function f0() {}\nfunction f1() {}\nfunction f2() {}\nfunction f3() {}\nfunction f4() {}\n"
+"b.ts" = "function f0() {}\nfunction f1() {}\nfunction f2() {}\nfunction f3() {}\nfunction f4() {}\n"
+[typescript.fault.files]
+"a.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+
+[typescript.lookalike]
+found = ["= 40 of 90 (44.44 %)"]
+[typescript.lookalike.both]
+"a.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+[typescript.lookalike.files]
+"a.ts" = "function f0() {}\nfunction f1() {}\nfunction f2() {}\nfunction f3() {}\nfunction f4() {}\n"
+"b.ts" = "function f0() {}\nfunction f1() {}\nfunction f2() {}\nfunction f3() {}\nfunction f4() {}\n"
+
+[typescript.beyond]
+found = ["= 90 of 90 (100 %)"]
+[typescript.beyond.both]
+"a.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nfunction f4() {}\n"
+[typescript.beyond.files]
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+
+[typescript.within]
+found = ["= 85 of 90 (94.44 %)"]
+[typescript.within.both]
+"a.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nexport function f4() {}\n"
+[typescript.within.files]
+"b.ts" = "export function f0() {}\nexport function f1() {}\nexport function f2() {}\nexport function f3() {}\nfunction f4() {}\n"

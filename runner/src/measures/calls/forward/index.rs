@@ -4,6 +4,7 @@ use super::{
     TypeForm, Work, syntax,
 };
 use crate::engine::facts::{Call, Function, FunctionFlags, ItemKind, ParameterKind, TypeDecl};
+pub(super) use crate::measures::types::interface;
 
 type Type = (SourceLanguage, NameId);
 type Member = (Type, NameId);
@@ -215,16 +216,4 @@ impl Index {
         }
         self.methods.get(&(target, *method)).copied().flatten()
     }
-}
-
-pub(super) fn interface(project: &Project, record: &FileRecord, ty: &TypeDecl) -> bool {
-    ty.form == TypeForm::Interface
-        || record.language == SourceLanguage::Python
-            && ty.bases.of(&record.bases).iter().any(|&name| {
-                project
-                    .name(name)
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|s| s.trim() == "ABC")
-            })
 }

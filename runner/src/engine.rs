@@ -79,7 +79,7 @@ pub use links::{
     CallLinks, ImportEdge, ImportGraph, LoadedImport, NameUses, OutsideImport, UnresolvedImport,
     call_links, imports, name_uses,
 };
-pub(crate) use links::{Family, STANDARD};
+pub(crate) use links::{Family, STANDARD, Written};
 pub use names::NameTable;
 pub use notes::Notes;
 pub use package_entry::{EntryKind, PackageEntry};

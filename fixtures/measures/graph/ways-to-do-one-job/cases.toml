@@ -1,0 +1,170 @@
+# A first library is fine. A second is a question, even with an alias.
+# Four imports out of five meet the threshold. Three out of four do not.
+
+[python.fault]
+found = ["m1.py:1 python http httpx = 1"]
+[python.fault.both]
+"m0.py" = "import requests as client\n"
+"m1.py" = ""
+[python.fault.files]
+"m1.py" = "import httpx as client\n"
+
+[python.lookalike]
+found = []
+[python.lookalike.both]
+"m0.py" = ""
+[python.lookalike.files]
+"m0.py" = "import httpx as client\n"
+
+[python.beyond]
+found = ["m5.py:1 python http aiohttp = 1"]
+[python.beyond.both]
+"m0.py" = "import requests as client\n"
+"m1.py" = "import requests as client\n"
+"m2.py" = "import requests as client\n"
+"m3.py" = "import requests as client\n"
+"m4.py" = "import httpx as client\n"
+"m5.py" = ""
+[python.beyond.files]
+"m5.py" = "import aiohttp as client\n"
+
+[python.within]
+found = []
+[python.within.both]
+"m0.py" = "import requests as client\n"
+"m1.py" = "import requests as client\n"
+"m2.py" = "import requests as client\n"
+"m3.py" = "import httpx as client\n"
+"m4.py" = ""
+[python.within.files]
+"m4.py" = "import aiohttp as client\n"
+
+[go.fault]
+found = ["m1.go:2 go http github.com/go-resty/resty/v2 = 1"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"m0.go" = "package demo\nimport client \"net/http\"\n"
+"m1.go" = "package demo\n"
+[go.fault.files]
+"m1.go" = "package demo\nimport client \"github.com/go-resty/resty/v2\"\n"
+
+[go.lookalike]
+found = []
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"m0.go" = "package demo\n"
+[go.lookalike.files]
+"m0.go" = "package demo\nimport client \"github.com/go-resty/resty/v2\"\n"
+
+[go.beyond]
+found = ["m5.go:2 go http resty.dev/v3 = 1"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"m0.go" = "package demo\nimport client \"net/http\"\n"
+"m1.go" = "package demo\nimport client \"net/http\"\n"
+"m2.go" = "package demo\nimport client \"net/http\"\n"
+"m3.go" = "package demo\nimport client \"net/http\"\n"
+"m4.go" = "package demo\nimport client \"github.com/go-resty/resty/v2\"\n"
+"m5.go" = "package demo\n"
+[go.beyond.files]
+"m5.go" = "package demo\nimport client \"resty.dev/v3\"\n"
+
+[go.within]
+found = []
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"m0.go" = "package demo\nimport client \"net/http\"\n"
+"m1.go" = "package demo\nimport client \"net/http\"\n"
+"m2.go" = "package demo\nimport client \"net/http\"\n"
+"m3.go" = "package demo\nimport client \"github.com/go-resty/resty/v2\"\n"
+"m4.go" = "package demo\n"
+[go.within.files]
+"m4.go" = "package demo\nimport client \"resty.dev/v3\"\n"
+
+[typescript.fault]
+found = ["m1.ts:1 typescript http ky = 1"]
+[typescript.fault.both]
+"package.json" = "{\"dependencies\": {\"axios\": \"1.0.0\", \"ky\": \"1.0.0\", \"got\": \"1.0.0\"}}"
+"m0.ts" = "import client from 'axios';\n"
+"m1.ts" = ""
+[typescript.fault.files]
+"m1.ts" = "import client from 'ky';\n"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.both]
+"package.json" = "{\"dependencies\": {\"axios\": \"1.0.0\", \"ky\": \"1.0.0\", \"got\": \"1.0.0\"}}"
+"m0.ts" = ""
+[typescript.lookalike.files]
+"m0.ts" = "import client from 'ky';\n"
+
+[typescript.beyond]
+found = ["m5.ts:1 typescript http got = 1"]
+[typescript.beyond.both]
+"package.json" = "{\"dependencies\": {\"axios\": \"1.0.0\", \"ky\": \"1.0.0\", \"got\": \"1.0.0\"}}"
+"m0.ts" = "import client from 'axios';\n"
+"m1.ts" = "import client from 'axios';\n"
+"m2.ts" = "import client from 'axios';\n"
+"m3.ts" = "import client from 'axios';\n"
+"m4.ts" = "import client from 'ky';\n"
+"m5.ts" = ""
+[typescript.beyond.files]
+"m5.ts" = "import client from 'got';\n"
+
+[typescript.within]
+found = []
+[typescript.within.both]
+"package.json" = "{\"dependencies\": {\"axios\": \"1.0.0\", \"ky\": \"1.0.0\", \"got\": \"1.0.0\"}}"
+"m0.ts" = "import client from 'axios';\n"
+"m1.ts" = "import client from 'axios';\n"
+"m2.ts" = "import client from 'axios';\n"
+"m3.ts" = "import client from 'ky';\n"
+"m4.ts" = ""
+[typescript.within.files]
+"m4.ts" = "import client from 'got';\n"
+
+[rust.fault]
+found = ["src/m1.rs:1 rust http ureq = 1"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n[dependencies]\nreqwest = \"1\"\nureq = \"1\"\nisahc = \"1\"\n"
+"src/lib.rs" = "mod m0;\nmod m1;\n"
+"src/m0.rs" = "use reqwest as client;\n"
+"src/m1.rs" = ""
+[rust.fault.files]
+"src/m1.rs" = "use ureq as client;\n"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n[dependencies]\nreqwest = \"1\"\nureq = \"1\"\nisahc = \"1\"\n"
+"src/lib.rs" = "mod m0;\n"
+"src/m0.rs" = ""
+[rust.lookalike.files]
+"src/m0.rs" = "use ureq as client;\n"
+
+[rust.beyond]
+found = ["src/m5.rs:1 rust http isahc = 1"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n[dependencies]\nreqwest = \"1\"\nureq = \"1\"\nisahc = \"1\"\n"
+"src/lib.rs" = "mod m0;\nmod m1;\nmod m2;\nmod m3;\nmod m4;\nmod m5;\n"
+"src/m0.rs" = "use reqwest as client;\n"
+"src/m1.rs" = "use reqwest as client;\n"
+"src/m2.rs" = "use reqwest as client;\n"
+"src/m3.rs" = "use reqwest as client;\n"
+"src/m4.rs" = "use ureq as client;\n"
+"src/m5.rs" = ""
+[rust.beyond.files]
+"src/m5.rs" = "use isahc as client;\n"
+
+[rust.within]
+found = []
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n[dependencies]\nreqwest = \"1\"\nureq = \"1\"\nisahc = \"1\"\n"
+"src/lib.rs" = "mod m0;\nmod m1;\nmod m2;\nmod m3;\nmod m4;\n"
+"src/m0.rs" = "use reqwest as client;\n"
+"src/m1.rs" = "use reqwest as client;\n"
+"src/m2.rs" = "use reqwest as client;\n"
+"src/m3.rs" = "use ureq as client;\n"
+"src/m4.rs" = ""
+[rust.within.files]
+"src/m4.rs" = "use isahc as client;\n"

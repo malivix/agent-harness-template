@@ -1,0 +1,1 @@
+**Proposed.** Use source directories as package boundaries. Count distinct directed imports across those boundaries and flag only a new link from lower to higher instability in the resulting graph. Report abstractness and distance separately. A moved package alone cannot prove a new link.

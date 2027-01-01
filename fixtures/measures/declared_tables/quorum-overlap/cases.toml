@@ -1,0 +1,73 @@
+# The two sets must share at least one member when fresh reads are promised.
+
+[any.fault]
+found = ["stock replicas = 0"]
+base = {}
+[any.fault.files]
+"harness/declared.toml" = '''
+[[quorum]]
+version = 1
+name = "stock"
+source = "fixed membership example"
+replicas = 3
+read = 1
+write = 1
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+'''
+
+[any.lookalike]
+found = ["stock replicas = 1"]
+base = {}
+[any.lookalike.files]
+"harness/declared.toml" = '''
+[[quorum]]
+version = 1
+name = "stock"
+source = "fixed membership example"
+replicas = 3
+read = 2
+write = 2
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+'''
+
+[any.beyond]
+found = ["stock replicas = 0"]
+base = {}
+[any.beyond.files]
+"harness/declared.toml" = '''
+[[quorum]]
+version = 1
+name = "stock"
+source = "fixed membership example"
+replicas = 4
+read = 2
+write = 2
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+'''
+
+[any.within]
+found = ["stock replicas = 1"]
+base = {}
+[any.within.files]
+"harness/declared.toml" = '''
+[[quorum]]
+version = 1
+name = "stock"
+source = "fixed membership example"
+replicas = 4
+read = 2
+write = 3
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+'''

@@ -254,6 +254,11 @@ fn parts<'a>(
     past: Past<'a>,
 ) -> ViewParts<'a> {
     ViewParts {
+        catalog: project
+            .fault
+            .is_none()
+            .then_some(&project.catalog)
+            .ok_or(Reason::UnknownForm),
         reading: &shared.reading,
         bytes: &shared.bytes,
         history: commits.as_ref().map_err(|reason| *reason),

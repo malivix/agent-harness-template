@@ -1,0 +1,381 @@
+# Only independent groups of at least thirty lines count. The fault adds a long second function.
+
+[rust.fault]
+found = ["src/lib.rs:1 file = 2"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+pub fn second() -> i32 {
+    let mut x = 0;
+    x += @1..56@;
+    x
+}
+'''
+[rust.fault.base]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+'''
+
+[rust.lookalike]
+found = ["src/lib.rs:1 file = 0"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..1@;
+    x
+}
+pub fn second() -> i32 {
+    let mut x = 0;
+    x += @1..1@;
+    x
+}
+'''
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..1@;
+    x
+}
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 file = 2"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+pub fn second() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+'''
+[rust.beyond.base]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 file = 1"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+pub fn second() -> i32 {
+    let mut x = 0;
+    x += @1..25@;
+    x
+}
+'''
+[rust.within.base]
+"src/lib.rs" = '''
+pub fn first() -> i32 {
+    let mut x = 0;
+    x += @1..26@;
+    x
+}
+'''
+
+[python.fault]
+found = ["a.py:1 file = 2"]
+[python.fault.files]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+def second():
+    x = 0
+    x += @1..57@
+    return x
+'''
+[python.fault.base]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+'''
+
+[python.lookalike]
+found = ["a.py:1 file = 0"]
+[python.lookalike.files]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..2@
+    return x
+def second():
+    x = 0
+    x += @1..2@
+    return x
+'''
+[python.lookalike.base]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..2@
+    return x
+'''
+
+[python.beyond]
+found = ["a.py:1 file = 2"]
+[python.beyond.files]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+def second():
+    x = 0
+    x += @1..27@
+    return x
+'''
+[python.beyond.base]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+'''
+
+[python.within]
+found = ["a.py:1 file = 1"]
+[python.within.files]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+def second():
+    x = 0
+    x += @1..26@
+    return x
+'''
+[python.within.base]
+"a.py" = '''
+def first():
+    x = 0
+    x += @1..27@
+    return x
+'''
+
+[typescript.fault]
+found = ["a.ts:1 file = 2"]
+[typescript.fault.files]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+export function second() {
+    let x = 0;
+    x += @1..56@;
+    return x;
+}
+'''
+[typescript.fault.base]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 file = 0"]
+[typescript.lookalike.files]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..1@;
+    return x;
+}
+export function second() {
+    let x = 0;
+    x += @1..1@;
+    return x;
+}
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..1@;
+    return x;
+}
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 file = 2"]
+[typescript.beyond.files]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+export function second() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+'''
+
+[typescript.within]
+found = ["a.ts:1 file = 1"]
+[typescript.within.files]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+export function second() {
+    let x = 0;
+    x += @1..25@;
+    return x;
+}
+'''
+[typescript.within.base]
+"a.ts" = '''
+export function first() {
+    let x = 0;
+    x += @1..26@;
+    return x;
+}
+'''
+
+[go.fault]
+found = ["a.go:2 file = 2"]
+[go.fault.files]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+func second() int {
+    x := 0
+    x += @1..56@
+    return x
+}
+'''
+[go.fault.base]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+'''
+
+[go.lookalike]
+found = ["a.go:2 file = 0"]
+[go.lookalike.files]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..1@
+    return x
+}
+func second() int {
+    x := 0
+    x += @1..1@
+    return x
+}
+'''
+[go.lookalike.base]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..1@
+    return x
+}
+'''
+
+[go.beyond]
+found = ["a.go:2 file = 2"]
+[go.beyond.files]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+func second() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+'''
+[go.beyond.base]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+'''
+
+[go.within]
+found = ["a.go:2 file = 1"]
+[go.within.files]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+func second() int {
+    x := 0
+    x += @1..25@
+    return x
+}
+'''
+[go.within.base]
+"a.go" = '''
+package sample
+func first() int {
+    x := 0
+    x += @1..26@
+    return x
+}
+'''

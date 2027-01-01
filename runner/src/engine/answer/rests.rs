@@ -8,4 +8,8 @@ pub enum Rests {
     OnPlace,
     /// On the whole scope of the row, such as the number of users of a module.
     OnScope,
+    /// The whole scope, with a separate review of which links affect
+    /// this value at each merge base. Requires a weighed row. An unread
+    /// file still weakens the value on its own side.
+    CheckedScope,
 }

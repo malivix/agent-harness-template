@@ -1,18 +1,60 @@
 //! The unit `graph`: cycles, forbidden links and reach in the import graph. Its rows stand in
 //! `measures/graph.toml`; those that are not in [`ROWS`] have no honest answer yet.
 
+mod average;
+mod centrality;
+mod cochange;
+mod cut;
 mod cycles;
 mod fan_out;
+mod folders;
 mod forbidden;
+mod instability;
+mod layers;
 mod open_ways;
+mod potential;
 mod reach;
 mod side;
 mod twins;
+mod ways;
 
 pub(super) use twins::renames;
+pub(crate) use ways::valid_libraries;
 
+use super::architecture;
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::{Gap, Reason};
+use crate::engine::{Project, Work};
+
+struct Before<T> {
+    network: T,
+    twins: twins::Twins,
+}
+
+/// Read and pair every graph before reporting values. Each caller pays for
+/// its passes over the head modules as well as the base lookup.
+fn compared<'a, T>(
+    view: &View<'a>,
+    read: impl Fn(&'a Project, &Work) -> Result<T, Reason>,
+    side: impl Fn(&T) -> &side::Side<'a>,
+    passes: u64,
+) -> Result<(T, Vec<Before<T>>), Reason> {
+    let old = view.bases()?;
+    if old.is_empty() {
+        return Err(Reason::NoMergeBase);
+    }
+    let head = read(view.head(), view.work())?;
+    let mut bases = Vec::with_capacity(old.len());
+    for project in old {
+        let network = read(project, view.work())?;
+        view.work().draw(
+            1 + u64::from(side(&head).count()) * passes + u64::from(side(&network).count()),
+        )?;
+        let twins = twins::Twins::new(side(&head), side(&network), view.sources());
+        bases.push(Before { network, twins });
+    }
+    Ok((head, bases))
+}
 
 /// The unit.
 pub(super) const UNIT: GraphRows = GraphRows;
@@ -28,10 +70,20 @@ pub(super) type RowAnswer = (
 );
 
 const ROWS: &[RowAnswer] = &[
+    (&[architecture::ROW], architecture::answer),
     (&[cycles::NEW, cycles::LARGEST], cycles::answer),
     (&[forbidden::ROW], forbidden::answer),
     (&[reach::ROW], reach::answer),
     (&[fan_out::ROW], fan_out::answer),
+    (&[average::ROW], average::answer),
+    (&[cut::ROW], cut::answer),
+    (&[potential::ROW], potential::answer),
+    (&[folders::ROW], folders::answer),
+    (&[instability::ROW], instability::answer),
+    (&[centrality::ROW], centrality::answer),
+    (&[cochange::ROW], cochange::answer),
+    (&[layers::ROW], layers::answer),
+    (&[ways::ROW], ways::answer),
 ];
 
 impl Unit for GraphRows {

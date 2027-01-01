@@ -1,0 +1,1 @@
+**Proposed.** Estimate Decoupling Level and M-score on groups of mutually reachable import modules, layered by longest path. Count Go packages once, apply the internal density penalty from five members as in [equation 7](https://par.nsf.gov/servlets/purl/10590179) and compare each measure with its own recent mean. Keep both informational.

@@ -162,17 +162,11 @@ fn states(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         }
         let number = |value| Amount::Count(value).as_number().ok_or(Reason::TooLarge);
         let estimate = number(d)? * number(g - d)? / 18_446_744_073_709_551_616.0;
-        let place = Place::project().named(&format!("{model}estimate"));
-        out.explain(
+        out.estimate(
             STATES,
-            &place,
-            format!("Estimated chance of missing a state, {estimate:.9e}"),
-        );
-        out.value(
-            STATES,
-            place,
-            Sides::head(Value::exact(Amount::Number(estimate))),
+            (&format!("{model}estimate"), estimate),
             Rests::OnPlace,
+            format!("Estimated chance of missing a state, {estimate:.9e}"),
         );
     }
     Ok(())

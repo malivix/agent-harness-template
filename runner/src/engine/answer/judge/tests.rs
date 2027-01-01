@@ -116,6 +116,24 @@ fn values(values: Vec<Measurement>) -> RowAnswers {
     }
 }
 
+#[test]
+fn a_checked_scope_needs_all_files_and_an_explicit_link_review() {
+    let known = |read, rests, checked| {
+        let mut answers = value(Amount::Number(3.0), rests);
+        answers.is_weighed = checked;
+        answers.values[0].sides.bases = vec![BaseValue::same(Value::exact(Amount::Number(2.0)))];
+        let coverage = with_bases(vec![side(read, DOUBTFUL)]);
+        let Outcome::Found { rows, .. } = judge(Claim::Value, answers, &coverage) else {
+            return false;
+        };
+        matches!(rows[0].0.sides.bases[0], BaseValue::Known { .. })
+    };
+    assert!(known(Read::All, Rests::CheckedScope, true));
+    assert!(!known(Read::Part, Rests::CheckedScope, true));
+    assert!(!known(Read::All, Rests::CheckedScope, false));
+    assert!(!known(Read::All, Rests::OnScope, true));
+}
+
 /// The number of findings and their bound.
 fn size(outcome: &Outcome) -> Option<(usize, Bound)> {
     match outcome {

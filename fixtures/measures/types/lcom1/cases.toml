@@ -1,0 +1,337 @@
+# Two groups share no field. With thirty records only growth beyond the percentile is marked.
+
+[rust.fault]
+found = ["src/lib.rs:1 C = 2", "src/lib.rs:8 D0 = 0", "src/lib.rs:9 D1 = 0", "src/lib.rs:10 D2 = 0", "src/lib.rs:11 D3 = 0", "src/lib.rs:12 D4 = 0", "src/lib.rs:13 D5 = 0", "src/lib.rs:14 D6 = 0", "src/lib.rs:15 D7 = 0", "src/lib.rs:16 D8 = 0", "src/lib.rs:17 D9 = 0", "src/lib.rs:18 D10 = 0", "src/lib.rs:19 D11 = 0", "src/lib.rs:20 D12 = 0", "src/lib.rs:21 D13 = 0", "src/lib.rs:22 D14 = 0", "src/lib.rs:23 D15 = 0", "src/lib.rs:24 D16 = 0", "src/lib.rs:25 D17 = 0", "src/lib.rs:26 D18 = 0", "src/lib.rs:27 D19 = 0", "src/lib.rs:28 D20 = 0", "src/lib.rs:29 D21 = 0", "src/lib.rs:30 D22 = 0", "src/lib.rs:31 D23 = 0", "src/lib.rs:32 D24 = 0", "src/lib.rs:33 D25 = 0", "src/lib.rs:34 D26 = 0", "src/lib.rs:35 D27 = 0", "src/lib.rs:36 D28 = 0"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+    pub fn m2(&self) -> i32 { self.x1 }
+    pub fn m3(&self) -> i32 { self.x1 }
+}
+struct D@0..28@ { v:i32 }
+'''
+[rust.fault.base]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+    pub fn m2(&self) -> i32 { self.x0 }
+    pub fn m3(&self) -> i32 { self.x0 }
+}
+struct D@0..28@ { v:i32 }
+'''
+
+[rust.lookalike]
+found = ["src/lib.rs:1 C = 0"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+}
+'''
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+}
+
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 C = 1", "src/lib.rs:6 D0 = 0", "src/lib.rs:7 D1 = 0", "src/lib.rs:8 D2 = 0", "src/lib.rs:9 D3 = 0", "src/lib.rs:10 D4 = 0", "src/lib.rs:11 D5 = 0", "src/lib.rs:12 D6 = 0", "src/lib.rs:13 D7 = 0", "src/lib.rs:14 D8 = 0", "src/lib.rs:15 D9 = 0", "src/lib.rs:16 D10 = 0", "src/lib.rs:17 D11 = 0", "src/lib.rs:18 D12 = 0", "src/lib.rs:19 D13 = 0", "src/lib.rs:20 D14 = 0", "src/lib.rs:21 D15 = 0", "src/lib.rs:22 D16 = 0", "src/lib.rs:23 D17 = 0", "src/lib.rs:24 D18 = 0", "src/lib.rs:25 D19 = 0", "src/lib.rs:26 D20 = 0", "src/lib.rs:27 D21 = 0", "src/lib.rs:28 D22 = 0", "src/lib.rs:29 D23 = 0", "src/lib.rs:30 D24 = 0", "src/lib.rs:31 D25 = 0", "src/lib.rs:32 D26 = 0", "src/lib.rs:33 D27 = 0", "src/lib.rs:34 D28 = 0"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x1 }
+}
+struct D@0..28@ { v:i32 }
+'''
+[rust.beyond.base]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x0 }
+}
+struct D@0..28@ { v:i32 }
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 C = 1", "src/lib.rs:7 D0 = 0", "src/lib.rs:8 D1 = 0", "src/lib.rs:9 D2 = 0", "src/lib.rs:10 D3 = 0", "src/lib.rs:11 D4 = 0", "src/lib.rs:12 D5 = 0", "src/lib.rs:13 D6 = 0", "src/lib.rs:14 D7 = 0", "src/lib.rs:15 D8 = 0", "src/lib.rs:16 D9 = 0", "src/lib.rs:17 D10 = 0", "src/lib.rs:18 D11 = 0", "src/lib.rs:19 D12 = 0", "src/lib.rs:20 D13 = 0", "src/lib.rs:21 D14 = 0", "src/lib.rs:22 D15 = 0", "src/lib.rs:23 D16 = 0", "src/lib.rs:24 D17 = 0", "src/lib.rs:25 D18 = 0", "src/lib.rs:26 D19 = 0", "src/lib.rs:27 D20 = 0", "src/lib.rs:28 D21 = 0", "src/lib.rs:29 D22 = 0", "src/lib.rs:30 D23 = 0", "src/lib.rs:31 D24 = 0", "src/lib.rs:32 D25 = 0", "src/lib.rs:33 D26 = 0", "src/lib.rs:34 D27 = 0", "src/lib.rs:35 D28 = 0"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x1 }
+}
+// Same fields.
+struct D@0..28@ { v:i32 }
+'''
+[rust.within.base]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { self.x1 }
+}
+struct D@0..28@ { v:i32 }
+'''
+
+[python.fault]
+found = ["a.py:1 C = 2", "a.py:8 D0 = 0", "a.py:9 D1 = 0", "a.py:10 D2 = 0", "a.py:11 D3 = 0", "a.py:12 D4 = 0", "a.py:13 D5 = 0", "a.py:14 D6 = 0", "a.py:15 D7 = 0", "a.py:16 D8 = 0", "a.py:17 D9 = 0", "a.py:18 D10 = 0", "a.py:19 D11 = 0", "a.py:20 D12 = 0", "a.py:21 D13 = 0", "a.py:22 D14 = 0", "a.py:23 D15 = 0", "a.py:24 D16 = 0", "a.py:25 D17 = 0", "a.py:26 D18 = 0", "a.py:27 D19 = 0", "a.py:28 D20 = 0", "a.py:29 D21 = 0", "a.py:30 D22 = 0", "a.py:31 D23 = 0", "a.py:32 D24 = 0", "a.py:33 D25 = 0", "a.py:34 D26 = 0", "a.py:35 D27 = 0", "a.py:36 D28 = 0"]
+[python.fault.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+    def m2(self): return self._last
+    def m3(self): return self._last
+class D@0..28@: v=0
+'''
+[python.fault.base]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+    def m2(self): return self.x0
+    def m3(self): return self.x0
+class D@0..28@: v=0
+'''
+
+[python.lookalike]
+found = ["a.py:1 C = 0"]
+[python.lookalike.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+'''
+[python.lookalike.base]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+
+'''
+
+[python.beyond]
+found = ["a.py:1 C = 1", "a.py:6 D0 = 0", "a.py:7 D1 = 0", "a.py:8 D2 = 0", "a.py:9 D3 = 0", "a.py:10 D4 = 0", "a.py:11 D5 = 0", "a.py:12 D6 = 0", "a.py:13 D7 = 0", "a.py:14 D8 = 0", "a.py:15 D9 = 0", "a.py:16 D10 = 0", "a.py:17 D11 = 0", "a.py:18 D12 = 0", "a.py:19 D13 = 0", "a.py:20 D14 = 0", "a.py:21 D15 = 0", "a.py:22 D16 = 0", "a.py:23 D17 = 0", "a.py:24 D18 = 0", "a.py:25 D19 = 0", "a.py:26 D20 = 0", "a.py:27 D21 = 0", "a.py:28 D22 = 0", "a.py:29 D23 = 0", "a.py:30 D24 = 0", "a.py:31 D25 = 0", "a.py:32 D26 = 0", "a.py:33 D27 = 0", "a.py:34 D28 = 0"]
+[python.beyond.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self._last
+class D@0..28@: v=0
+'''
+[python.beyond.base]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self.x0
+class D@0..28@: v=0
+'''
+
+[python.within]
+found = ["a.py:1 C = 1", "a.py:7 D0 = 0", "a.py:8 D1 = 0", "a.py:9 D2 = 0", "a.py:10 D3 = 0", "a.py:11 D4 = 0", "a.py:12 D5 = 0", "a.py:13 D6 = 0", "a.py:14 D7 = 0", "a.py:15 D8 = 0", "a.py:16 D9 = 0", "a.py:17 D10 = 0", "a.py:18 D11 = 0", "a.py:19 D12 = 0", "a.py:20 D13 = 0", "a.py:21 D14 = 0", "a.py:22 D15 = 0", "a.py:23 D16 = 0", "a.py:24 D17 = 0", "a.py:25 D18 = 0", "a.py:26 D19 = 0", "a.py:27 D20 = 0", "a.py:28 D21 = 0", "a.py:29 D22 = 0", "a.py:30 D23 = 0", "a.py:31 D24 = 0", "a.py:32 D25 = 0", "a.py:33 D26 = 0", "a.py:34 D27 = 0", "a.py:35 D28 = 0"]
+[python.within.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self._last
+# Same fields.
+class D@0..28@: v=0
+'''
+[python.within.base]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return self._last
+class D@0..28@: v=0
+'''
+
+[go.fault]
+found = ["a.go:2 C = 2", "a.go:7 D0 = 0", "a.go:8 D1 = 0", "a.go:9 D2 = 0", "a.go:10 D3 = 0", "a.go:11 D4 = 0", "a.go:12 D5 = 0", "a.go:13 D6 = 0", "a.go:14 D7 = 0", "a.go:15 D8 = 0", "a.go:16 D9 = 0", "a.go:17 D10 = 0", "a.go:18 D11 = 0", "a.go:19 D12 = 0", "a.go:20 D13 = 0", "a.go:21 D14 = 0", "a.go:22 D15 = 0", "a.go:23 D16 = 0", "a.go:24 D17 = 0", "a.go:25 D18 = 0", "a.go:26 D19 = 0", "a.go:27 D20 = 0", "a.go:28 D21 = 0", "a.go:29 D22 = 0", "a.go:30 D23 = 0", "a.go:31 D24 = 0", "a.go:32 D25 = 0", "a.go:33 D26 = 0", "a.go:34 D27 = 0", "a.go:35 D28 = 0"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+func (c C) M2() int { return c.x1 }
+func (c C) M3() int { return c.x1 }
+type D@0..28@ struct { v int }
+'''
+[go.fault.base]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+func (c C) M2() int { return c.x0 }
+func (c C) M3() int { return c.x0 }
+type D@0..28@ struct { v int }
+'''
+
+[go.lookalike]
+found = ["a.go:2 C = 0"]
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+'''
+[go.lookalike.base]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+
+'''
+
+[go.beyond]
+found = ["a.go:2 C = 1", "a.go:5 D0 = 0", "a.go:6 D1 = 0", "a.go:7 D2 = 0", "a.go:8 D3 = 0", "a.go:9 D4 = 0", "a.go:10 D5 = 0", "a.go:11 D6 = 0", "a.go:12 D7 = 0", "a.go:13 D8 = 0", "a.go:14 D9 = 0", "a.go:15 D10 = 0", "a.go:16 D11 = 0", "a.go:17 D12 = 0", "a.go:18 D13 = 0", "a.go:19 D14 = 0", "a.go:20 D15 = 0", "a.go:21 D16 = 0", "a.go:22 D17 = 0", "a.go:23 D18 = 0", "a.go:24 D19 = 0", "a.go:25 D20 = 0", "a.go:26 D21 = 0", "a.go:27 D22 = 0", "a.go:28 D23 = 0", "a.go:29 D24 = 0", "a.go:30 D25 = 0", "a.go:31 D26 = 0", "a.go:32 D27 = 0", "a.go:33 D28 = 0"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x1 }
+type D@0..28@ struct { v int }
+'''
+[go.beyond.base]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x0 }
+type D@0..28@ struct { v int }
+'''
+
+[go.within]
+found = ["a.go:2 C = 1", "a.go:6 D0 = 0", "a.go:7 D1 = 0", "a.go:8 D2 = 0", "a.go:9 D3 = 0", "a.go:10 D4 = 0", "a.go:11 D5 = 0", "a.go:12 D6 = 0", "a.go:13 D7 = 0", "a.go:14 D8 = 0", "a.go:15 D9 = 0", "a.go:16 D10 = 0", "a.go:17 D11 = 0", "a.go:18 D12 = 0", "a.go:19 D13 = 0", "a.go:20 D14 = 0", "a.go:21 D15 = 0", "a.go:22 D16 = 0", "a.go:23 D17 = 0", "a.go:24 D18 = 0", "a.go:25 D19 = 0", "a.go:26 D20 = 0", "a.go:27 D21 = 0", "a.go:28 D22 = 0", "a.go:29 D23 = 0", "a.go:30 D24 = 0", "a.go:31 D25 = 0", "a.go:32 D26 = 0", "a.go:33 D27 = 0", "a.go:34 D28 = 0"]
+[go.within.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x1 }
+// Same fields.
+type D@0..28@ struct { v int }
+'''
+[go.within.base]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return c.x1 }
+type D@0..28@ struct { v int }
+'''
+
+[typescript.fault]
+found = ["a.ts:1 C = 2", "a.ts:9 D0 = 0", "a.ts:10 D1 = 0", "a.ts:11 D2 = 0", "a.ts:12 D3 = 0", "a.ts:13 D4 = 0", "a.ts:14 D5 = 0", "a.ts:15 D6 = 0", "a.ts:16 D7 = 0", "a.ts:17 D8 = 0", "a.ts:18 D9 = 0", "a.ts:19 D10 = 0", "a.ts:20 D11 = 0", "a.ts:21 D12 = 0", "a.ts:22 D13 = 0", "a.ts:23 D14 = 0", "a.ts:24 D15 = 0", "a.ts:25 D16 = 0", "a.ts:26 D17 = 0", "a.ts:27 D18 = 0", "a.ts:28 D19 = 0", "a.ts:29 D20 = 0", "a.ts:30 D21 = 0", "a.ts:31 D22 = 0", "a.ts:32 D23 = 0", "a.ts:33 D24 = 0", "a.ts:34 D25 = 0", "a.ts:35 D26 = 0", "a.ts:36 D27 = 0", "a.ts:37 D28 = 0"]
+[typescript.fault.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+    m2() { return this.x1; }
+    m3() { return this.x1; }
+}
+class D@0..28@ { v=0; }
+'''
+[typescript.fault.base]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+    m2() { return this.x0; }
+    m3() { return this.x0; }
+}
+class D@0..28@ { v=0; }
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 C = 0"]
+[typescript.lookalike.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+}
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+}
+
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 C = 1", "a.ts:7 D0 = 0", "a.ts:8 D1 = 0", "a.ts:9 D2 = 0", "a.ts:10 D3 = 0", "a.ts:11 D4 = 0", "a.ts:12 D5 = 0", "a.ts:13 D6 = 0", "a.ts:14 D7 = 0", "a.ts:15 D8 = 0", "a.ts:16 D9 = 0", "a.ts:17 D10 = 0", "a.ts:18 D11 = 0", "a.ts:19 D12 = 0", "a.ts:20 D13 = 0", "a.ts:21 D14 = 0", "a.ts:22 D15 = 0", "a.ts:23 D16 = 0", "a.ts:24 D17 = 0", "a.ts:25 D18 = 0", "a.ts:26 D19 = 0", "a.ts:27 D20 = 0", "a.ts:28 D21 = 0", "a.ts:29 D22 = 0", "a.ts:30 D23 = 0", "a.ts:31 D24 = 0", "a.ts:32 D25 = 0", "a.ts:33 D26 = 0", "a.ts:34 D27 = 0", "a.ts:35 D28 = 0"]
+[typescript.beyond.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x1; }
+}
+class D@0..28@ { v=0; }
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x0; }
+}
+class D@0..28@ { v=0; }
+'''
+
+[typescript.within]
+found = ["a.ts:1 C = 1", "a.ts:8 D0 = 0", "a.ts:9 D1 = 0", "a.ts:10 D2 = 0", "a.ts:11 D3 = 0", "a.ts:12 D4 = 0", "a.ts:13 D5 = 0", "a.ts:14 D6 = 0", "a.ts:15 D7 = 0", "a.ts:16 D8 = 0", "a.ts:17 D9 = 0", "a.ts:18 D10 = 0", "a.ts:19 D11 = 0", "a.ts:20 D12 = 0", "a.ts:21 D13 = 0", "a.ts:22 D14 = 0", "a.ts:23 D15 = 0", "a.ts:24 D16 = 0", "a.ts:25 D17 = 0", "a.ts:26 D18 = 0", "a.ts:27 D19 = 0", "a.ts:28 D20 = 0", "a.ts:29 D21 = 0", "a.ts:30 D22 = 0", "a.ts:31 D23 = 0", "a.ts:32 D24 = 0", "a.ts:33 D25 = 0", "a.ts:34 D26 = 0", "a.ts:35 D27 = 0", "a.ts:36 D28 = 0"]
+[typescript.within.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x1; }
+}
+// Same fields.
+class D@0..28@ { v=0; }
+'''
+[typescript.within.base]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return this.x1; }
+}
+class D@0..28@ { v=0; }
+'''

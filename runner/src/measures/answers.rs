@@ -3,7 +3,7 @@
 use super::{MeasureId, Row, RowReport};
 use crate::engine::Work;
 use crate::engine::answer::{
-    Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides,
+    Amount, Claim, Finding, Gap, Measurement, Place, Reason, Rests, RowAnswers, Sides, Value,
 };
 use crate::engine::facts::{FactGroup, FactSet, SourceLanguage};
 
@@ -106,6 +106,24 @@ impl<'a> Answers<'a> {
         });
     }
 
+    /// A named project estimate from the current reading, with its interpretation.
+    pub(super) fn estimate(
+        &mut self,
+        row: MeasureId,
+        (name, value): (&str, f64),
+        rests: Rests,
+        text: String,
+    ) {
+        let place = Place::project().named(name);
+        self.explain(row, &place, text);
+        self.value(
+            row,
+            place,
+            Sides::head(Value::exact(Amount::Number(value))),
+            rests,
+        );
+    }
+
     /// A helper kept alive by tests, separate from the unused names.
     pub(super) fn test_only(&mut self, row: MeasureId, place: Place) {
         if let Some((_, report)) = self.find(row) {
@@ -160,6 +178,20 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a declared comparison in its native units, even if its display is rounded.
+    pub(super) fn declared_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        result: super::Crossing,
+    ) {
+        if let Some((due, report)) = self.find(row)
+            && due.text.limit.kind == super::LimitKind::Declared
+        {
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
     /// One undecidable item cannot invalidate a different item on the same line.
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {
@@ -176,6 +208,12 @@ impl<'a> Answers<'a> {
     ) {
         if let Some((_, report)) = self.find(row) {
             report.test_runs.insert(name.to_owned(), counts);
+        }
+    }
+
+    pub(super) fn library_choices(&mut self, row: MeasureId, choices: Vec<super::LibraryChoice>) {
+        if let Some((_, report)) = self.find(row) {
+            report.library_choices = choices;
         }
     }
 
@@ -209,6 +247,19 @@ impl<'a> Answers<'a> {
         if let Some((_, report)) = self.find(row) {
             report.population.extend(values);
             report.answers.others = report.population.len() as u64;
+        }
+    }
+
+    /// Keep a full population for each named quantity, never mixing their scales.
+    pub(super) fn distribution(
+        &mut self,
+        row: MeasureId,
+        name: &'static str,
+        mut values: Vec<f64>,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            values.sort_unstable_by(f64::total_cmp);
+            report.by_name.insert(name, values);
         }
     }
 
@@ -276,7 +327,7 @@ impl<'a> Answers<'a> {
                     add_fault(&mut report.answers, reason);
                 }
             }
-            if !report.sampled {
+            if !report.sampled && report.by_name.is_empty() {
                 let own = report.answers.values.iter();
                 let own = own.filter_map(|value| value.sides.head.amount.as_number());
                 report.population.extend(own);

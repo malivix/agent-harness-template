@@ -4,14 +4,14 @@
 name = "Decision table completeness"
 area = "Exhaustiveness: is every path clear?"
 claim = "absence"
-scope = "project"
-level = "strong"
+scope = "declared"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["declared"]
 trust = "exact for a table in the declared form; there is no table unless the project writes one"
-computes = "Parse the declared table; each pair of rules must differ in one stated condition; sum of 2^dashes = 2^n; name one missing row by splitting on a condition; O(r^2 x n)."
+computes = "Check each pair of rules for overlap and compare disjoint sizes with the domain product. Split on conditions to verify a missing input. With overlaps the search can be exponential and is bounded by the work budget."
 threshold = "missing = 0, overlap = 0 for a declared table"
 unknown_when = "nothing declared"
 fault = "Three conditions with 7 of 8 mixes covered: prints the eighth."
@@ -22,17 +22,17 @@ limit_test = "one case just beyond the limit and one just inside it"
 [t-way-coverage]
 name = "t-way combination coverage"
 area = "Tests: coverage and input space"
-claim = "absence"
-scope = "project"
-level = "medium"
+claim = "value"
+scope = "run"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats"]
+facts = ["declared", "formats", "base"]
 trust = "exact: given the declarations; combinations set inside test code are unseen, then unknown"
-computes = "Read declared options and valid values plus the tested combinations from CI matrices and declared test configurations, fill a bit set for each t-subset, divide by valid tuples; O(tests x C(k,t)), t at most 3."
+computes = "Project completed configurations onto subsets of up to three options. Count distinct valid tuples using bit sets. With exclusions the bounded search may visit the full product."
 threshold = "declared options: S_2 = 100 % of valid pairs, else no worse"
-unknown_when = "nothing declared"
+unknown_when = "missing domains, invalid constraints, unreadable matrix or insufficient history"
 fault = "Options a,b,c each on or off, matrix only all-on and all-off: pair (a on, b off) named"
 lookalike = "A pair excluded by a declared constraint"
 proof = "planted"
@@ -41,17 +41,17 @@ limit_test = "one case just beyond the limit and one just inside it"
 [option-pair-coverage]
 name = "Pair coverage of options"
 area = "Configuration and infrastructure as code"
-claim = "absence"
-scope = "project"
-level = "medium"
-limit = { kind = "fixed" }
-run = "verify"
+claim = "value"
+scope = "run"
+level = "weak"
+limit = { kind = "fixed", under = 1 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "formats"]
+facts = ["declared", "formats", "base"]
 trust = "exact: given the declarations"
 computes = "Same bit sets as t-way-coverage with t=2, limited to pairs with a changed option. Merged into t-way-coverage; it keeps its own line and limit."
 threshold = "1 for pairs with a changed option"
-unknown_when = "nothing declared"
+unknown_when = "missing domains, invalid constraints, unreadable matrix or insufficient history"
 fault = "Changed option b=on never tested with a=off"
 lookalike = "A pair excluded by constraint"
 proof = "planted"
@@ -61,12 +61,12 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "Queue drain time"
 area = "Messaging and distributed consistency"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "run"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared", "formats"]
+facts = ["declared"]
 trust = "exact: arithmetic on guesses; undeclared is unknown"
 computes = "B/(c m d - l) from declared numbers, infinite if capacity is not above arrival; O(1)."
 threshold = "T <= declared recovery time; no declared time = unknown"
@@ -80,14 +80,14 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "Quorum overlap"
 area = "Messaging and distributed consistency"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "run"
+level = "weak"
 limit = { kind = "fixed", under = 1 }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared"]
+facts = ["declared"]
 trust = "exact: arithmetic; settings changed for one call in code are missed"
-computes = "Read N, R, W by known keys or declaration, compute R+W-N; O(1)."
+computes = "For a declared fixed membership compute R+W-N. The minimum shared count is max(0, R+W-N). O(1) per store."
 threshold = "overlap >= 1 where the design claims fresh reads"
 unknown_when = "nothing declared"
 fault = "N=3, R=W=1 with a claim of fresh reads"
@@ -96,19 +96,19 @@ proof = "planted"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [privacy-loss]
-name = "Privacy loss epsilon"
+name = "Privacy loss epsilon and delta"
 area = "Privacy"
 claim = "value"
-scope = "users"
+scope = "run"
 level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared"]
-trust = "exact: sum of what is declared; whether the mechanism keeps its epsilon is not checked"
+facts = ["declared","base"]
+trust = "exact for recorded additive charges. The runner cannot verify that populations are disjoint, releases were all recorded or the mechanism kept the stated bounds."
 computes = "Sum epsilon and delta over all entries of a declared release ledger, compare with the budget; O(releases)."
 threshold = "declared budget; sum over ALL releases"
-unknown_when = "nothing declared"
+unknown_when = "no complete history, unsupported accounting, no comparison base or an edited earlier release"
 fault = "Third release takes the sum to 1.2 over budget 1"
 lookalike = "A release on disjoint data, if declared"
 proof = "smoke"
@@ -118,16 +118,16 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "ISO/IEC 25010 product quality model"
 area = "Quality models"
 claim = "absence"
-scope = "project"
+scope = "declared"
 level = "weak"
 limit = { kind = "each" }
 run = "schedule"
 languages = ["any"]
-facts = ["settings"]
+facts = ["settings", "declared"]
 trust = "exact: for the map, which is our judgment"
-computes = "Map each measure of our own catalog to one of nine characteristics and list those with no running measure; O(measures)."
+computes = "Map each measure of our own catalog to one of nine characteristics and list those without an enabled implementation or a reason at every merge base; O(measures)."
 threshold = "each characteristic has at least one measure, or a stated reason"
 unknown_when = "input unread"
 fault = "No running measure for Safety"
 lookalike = "A characteristic declared as not needed, with reason"
-proof = "smoke"
+proof = "planted"

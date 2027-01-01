@@ -16,6 +16,8 @@ pub struct RowReport {
     /// The values of the whole project, rising. Only a percentile needs them. For `judge`,
     /// `RowAnswers::others` says how many of them the change does not touch.
     pub population: Vec<f64>,
+    /// Separate sorted populations for measures whose named values have different units.
+    pub(super) by_name: BTreeMap<&'static str, Vec<f64>>,
     /// A fixed function sample already accounts for changed items.
     pub(super) sampled: bool,
     /// An upper bound for each rank when some counts are only lower bounds.
@@ -29,12 +31,16 @@ pub struct RowReport {
     pub covered_by_default: Vec<Place>,
     /// Number of new keys read at startup and total new keys, when known.
     pub startup: Option<(u64, u64)>,
+    /// Imports by language and job at each side of the change.
+    pub library_choices: Vec<super::LibraryChoice>,
     /// Counts for each completed test.
     pub test_runs: super::TestRuns,
     /// A note about how a value was counted. Most rows need none.
     pub notes: BTreeMap<Place, String>,
     /// A fixed lower limit that depends on the category of the measured item.
     pub(super) minimums: BTreeMap<Place, f64>,
+    /// Comparisons with per-item declarations, including unbounded outcomes.
+    pub(super) declared_results: BTreeMap<Place, super::Crossing>,
     /// Companion values with different units from the row's limit.
     pub(super) informational: BTreeSet<Place>,
     /// Independently unresolved items at otherwise readable locations.
@@ -51,17 +57,20 @@ impl RowReport {
             inputs: Vec::new(),
             answers: RowAnswers::default(),
             population: Vec::new(),
+            by_name: BTreeMap::new(),
             sampled: false,
             upper_population: Vec::new(),
             notes: BTreeMap::new(),
             item_gaps: Vec::new(),
             minimums: BTreeMap::new(),
+            declared_results: BTreeMap::new(),
             informational: BTreeSet::new(),
             newly_missing: BTreeMap::new(),
             test_only: Vec::new(),
             declared_breaks: Vec::new(),
             covered_by_default: Vec::new(),
             startup: None,
+            library_choices: vec![],
             test_runs: super::TestRuns::new(),
         }
     }

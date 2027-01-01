@@ -1,0 +1,1 @@
+**Proposed.** In Python and TypeScript, measure the longest known path to a root and count immediate children separately. Exclude TypeScript interface implementations. Compare an empty or throwing override only with an inherited implementation that can be identified without guessing. Report competing parent definitions as uncertain. Keep both checks on request.

@@ -18,7 +18,7 @@ Marks: **[M]** measured on one Apple M2 Max with files in memory (section 9 has 
 - An adapter is a program step that prints one JSON form. The runner judges its facts.
 - Each row starts weak and earns its level by a proof. A row that replaces an older check keeps the level of that check (section 6). Every row has its own number and limit. There is no total.
 
-The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 223 weak, 107 at most medium, 59 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. In 0.13.0, 238 rows have code. Eight rows keep an earlier level above weak, including the [new dependency check](research/locked-version-admission.md). Six earned medium on [independent examples](research/unfinished-changes.md) in 0.9.0. Three more earned medium in 0.10.0 for [script sizes](research/script-sizes.md), [target builds](research/target-builds.md) and [release records](research/release-evidence.md). In 0.11.0, [overlapping indexes and migration delays](research/overlapping-indexes.md) earned medium on independent examples. In 0.12.0, [integer boundaries, two checks for independent Boolean conditions and allowed state changes](guide/paths.md) earned medium on independent examples. In 0.13.0, [recorded event order](guide/test-events.md) earned medium for the start, work and close rule. The other new checks remain weak.
+The list has 444 measures. One is split into an exact and a guessed row, and unsafe code into one row for Rust and one for Go, so there are 446 rows. 389 of them are built or planned: 243 weak, 91 at most medium, 55 at most strong. The other 57 are not built, each with its reason in `runner/src/measures/not_built.toml`: 19 cannot be measured honestly, and the third wave dropped 38 after it had tried them. In 0.14.0, 270 rows have code. Eight rows keep an earlier level above weak, including the [new dependency check](research/locked-version-admission.md). Six earned medium on [independent examples](research/unfinished-changes.md) in 0.9.0. Three more earned medium in 0.10.0 for [script sizes](research/script-sizes.md), [target builds](research/target-builds.md) and [release records](research/release-evidence.md). In 0.11.0, [overlapping indexes and migration delays](research/overlapping-indexes.md) earned medium on independent examples. In 0.12.0, [integer boundaries, two checks for independent Boolean conditions and allowed state changes](guide/paths.md) earned medium on independent examples. In 0.13.0, [recorded event order](guide/test-events.md) earned medium for the start, work and close rule. The other new checks remain weak.
 
 The engine does not bring `harness verify` below 60 s. Tests take most of that time. The engine must add less than 1.2 s at a million lines.
 
@@ -347,6 +347,559 @@ A row that the owner lets stop a change will move to a second step, `measure-gat
 **CI** prints the place of the profile too. Its status line gives for `measures` the number of findings that got worse.
 
 **Marks.** `harness adapter mark` records for a finding whether it was useful, useless or wrong, and who said so. No skill calls it yet. After 20 marks of the owner or the reviewer a medium row with less than half useful lines falls back to weak. The author's marks never count. It takes a mark only for a finding that a run of this checkout reported, and only with a commit or tree that exists. Who said it is declared and not proven: anybody who can write the file can write `owner`.
+
+### Average reach
+
+Run `harness verify measures` to see how far imports lead. For each module, count
+itself and every project module it can reach, directly or indirectly. Count each
+target once, even when two paths meet or imports form a cycle. Divide the sum by
+the number of modules. A Go package counts once. In the other languages a module
+is a file.
+
+For example, if A imports B and B imports C, the counts are 3, 2 and 1. The
+average is 2. If C then imports A, every module reaches all three. The report
+shows an increase of one module. A direct import from A to C alone would leave
+the average unchanged.
+
+This weak measure uses the static import graph. It can miss imports chosen at
+run time. An unresolved import, an empty graph or a missing merge base leaves
+the comparison open. A larger value can help explain why a small change affects
+many files. It does not stop a change.
+
+### Breaking import cycles
+
+Run `harness verify measures` to see which imports you could change to
+break all the cycles in the static graph. For example, if A calls B twenty
+times, B calls C twenty times and C calls A once, start with the link from C
+to A. Moving the shared part into a separate module may break that cycle.
+
+The estimate counts call sites. It counts other uses of an item once per
+function, with top-level code as one more user. A use in a function that
+also calls the item contributes only the calls. Each link costs at least
+the number of imports it represents. A Go package counts as one module.
+
+The report names the links, gives their individual weights and compares
+the total with each merge base. The first location is one of the proposed
+imports. A greedy order can miss a cheaper solution. It does not show
+whether removing an import would preserve behavior. The estimate stays
+open if a target is missing or a doubtful reference can affect the cost.
+No cycle means no suggestion.
+
+### Which items can other modules use?
+
+Run `harness verify measures` to see how much code is visible across module
+boundaries. Consider each pair of distinct items in turn. The first can
+refer to the second if they share a module or the second is public. For
+example, two functions in A and one in B give six possible directions.
+Making one of A's functions private leaves five if all others are public.
+
+This estimate uses declared visibility and counts a Go package as one
+module. It omits local items. In Python it uses a literal `__all__` list
+or tuple when present and otherwise follows the underscore convention.
+Computed exports can leave the estimate open. With fewer than two items
+there is no share to report. An increase suggests reviewing the public
+interface. Actual use can be much lower.
+
+### Which folders depend more on outside code?
+
+The same command counts both ends of each distinct directed import.
+For each folder, divide the ends of internal links by all link ends
+in the folder. If two folders each have one internal link, each starts
+at 100%. A new import between them lowers both shares to two thirds.
+A repeat of the same import changes neither share.
+
+The report highlights drops in this share. It groups files by their
+parent folder and Go packages by the parent of the package directory.
+Folders without links have no share. Two project values give context.
+TurboMQ adds the folder shares. Modularity Q takes the fraction of all
+links that stay inside folders and subtracts the sum of squared fractions
+of link ends in each folder. These values depend on the layout chosen
+by the project and stay informational. Both comparisons need resolved
+imports and a merge base.
+
+### Which new imports lead to a less stable package?
+
+Run `harness verify measures` to compare packages. Each source directory
+counts as a package. Count imports between two packages once in each
+direction and ignore imports within a package.
+
+- Instability is the outgoing share of all incoming and outgoing links.
+  A package used by two others that imports one has instability 1/3.
+- Abstractness is the share of declared types that are interfaces,
+  traits, protocols, direct Python ABC subclasses or abstract TypeScript
+  classes. Local types, aliases and Rust implementation blocks are excluded.
+- Distance is the absolute difference between abstractness and the
+  incoming share. With one abstract type out of two in the example
+  above, the distance is 1/6.
+
+The hint points to a new import from a package with lower instability
+to one with higher instability. It uses both shares after the change.
+An existing link stays unmarked even if other imports change the shares.
+Here stability describes dependencies. It cannot tell how often a
+package changes or fails. Missing links or types leave their respective
+shares and the distance undefined. The other share can still be shown.
+
+### Which modules connect the rest of the project?
+
+Run `harness verify measures` for three views of the same imports. A
+module is a file or a Go package. Repeating an import adds no weight.
+
+- PageRank follows the direction of imports. Start with equal shares,
+  follow imports with probability 0.85 and redistribute the rest evenly.
+  A module without imports redistributes its whole share. Run 50 rounds.
+- Betweenness measures the share of shortest paths that go through
+  the module. Equally short alternatives split credit. Divide by the
+  number of ordered pairs of other modules, including disconnected
+  pairs. Fewer than three modules leave this value open.
+- Core number is the largest k for which the module remains after
+  repeatedly removing modules with fewer than k neighbors. It ignores
+  direction. Two modules importing each other count as one pair.
+
+The report compares each quantity with its own 95th percentile across
+at least 30 modules. It marks a value above that point only when it has
+grown. These marks suggest where to start reading a change.
+
+Through 5,000 modules the runner checks paths from every starting
+module. Above that size it estimates betweenness from 128 distinct
+starting modules chosen with seed 20270101. The report identifies the
+estimate. Exhausting the work allowance leaves the calculation open.
+
+### Which modules change together?
+
+Run `harness verify measures` to see which direct dependencies repeatedly
+change in the same commit. The runner looks back one year from the latest
+commit. Each module gets one edit per commit, even if several files in a
+Go package change. It follows recorded renames. A move without a text
+change adds no edit.
+
+An import counts when both modules changed together in at least three
+commits. A user imports the module. A dependency is something the module
+imports. The report shows two counts for each module.
+
+- Unstable interface counts these users. Review starts at eleven.
+- Crossing takes the smaller of the user and dependency counts. Review
+  starts at five on both sides.
+
+Each count also has to exceed its own 95th percentile in a project of
+at least 30 modules for a default mark. A smaller project still gets
+the counts. Fewer than 50 non-merge commits, incomplete history or
+unresolved imports leave the answer open. The counts describe the
+current project. A joint edit can be incidental, and the counts alone
+cannot show that a change made the situation worse.
+
+### How independently can parts change?
+
+`harness verify measures` estimates two values from zero to one. Higher
+values suggest less coupling. Each uses the current import graph. A Go
+package counts once. The other languages count one module per source file.
+A missing import target leaves both estimates open.
+
+Modules that can reach one another form a group. A group with no outside
+dependencies sits at depth zero. Other groups sit one level deeper than
+their deepest dependency. The two estimates count links differently.
+
+- Decoupling Level counts distinct modules in deeper layers that depend
+  directly on a group. At the deepest layer it uses only the size penalty.
+- M-score counts individual links between layers. It also accounts for
+  links inside groups of five or more and for large groups at every depth.
+  See [equations 1 through 7](https://par.nsf.gov/servlets/purl/10590179).
+
+Both weight each group by its share of the project. These layers are an
+approximation. Compare results from the same runner. Each value shows
+its change from the mean of its last 20 saved readings when available.
+Neither sets a warning or stops a change.
+
+### Which parts of the structure changed?
+
+The Structure table in `harness verify measures` points to four results.
+Each keeps its own level and its original values in `profile.json`.
+
+- New cycles counts new groups that depend on each other at load time.
+- New hubs counts modules whose outgoing dependencies grew beyond the
+  project's usual range. A small project may have too few modules to tell.
+- Less stable dependencies counts new links from a more stable package
+  to a less stable one.
+- Files with size changes counts files whose lines of code changed.
+  A larger file by itself says nothing about its dependencies.
+
+The table gives no second warning. A missing source is labelled missing.
+An unresolved import or a missing merge base leaves the overall answer
+open. When a package has no meaningful ratio, known observations stay
+visible and the profile identifies the incomplete reading.
+
+### Do the methods use the same fields?
+
+`harness verify measures` reports two estimates for each record or class.
+Repeated use of a field in one method counts once. The reader follows
+direct uses through `self`, `this` or the Go receiver. Getters and indirect
+calls can hide shared state. Methods are matched in the declaring file,
+or in the same package directory for Go.
+
+- LCOM1 counts method pairs that share no fields, subtracts the number
+  that share a field and stops at zero. A data record with no methods
+  has zero pairs. A mark requires both growth and a value above the
+  project's 95th percentile, with at least 30 types.
+- Henderson-Sellers LCOM compares the average number of methods per
+  field with the total number of methods. It needs two methods and at
+  least one field. A value above one gets a mark only when a seemingly
+  private field has no visible use. Other code may read public fields.
+
+An unrecognized receiver field leaves both answers open for that type.
+The Henderson-Sellers measure, TCC, LCC and relational cohesion describe
+the current project. A value outside its usual range does not tell you
+whether this change made it worse.
+
+### Which public methods are connected?
+
+On request, the runner compares every pair of public methods. A method
+also gets credit for fields used by nonpublic helpers it calls on the
+same type. TCC shows how many pairs share a field. LCC also includes
+pairs connected through other public methods. If A shares one field
+with B and B shares a different field with C, TCC counts two pairs and
+LCC counts all three. Both show the fraction and percentage. Neither
+is defined for a type without fields or with fewer than two public methods.
+
+The response count (RFC) includes the type's own methods and distinct
+targets they call directly. Two calls to the same function add one. A
+call to another method already counted on the type adds nothing. Calls
+inside an outside function stay outside the count. The runner compares
+this number with the earlier type and the project's usual range.
+If it cannot identify a call target, the affected answers stay open.
+
+### Which types depend on each other?
+
+On request, the runner follows written types, imports and direct calls.
+It can miss links that require type inference. It leaves unresolved links
+open. A type's references to itself do not count as links to other types.
+
+- Relational cohesion counts distinct links within a source directory,
+  adds one and divides by the number of types there. A link from A to B
+  and a link back count separately. A directory with one type shows one
+  without a warning. With no types the value is undefined.
+- Coupling between objects (CBO) counts the different types that a type
+  names or that name it. Two types that name each other each gain one
+  neighbor, even if they refer to one another many times.
+- Message passing coupling (MPC) counts call sites outside the type.
+  Data abstraction coupling (DAC) counts fields whose written types
+  include another project type. Two calls to the same function count
+  twice. A field holding a collection of several types counts once.
+  Each count has its own comparison with the earlier code and its own
+  range across the project.
+
+### Did a file or type split into separate groups?
+
+The connected parts check (LCOM4) in `harness verify measures` counts
+groups of methods in a type and groups of top-level items in a file.
+A call or a reference joins two items. Methods can also share a field.
+Constructors do not join methods by initializing their fields.
+
+Each group must cover at least 30 lines across its declarations.
+The runner marks a split when there are at least two such groups and
+every earlier version had fewer. A doubtful link that could join groups
+leaves the count open. A callback can hide a connection, so check the
+code before deciding whether to split it.
+
+### How does class inheritance change?
+
+For Python and TypeScript, the inheritance checks in
+`harness verify measures` answer three questions.
+
+- Depth (DIT) counts steps on the longest path to a root class, starting
+  at zero. A missing parent, an external base or a cycle leaves the depth
+  unknown for that branch.
+- Children (NOC) counts direct subclasses in the project. Grandchildren
+  count only for their own parents. Implementing a TypeScript interface
+  adds no class parent. Depth and child count each have their own range.
+- An override that becomes empty or only throws raises a question when
+  the inherited method had an implementation. An abstract declaration
+  or a parent that already throws provides no such evidence. A subclass
+  may deliberately reject an operation, so the question needs review.
+
+The runner follows names through imports. When several parents supply a
+method and the target is uncertain, it leaves the comparison open.
+
+### How does the class design change across a project?
+
+For Python and TypeScript, `harness verify measures` shows six
+[MOOD factors](https://zenodo.org/record/1217073/files/1995_5ICSQ_Abreu_et_al.pdf#page=2).
+
+- MHF and AHF measure how often a method or field is hidden from another
+  class. Each declaration is compared with every other class.
+- MIF and AIF give the share of available methods and fields that came from
+  an ancestor. A replacement in the child counts as a declaration.
+- PF compares overrides with the opportunities to replace an inherited method.
+- CF compares directed links between unrelated classes with all such possible
+  links. A parent and its descendants contribute in neither direction.
+
+The [visibility rule](https://citeseerx.ist.psu.edu/document?doi=da237454ab871bb46aa4a38f0bc8649b71874803&repid=rep1&type=pdf#page=3)
+counts protected members as visible to descendants. The runner uses Python's leading
+underscore convention and treats double leading underscores that trigger
+name mangling as private. It excludes constructors and static methods from
+the instance method counts. Unknown parents leave inheritance comparisons
+open. When there is no opportunity to override, PF is undefined.
+
+The six [QMOOD attributes](https://doi.org/10.1109/32.979986) each use
+their own [published weights](https://www.inf.ufpr.br/gres/papersW/IST.pdf#page=25).
+The explanation shows each weight and both inputs. Divide each current
+property by its value at the same merge base before applying the weight.
+An absent or zero divisor leaves the affected attribute unknown.
+Each merge base has its own comparison.
+
+The project properties count classes, roots with children and distinct
+ancestors. Class averages cover hidden fields, fields typed as other project
+classes, neighbors linked by a type declaration, parameter cohesion,
+inherited methods, public methods, all declared methods and methods that
+are abstract or overridden. For ratios, only classes with a denominator
+contribute. Parameter cohesion follows
+[SQMetrics, equation 7](https://ruomoplus.lib.uom.gr/bitstream/8000/1843/1/knowledge-03-00036-v2.pdf#page=14).
+Inferred types and dynamic calls can hide links.
+
+Each figure can show a change from its own last 20 exact readings.
+There is no combined grade or automatic warning.
+
+### Who uses the fields of a type?
+
+The optional field checks follow the receiver, typed parameters and
+written field types. A shared spelling alone does not establish a match.
+The runner asks two [questions about responsibilities](https://citeseerx.ist.psu.edu/document?doi=5b9f1e1c092a9683a767f86a1169a08e8e3e6a09&repid=rep1&type=pdf#page=5)
+when the combination first appears.
+
+- A method uses more than five distinct fields from at most five other
+  types. Fewer than one third of the fields it uses belong to its own type.
+  An adapter can do this deliberately.
+- A type uses more than five distinct fields on other types, its method
+  complexities sum to at least 47, and fewer than one third of its
+  public method pairs share a field.
+
+When a type gains a field or variant, the runner also asks about functions
+using at least four fifths of the old members and missing the new one.
+There must be at least three old members at each merge base. A narrow
+projection can be deliberate. An existing `[[allow]]` entry in
+`harness/declared.toml` can explain one omission.
+
+```toml
+[[allow]]
+row = "forgotten-sibling-field"
+place = "report.py:summary:Invoice.currency"
+reason = "The summary counts invoices without displaying amounts."
+```
+
+Use the project path, the function or `Type.method`, and the member.
+The reason must be nonempty and unexpired at every merge base.
+
+### Which combinations does a new type allow?
+
+The optional `impossible-states` check compares the combinations allowed
+by a new record with the distinct ones constructed in project code.
+It counts both values of a Boolean, the alternatives of a known enum
+and presence or absence for an option. It counts a repeated combination
+once, even when the fields appear in another order.
+
+The question appears when the record allows at least four times as
+many combinations as the runner saw. For example, two of eight leave
+two bits unused. Three of eight fall below the limit.
+
+The reader looks for Rust and Go record literals, Python calls and
+TypeScript assignments with an explicit type. A computed field, an
+omitted value, an unbounded field or no visible construction leaves
+the answer open. Factories, later assignments and users outside the
+project can add combinations the reader misses. An unseen combination
+may be valid.
+
+### Does every input have one answer?
+
+The optional `decision-table-complete` check reads `[[table]]` entries
+in `harness/declared.toml`. As with other declarations, a table at a merge
+base takes precedence over changes to the same name.
+
+```toml
+[[table]]
+name = "delivery"
+columns = { local = [true, false], express = [true, false] }
+rows = [
+  { local = true, express = "*", then = "courier" },
+  { local = false, express = true, then = "air" }
+]
+```
+
+No rule covers `local=false, express=false`. A third rule with both
+conditions set to `false` closes the gap. If it used `"*"` for
+`express` instead, it would overlap the second rule.
+
+Give each condition a list of distinct Booleans, integers or strings of
+one kind. Write every condition and a `then` value in each rule.
+`"*"` matches any value in a column. The runner reports one overlapping
+pair and one verified missing input when both exist. It leaves unsupported
+or oversized tables open. It cannot tell whether an answer is correct.
+
+### Can a queue catch up?
+
+The optional `queue-drain-time` check compares the backlog with the
+processing capacity left after serving new arrivals. This example in
+`harness/declared.toml` has 60,000 waiting items and spare capacity of
+100 items per second. It meets its target exactly.
+
+```toml
+[[queue]]
+name = "mail"
+version = 1
+source = "capacity example"
+workers = 4
+per_worker_per_second = 100
+active_fraction = 0.5
+arrivals_per_second = 100
+outage_seconds = 600
+recovery_seconds = 600
+```
+
+Give either `backlog` in items or `outage_seconds` with no processing.
+Use nonnegative whole numbers for rates, times and counts. Use a
+fraction between zero and one for the share of time each worker is
+active. A positive backlog never drains if arrivals meet or exceed
+capacity. An empty queue needs zero seconds. These are estimates under
+constant rates. The runner does not measure live traffic.
+
+### Must a read and a write share a replica?
+
+The optional `quorum-overlap` check counts the fewest replicas shared by
+any read and write under a fixed membership. In this example each needs
+two of the same three replicas, so they share at least one.
+
+```toml
+[[quorum]]
+name = "stock"
+version = 1
+source = "fixed membership example"
+replicas = 3
+read = 2
+write = 2
+membership = "current"
+read_membership = "current"
+write_membership = "current"
+fresh_reads = true
+```
+
+Use the identifiers of the current, read and write configurations.
+A mismatch or an impossible size leaves the answer open. The runner
+flags zero overlap only if the design promises fresh reads. Overlap
+alone cannot prove freshness.
+
+For both models, give each entry a distinct name and describe the source
+of its assumptions. The runner uses the new inputs and keeps an earlier
+promise for the same name if the change relaxes it. Removing an entry
+leaves the earlier model in effect for the change.
+
+### How much of the declared privacy budget has been used?
+
+The optional `privacy-loss` check adds the recorded epsilon and delta
+costs of every release separately. In this example the two releases
+use exactly the epsilon budget and half the delta budget.
+
+```toml
+[[privacy]]
+version = 1
+name = "survey"
+source = "synthetic example"
+accounting = "additive"
+release_count = 2
+epsilon_budget = "0.3"
+delta_budget = "0.000004"
+
+[[privacy.release]]
+number = 1
+id = "one"
+epsilon = "0.1"
+delta = "0.000001"
+
+[[privacy.release]]
+number = 2
+id = "two"
+epsilon = "0.2"
+delta = "0.000001"
+```
+
+Keep all releases for the same population together. Use separate
+entries only for populations known to be disjoint. Give each release a
+unique label and number releases in order from one. Use public labels
+and aggregate amounts only. Never include personal records.
+
+Write nonnegative decimal amounts in quotes, with up to 18 fractional
+places. Each delta cost and budget must be less than one. The runner
+checks the exact totals before rounding for display. It keeps stricter
+limits from earlier versions and checks that every earlier history
+is still present and unchanged at the start of the current one.
+Missing releases, unsupported accounting rules, overflow and missing
+comparison history leave the answer open.
+
+The runner cannot tell whether a release was omitted from both the
+count and the list, whether the populations overlap or whether a
+mechanism delivers its stated privacy guarantee.
+
+### Which option combinations did the tests exercise?
+
+In `harness/declared.toml`, list the available values for each option
+and the full configurations that completed a test. Give each suite
+a distinct name. Use public option labels only.
+
+```toml
+[[combinations]]
+name = "export"
+source = "completed suite report"
+version = 1
+strength = 2
+options = { format = ["csv", "text"], layout = ["wide", "narrow"] }
+exclude = [{ format = "text", layout = "wide" }]
+completed = [
+  { format = "csv", layout = "wide" },
+  { format = "text", layout = "narrow" }
+]
+```
+
+The optional `t-way-coverage` check reports two of three pairs here.
+It names the missing narrow CSV test. A tuple counts as possible only
+if it occurs in a full configuration that survives every exclusion.
+Repeating a test earns no extra credit. The default strength is two and
+the target is every pair. For strength one or three the runner compares
+coverage with earlier results of the same strength where available.
+
+The optional `option-pair-coverage` check counts just pairs involving
+an option added or changed since a merge base. A different set of
+values counts as a change. Reordering the same values does not.
+Removed options have no remaining pairs.
+
+If the suite comes from a workflow, give its project-relative
+`workflow` path and `job` name in the same declaration. The runner
+checks each completed configuration against the named job's literal
+matrix axes, exclusions and complete inclusions. Listing a configuration
+in the workflow alone earns no credit. Unsupported expressions,
+contradictory inputs and searches exceeding the work limit leave the
+answer open. The runner relies on the project to report completed tests.
+
+### Which quality areas have no enabled check?
+
+The optional `iso-25010-cover` check lists gaps in the nine areas of the
+[ISO/IEC 25010:2023 product quality model](https://www.iso.org/standard/78176.html).
+The classification is ours. It describes which checks the project has enabled.
+It cannot show whether a check ran successfully, whether the product is safe,
+or whether it meets the standard.
+
+Each implemented check counts once, including checks that need an external
+report. Plans, disabled checks and the model check itself never count.
+For example, color contrast counts toward interaction capability and the size
+of shipped scripts counts toward performance efficiency. A planned check for
+flashing content cannot fill a gap in safety.
+
+A project can explain why an area does not apply in `harness/declared.toml`.
+Use the name shown in the report. The same exception with a nonempty reason
+must already exist at every merge base. An optional `until` date includes its
+last day in UTC.
+
+```toml
+[[allow]]
+row = "iso-25010-cover"
+place = "Safety"
+reason = "Offline text conversion with no control over physical equipment"
+```
 
 ## 9. Speed budget
 

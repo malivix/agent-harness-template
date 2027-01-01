@@ -99,16 +99,16 @@ proof = "smoke"
 limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
 
 [cheapest-cycle-cut]
-name = "Cheapest cut of a cycle"
+name = "Estimated work to break dependency cycles"
 area = "Architecture, graphs and modularity"
 claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "links", "base"]
-trust = "heuristic: greedy, not the smallest set, and the weight is a count of references"
+trust = "heuristic: greedy order by references. Count calls by site and other item uses once per function, with at least one per import."
 computes = "Eades-Lin-Smyth order inside the component, cut = edges against the order with their reference counts; O(V+E)."
 threshold = "worse than at the merge base; mark only"
 unknown_when = "doubtful links; unresolved imports"
@@ -118,13 +118,13 @@ proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [reach-acd]
-name = "Reach family: propagation cost, CCD, ACD, NCCD, stability"
+name = "Average modules reached, including the module itself (ACD)"
 area = "Architecture, graphs and modularity"
 claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
 trust = "approximate, as the import graph"
@@ -199,7 +199,7 @@ claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["items", "imports", "base"]
 trust = "approximate: Python visibility is a convention (underscore, __all__)"
@@ -221,7 +221,7 @@ limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true 
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "base"]
-trust = "approximate, as the import graph; PageRank stops at a fixed tolerance, betweenness is exact up to 5,000 modules and else sampled with a fixed seed"
+trust = "approximate, as the import graph; PageRank runs 50 passes, betweenness is exact up to 5,000 modules and otherwise sampled with a fixed seed"
 computes = "PageRank 50 passes O(E), k-core by bucket peeling O(E), Brandes O(V x E) or sampled."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "unresolved imports"
@@ -276,9 +276,9 @@ looks_at = "both"
 scope = "project"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["imports", "links", "base", "word-lists"]
+facts = ["imports", "links", "base", "word-lists", "declared"]
 trust = "heuristic: as good as the table from library to job, which must ship per language and may be extended by the project"
 computes = "Count call sites or imports per (job, way) at base and head; W = 2^H; report a way with share 0 at the base when one way has 80 %; O(imports)."
 threshold = "no new way while one covers 80 % or more"

@@ -5,6 +5,7 @@ mod ban;
 mod base;
 mod build_input;
 mod build_target;
+mod combinations;
 mod contrast;
 mod critical_function;
 mod data_rule;
@@ -19,7 +20,9 @@ mod message;
 mod named_test;
 mod partner;
 mod personal_data;
+mod privacy;
 mod project_option;
+mod recovery;
 mod service;
 mod service_call;
 mod state_table;
@@ -29,6 +32,7 @@ pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
 pub use build_input::{BuildInput, Drift, Plan, Setup};
 pub use build_target::BuildTarget;
+pub use combinations::Combinations;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
@@ -42,7 +46,10 @@ pub use message::{Compatibility, Message};
 pub use named_test::{NamedTest, TestCheck};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
+pub use privacy::{PrivacyLedger, PrivacyRelease};
 pub use project_option::ProjectOption;
+pub(crate) use recovery::Promise;
+pub use recovery::{Queue, Quorum};
 pub use service::{Service, ServicePrice, ServiceRole};
 pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
@@ -57,6 +64,18 @@ use crate::git;
 
 /// Its place.
 const FILE: &str = "harness/declared.toml";
+
+/// An external library and the job it does in one language.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    /// One supported import syntax.
+    pub language: String,
+    /// The package as imported, before any local alias.
+    pub package: String,
+    /// A short name such as http or json.
+    pub job: String,
+}
 
 /// One exact dependency outside the target described by the named inventory.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -90,6 +109,9 @@ impl MaintenanceReport {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Declared {
+    /// Extra entries common to every merge base.
+    #[serde(rename = "library")]
+    pub libraries: Vec<Library>,
     /// The allowed direction between parts.
     pub layers: Layers,
     /// Functions that must be tested harder.
@@ -107,6 +129,18 @@ pub struct Declared {
     /// Decision tables.
     #[serde(rename = "table")]
     pub tables: Vec<DecisionTable>,
+    /// Rates, backlogs and recovery targets.
+    #[serde(rename = "queue")]
+    pub queues: Vec<Queue>,
+    /// Read and write requirements for fixed sets of replicas.
+    #[serde(rename = "quorum")]
+    pub quorums: Vec<Quorum>,
+    /// Complete additive release histories by population.
+    #[serde(rename = "privacy")]
+    pub privacy_ledgers: Vec<PrivacyLedger>,
+    /// Valid options and completed test configurations per suite.
+    #[serde(rename = "combinations")]
+    pub combinations: Vec<Combinations>,
     /// Allowed steps between states.
     pub states: Vec<StateTable>,
     /// Personal data.

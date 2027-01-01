@@ -1,0 +1,1 @@
+**Proposed.** Use current queue rates and replica membership while keeping the earlier recovery target and fresh read promise. Count a nonempty queue with no spare capacity as unable to drain. Keep both models optional.

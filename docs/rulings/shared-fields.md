@@ -1,0 +1,1 @@
+**Proposed.** On explicit runs, compare methods by direct uses of declared fields on the receiver. Count a field once per method. Leave a type open if a field cannot be linked. A value above one warrants a mark only if a field that appears private has no visible use by a method.

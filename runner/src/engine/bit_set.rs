@@ -63,6 +63,12 @@ impl BitSet {
             .sum()
     }
 
+    /// True if the two sets have at least one member in common.
+    #[must_use]
+    pub(crate) fn intersects(&self, other: &Self) -> bool {
+        self.words.iter().zip(&other.words).any(|(a, b)| a & b != 0)
+    }
+
     /// True when `other` has every member of this set.
     #[must_use]
     pub fn is_subset(&self, other: &Self) -> bool {

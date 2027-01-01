@@ -1,0 +1,687 @@
+# A hub with fifteen users, twelve of whom edited it with their own file three times.
+# In the control the users change without the hub. The two boundary cases differ
+# by one dependency that changed together with the hub.
+
+[rust.fault]
+found = [
+  "src/n0.rs unstable interface = 12", "src/n0.rs crossing = 0",
+  "src/n1.rs unstable interface = 0", "src/n1.rs crossing = 0",
+  "src/n2.rs unstable interface = 0", "src/n2.rs crossing = 0",
+  "src/n3.rs unstable interface = 0", "src/n3.rs crossing = 0",
+  "src/n4.rs unstable interface = 0", "src/n4.rs crossing = 0",
+  "src/n5.rs unstable interface = 0", "src/n5.rs crossing = 0",
+  "src/n6.rs unstable interface = 0", "src/n6.rs crossing = 0",
+  "src/n7.rs unstable interface = 0", "src/n7.rs crossing = 0",
+  "src/n8.rs unstable interface = 0", "src/n8.rs crossing = 0",
+  "src/n9.rs unstable interface = 0", "src/n9.rs crossing = 0",
+  "src/n10.rs unstable interface = 0", "src/n10.rs crossing = 0",
+  "src/n11.rs unstable interface = 0", "src/n11.rs crossing = 0",
+  "src/n12.rs unstable interface = 0", "src/n12.rs crossing = 0",
+  "src/n13.rs unstable interface = 0", "src/n13.rs crossing = 0",
+  "src/n14.rs unstable interface = 0", "src/n14.rs crossing = 0",
+  "src/n15.rs unstable interface = 0", "src/n15.rs crossing = 0",
+  "src/n16.rs unstable interface = 0", "src/n16.rs crossing = 0",
+  "src/n17.rs unstable interface = 0", "src/n17.rs crossing = 0",
+  "src/n18.rs unstable interface = 0", "src/n18.rs crossing = 0",
+  "src/n19.rs unstable interface = 0", "src/n19.rs crossing = 0",
+  "src/n20.rs unstable interface = 0", "src/n20.rs crossing = 0",
+  "src/n21.rs unstable interface = 0", "src/n21.rs crossing = 0",
+  "src/n22.rs unstable interface = 0", "src/n22.rs crossing = 0",
+  "src/n23.rs unstable interface = 0", "src/n23.rs crossing = 0",
+  "src/n24.rs unstable interface = 0", "src/n24.rs crossing = 0",
+  "src/n25.rs unstable interface = 0", "src/n25.rs crossing = 0",
+  "src/n26.rs unstable interface = 0", "src/n26.rs crossing = 0",
+  "src/n27.rs unstable interface = 0", "src/n27.rs crossing = 0",
+  "src/n28.rs unstable interface = 0", "src/n28.rs crossing = 0",
+  "src/lib.rs unstable interface = 0", "src/lib.rs crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "src/n0.rs" = [1, 0], "src/n1.rs" = [1, 0], "src/n2.rs" = [1, 0], "src/n3.rs" = [1, 0], "src/n4.rs" = [1, 0], "src/n5.rs" = [1, 0], "src/n6.rs" = [1, 0], "src/n7.rs" = [1, 0], "src/n8.rs" = [1, 0], "src/n9.rs" = [1, 0], "src/n10.rs" = [1, 0], "src/n11.rs" = [1, 0], "src/n12.rs" = [1, 0] } },
+]
+[rust.fault.files]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n@0..28@;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n@1..15@.rs" = "use crate::n0::N0;\npub struct N@n@;\n"
+"src/n@16..28@.rs" = "pub struct N@n@;\n"
+
+[rust.lookalike]
+found = [
+  "src/n0.rs unstable interface = 0", "src/n0.rs crossing = 0",
+  "src/n1.rs unstable interface = 0", "src/n1.rs crossing = 0",
+  "src/n2.rs unstable interface = 0", "src/n2.rs crossing = 0",
+  "src/n3.rs unstable interface = 0", "src/n3.rs crossing = 0",
+  "src/n4.rs unstable interface = 0", "src/n4.rs crossing = 0",
+  "src/n5.rs unstable interface = 0", "src/n5.rs crossing = 0",
+  "src/n6.rs unstable interface = 0", "src/n6.rs crossing = 0",
+  "src/n7.rs unstable interface = 0", "src/n7.rs crossing = 0",
+  "src/n8.rs unstable interface = 0", "src/n8.rs crossing = 0",
+  "src/n9.rs unstable interface = 0", "src/n9.rs crossing = 0",
+  "src/n10.rs unstable interface = 0", "src/n10.rs crossing = 0",
+  "src/n11.rs unstable interface = 0", "src/n11.rs crossing = 0",
+  "src/n12.rs unstable interface = 0", "src/n12.rs crossing = 0",
+  "src/n13.rs unstable interface = 0", "src/n13.rs crossing = 0",
+  "src/n14.rs unstable interface = 0", "src/n14.rs crossing = 0",
+  "src/n15.rs unstable interface = 0", "src/n15.rs crossing = 0",
+  "src/n16.rs unstable interface = 0", "src/n16.rs crossing = 0",
+  "src/n17.rs unstable interface = 0", "src/n17.rs crossing = 0",
+  "src/n18.rs unstable interface = 0", "src/n18.rs crossing = 0",
+  "src/n19.rs unstable interface = 0", "src/n19.rs crossing = 0",
+  "src/n20.rs unstable interface = 0", "src/n20.rs crossing = 0",
+  "src/n21.rs unstable interface = 0", "src/n21.rs crossing = 0",
+  "src/n22.rs unstable interface = 0", "src/n22.rs crossing = 0",
+  "src/n23.rs unstable interface = 0", "src/n23.rs crossing = 0",
+  "src/n24.rs unstable interface = 0", "src/n24.rs crossing = 0",
+  "src/n25.rs unstable interface = 0", "src/n25.rs crossing = 0",
+  "src/n26.rs unstable interface = 0", "src/n26.rs crossing = 0",
+  "src/n27.rs unstable interface = 0", "src/n27.rs crossing = 0",
+  "src/n28.rs unstable interface = 0", "src/n28.rs crossing = 0",
+  "src/lib.rs unstable interface = 0", "src/lib.rs crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "src/n1.rs" = [1, 0], "src/n2.rs" = [1, 0], "src/n3.rs" = [1, 0], "src/n4.rs" = [1, 0], "src/n5.rs" = [1, 0], "src/n6.rs" = [1, 0], "src/n7.rs" = [1, 0], "src/n8.rs" = [1, 0], "src/n9.rs" = [1, 0], "src/n10.rs" = [1, 0], "src/n11.rs" = [1, 0], "src/n12.rs" = [1, 0] } },
+]
+[rust.lookalike.files]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n@0..28@;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n@1..15@.rs" = "use crate::n0::N0;\npub struct N@n@;\n"
+"src/n@16..28@.rs" = "pub struct N@n@;\n"
+
+[rust.beyond]
+found = [
+  "src/n0.rs unstable interface = 5", "src/n0.rs crossing = 5",
+  "src/n1.rs unstable interface = 0", "src/n1.rs crossing = 0",
+  "src/n2.rs unstable interface = 0", "src/n2.rs crossing = 0",
+  "src/n3.rs unstable interface = 0", "src/n3.rs crossing = 0",
+  "src/n4.rs unstable interface = 0", "src/n4.rs crossing = 0",
+  "src/n5.rs unstable interface = 0", "src/n5.rs crossing = 0",
+  "src/n6.rs unstable interface = 1", "src/n6.rs crossing = 0",
+  "src/n7.rs unstable interface = 1", "src/n7.rs crossing = 0",
+  "src/n8.rs unstable interface = 1", "src/n8.rs crossing = 0",
+  "src/n9.rs unstable interface = 1", "src/n9.rs crossing = 0",
+  "src/n10.rs unstable interface = 1", "src/n10.rs crossing = 0",
+  "src/n11.rs unstable interface = 0", "src/n11.rs crossing = 0",
+  "src/n12.rs unstable interface = 0", "src/n12.rs crossing = 0",
+  "src/n13.rs unstable interface = 0", "src/n13.rs crossing = 0",
+  "src/n14.rs unstable interface = 0", "src/n14.rs crossing = 0",
+  "src/n15.rs unstable interface = 0", "src/n15.rs crossing = 0",
+  "src/n16.rs unstable interface = 0", "src/n16.rs crossing = 0",
+  "src/n17.rs unstable interface = 0", "src/n17.rs crossing = 0",
+  "src/n18.rs unstable interface = 0", "src/n18.rs crossing = 0",
+  "src/n19.rs unstable interface = 0", "src/n19.rs crossing = 0",
+  "src/n20.rs unstable interface = 0", "src/n20.rs crossing = 0",
+  "src/n21.rs unstable interface = 0", "src/n21.rs crossing = 0",
+  "src/n22.rs unstable interface = 0", "src/n22.rs crossing = 0",
+  "src/n23.rs unstable interface = 0", "src/n23.rs crossing = 0",
+  "src/n24.rs unstable interface = 0", "src/n24.rs crossing = 0",
+  "src/n25.rs unstable interface = 0", "src/n25.rs crossing = 0",
+  "src/n26.rs unstable interface = 0", "src/n26.rs crossing = 0",
+  "src/n27.rs unstable interface = 0", "src/n27.rs crossing = 0",
+  "src/n28.rs unstable interface = 0", "src/n28.rs crossing = 0",
+  "src/lib.rs unstable interface = 0", "src/lib.rs crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "src/n0.rs" = [1, 0], "src/n1.rs" = [1, 0], "src/n2.rs" = [1, 0], "src/n3.rs" = [1, 0], "src/n4.rs" = [1, 0], "src/n5.rs" = [1, 0], "src/n6.rs" = [1, 0], "src/n7.rs" = [1, 0], "src/n8.rs" = [1, 0], "src/n9.rs" = [1, 0], "src/n10.rs" = [1, 0] } },
+]
+[rust.beyond.files]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n@0..28@;\n"
+"src/n0.rs" = "use crate::n6::N6;\nuse crate::n7::N7;\nuse crate::n8::N8;\nuse crate::n9::N9;\nuse crate::n10::N10;\npub struct N0;\n"
+"src/n@1..5@.rs" = "use crate::n0::N0;\npub struct N@n@;\n"
+"src/n@6..28@.rs" = "pub struct N@n@;\n"
+
+[rust.within]
+found = [
+  "src/n0.rs unstable interface = 5", "src/n0.rs crossing = 4",
+  "src/n1.rs unstable interface = 0", "src/n1.rs crossing = 0",
+  "src/n2.rs unstable interface = 0", "src/n2.rs crossing = 0",
+  "src/n3.rs unstable interface = 0", "src/n3.rs crossing = 0",
+  "src/n4.rs unstable interface = 0", "src/n4.rs crossing = 0",
+  "src/n5.rs unstable interface = 0", "src/n5.rs crossing = 0",
+  "src/n6.rs unstable interface = 1", "src/n6.rs crossing = 0",
+  "src/n7.rs unstable interface = 1", "src/n7.rs crossing = 0",
+  "src/n8.rs unstable interface = 1", "src/n8.rs crossing = 0",
+  "src/n9.rs unstable interface = 1", "src/n9.rs crossing = 0",
+  "src/n10.rs unstable interface = 0", "src/n10.rs crossing = 0",
+  "src/n11.rs unstable interface = 0", "src/n11.rs crossing = 0",
+  "src/n12.rs unstable interface = 0", "src/n12.rs crossing = 0",
+  "src/n13.rs unstable interface = 0", "src/n13.rs crossing = 0",
+  "src/n14.rs unstable interface = 0", "src/n14.rs crossing = 0",
+  "src/n15.rs unstable interface = 0", "src/n15.rs crossing = 0",
+  "src/n16.rs unstable interface = 0", "src/n16.rs crossing = 0",
+  "src/n17.rs unstable interface = 0", "src/n17.rs crossing = 0",
+  "src/n18.rs unstable interface = 0", "src/n18.rs crossing = 0",
+  "src/n19.rs unstable interface = 0", "src/n19.rs crossing = 0",
+  "src/n20.rs unstable interface = 0", "src/n20.rs crossing = 0",
+  "src/n21.rs unstable interface = 0", "src/n21.rs crossing = 0",
+  "src/n22.rs unstable interface = 0", "src/n22.rs crossing = 0",
+  "src/n23.rs unstable interface = 0", "src/n23.rs crossing = 0",
+  "src/n24.rs unstable interface = 0", "src/n24.rs crossing = 0",
+  "src/n25.rs unstable interface = 0", "src/n25.rs crossing = 0",
+  "src/n26.rs unstable interface = 0", "src/n26.rs crossing = 0",
+  "src/n27.rs unstable interface = 0", "src/n27.rs crossing = 0",
+  "src/n28.rs unstable interface = 0", "src/n28.rs crossing = 0",
+  "src/lib.rs unstable interface = 0", "src/lib.rs crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "src/n0.rs" = [1, 0], "src/n1.rs" = [1, 0], "src/n2.rs" = [1, 0], "src/n3.rs" = [1, 0], "src/n4.rs" = [1, 0], "src/n5.rs" = [1, 0], "src/n6.rs" = [1, 0], "src/n7.rs" = [1, 0], "src/n8.rs" = [1, 0], "src/n9.rs" = [1, 0] } },
+]
+[rust.within.files]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n@0..28@;\n"
+"src/n0.rs" = "use crate::n6::N6;\nuse crate::n7::N7;\nuse crate::n8::N8;\nuse crate::n9::N9;\nuse crate::n10::N10;\npub struct N0;\n"
+"src/n@1..5@.rs" = "use crate::n0::N0;\npub struct N@n@;\n"
+"src/n@6..28@.rs" = "pub struct N@n@;\n"
+
+[go.fault]
+found = [
+  "n0 unstable interface = 12", "n0 crossing = 0",
+  "n1 unstable interface = 0", "n1 crossing = 0",
+  "n2 unstable interface = 0", "n2 crossing = 0",
+  "n3 unstable interface = 0", "n3 crossing = 0",
+  "n4 unstable interface = 0", "n4 crossing = 0",
+  "n5 unstable interface = 0", "n5 crossing = 0",
+  "n6 unstable interface = 0", "n6 crossing = 0",
+  "n7 unstable interface = 0", "n7 crossing = 0",
+  "n8 unstable interface = 0", "n8 crossing = 0",
+  "n9 unstable interface = 0", "n9 crossing = 0",
+  "n10 unstable interface = 0", "n10 crossing = 0",
+  "n11 unstable interface = 0", "n11 crossing = 0",
+  "n12 unstable interface = 0", "n12 crossing = 0",
+  "n13 unstable interface = 0", "n13 crossing = 0",
+  "n14 unstable interface = 0", "n14 crossing = 0",
+  "n15 unstable interface = 0", "n15 crossing = 0",
+  "n16 unstable interface = 0", "n16 crossing = 0",
+  "n17 unstable interface = 0", "n17 crossing = 0",
+  "n18 unstable interface = 0", "n18 crossing = 0",
+  "n19 unstable interface = 0", "n19 crossing = 0",
+  "n20 unstable interface = 0", "n20 crossing = 0",
+  "n21 unstable interface = 0", "n21 crossing = 0",
+  "n22 unstable interface = 0", "n22 crossing = 0",
+  "n23 unstable interface = 0", "n23 crossing = 0",
+  "n24 unstable interface = 0", "n24 crossing = 0",
+  "n25 unstable interface = 0", "n25 crossing = 0",
+  "n26 unstable interface = 0", "n26 crossing = 0",
+  "n27 unstable interface = 0", "n27 crossing = 0",
+  "n28 unstable interface = 0", "n28 crossing = 0",
+  "n29 unstable interface = 0", "n29 crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0/file.go" = [1, 0], "n1/file.go" = [1, 0], "n2/file.go" = [1, 0], "n3/file.go" = [1, 0], "n4/file.go" = [1, 0], "n5/file.go" = [1, 0], "n6/file.go" = [1, 0], "n7/file.go" = [1, 0], "n8/file.go" = [1, 0], "n9/file.go" = [1, 0], "n10/file.go" = [1, 0], "n11/file.go" = [1, 0], "n12/file.go" = [1, 0] } },
+]
+[go.fault.files]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n@1..15@/file.go" = "package n@n@\nimport _ \"example.com/demo/n0\"\ntype N@n@ struct {}\n"
+"n@16..29@/file.go" = "package n@n@\ntype N@n@ struct {}\n"
+
+[go.lookalike]
+found = [
+  "n0 unstable interface = 0", "n0 crossing = 0",
+  "n1 unstable interface = 0", "n1 crossing = 0",
+  "n2 unstable interface = 0", "n2 crossing = 0",
+  "n3 unstable interface = 0", "n3 crossing = 0",
+  "n4 unstable interface = 0", "n4 crossing = 0",
+  "n5 unstable interface = 0", "n5 crossing = 0",
+  "n6 unstable interface = 0", "n6 crossing = 0",
+  "n7 unstable interface = 0", "n7 crossing = 0",
+  "n8 unstable interface = 0", "n8 crossing = 0",
+  "n9 unstable interface = 0", "n9 crossing = 0",
+  "n10 unstable interface = 0", "n10 crossing = 0",
+  "n11 unstable interface = 0", "n11 crossing = 0",
+  "n12 unstable interface = 0", "n12 crossing = 0",
+  "n13 unstable interface = 0", "n13 crossing = 0",
+  "n14 unstable interface = 0", "n14 crossing = 0",
+  "n15 unstable interface = 0", "n15 crossing = 0",
+  "n16 unstable interface = 0", "n16 crossing = 0",
+  "n17 unstable interface = 0", "n17 crossing = 0",
+  "n18 unstable interface = 0", "n18 crossing = 0",
+  "n19 unstable interface = 0", "n19 crossing = 0",
+  "n20 unstable interface = 0", "n20 crossing = 0",
+  "n21 unstable interface = 0", "n21 crossing = 0",
+  "n22 unstable interface = 0", "n22 crossing = 0",
+  "n23 unstable interface = 0", "n23 crossing = 0",
+  "n24 unstable interface = 0", "n24 crossing = 0",
+  "n25 unstable interface = 0", "n25 crossing = 0",
+  "n26 unstable interface = 0", "n26 crossing = 0",
+  "n27 unstable interface = 0", "n27 crossing = 0",
+  "n28 unstable interface = 0", "n28 crossing = 0",
+  "n29 unstable interface = 0", "n29 crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n1/file.go" = [1, 0], "n2/file.go" = [1, 0], "n3/file.go" = [1, 0], "n4/file.go" = [1, 0], "n5/file.go" = [1, 0], "n6/file.go" = [1, 0], "n7/file.go" = [1, 0], "n8/file.go" = [1, 0], "n9/file.go" = [1, 0], "n10/file.go" = [1, 0], "n11/file.go" = [1, 0], "n12/file.go" = [1, 0] } },
+]
+[go.lookalike.files]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n@1..15@/file.go" = "package n@n@\nimport _ \"example.com/demo/n0\"\ntype N@n@ struct {}\n"
+"n@16..29@/file.go" = "package n@n@\ntype N@n@ struct {}\n"
+
+[go.beyond]
+found = [
+  "n0 unstable interface = 5", "n0 crossing = 5",
+  "n1 unstable interface = 0", "n1 crossing = 0",
+  "n2 unstable interface = 0", "n2 crossing = 0",
+  "n3 unstable interface = 0", "n3 crossing = 0",
+  "n4 unstable interface = 0", "n4 crossing = 0",
+  "n5 unstable interface = 0", "n5 crossing = 0",
+  "n6 unstable interface = 1", "n6 crossing = 0",
+  "n7 unstable interface = 1", "n7 crossing = 0",
+  "n8 unstable interface = 1", "n8 crossing = 0",
+  "n9 unstable interface = 1", "n9 crossing = 0",
+  "n10 unstable interface = 1", "n10 crossing = 0",
+  "n11 unstable interface = 0", "n11 crossing = 0",
+  "n12 unstable interface = 0", "n12 crossing = 0",
+  "n13 unstable interface = 0", "n13 crossing = 0",
+  "n14 unstable interface = 0", "n14 crossing = 0",
+  "n15 unstable interface = 0", "n15 crossing = 0",
+  "n16 unstable interface = 0", "n16 crossing = 0",
+  "n17 unstable interface = 0", "n17 crossing = 0",
+  "n18 unstable interface = 0", "n18 crossing = 0",
+  "n19 unstable interface = 0", "n19 crossing = 0",
+  "n20 unstable interface = 0", "n20 crossing = 0",
+  "n21 unstable interface = 0", "n21 crossing = 0",
+  "n22 unstable interface = 0", "n22 crossing = 0",
+  "n23 unstable interface = 0", "n23 crossing = 0",
+  "n24 unstable interface = 0", "n24 crossing = 0",
+  "n25 unstable interface = 0", "n25 crossing = 0",
+  "n26 unstable interface = 0", "n26 crossing = 0",
+  "n27 unstable interface = 0", "n27 crossing = 0",
+  "n28 unstable interface = 0", "n28 crossing = 0",
+  "n29 unstable interface = 0", "n29 crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0/file.go" = [1, 0], "n1/file.go" = [1, 0], "n2/file.go" = [1, 0], "n3/file.go" = [1, 0], "n4/file.go" = [1, 0], "n5/file.go" = [1, 0], "n6/file.go" = [1, 0], "n7/file.go" = [1, 0], "n8/file.go" = [1, 0], "n9/file.go" = [1, 0], "n10/file.go" = [1, 0] } },
+]
+[go.beyond.files]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n6\"\nimport _ \"example.com/demo/n7\"\nimport _ \"example.com/demo/n8\"\nimport _ \"example.com/demo/n9\"\nimport _ \"example.com/demo/n10\"\ntype N0 struct {}\n"
+"n@1..5@/file.go" = "package n@n@\nimport _ \"example.com/demo/n0\"\ntype N@n@ struct {}\n"
+"n@6..29@/file.go" = "package n@n@\ntype N@n@ struct {}\n"
+
+[go.within]
+found = [
+  "n0 unstable interface = 5", "n0 crossing = 4",
+  "n1 unstable interface = 0", "n1 crossing = 0",
+  "n2 unstable interface = 0", "n2 crossing = 0",
+  "n3 unstable interface = 0", "n3 crossing = 0",
+  "n4 unstable interface = 0", "n4 crossing = 0",
+  "n5 unstable interface = 0", "n5 crossing = 0",
+  "n6 unstable interface = 1", "n6 crossing = 0",
+  "n7 unstable interface = 1", "n7 crossing = 0",
+  "n8 unstable interface = 1", "n8 crossing = 0",
+  "n9 unstable interface = 1", "n9 crossing = 0",
+  "n10 unstable interface = 0", "n10 crossing = 0",
+  "n11 unstable interface = 0", "n11 crossing = 0",
+  "n12 unstable interface = 0", "n12 crossing = 0",
+  "n13 unstable interface = 0", "n13 crossing = 0",
+  "n14 unstable interface = 0", "n14 crossing = 0",
+  "n15 unstable interface = 0", "n15 crossing = 0",
+  "n16 unstable interface = 0", "n16 crossing = 0",
+  "n17 unstable interface = 0", "n17 crossing = 0",
+  "n18 unstable interface = 0", "n18 crossing = 0",
+  "n19 unstable interface = 0", "n19 crossing = 0",
+  "n20 unstable interface = 0", "n20 crossing = 0",
+  "n21 unstable interface = 0", "n21 crossing = 0",
+  "n22 unstable interface = 0", "n22 crossing = 0",
+  "n23 unstable interface = 0", "n23 crossing = 0",
+  "n24 unstable interface = 0", "n24 crossing = 0",
+  "n25 unstable interface = 0", "n25 crossing = 0",
+  "n26 unstable interface = 0", "n26 crossing = 0",
+  "n27 unstable interface = 0", "n27 crossing = 0",
+  "n28 unstable interface = 0", "n28 crossing = 0",
+  "n29 unstable interface = 0", "n29 crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0/file.go" = [1, 0], "n1/file.go" = [1, 0], "n2/file.go" = [1, 0], "n3/file.go" = [1, 0], "n4/file.go" = [1, 0], "n5/file.go" = [1, 0], "n6/file.go" = [1, 0], "n7/file.go" = [1, 0], "n8/file.go" = [1, 0], "n9/file.go" = [1, 0] } },
+]
+[go.within.files]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n6\"\nimport _ \"example.com/demo/n7\"\nimport _ \"example.com/demo/n8\"\nimport _ \"example.com/demo/n9\"\nimport _ \"example.com/demo/n10\"\ntype N0 struct {}\n"
+"n@1..5@/file.go" = "package n@n@\nimport _ \"example.com/demo/n0\"\ntype N@n@ struct {}\n"
+"n@6..29@/file.go" = "package n@n@\ntype N@n@ struct {}\n"
+
+[python.fault]
+found = [
+  "n0.py unstable interface = 12", "n0.py crossing = 0",
+  "n1.py unstable interface = 0", "n1.py crossing = 0",
+  "n2.py unstable interface = 0", "n2.py crossing = 0",
+  "n3.py unstable interface = 0", "n3.py crossing = 0",
+  "n4.py unstable interface = 0", "n4.py crossing = 0",
+  "n5.py unstable interface = 0", "n5.py crossing = 0",
+  "n6.py unstable interface = 0", "n6.py crossing = 0",
+  "n7.py unstable interface = 0", "n7.py crossing = 0",
+  "n8.py unstable interface = 0", "n8.py crossing = 0",
+  "n9.py unstable interface = 0", "n9.py crossing = 0",
+  "n10.py unstable interface = 0", "n10.py crossing = 0",
+  "n11.py unstable interface = 0", "n11.py crossing = 0",
+  "n12.py unstable interface = 0", "n12.py crossing = 0",
+  "n13.py unstable interface = 0", "n13.py crossing = 0",
+  "n14.py unstable interface = 0", "n14.py crossing = 0",
+  "n15.py unstable interface = 0", "n15.py crossing = 0",
+  "n16.py unstable interface = 0", "n16.py crossing = 0",
+  "n17.py unstable interface = 0", "n17.py crossing = 0",
+  "n18.py unstable interface = 0", "n18.py crossing = 0",
+  "n19.py unstable interface = 0", "n19.py crossing = 0",
+  "n20.py unstable interface = 0", "n20.py crossing = 0",
+  "n21.py unstable interface = 0", "n21.py crossing = 0",
+  "n22.py unstable interface = 0", "n22.py crossing = 0",
+  "n23.py unstable interface = 0", "n23.py crossing = 0",
+  "n24.py unstable interface = 0", "n24.py crossing = 0",
+  "n25.py unstable interface = 0", "n25.py crossing = 0",
+  "n26.py unstable interface = 0", "n26.py crossing = 0",
+  "n27.py unstable interface = 0", "n27.py crossing = 0",
+  "n28.py unstable interface = 0", "n28.py crossing = 0",
+  "n29.py unstable interface = 0", "n29.py crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.py" = [1, 0], "n1.py" = [1, 0], "n2.py" = [1, 0], "n3.py" = [1, 0], "n4.py" = [1, 0], "n5.py" = [1, 0], "n6.py" = [1, 0], "n7.py" = [1, 0], "n8.py" = [1, 0], "n9.py" = [1, 0], "n10.py" = [1, 0], "n11.py" = [1, 0], "n12.py" = [1, 0] } },
+]
+[python.fault.files]
+"n0.py" = "class N0: pass\n"
+"n@1..15@.py" = "import n0\nclass N@n@: pass\n"
+"n@16..29@.py" = "class N@n@: pass\n"
+
+[python.lookalike]
+found = [
+  "n0.py unstable interface = 0", "n0.py crossing = 0",
+  "n1.py unstable interface = 0", "n1.py crossing = 0",
+  "n2.py unstable interface = 0", "n2.py crossing = 0",
+  "n3.py unstable interface = 0", "n3.py crossing = 0",
+  "n4.py unstable interface = 0", "n4.py crossing = 0",
+  "n5.py unstable interface = 0", "n5.py crossing = 0",
+  "n6.py unstable interface = 0", "n6.py crossing = 0",
+  "n7.py unstable interface = 0", "n7.py crossing = 0",
+  "n8.py unstable interface = 0", "n8.py crossing = 0",
+  "n9.py unstable interface = 0", "n9.py crossing = 0",
+  "n10.py unstable interface = 0", "n10.py crossing = 0",
+  "n11.py unstable interface = 0", "n11.py crossing = 0",
+  "n12.py unstable interface = 0", "n12.py crossing = 0",
+  "n13.py unstable interface = 0", "n13.py crossing = 0",
+  "n14.py unstable interface = 0", "n14.py crossing = 0",
+  "n15.py unstable interface = 0", "n15.py crossing = 0",
+  "n16.py unstable interface = 0", "n16.py crossing = 0",
+  "n17.py unstable interface = 0", "n17.py crossing = 0",
+  "n18.py unstable interface = 0", "n18.py crossing = 0",
+  "n19.py unstable interface = 0", "n19.py crossing = 0",
+  "n20.py unstable interface = 0", "n20.py crossing = 0",
+  "n21.py unstable interface = 0", "n21.py crossing = 0",
+  "n22.py unstable interface = 0", "n22.py crossing = 0",
+  "n23.py unstable interface = 0", "n23.py crossing = 0",
+  "n24.py unstable interface = 0", "n24.py crossing = 0",
+  "n25.py unstable interface = 0", "n25.py crossing = 0",
+  "n26.py unstable interface = 0", "n26.py crossing = 0",
+  "n27.py unstable interface = 0", "n27.py crossing = 0",
+  "n28.py unstable interface = 0", "n28.py crossing = 0",
+  "n29.py unstable interface = 0", "n29.py crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n1.py" = [1, 0], "n2.py" = [1, 0], "n3.py" = [1, 0], "n4.py" = [1, 0], "n5.py" = [1, 0], "n6.py" = [1, 0], "n7.py" = [1, 0], "n8.py" = [1, 0], "n9.py" = [1, 0], "n10.py" = [1, 0], "n11.py" = [1, 0], "n12.py" = [1, 0] } },
+]
+[python.lookalike.files]
+"n0.py" = "class N0: pass\n"
+"n@1..15@.py" = "import n0\nclass N@n@: pass\n"
+"n@16..29@.py" = "class N@n@: pass\n"
+
+[python.beyond]
+found = [
+  "n0.py unstable interface = 5", "n0.py crossing = 5",
+  "n1.py unstable interface = 0", "n1.py crossing = 0",
+  "n2.py unstable interface = 0", "n2.py crossing = 0",
+  "n3.py unstable interface = 0", "n3.py crossing = 0",
+  "n4.py unstable interface = 0", "n4.py crossing = 0",
+  "n5.py unstable interface = 0", "n5.py crossing = 0",
+  "n6.py unstable interface = 1", "n6.py crossing = 0",
+  "n7.py unstable interface = 1", "n7.py crossing = 0",
+  "n8.py unstable interface = 1", "n8.py crossing = 0",
+  "n9.py unstable interface = 1", "n9.py crossing = 0",
+  "n10.py unstable interface = 1", "n10.py crossing = 0",
+  "n11.py unstable interface = 0", "n11.py crossing = 0",
+  "n12.py unstable interface = 0", "n12.py crossing = 0",
+  "n13.py unstable interface = 0", "n13.py crossing = 0",
+  "n14.py unstable interface = 0", "n14.py crossing = 0",
+  "n15.py unstable interface = 0", "n15.py crossing = 0",
+  "n16.py unstable interface = 0", "n16.py crossing = 0",
+  "n17.py unstable interface = 0", "n17.py crossing = 0",
+  "n18.py unstable interface = 0", "n18.py crossing = 0",
+  "n19.py unstable interface = 0", "n19.py crossing = 0",
+  "n20.py unstable interface = 0", "n20.py crossing = 0",
+  "n21.py unstable interface = 0", "n21.py crossing = 0",
+  "n22.py unstable interface = 0", "n22.py crossing = 0",
+  "n23.py unstable interface = 0", "n23.py crossing = 0",
+  "n24.py unstable interface = 0", "n24.py crossing = 0",
+  "n25.py unstable interface = 0", "n25.py crossing = 0",
+  "n26.py unstable interface = 0", "n26.py crossing = 0",
+  "n27.py unstable interface = 0", "n27.py crossing = 0",
+  "n28.py unstable interface = 0", "n28.py crossing = 0",
+  "n29.py unstable interface = 0", "n29.py crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.py" = [1, 0], "n1.py" = [1, 0], "n2.py" = [1, 0], "n3.py" = [1, 0], "n4.py" = [1, 0], "n5.py" = [1, 0], "n6.py" = [1, 0], "n7.py" = [1, 0], "n8.py" = [1, 0], "n9.py" = [1, 0], "n10.py" = [1, 0] } },
+]
+[python.beyond.files]
+"n0.py" = "import n6\nimport n7\nimport n8\nimport n9\nimport n10\nclass N0: pass\n"
+"n@1..5@.py" = "import n0\nclass N@n@: pass\n"
+"n@6..29@.py" = "class N@n@: pass\n"
+
+[python.within]
+found = [
+  "n0.py unstable interface = 5", "n0.py crossing = 4",
+  "n1.py unstable interface = 0", "n1.py crossing = 0",
+  "n2.py unstable interface = 0", "n2.py crossing = 0",
+  "n3.py unstable interface = 0", "n3.py crossing = 0",
+  "n4.py unstable interface = 0", "n4.py crossing = 0",
+  "n5.py unstable interface = 0", "n5.py crossing = 0",
+  "n6.py unstable interface = 1", "n6.py crossing = 0",
+  "n7.py unstable interface = 1", "n7.py crossing = 0",
+  "n8.py unstable interface = 1", "n8.py crossing = 0",
+  "n9.py unstable interface = 1", "n9.py crossing = 0",
+  "n10.py unstable interface = 0", "n10.py crossing = 0",
+  "n11.py unstable interface = 0", "n11.py crossing = 0",
+  "n12.py unstable interface = 0", "n12.py crossing = 0",
+  "n13.py unstable interface = 0", "n13.py crossing = 0",
+  "n14.py unstable interface = 0", "n14.py crossing = 0",
+  "n15.py unstable interface = 0", "n15.py crossing = 0",
+  "n16.py unstable interface = 0", "n16.py crossing = 0",
+  "n17.py unstable interface = 0", "n17.py crossing = 0",
+  "n18.py unstable interface = 0", "n18.py crossing = 0",
+  "n19.py unstable interface = 0", "n19.py crossing = 0",
+  "n20.py unstable interface = 0", "n20.py crossing = 0",
+  "n21.py unstable interface = 0", "n21.py crossing = 0",
+  "n22.py unstable interface = 0", "n22.py crossing = 0",
+  "n23.py unstable interface = 0", "n23.py crossing = 0",
+  "n24.py unstable interface = 0", "n24.py crossing = 0",
+  "n25.py unstable interface = 0", "n25.py crossing = 0",
+  "n26.py unstable interface = 0", "n26.py crossing = 0",
+  "n27.py unstable interface = 0", "n27.py crossing = 0",
+  "n28.py unstable interface = 0", "n28.py crossing = 0",
+  "n29.py unstable interface = 0", "n29.py crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.py" = [1, 0], "n1.py" = [1, 0], "n2.py" = [1, 0], "n3.py" = [1, 0], "n4.py" = [1, 0], "n5.py" = [1, 0], "n6.py" = [1, 0], "n7.py" = [1, 0], "n8.py" = [1, 0], "n9.py" = [1, 0] } },
+]
+[python.within.files]
+"n0.py" = "import n6\nimport n7\nimport n8\nimport n9\nimport n10\nclass N0: pass\n"
+"n@1..5@.py" = "import n0\nclass N@n@: pass\n"
+"n@6..29@.py" = "class N@n@: pass\n"
+
+[typescript.fault]
+found = [
+  "n0.ts unstable interface = 12", "n0.ts crossing = 0",
+  "n1.ts unstable interface = 0", "n1.ts crossing = 0",
+  "n2.ts unstable interface = 0", "n2.ts crossing = 0",
+  "n3.ts unstable interface = 0", "n3.ts crossing = 0",
+  "n4.ts unstable interface = 0", "n4.ts crossing = 0",
+  "n5.ts unstable interface = 0", "n5.ts crossing = 0",
+  "n6.ts unstable interface = 0", "n6.ts crossing = 0",
+  "n7.ts unstable interface = 0", "n7.ts crossing = 0",
+  "n8.ts unstable interface = 0", "n8.ts crossing = 0",
+  "n9.ts unstable interface = 0", "n9.ts crossing = 0",
+  "n10.ts unstable interface = 0", "n10.ts crossing = 0",
+  "n11.ts unstable interface = 0", "n11.ts crossing = 0",
+  "n12.ts unstable interface = 0", "n12.ts crossing = 0",
+  "n13.ts unstable interface = 0", "n13.ts crossing = 0",
+  "n14.ts unstable interface = 0", "n14.ts crossing = 0",
+  "n15.ts unstable interface = 0", "n15.ts crossing = 0",
+  "n16.ts unstable interface = 0", "n16.ts crossing = 0",
+  "n17.ts unstable interface = 0", "n17.ts crossing = 0",
+  "n18.ts unstable interface = 0", "n18.ts crossing = 0",
+  "n19.ts unstable interface = 0", "n19.ts crossing = 0",
+  "n20.ts unstable interface = 0", "n20.ts crossing = 0",
+  "n21.ts unstable interface = 0", "n21.ts crossing = 0",
+  "n22.ts unstable interface = 0", "n22.ts crossing = 0",
+  "n23.ts unstable interface = 0", "n23.ts crossing = 0",
+  "n24.ts unstable interface = 0", "n24.ts crossing = 0",
+  "n25.ts unstable interface = 0", "n25.ts crossing = 0",
+  "n26.ts unstable interface = 0", "n26.ts crossing = 0",
+  "n27.ts unstable interface = 0", "n27.ts crossing = 0",
+  "n28.ts unstable interface = 0", "n28.ts crossing = 0",
+  "n29.ts unstable interface = 0", "n29.ts crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.ts" = [1, 0], "n1.ts" = [1, 0], "n2.ts" = [1, 0], "n3.ts" = [1, 0], "n4.ts" = [1, 0], "n5.ts" = [1, 0], "n6.ts" = [1, 0], "n7.ts" = [1, 0], "n8.ts" = [1, 0], "n9.ts" = [1, 0], "n10.ts" = [1, 0], "n11.ts" = [1, 0], "n12.ts" = [1, 0] } },
+]
+[typescript.fault.files]
+"n0.ts" = "export class N0 {}\n"
+"n@1..15@.ts" = "import './n0';\nexport class N@n@ {}\n"
+"n@16..29@.ts" = "export class N@n@ {}\n"
+
+[typescript.lookalike]
+found = [
+  "n0.ts unstable interface = 0", "n0.ts crossing = 0",
+  "n1.ts unstable interface = 0", "n1.ts crossing = 0",
+  "n2.ts unstable interface = 0", "n2.ts crossing = 0",
+  "n3.ts unstable interface = 0", "n3.ts crossing = 0",
+  "n4.ts unstable interface = 0", "n4.ts crossing = 0",
+  "n5.ts unstable interface = 0", "n5.ts crossing = 0",
+  "n6.ts unstable interface = 0", "n6.ts crossing = 0",
+  "n7.ts unstable interface = 0", "n7.ts crossing = 0",
+  "n8.ts unstable interface = 0", "n8.ts crossing = 0",
+  "n9.ts unstable interface = 0", "n9.ts crossing = 0",
+  "n10.ts unstable interface = 0", "n10.ts crossing = 0",
+  "n11.ts unstable interface = 0", "n11.ts crossing = 0",
+  "n12.ts unstable interface = 0", "n12.ts crossing = 0",
+  "n13.ts unstable interface = 0", "n13.ts crossing = 0",
+  "n14.ts unstable interface = 0", "n14.ts crossing = 0",
+  "n15.ts unstable interface = 0", "n15.ts crossing = 0",
+  "n16.ts unstable interface = 0", "n16.ts crossing = 0",
+  "n17.ts unstable interface = 0", "n17.ts crossing = 0",
+  "n18.ts unstable interface = 0", "n18.ts crossing = 0",
+  "n19.ts unstable interface = 0", "n19.ts crossing = 0",
+  "n20.ts unstable interface = 0", "n20.ts crossing = 0",
+  "n21.ts unstable interface = 0", "n21.ts crossing = 0",
+  "n22.ts unstable interface = 0", "n22.ts crossing = 0",
+  "n23.ts unstable interface = 0", "n23.ts crossing = 0",
+  "n24.ts unstable interface = 0", "n24.ts crossing = 0",
+  "n25.ts unstable interface = 0", "n25.ts crossing = 0",
+  "n26.ts unstable interface = 0", "n26.ts crossing = 0",
+  "n27.ts unstable interface = 0", "n27.ts crossing = 0",
+  "n28.ts unstable interface = 0", "n28.ts crossing = 0",
+  "n29.ts unstable interface = 0", "n29.ts crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n1.ts" = [1, 0], "n2.ts" = [1, 0], "n3.ts" = [1, 0], "n4.ts" = [1, 0], "n5.ts" = [1, 0], "n6.ts" = [1, 0], "n7.ts" = [1, 0], "n8.ts" = [1, 0], "n9.ts" = [1, 0], "n10.ts" = [1, 0], "n11.ts" = [1, 0], "n12.ts" = [1, 0] } },
+]
+[typescript.lookalike.files]
+"n0.ts" = "export class N0 {}\n"
+"n@1..15@.ts" = "import './n0';\nexport class N@n@ {}\n"
+"n@16..29@.ts" = "export class N@n@ {}\n"
+
+[typescript.beyond]
+found = [
+  "n0.ts unstable interface = 5", "n0.ts crossing = 5",
+  "n1.ts unstable interface = 0", "n1.ts crossing = 0",
+  "n2.ts unstable interface = 0", "n2.ts crossing = 0",
+  "n3.ts unstable interface = 0", "n3.ts crossing = 0",
+  "n4.ts unstable interface = 0", "n4.ts crossing = 0",
+  "n5.ts unstable interface = 0", "n5.ts crossing = 0",
+  "n6.ts unstable interface = 1", "n6.ts crossing = 0",
+  "n7.ts unstable interface = 1", "n7.ts crossing = 0",
+  "n8.ts unstable interface = 1", "n8.ts crossing = 0",
+  "n9.ts unstable interface = 1", "n9.ts crossing = 0",
+  "n10.ts unstable interface = 1", "n10.ts crossing = 0",
+  "n11.ts unstable interface = 0", "n11.ts crossing = 0",
+  "n12.ts unstable interface = 0", "n12.ts crossing = 0",
+  "n13.ts unstable interface = 0", "n13.ts crossing = 0",
+  "n14.ts unstable interface = 0", "n14.ts crossing = 0",
+  "n15.ts unstable interface = 0", "n15.ts crossing = 0",
+  "n16.ts unstable interface = 0", "n16.ts crossing = 0",
+  "n17.ts unstable interface = 0", "n17.ts crossing = 0",
+  "n18.ts unstable interface = 0", "n18.ts crossing = 0",
+  "n19.ts unstable interface = 0", "n19.ts crossing = 0",
+  "n20.ts unstable interface = 0", "n20.ts crossing = 0",
+  "n21.ts unstable interface = 0", "n21.ts crossing = 0",
+  "n22.ts unstable interface = 0", "n22.ts crossing = 0",
+  "n23.ts unstable interface = 0", "n23.ts crossing = 0",
+  "n24.ts unstable interface = 0", "n24.ts crossing = 0",
+  "n25.ts unstable interface = 0", "n25.ts crossing = 0",
+  "n26.ts unstable interface = 0", "n26.ts crossing = 0",
+  "n27.ts unstable interface = 0", "n27.ts crossing = 0",
+  "n28.ts unstable interface = 0", "n28.ts crossing = 0",
+  "n29.ts unstable interface = 0", "n29.ts crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.ts" = [1, 0], "n1.ts" = [1, 0], "n2.ts" = [1, 0], "n3.ts" = [1, 0], "n4.ts" = [1, 0], "n5.ts" = [1, 0], "n6.ts" = [1, 0], "n7.ts" = [1, 0], "n8.ts" = [1, 0], "n9.ts" = [1, 0], "n10.ts" = [1, 0] } },
+]
+[typescript.beyond.files]
+"n0.ts" = "import './n6';\nimport './n7';\nimport './n8';\nimport './n9';\nimport './n10';\nexport class N0 {}\n"
+"n@1..5@.ts" = "import './n0';\nexport class N@n@ {}\n"
+"n@6..29@.ts" = "export class N@n@ {}\n"
+
+[typescript.within]
+found = [
+  "n0.ts unstable interface = 5", "n0.ts crossing = 4",
+  "n1.ts unstable interface = 0", "n1.ts crossing = 0",
+  "n2.ts unstable interface = 0", "n2.ts crossing = 0",
+  "n3.ts unstable interface = 0", "n3.ts crossing = 0",
+  "n4.ts unstable interface = 0", "n4.ts crossing = 0",
+  "n5.ts unstable interface = 0", "n5.ts crossing = 0",
+  "n6.ts unstable interface = 1", "n6.ts crossing = 0",
+  "n7.ts unstable interface = 1", "n7.ts crossing = 0",
+  "n8.ts unstable interface = 1", "n8.ts crossing = 0",
+  "n9.ts unstable interface = 1", "n9.ts crossing = 0",
+  "n10.ts unstable interface = 0", "n10.ts crossing = 0",
+  "n11.ts unstable interface = 0", "n11.ts crossing = 0",
+  "n12.ts unstable interface = 0", "n12.ts crossing = 0",
+  "n13.ts unstable interface = 0", "n13.ts crossing = 0",
+  "n14.ts unstable interface = 0", "n14.ts crossing = 0",
+  "n15.ts unstable interface = 0", "n15.ts crossing = 0",
+  "n16.ts unstable interface = 0", "n16.ts crossing = 0",
+  "n17.ts unstable interface = 0", "n17.ts crossing = 0",
+  "n18.ts unstable interface = 0", "n18.ts crossing = 0",
+  "n19.ts unstable interface = 0", "n19.ts crossing = 0",
+  "n20.ts unstable interface = 0", "n20.ts crossing = 0",
+  "n21.ts unstable interface = 0", "n21.ts crossing = 0",
+  "n22.ts unstable interface = 0", "n22.ts crossing = 0",
+  "n23.ts unstable interface = 0", "n23.ts crossing = 0",
+  "n24.ts unstable interface = 0", "n24.ts crossing = 0",
+  "n25.ts unstable interface = 0", "n25.ts crossing = 0",
+  "n26.ts unstable interface = 0", "n26.ts crossing = 0",
+  "n27.ts unstable interface = 0", "n27.ts crossing = 0",
+  "n28.ts unstable interface = 0", "n28.ts crossing = 0",
+  "n29.ts unstable interface = 0", "n29.ts crossing = 0",
+]
+past = [
+  { times = 47, files = { "notes.txt" = [1, 0] } },
+  { times = 3, files = { "n0.ts" = [1, 0], "n1.ts" = [1, 0], "n2.ts" = [1, 0], "n3.ts" = [1, 0], "n4.ts" = [1, 0], "n5.ts" = [1, 0], "n6.ts" = [1, 0], "n7.ts" = [1, 0], "n8.ts" = [1, 0], "n9.ts" = [1, 0] } },
+]
+[typescript.within.files]
+"n0.ts" = "import './n6';\nimport './n7';\nimport './n8';\nimport './n9';\nimport './n10';\nexport class N0 {}\n"
+"n@1..5@.ts" = "import './n0';\nexport class N@n@ {}\n"
+"n@6..29@.ts" = "export class N@n@ {}\n"

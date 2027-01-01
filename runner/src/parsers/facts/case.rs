@@ -18,6 +18,7 @@ use crate::engine::{ByteSource, CommitFacts, CommitKind, History, Limits, ReadPl
 use crate::exit::HarnessError;
 use crate::formats::{project_settings, read_side};
 use crate::git::Commit;
+use crate::measures::architecture;
 use crate::measures::run::run_units;
 use crate::measures::{Crossing, Judged, PastRuns, Row, Runs, StepWay, Unit, ViewParts};
 use crate::mutants::{Mutant, MutantReport, ReportScope};
@@ -114,7 +115,16 @@ impl Case {
         };
         let set = Arc::new(self.sources(beside.disk));
         let bytes = Memory(self);
-        let work = || Work::new(CASE_STEPS, None, row.facts);
+        // A summary needs the same original readings as the scheduled profile.
+        let mut rows = vec![row];
+        let mut units = vec![unit];
+        if row.id == architecture::ROW {
+            architecture::add_sources(&mut rows, &mut units)?;
+        }
+        let needs = rows
+            .iter()
+            .fold(row.facts, |all, source| all.with(source.facts));
+        let work = || Work::new(CASE_STEPS, None, needs);
         let formats = read_side(&set, SideSet::HEAD, &bytes, &work(), 1);
         let base_formats = [read_side(&set, SideSet::base(0), &bytes, &work(), 1)];
         let settings = vec![
@@ -122,8 +132,8 @@ impl Case {
             project_settings(&base_formats[0], &set, SideSet::base(0)),
         ];
         let plan = ReadPlan {
-            units: &[unit],
-            needs: row.facts,
+            units: &units,
+            needs,
             settings,
         };
         let reading = read(&set, &bytes, plan, &limits)?;
@@ -146,7 +156,13 @@ impl Case {
             past: Ok(self.past()),
         };
         let evidence: Vec<Evidence> = beside.evidence.into_iter().cloned().collect();
+        let catalog = if row.id.0 == "iso-25010-cover" {
+            self.project_catalog()
+        } else {
+            Err(Reason::UndeclaredFact)
+        };
         let parts = ViewParts {
+            catalog: catalog.as_ref().map_err(|why| *why),
             reading: &reading,
             bytes: &bytes,
             history: Ok(&history),
@@ -169,8 +185,22 @@ impl Case {
             task: Err(Reason::NoTaskText),
             fixtures: beside.fixtures,
         };
-        let judged = run_units(&[unit], &parts, &[row], &limits)?;
+        let judged = run_units(&units, &parts, &rows, &limits)?;
         judged.into_iter().next().ok_or(Reason::NotReported)
+    }
+
+    // Match the checkout: validate the head, apply the merge base.
+    fn project_catalog(&self) -> Result<crate::measures::Catalog, Reason> {
+        use crate::config::measures::{MeasureSettings, parse};
+        let catalog = crate::measures::Catalog::load().map_err(|_fault| Reason::UnknownForm)?;
+        let file = "harness/measures.toml";
+        let settings = |text: Option<&String>| {
+            parse(text.map_or("", String::as_str), Path::new(file), &catalog)
+                .map_err(|_fault| Reason::UnknownForm)
+        };
+        settings(self.files.get(file))?;
+        let rows = settings(self.base.as_ref().and_then(|b| b.get(file)))?;
+        Ok(catalog.of_project(&MeasureSettings { rows }, &[]))
     }
 
     /// The first name of a file, on any side, that does not stay in the folder of the case.
@@ -299,8 +329,11 @@ impl Case {
 
     /// The commits of 12 months, newest first.
     fn year(&self) -> History {
-        let mut commits = case_commit::facts(&self.own, OWN);
-        commits.extend(case_commit::facts(&self.past, 0));
+        // A path first seen before the merge base is not added again by the change.
+        let mut seen = BTreeSet::new();
+        let past = case_commit::facts(&self.past, 0, &mut seen);
+        let mut commits = case_commit::facts(&self.own, OWN, &mut seen);
+        commits.extend(past);
         History {
             commits,
             reaches_back_to: 0,

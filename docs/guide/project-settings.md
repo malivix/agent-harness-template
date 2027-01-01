@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.13.0"           # another version gives one warning
+# runner_version = "0.14.0"           # another version gives one warning
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 
@@ -176,6 +176,41 @@ Measures of size and shape, such as `function-length`, are only counted: they st
 ["function-length"]
 limit = { kind = "percentile", bad = "above", at = 95, least = 80, over = 50, grown = true }
 ```
+
+## Compare libraries that do the same job
+
+Run `harness verify measures` to group external imports by language and
+purpose. If one library accounted for at least 80% of a job's imports in each merge
+base, a new library for that job raises a review question. A first
+choice, a local module or a new name for an existing import does not.
+The runner counts import sites, so calling the same client many times
+does not give it more weight. Type-only imports do not count.
+
+The built-in list covers HTTP, JSON, time, logging, errors, tests and
+settings. Libraries in one group may be useful together. The question
+is a reason to check the choice, never a reason to stop the change.
+
+After installing a runner that understands this setting, you can add
+an external package in `harness/declared.toml`.
+
+```toml
+[[library]]
+language = "python"
+package = "another_client"
+job = "http"
+```
+
+Use `rust`, `python`, `typescript` or `go`. Give the imported crate or
+top-level Python module, the npm package including its scope, or the
+full Go import path. Each additional package needs a unique entry in
+its language. It counts from the next change once every merge base
+shares that entry. It cannot replace a built-in mapping.
+
+In `profile.json`, `library_choices` shows counts and the effective
+number of choices for each job now and at each merge base. A single
+library gives 1. Two equally common libraries give 2. A rare second
+library gives a number closer to 1. No imports means no value. An
+unresolved import or an uncertain link leaves the comparison open.
 
 ## Check for unfinished changes
 

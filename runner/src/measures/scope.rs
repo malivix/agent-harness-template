@@ -12,6 +12,9 @@ pub enum Scope {
     Users,
     /// All files.
     Project,
+    /// Project declarations and settings as a whole. A finding can predate
+    /// the change, but its evidence does not require the project source files.
+    Declared,
     /// The items that a program was asked to look at. The adapter answers for the base as well,
     /// and the engine makes the coverage of both sides from its answer.
     Evidence,

@@ -10,6 +10,8 @@ mod loaded_import;
 mod name_uses;
 mod outside_import;
 mod unresolved_import;
+mod written;
+pub(crate) use written::Written;
 
 pub use call_links::CallLinks;
 pub use calls::call_links;

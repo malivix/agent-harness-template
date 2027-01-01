@@ -1,0 +1,187 @@
+# A fifth level versus a field of that type. Only growth beyond the rank is marked.
+
+[python.fault]
+found = ["a.py:1 C0 DIT = 0", "a.py:1 C0 NOC = 1", "a.py:2 C1 DIT = 1", "a.py:2 C1 NOC = 1", "a.py:3 C2 DIT = 2", "a.py:3 C2 NOC = 1", "a.py:4 C3 DIT = 3", "a.py:4 C3 NOC = 1", "a.py:5 C4 DIT = 4", "a.py:5 C4 NOC = 1", "a.py:6 C5 DIT = 5", "a.py:6 C5 NOC = 0", "a.py:7 C6 DIT = 0", "a.py:7 C6 NOC = 0", "a.py:8 C7 DIT = 0", "a.py:8 C7 NOC = 0", "a.py:9 C8 DIT = 0", "a.py:9 C8 NOC = 0", "a.py:10 C9 DIT = 0", "a.py:10 C9 NOC = 0", "a.py:11 C10 DIT = 0", "a.py:11 C10 NOC = 0", "a.py:12 C11 DIT = 0", "a.py:12 C11 NOC = 0", "a.py:13 C12 DIT = 0", "a.py:13 C12 NOC = 0", "a.py:14 C13 DIT = 0", "a.py:14 C13 NOC = 0", "a.py:15 C14 DIT = 0", "a.py:15 C14 NOC = 0", "a.py:16 C15 DIT = 0", "a.py:16 C15 NOC = 0", "a.py:17 C16 DIT = 0", "a.py:17 C16 NOC = 0", "a.py:18 C17 DIT = 0", "a.py:18 C17 NOC = 0", "a.py:19 C18 DIT = 0", "a.py:19 C18 NOC = 0", "a.py:20 C19 DIT = 0", "a.py:20 C19 NOC = 0", "a.py:21 C20 DIT = 0", "a.py:21 C20 NOC = 0", "a.py:22 C21 DIT = 0", "a.py:22 C21 NOC = 0", "a.py:23 C22 DIT = 0", "a.py:23 C22 NOC = 0", "a.py:24 C23 DIT = 0", "a.py:24 C23 NOC = 0", "a.py:25 C24 DIT = 0", "a.py:25 C24 NOC = 0", "a.py:26 C25 DIT = 0", "a.py:26 C25 NOC = 0", "a.py:27 C26 DIT = 0", "a.py:27 C26 NOC = 0", "a.py:28 C27 DIT = 0", "a.py:28 C27 NOC = 0", "a.py:29 C28 DIT = 0", "a.py:29 C28 NOC = 0", "a.py:30 C29 DIT = 0", "a.py:30 C29 NOC = 0"]
+[python.fault.files]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2(C1): pass
+class C3(C2): pass
+class C4(C3): pass
+class C5(C4): pass
+class C@6..29@: pass
+'''
+[python.fault.base]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2(C1): pass
+class C3(C2): pass
+class C4(C3): pass
+class C5: pass
+class C@6..29@: pass
+'''
+
+[python.lookalike]
+found = ["a.py:1 C0 DIT = 0", "a.py:1 C0 NOC = 1", "a.py:2 C1 DIT = 1", "a.py:2 C1 NOC = 1", "a.py:3 C2 DIT = 2", "a.py:3 C2 NOC = 1", "a.py:4 C3 DIT = 3", "a.py:4 C3 NOC = 1", "a.py:5 C4 DIT = 4", "a.py:5 C4 NOC = 0", "a.py:6 C5 DIT = 0", "a.py:6 C5 NOC = 0", "a.py:7 C6 DIT = 0", "a.py:7 C6 NOC = 0", "a.py:8 C7 DIT = 0", "a.py:8 C7 NOC = 0", "a.py:9 C8 DIT = 0", "a.py:9 C8 NOC = 0", "a.py:10 C9 DIT = 0", "a.py:10 C9 NOC = 0", "a.py:11 C10 DIT = 0", "a.py:11 C10 NOC = 0", "a.py:12 C11 DIT = 0", "a.py:12 C11 NOC = 0", "a.py:13 C12 DIT = 0", "a.py:13 C12 NOC = 0", "a.py:14 C13 DIT = 0", "a.py:14 C13 NOC = 0", "a.py:15 C14 DIT = 0", "a.py:15 C14 NOC = 0", "a.py:16 C15 DIT = 0", "a.py:16 C15 NOC = 0", "a.py:17 C16 DIT = 0", "a.py:17 C16 NOC = 0", "a.py:18 C17 DIT = 0", "a.py:18 C17 NOC = 0", "a.py:19 C18 DIT = 0", "a.py:19 C18 NOC = 0", "a.py:20 C19 DIT = 0", "a.py:20 C19 NOC = 0", "a.py:21 C20 DIT = 0", "a.py:21 C20 NOC = 0", "a.py:22 C21 DIT = 0", "a.py:22 C21 NOC = 0", "a.py:23 C22 DIT = 0", "a.py:23 C22 NOC = 0", "a.py:24 C23 DIT = 0", "a.py:24 C23 NOC = 0", "a.py:25 C24 DIT = 0", "a.py:25 C24 NOC = 0", "a.py:26 C25 DIT = 0", "a.py:26 C25 NOC = 0", "a.py:27 C26 DIT = 0", "a.py:27 C26 NOC = 0", "a.py:28 C27 DIT = 0", "a.py:28 C27 NOC = 0", "a.py:29 C28 DIT = 0", "a.py:29 C28 NOC = 0", "a.py:30 C29 DIT = 0", "a.py:30 C29 NOC = 0"]
+[python.lookalike.files]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2(C1): pass
+class C3(C2): pass
+class C4(C3): pass
+class C5: obj:C4
+class C@6..29@: pass
+'''
+[python.lookalike.base]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2(C1): pass
+class C3(C2): pass
+class C4(C3): pass
+class C5: pass
+class C@6..29@: pass
+'''
+
+[python.beyond]
+found = ["a.py:1 C0 DIT = 0", "a.py:1 C0 NOC = 1", "a.py:2 C1 DIT = 1", "a.py:2 C1 NOC = 0", "a.py:3 C2 DIT = 0", "a.py:3 C2 NOC = 0", "a.py:4 C3 DIT = 0", "a.py:4 C3 NOC = 0", "a.py:5 C4 DIT = 0", "a.py:5 C4 NOC = 0", "a.py:6 C5 DIT = 0", "a.py:6 C5 NOC = 0", "a.py:7 C6 DIT = 0", "a.py:7 C6 NOC = 0", "a.py:8 C7 DIT = 0", "a.py:8 C7 NOC = 0", "a.py:9 C8 DIT = 0", "a.py:9 C8 NOC = 0", "a.py:10 C9 DIT = 0", "a.py:10 C9 NOC = 0", "a.py:11 C10 DIT = 0", "a.py:11 C10 NOC = 0", "a.py:12 C11 DIT = 0", "a.py:12 C11 NOC = 0", "a.py:13 C12 DIT = 0", "a.py:13 C12 NOC = 0", "a.py:14 C13 DIT = 0", "a.py:14 C13 NOC = 0", "a.py:15 C14 DIT = 0", "a.py:15 C14 NOC = 0", "a.py:16 C15 DIT = 0", "a.py:16 C15 NOC = 0", "a.py:17 C16 DIT = 0", "a.py:17 C16 NOC = 0", "a.py:18 C17 DIT = 0", "a.py:18 C17 NOC = 0", "a.py:19 C18 DIT = 0", "a.py:19 C18 NOC = 0", "a.py:20 C19 DIT = 0", "a.py:20 C19 NOC = 0", "a.py:21 C20 DIT = 0", "a.py:21 C20 NOC = 0", "a.py:22 C21 DIT = 0", "a.py:22 C21 NOC = 0", "a.py:23 C22 DIT = 0", "a.py:23 C22 NOC = 0", "a.py:24 C23 DIT = 0", "a.py:24 C23 NOC = 0", "a.py:25 C24 DIT = 0", "a.py:25 C24 NOC = 0", "a.py:26 C25 DIT = 0", "a.py:26 C25 NOC = 0", "a.py:27 C26 DIT = 0", "a.py:27 C26 NOC = 0", "a.py:28 C27 DIT = 0", "a.py:28 C27 NOC = 0", "a.py:29 C28 DIT = 0", "a.py:29 C28 NOC = 0", "a.py:30 C29 DIT = 0", "a.py:30 C29 NOC = 0"]
+[python.beyond.files]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2: pass
+class C3: pass
+class C4: pass
+class C5: pass
+class C@6..29@: pass
+'''
+[python.beyond.base]
+"a.py" = '''
+class C0: pass
+class C1: pass
+class C2: pass
+class C3: pass
+class C4: pass
+class C5: pass
+class C@6..29@: pass
+'''
+
+[python.within]
+found = ["a.py:1 C0 DIT = 0", "a.py:1 C0 NOC = 1", "a.py:2 C1 DIT = 1", "a.py:2 C1 NOC = 0", "a.py:3 C2 DIT = 0", "a.py:3 C2 NOC = 0", "a.py:4 C3 DIT = 0", "a.py:4 C3 NOC = 0", "a.py:5 C4 DIT = 0", "a.py:5 C4 NOC = 0", "a.py:6 C5 DIT = 0", "a.py:6 C5 NOC = 0", "a.py:7 C6 DIT = 0", "a.py:7 C6 NOC = 0", "a.py:8 C7 DIT = 0", "a.py:8 C7 NOC = 0", "a.py:9 C8 DIT = 0", "a.py:9 C8 NOC = 0", "a.py:10 C9 DIT = 0", "a.py:10 C9 NOC = 0", "a.py:11 C10 DIT = 0", "a.py:11 C10 NOC = 0", "a.py:12 C11 DIT = 0", "a.py:12 C11 NOC = 0", "a.py:13 C12 DIT = 0", "a.py:13 C12 NOC = 0", "a.py:14 C13 DIT = 0", "a.py:14 C13 NOC = 0", "a.py:15 C14 DIT = 0", "a.py:15 C14 NOC = 0", "a.py:16 C15 DIT = 0", "a.py:16 C15 NOC = 0", "a.py:17 C16 DIT = 0", "a.py:17 C16 NOC = 0", "a.py:18 C17 DIT = 0", "a.py:18 C17 NOC = 0", "a.py:19 C18 DIT = 0", "a.py:19 C18 NOC = 0", "a.py:20 C19 DIT = 0", "a.py:20 C19 NOC = 0", "a.py:21 C20 DIT = 0", "a.py:21 C20 NOC = 0", "a.py:22 C21 DIT = 0", "a.py:22 C21 NOC = 0", "a.py:23 C22 DIT = 0", "a.py:23 C22 NOC = 0", "a.py:24 C23 DIT = 0", "a.py:24 C23 NOC = 0", "a.py:25 C24 DIT = 0", "a.py:25 C24 NOC = 0", "a.py:26 C25 DIT = 0", "a.py:26 C25 NOC = 0", "a.py:27 C26 DIT = 0", "a.py:27 C26 NOC = 0", "a.py:28 C27 DIT = 0", "a.py:28 C27 NOC = 0", "a.py:29 C28 DIT = 0", "a.py:29 C28 NOC = 0", "a.py:30 C29 DIT = 0", "a.py:30 C29 NOC = 0"]
+[python.within.files]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2: pass
+class C3: pass
+class C4: pass
+class C5: pass
+class C@6..29@: pass
+# unchanged
+'''
+[python.within.base]
+"a.py" = '''
+class C0: pass
+class C1(C0): pass
+class C2: pass
+class C3: pass
+class C4: pass
+class C5: pass
+class C@6..29@: pass
+'''
+
+[typescript.fault]
+found = ["a.ts:1 C0 DIT = 0", "a.ts:1 C0 NOC = 1", "a.ts:2 C1 DIT = 1", "a.ts:2 C1 NOC = 1", "a.ts:3 C2 DIT = 2", "a.ts:3 C2 NOC = 1", "a.ts:4 C3 DIT = 3", "a.ts:4 C3 NOC = 1", "a.ts:5 C4 DIT = 4", "a.ts:5 C4 NOC = 1", "a.ts:6 C5 DIT = 5", "a.ts:6 C5 NOC = 0", "a.ts:7 C6 DIT = 0", "a.ts:7 C6 NOC = 0", "a.ts:8 C7 DIT = 0", "a.ts:8 C7 NOC = 0", "a.ts:9 C8 DIT = 0", "a.ts:9 C8 NOC = 0", "a.ts:10 C9 DIT = 0", "a.ts:10 C9 NOC = 0", "a.ts:11 C10 DIT = 0", "a.ts:11 C10 NOC = 0", "a.ts:12 C11 DIT = 0", "a.ts:12 C11 NOC = 0", "a.ts:13 C12 DIT = 0", "a.ts:13 C12 NOC = 0", "a.ts:14 C13 DIT = 0", "a.ts:14 C13 NOC = 0", "a.ts:15 C14 DIT = 0", "a.ts:15 C14 NOC = 0", "a.ts:16 C15 DIT = 0", "a.ts:16 C15 NOC = 0", "a.ts:17 C16 DIT = 0", "a.ts:17 C16 NOC = 0", "a.ts:18 C17 DIT = 0", "a.ts:18 C17 NOC = 0", "a.ts:19 C18 DIT = 0", "a.ts:19 C18 NOC = 0", "a.ts:20 C19 DIT = 0", "a.ts:20 C19 NOC = 0", "a.ts:21 C20 DIT = 0", "a.ts:21 C20 NOC = 0", "a.ts:22 C21 DIT = 0", "a.ts:22 C21 NOC = 0", "a.ts:23 C22 DIT = 0", "a.ts:23 C22 NOC = 0", "a.ts:24 C23 DIT = 0", "a.ts:24 C23 NOC = 0", "a.ts:25 C24 DIT = 0", "a.ts:25 C24 NOC = 0", "a.ts:26 C25 DIT = 0", "a.ts:26 C25 NOC = 0", "a.ts:27 C26 DIT = 0", "a.ts:27 C26 NOC = 0", "a.ts:28 C27 DIT = 0", "a.ts:28 C27 NOC = 0", "a.ts:29 C28 DIT = 0", "a.ts:29 C28 NOC = 0", "a.ts:30 C29 DIT = 0", "a.ts:30 C29 NOC = 0"]
+[typescript.fault.files]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 extends C1 {}
+class C3 extends C2 {}
+class C4 extends C3 {}
+class C5 extends C4 {}
+class C@6..29@ {}
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 extends C1 {}
+class C3 extends C2 {}
+class C4 extends C3 {}
+class C5 {}
+class C@6..29@ {}
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 C0 DIT = 0", "a.ts:1 C0 NOC = 1", "a.ts:2 C1 DIT = 1", "a.ts:2 C1 NOC = 1", "a.ts:3 C2 DIT = 2", "a.ts:3 C2 NOC = 1", "a.ts:4 C3 DIT = 3", "a.ts:4 C3 NOC = 1", "a.ts:5 C4 DIT = 4", "a.ts:5 C4 NOC = 0", "a.ts:6 C5 DIT = 0", "a.ts:6 C5 NOC = 0", "a.ts:7 C6 DIT = 0", "a.ts:7 C6 NOC = 0", "a.ts:8 C7 DIT = 0", "a.ts:8 C7 NOC = 0", "a.ts:9 C8 DIT = 0", "a.ts:9 C8 NOC = 0", "a.ts:10 C9 DIT = 0", "a.ts:10 C9 NOC = 0", "a.ts:11 C10 DIT = 0", "a.ts:11 C10 NOC = 0", "a.ts:12 C11 DIT = 0", "a.ts:12 C11 NOC = 0", "a.ts:13 C12 DIT = 0", "a.ts:13 C12 NOC = 0", "a.ts:14 C13 DIT = 0", "a.ts:14 C13 NOC = 0", "a.ts:15 C14 DIT = 0", "a.ts:15 C14 NOC = 0", "a.ts:16 C15 DIT = 0", "a.ts:16 C15 NOC = 0", "a.ts:17 C16 DIT = 0", "a.ts:17 C16 NOC = 0", "a.ts:18 C17 DIT = 0", "a.ts:18 C17 NOC = 0", "a.ts:19 C18 DIT = 0", "a.ts:19 C18 NOC = 0", "a.ts:20 C19 DIT = 0", "a.ts:20 C19 NOC = 0", "a.ts:21 C20 DIT = 0", "a.ts:21 C20 NOC = 0", "a.ts:22 C21 DIT = 0", "a.ts:22 C21 NOC = 0", "a.ts:23 C22 DIT = 0", "a.ts:23 C22 NOC = 0", "a.ts:24 C23 DIT = 0", "a.ts:24 C23 NOC = 0", "a.ts:25 C24 DIT = 0", "a.ts:25 C24 NOC = 0", "a.ts:26 C25 DIT = 0", "a.ts:26 C25 NOC = 0", "a.ts:27 C26 DIT = 0", "a.ts:27 C26 NOC = 0", "a.ts:28 C27 DIT = 0", "a.ts:28 C27 NOC = 0", "a.ts:29 C28 DIT = 0", "a.ts:29 C28 NOC = 0", "a.ts:30 C29 DIT = 0", "a.ts:30 C29 NOC = 0"]
+[typescript.lookalike.files]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 extends C1 {}
+class C3 extends C2 {}
+class C4 extends C3 {}
+class C5 { obj: C4; }
+class C@6..29@ {}
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 extends C1 {}
+class C3 extends C2 {}
+class C4 extends C3 {}
+class C5 {}
+class C@6..29@ {}
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 C0 DIT = 0", "a.ts:1 C0 NOC = 1", "a.ts:2 C1 DIT = 1", "a.ts:2 C1 NOC = 0", "a.ts:3 C2 DIT = 0", "a.ts:3 C2 NOC = 0", "a.ts:4 C3 DIT = 0", "a.ts:4 C3 NOC = 0", "a.ts:5 C4 DIT = 0", "a.ts:5 C4 NOC = 0", "a.ts:6 C5 DIT = 0", "a.ts:6 C5 NOC = 0", "a.ts:7 C6 DIT = 0", "a.ts:7 C6 NOC = 0", "a.ts:8 C7 DIT = 0", "a.ts:8 C7 NOC = 0", "a.ts:9 C8 DIT = 0", "a.ts:9 C8 NOC = 0", "a.ts:10 C9 DIT = 0", "a.ts:10 C9 NOC = 0", "a.ts:11 C10 DIT = 0", "a.ts:11 C10 NOC = 0", "a.ts:12 C11 DIT = 0", "a.ts:12 C11 NOC = 0", "a.ts:13 C12 DIT = 0", "a.ts:13 C12 NOC = 0", "a.ts:14 C13 DIT = 0", "a.ts:14 C13 NOC = 0", "a.ts:15 C14 DIT = 0", "a.ts:15 C14 NOC = 0", "a.ts:16 C15 DIT = 0", "a.ts:16 C15 NOC = 0", "a.ts:17 C16 DIT = 0", "a.ts:17 C16 NOC = 0", "a.ts:18 C17 DIT = 0", "a.ts:18 C17 NOC = 0", "a.ts:19 C18 DIT = 0", "a.ts:19 C18 NOC = 0", "a.ts:20 C19 DIT = 0", "a.ts:20 C19 NOC = 0", "a.ts:21 C20 DIT = 0", "a.ts:21 C20 NOC = 0", "a.ts:22 C21 DIT = 0", "a.ts:22 C21 NOC = 0", "a.ts:23 C22 DIT = 0", "a.ts:23 C22 NOC = 0", "a.ts:24 C23 DIT = 0", "a.ts:24 C23 NOC = 0", "a.ts:25 C24 DIT = 0", "a.ts:25 C24 NOC = 0", "a.ts:26 C25 DIT = 0", "a.ts:26 C25 NOC = 0", "a.ts:27 C26 DIT = 0", "a.ts:27 C26 NOC = 0", "a.ts:28 C27 DIT = 0", "a.ts:28 C27 NOC = 0", "a.ts:29 C28 DIT = 0", "a.ts:29 C28 NOC = 0", "a.ts:30 C29 DIT = 0", "a.ts:30 C29 NOC = 0"]
+[typescript.beyond.files]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 {}
+class C3 {}
+class C4 {}
+class C5 {}
+class C@6..29@ {}
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class C0 {}
+class C1 {}
+class C2 {}
+class C3 {}
+class C4 {}
+class C5 {}
+class C@6..29@ {}
+'''
+
+[typescript.within]
+found = ["a.ts:1 C0 DIT = 0", "a.ts:1 C0 NOC = 1", "a.ts:2 C1 DIT = 1", "a.ts:2 C1 NOC = 0", "a.ts:3 C2 DIT = 0", "a.ts:3 C2 NOC = 0", "a.ts:4 C3 DIT = 0", "a.ts:4 C3 NOC = 0", "a.ts:5 C4 DIT = 0", "a.ts:5 C4 NOC = 0", "a.ts:6 C5 DIT = 0", "a.ts:6 C5 NOC = 0", "a.ts:7 C6 DIT = 0", "a.ts:7 C6 NOC = 0", "a.ts:8 C7 DIT = 0", "a.ts:8 C7 NOC = 0", "a.ts:9 C8 DIT = 0", "a.ts:9 C8 NOC = 0", "a.ts:10 C9 DIT = 0", "a.ts:10 C9 NOC = 0", "a.ts:11 C10 DIT = 0", "a.ts:11 C10 NOC = 0", "a.ts:12 C11 DIT = 0", "a.ts:12 C11 NOC = 0", "a.ts:13 C12 DIT = 0", "a.ts:13 C12 NOC = 0", "a.ts:14 C13 DIT = 0", "a.ts:14 C13 NOC = 0", "a.ts:15 C14 DIT = 0", "a.ts:15 C14 NOC = 0", "a.ts:16 C15 DIT = 0", "a.ts:16 C15 NOC = 0", "a.ts:17 C16 DIT = 0", "a.ts:17 C16 NOC = 0", "a.ts:18 C17 DIT = 0", "a.ts:18 C17 NOC = 0", "a.ts:19 C18 DIT = 0", "a.ts:19 C18 NOC = 0", "a.ts:20 C19 DIT = 0", "a.ts:20 C19 NOC = 0", "a.ts:21 C20 DIT = 0", "a.ts:21 C20 NOC = 0", "a.ts:22 C21 DIT = 0", "a.ts:22 C21 NOC = 0", "a.ts:23 C22 DIT = 0", "a.ts:23 C22 NOC = 0", "a.ts:24 C23 DIT = 0", "a.ts:24 C23 NOC = 0", "a.ts:25 C24 DIT = 0", "a.ts:25 C24 NOC = 0", "a.ts:26 C25 DIT = 0", "a.ts:26 C25 NOC = 0", "a.ts:27 C26 DIT = 0", "a.ts:27 C26 NOC = 0", "a.ts:28 C27 DIT = 0", "a.ts:28 C27 NOC = 0", "a.ts:29 C28 DIT = 0", "a.ts:29 C28 NOC = 0", "a.ts:30 C29 DIT = 0", "a.ts:30 C29 NOC = 0"]
+[typescript.within.files]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 {}
+class C3 {}
+class C4 {}
+class C5 {}
+class C@6..29@ {}
+// unchanged
+'''
+[typescript.within.base]
+"a.ts" = '''
+class C0 {}
+class C1 extends C0 {}
+class C2 {}
+class C3 {}
+class C4 {}
+class C5 {}
+class C@6..29@ {}
+'''

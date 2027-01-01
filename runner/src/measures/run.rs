@@ -5,6 +5,8 @@
 
 mod coverage;
 
+use super::architecture;
+
 use std::collections::BTreeMap;
 use std::num::NonZero;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -85,7 +87,10 @@ pub(crate) fn run_units(
         .map(|report| (report.row, report))
         .collect();
     let scopes = Scopes::new(parts, limits);
-    let judged = rows.iter().map(|row| {
+    let mut overview = reports
+        .contains_key(&architecture::ROW)
+        .then(architecture::Overview::default);
+    let judged = rows.iter().enumerate().map(|(index, row)| {
         // Nobody asked for the joins of a planned row, so its coverage would start them.
         let is_planned = |unit: &&dyn Unit| unit.name() == row.unit && !unit.builds(row.id);
         let (report, coverage) = if units.iter().any(is_planned) {
@@ -96,14 +101,25 @@ pub(crate) fn run_units(
             let covered = scopes.of(row, &report);
             (report, covered)
         };
-        Ok(judged(
+        let mut tally = architecture::Tally::default();
+        let track = overview.is_some() && architecture::includes(row.id);
+        let result = judged(
             row,
             report,
             &coverage,
             &parts.reading.sources.change,
-        ))
+            track.then_some(&mut tally),
+        );
+        if let Some(all) = &mut overview {
+            all.keep(index, &result, &tally);
+        }
+        Ok(result)
     });
-    judged.collect()
+    let mut results = judged.collect::<Result<Vec<_>, Reason>>()?;
+    if let Some(all) = overview {
+        all.finish(&mut results);
+    }
+    Ok(results)
 }
 
 /// Runs one unit for its due rows.
@@ -184,8 +200,68 @@ fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
     criterion
 }
 
-fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change) -> Judged {
-    let mut outcome = judge_items(row, report.answers, report.item_gaps, coverage);
+// A type can report two independent quantities at the same place.
+fn quantity(row: super::MeasureId, name: &str) -> &str {
+    if matches!(row.0, "mpc-dac" | "dit-noc") {
+        name.rsplit_once(' ').map_or(name, |(_, kind)| kind)
+    } else {
+        name
+    }
+}
+
+fn compare_value(
+    row: &Row,
+    report: &RowReport,
+    finding: &Finding,
+    newness: &Newness,
+    open: &[crate::engine::answer::Gap],
+) -> Crossing {
+    let limit = &row.text.limit;
+    if limit.kind == super::LimitKind::New
+        && let Some(&count) = report.newly_missing.get(&finding.place)
+    {
+        return if matches!(newness, Newness::New | Newness::Old) {
+            limit.edge(crate::engine::answer::Value::count(count))
+        } else {
+            Crossing::NotComparable
+        };
+    }
+    if let Some(&result) = report.declared_results.get(&finding.place) {
+        return if finding.sides.head.bound == crate::engine::answer::Bound::Exact {
+            result
+        } else {
+            Crossing::NotComparable
+        };
+    }
+    if let Some(&minimum) = report.minimums.get(&finding.place) {
+        return with_minimum(row, minimum).crossing(&finding.sides, &report.population);
+    }
+    let population = finding
+        .place
+        .name
+        .as_deref()
+        .and_then(|name| report.by_name.get(quantity(row.id, name)))
+        .unwrap_or(&report.population);
+    let upper = &report.upper_population;
+    if !upper.is_empty() && (!open.is_empty() || upper.len() != population.len()) {
+        return Crossing::NotComparable;
+    }
+    compare_populations(limit, finding, population, upper)
+}
+
+fn judged(
+    row: &Row,
+    mut report: RowReport,
+    coverage: &Coverage,
+    change: &Change,
+    tally: Option<&mut architecture::Tally>,
+) -> Judged {
+    let mut outcome = judge_items(
+        row,
+        std::mem::take(&mut report.answers),
+        std::mem::take(&mut report.item_gaps),
+        coverage,
+    );
     if (!report.notes.is_empty() || !report.newly_missing.is_empty())
         && let Outcome::Found { rows, open, .. } = &mut outcome
     {
@@ -214,32 +290,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
             let limit = &row.text.limit;
             let crossing = |(finding, newness): &(Finding, Newness)| match row.text.claim {
                 _ if report.informational.contains(&finding.place) => Crossing::NoMark,
-                Claim::Value => {
-                    if limit.kind == super::LimitKind::New
-                        && let Some(&count) = report.newly_missing.get(&finding.place)
-                    {
-                        return if matches!(newness, Newness::New | Newness::Old) {
-                            limit.edge(crate::engine::answer::Value::count(count))
-                        } else {
-                            Crossing::NotComparable
-                        };
-                    }
-                    if let Some(&minimum) = report.minimums.get(&finding.place) {
-                        return with_minimum(row, minimum)
-                            .crossing(&finding.sides, &report.population);
-                    }
-                    let result = limit.crossing(&finding.sides, &report.population);
-                    let upper = &report.upper_population;
-                    if upper.is_empty()
-                        || (open.is_empty()
-                            && upper.len() == report.population.len()
-                            && limit.crossing(&finding.sides, upper) == result)
-                    {
-                        result
-                    } else {
-                        Crossing::NotComparable
-                    }
-                }
+                Claim::Value => compare_value(row, &report, finding, newness, open),
                 Claim::Presence | Claim::Absence => match newness {
                     Newness::NotAsked if !can_be_of(change, finding) => Crossing::NotComparable,
                     Newness::NotAsked | Newness::New | Newness::Old | Newness::NotKnown(_) => {
@@ -247,7 +298,7 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
                     }
                 },
             };
-            found.iter().map(crossing).collect()
+            architecture::collect(found.iter().map(crossing), tally)
         }
         Outcome::Clear { .. }
         | Outcome::Unchanged { .. }
@@ -264,7 +315,23 @@ fn judged(row: &Row, mut report: RowReport, coverage: &Coverage, change: &Change
         declared_breaks: report.declared_breaks,
         covered_by_default: report.covered_by_default,
         startup: report.startup,
+        library_choices: report.library_choices,
         test_runs: report.test_runs,
+    }
+}
+
+/// When the ranks have bounds, both must lead to the same decision.
+fn compare_populations(
+    limit: &super::Limit,
+    finding: &Finding,
+    population: &[f64],
+    upper: &[f64],
+) -> Crossing {
+    let result = limit.crossing(&finding.sides, population);
+    if upper.is_empty() || limit.crossing(&finding.sides, upper) == result {
+        result
+    } else {
+        Crossing::NotComparable
     }
 }
 

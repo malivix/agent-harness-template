@@ -1,0 +1,15 @@
+# A planned check cannot cover a gap. A change cannot excuse its own gap.
+[any.fault]
+found = ["Safety = 1"]
+[any.fault.files]
+"harness/declared.toml" = ""
+
+[any.lookalike]
+found = []
+[any.lookalike.base]
+"harness/declared.toml" = """
+[[allow]]
+row = 'iso-25010-cover'
+place = 'Safety'
+reason = 'Offline text conversion'
+"""

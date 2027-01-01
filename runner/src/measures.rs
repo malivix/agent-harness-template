@@ -4,6 +4,7 @@
 //! its place in [`UNITS`] and its name are there. Nothing outside of the unit changes.
 
 mod answers;
+pub(crate) mod architecture;
 mod catalog;
 mod changed;
 mod comment;
@@ -25,6 +26,7 @@ pub mod run;
 mod run_when;
 mod runs;
 mod scope;
+mod trends;
 mod unit;
 mod unit_entry;
 mod unit_name;
@@ -55,6 +57,7 @@ mod flow_site;
 mod formal;
 mod fuzz;
 mod graph;
+pub(crate) use graph::valid_libraries;
 mod handlers;
 pub(crate) mod history;
 mod intervals;
@@ -99,7 +102,7 @@ pub use catalog::Catalog;
 pub(crate) use changed::is_changed;
 pub use counted::Counted;
 pub use crossing::Crossing;
-pub use judged::{Judged, TestRuns};
+pub use judged::{Judged, LibraryChoice, LibraryCounts, TestRuns};
 pub use level::Level;
 pub use limit::Limit;
 pub use limit_kind::LimitKind;

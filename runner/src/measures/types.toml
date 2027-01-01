@@ -7,7 +7,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "base"]
 trust = "approximate: only uses through self, this or the receiver; getters hide uses"
@@ -23,10 +23,10 @@ limit_test = "30 made types with known values: one just beyond the limit and gro
 name = "LCOM* of Henderson-Sellers"
 area = "Cohesion and object orientation"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
 limit = { kind = "fixed", over = 1 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types"]
 trust = "approximate, as lcom1; value above 1 as unused field is exact only for private fields"
@@ -45,7 +45,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "new", over = 1 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "links", "items", "base"]
 trust = "heuristic: items without a visible link (trait use, callbacks) look split"
@@ -60,10 +60,10 @@ proof = "smoke"
 name = "TCC and LCC"
 area = "Cohesion and object orientation"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
 limit = { kind = "fixed", under = 0.5 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "links"]
 trust = "approximate, as lcom1; undefined for fewer than 2 visible methods"
@@ -79,12 +79,12 @@ limit_test = "one case just beyond the limit and one just inside it"
 name = "Relational cohesion H"
 area = "Cohesion and object orientation"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
 limit = { kind = "fixed", under = 1.5, over = 4 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "links"]
+facts = ["types", "links", "imports"]
 trust = "approximate: links by name inside one package, which are seldom doubtful"
 computes = "Count the distinct links between types of a package, H = (R+1)/N; N = 0 undefined; O(E)."
 threshold = "1.5 to 4.0 (tool advice)"
@@ -101,9 +101,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "imports", "base"]
+facts = ["types", "imports", "links", "base"]
 trust = "approximate: a base class outside the project is depth unknown and is printed so; Rust and Go have no class inheritance"
 computes = "Resolve written base names by import, longest path to a root, count direct subclasses; O(V+E)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
@@ -122,7 +122,7 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "items", "links", "runs"]
+facts = ["types", "items", "links", "imports", "runs"]
 trust = "heuristic: without types client links are missed, and Python has no real visibility"
 computes = "Count hidden, inherited, overridden members and client links over the class graph; a factor with a zero divisor is undefined; O(members + E)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: quoted ranges (for example MHF 8 to 25 %) come from single sources)"
@@ -141,8 +141,8 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "items", "tree", "links", "base", "runs"]
-trust = "heuristic: six fixed weightings of doubtful counts; four of the six formulas are not in the row and need the paper first"
+facts = ["types", "items", "tree", "links", "imports", "base", "runs"]
+trust = "heuristic: published weights applied to written types and visible inheritance. Unwritten connections can change the estimates."
 computes = "Design properties per version divided by those of the base version, then the published weights; a zero in the base gives unknown; O(members + E)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "doubtful links; no merge base"
@@ -159,9 +159,9 @@ looks_at = "both"
 scope = "users"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "tree", "links", "base"]
+facts = ["types", "tree", "links", "imports", "items", "base"]
 trust = "heuristic: foreign field use needs types, by name only a part is found; limits come from Java; known false alarm: a mapper that copies a transfer object"
 computes = "God class = ATFD > 5 and WMC very high and TCC < 1/3; envy = foreign fields used > few and own share < 1/3 and few owners; report only when newly true; O(uses)."
 threshold = "newly true, as a question for the reviewer"
@@ -178,9 +178,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "tree", "base"]
+facts = ["types", "tree", "links", "imports", "base"]
 trust = "approximate: only when the parent is in the project; Rust and Go have traits and embedding, where the rule is a guess"
 computes = "For each override whose body is empty or only throws, look up the parent method and require a real body; new against base; O(methods)."
 threshold = "0 new"
@@ -236,7 +236,7 @@ level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "types", "base"]
+facts = ["links", "types", "imports", "base"]
 trust = "heuristic for MPC (receiver type unknown), approximate for DAC (written field types)"
 computes = "Count call sites whose callee is outside the type, and fields whose written type is another project type; O(nodes)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
@@ -250,33 +250,34 @@ limit_test = "30 made types with known values: one just beyond the limit and gro
 name = "Impossible states that a type allows"
 area = "Language and type safety"
 claim = "absence"
-looks_at = "head"
+looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "literals", "links", "base"]
+facts = ["types", "tree", "items", "imports", "links", "base", "change"]
 trust = "heuristic: one computed field at a construction makes the type unknown"
 computes = "log2 of the product of the field domains minus log2 of the distinct tuples in all constructions; O(literals)."
 threshold = "new type with 2 or more bits unused: one question"
 unknown_when = "doubtful links"
-fault = "A new type with is_loading, error and data options, built in 3 of 8 mixes."
+fault = "A new type with is_loading, error and data options, built in 2 of 8 mixes."
 lookalike = "An options type for settings that is read from a file: unknown."
 proof = "smoke"
+limit_test = "Two of eight combinations leave two unused bits. Three leave less than two."
 
 [forgotten-sibling-field]
-name = "Forgotten sibling of a new field or variant **(variant)**"
+name = "Forgotten sibling of a new field or variant"
 area = "Exhaustiveness: is every path clear?"
 claim = "absence"
 looks_at = "both"
 scope = "project"
 level = "weak"
 limit = { kind = "each" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "links", "base", "change"]
-trust = "heuristic: a field is joined to its type by name when the receiver has no written type"
+facts = ["types", "links", "imports", "items", "tree", "base", "change", "declared"]
+trust = "heuristic: checks direct access through the receiver, typed parameters and qualified variants. An unknown receiver can hide an access."
 computes = "For a new field x of T: functions that use >= 0.8 of at least 3 old fields and not x; index (type, field) to functions; O(uses of T)."
 threshold = "each place needs x or a reason"
 unknown_when = "doubtful links; no merge base"

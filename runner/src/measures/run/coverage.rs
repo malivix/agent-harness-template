@@ -117,7 +117,9 @@ impl<'a> Scopes<'a> {
         match row.text.scope {
             // What a unit wants to read and cannot read, it names itself. A file that appeared
             // during the run is the one thing that it does not see.
-            Scope::Run => SideCoverage::of_run(self.parts.reading.gaps.list.clone()),
+            Scope::Run | Scope::Declared => {
+                SideCoverage::of_run(self.parts.reading.gaps.list.clone())
+            }
             // `of` has answered for the items of an adapter.
             Scope::Evidence | Scope::Change | Scope::Users | Scope::Project => {
                 self.files(row, report, side, project)
@@ -145,7 +147,9 @@ impl<'a> Scopes<'a> {
                 gaps.push(Gap::whole(reason));
                 BitSet::default()
             }),
-            Scope::Change | Scope::Project | Scope::Evidence | Scope::Run => BitSet::default(),
+            Scope::Change | Scope::Project | Scope::Evidence | Scope::Run | Scope::Declared => {
+                BitSet::default()
+            }
         };
         let mut expected = BitSet::default();
         for (id, file) in set.numbered() {

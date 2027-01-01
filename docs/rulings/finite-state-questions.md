@@ -1,0 +1,1 @@
+**Proposed.** Ask about unused combinations only for a new record with finite fields and observed constructions. Count an option by presence. Leave computed values and omissions open. Keep the question off the default path.

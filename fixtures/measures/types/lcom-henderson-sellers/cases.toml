@@ -1,0 +1,217 @@
+# Two methods read one of two fields. A public field can have outside readers. Ten of eleven versus all eleven gives 12/11 versus 1.
+
+[rust.fault]
+found = ["src/lib.rs:1 C = 1.5"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { 0 }
+}
+'''
+
+[rust.lookalike]
+found = ["src/lib.rs:1 C = 1.5"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, pub Outside: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 }
+    pub fn m1(&self) -> i32 { 0 }
+}
+pub fn read(c: C) -> i32 { c.Outside }
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 C = 1.091"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32, x2: i32, x3: i32, x4: i32, x5: i32, x6: i32, x7: i32, x8: i32, x9: i32, x10: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 + self.x1 + self.x2 + self.x3 + self.x4 + self.x5 + self.x6 + self.x7 + self.x8 + self.x9 }
+    pub fn m1(&self) -> i32 { 0 }
+}
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 C = 1"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct C { x0: i32, x1: i32, x2: i32, x3: i32, x4: i32, x5: i32, x6: i32, x7: i32, x8: i32, x9: i32, x10: i32 }
+impl C {
+    pub fn m0(&self) -> i32 { self.x0 + self.x1 + self.x2 + self.x3 + self.x4 + self.x5 + self.x6 + self.x7 + self.x8 + self.x9 }
+    pub fn m1(&self) -> i32 { self.x10 }
+}
+'''
+
+[python.fault]
+found = ["a.py:1 C = 1.5"]
+[python.fault.files]
+"a.py" = '''
+class C:
+    x0=0
+    _last=0
+    def m0(self): return self.x0
+    def m1(self): return 0
+'''
+
+[python.lookalike]
+found = ["a.py:1 C = 1.5"]
+[python.lookalike.files]
+"a.py" = '''
+class C:
+    x0=0
+    Outside=0
+    def m0(self): return self.x0
+    def m1(self): return 0
+def read(c): return c.Outside
+'''
+
+[python.beyond]
+found = ["a.py:1 C = 1.091"]
+[python.beyond.files]
+"a.py" = '''
+class C:
+    x0=0
+    x1=0
+    x2=0
+    x3=0
+    x4=0
+    x5=0
+    x6=0
+    x7=0
+    x8=0
+    x9=0
+    _last=0
+    def m0(self): return self.x0 + self.x1 + self.x2 + self.x3 + self.x4 + self.x5 + self.x6 + self.x7 + self.x8 + self.x9
+    def m1(self): return 0
+'''
+
+[python.within]
+found = ["a.py:1 C = 1"]
+[python.within.files]
+"a.py" = '''
+class C:
+    x0=0
+    x1=0
+    x2=0
+    x3=0
+    x4=0
+    x5=0
+    x6=0
+    x7=0
+    x8=0
+    x9=0
+    _last=0
+    def m0(self): return self.x0 + self.x1 + self.x2 + self.x3 + self.x4 + self.x5 + self.x6 + self.x7 + self.x8 + self.x9
+    def m1(self): return self._last
+'''
+
+[go.fault]
+found = ["a.go:2 C = 1.5"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return 0 }
+'''
+
+[go.lookalike]
+found = ["a.go:2 C = 1.5"]
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; Outside int }
+func (c C) M0() int { return c.x0 }
+func (c C) M1() int { return 0 }
+func Read(c C) int { return c.Outside }
+'''
+
+[go.beyond]
+found = ["a.go:2 C = 1.091"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int; x2 int; x3 int; x4 int; x5 int; x6 int; x7 int; x8 int; x9 int; x10 int }
+func (c C) M0() int { return c.x0 + c.x1 + c.x2 + c.x3 + c.x4 + c.x5 + c.x6 + c.x7 + c.x8 + c.x9 }
+func (c C) M1() int { return 0 }
+'''
+
+[go.within]
+found = ["a.go:2 C = 1"]
+[go.within.files]
+"a.go" = '''
+package demo
+type C struct { x0 int; x1 int; x2 int; x3 int; x4 int; x5 int; x6 int; x7 int; x8 int; x9 int; x10 int }
+func (c C) M0() int { return c.x0 + c.x1 + c.x2 + c.x3 + c.x4 + c.x5 + c.x6 + c.x7 + c.x8 + c.x9 }
+func (c C) M1() int { return c.x10 }
+'''
+
+[typescript.fault]
+found = ["a.ts:1 C = 1.5"]
+[typescript.fault.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    m0() { return this.x0; }
+    m1() { return 0; }
+}
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 C = 1.5"]
+[typescript.lookalike.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    Outside=0;
+    m0() { return this.x0; }
+    m1() { return 0; }
+}
+function read(c:C) { return c.Outside; }
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 C = 1.091"]
+[typescript.beyond.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    private x2=0;
+    private x3=0;
+    private x4=0;
+    private x5=0;
+    private x6=0;
+    private x7=0;
+    private x8=0;
+    private x9=0;
+    private x10=0;
+    m0() { return this.x0 + this.x1 + this.x2 + this.x3 + this.x4 + this.x5 + this.x6 + this.x7 + this.x8 + this.x9; }
+    m1() { return 0; }
+}
+'''
+
+[typescript.within]
+found = ["a.ts:1 C = 1"]
+[typescript.within.files]
+"a.ts" = '''
+export class C {
+    private x0=0;
+    private x1=0;
+    private x2=0;
+    private x3=0;
+    private x4=0;
+    private x5=0;
+    private x6=0;
+    private x7=0;
+    private x8=0;
+    private x9=0;
+    private x10=0;
+    m0() { return this.x0 + this.x1 + this.x2 + this.x3 + this.x4 + this.x5 + this.x6 + this.x7 + this.x8 + this.x9; }
+    m1() { return this.x10; }
+}
+'''

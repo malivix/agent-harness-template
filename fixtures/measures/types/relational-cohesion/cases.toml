@@ -1,0 +1,263 @@
+# Twelve unrelated types, one type, and ten versus eleven links among eight types.
+
+[rust.fault]
+found = ["src = 0.08333"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct T0 {  }
+pub struct T1 {  }
+pub struct T2 {  }
+pub struct T3 {  }
+pub struct T4 {  }
+pub struct T5 {  }
+pub struct T6 {  }
+pub struct T7 {  }
+pub struct T8 {  }
+pub struct T9 {  }
+pub struct T10 {  }
+pub struct T11 {  }
+'''
+
+[rust.lookalike]
+found = ["src = 1"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct T0 {  }
+'''
+
+[rust.beyond]
+found = ["src = 1.375"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2, x2: T3, x3: T4, x4: T5, x5: T6, x6: T7 }
+pub struct T1 { x0: T2, x1: T3, x2: T4 }
+pub struct T2 {  }
+pub struct T3 {  }
+pub struct T4 {  }
+pub struct T5 {  }
+pub struct T6 {  }
+pub struct T7 {  }
+'''
+
+[rust.within]
+found = ["src = 1.5"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2, x2: T3, x3: T4, x4: T5, x5: T6, x6: T7 }
+pub struct T1 { x0: T2, x1: T3, x2: T4, x3: T5 }
+pub struct T2 {  }
+pub struct T3 {  }
+pub struct T4 {  }
+pub struct T5 {  }
+pub struct T6 {  }
+pub struct T7 {  }
+'''
+
+[python.fault]
+found = [". = 0.08333"]
+[python.fault.files]
+"a.py" = '''
+class T0:
+    pass
+class T1:
+    pass
+class T2:
+    pass
+class T3:
+    pass
+class T4:
+    pass
+class T5:
+    pass
+class T6:
+    pass
+class T7:
+    pass
+class T8:
+    pass
+class T9:
+    pass
+class T10:
+    pass
+class T11:
+    pass
+'''
+
+[python.lookalike]
+found = [". = 1"]
+[python.lookalike.files]
+"a.py" = '''
+class T0:
+    pass
+'''
+
+[python.beyond]
+found = [". = 1.375"]
+[python.beyond.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+    x2: T3
+    x3: T4
+    x4: T5
+    x5: T6
+    x6: T7
+class T1:
+    x0: T2
+    x1: T3
+    x2: T4
+class T2:
+    pass
+class T3:
+    pass
+class T4:
+    pass
+class T5:
+    pass
+class T6:
+    pass
+class T7:
+    pass
+'''
+
+[python.within]
+found = [". = 1.5"]
+[python.within.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+    x2: T3
+    x3: T4
+    x4: T5
+    x5: T6
+    x6: T7
+class T1:
+    x0: T2
+    x1: T3
+    x2: T4
+    x3: T5
+class T2:
+    pass
+class T3:
+    pass
+class T4:
+    pass
+class T5:
+    pass
+class T6:
+    pass
+class T7:
+    pass
+'''
+
+[go.fault]
+found = [". = 0.08333"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type T0 struct {  }
+type T1 struct {  }
+type T2 struct {  }
+type T3 struct {  }
+type T4 struct {  }
+type T5 struct {  }
+type T6 struct {  }
+type T7 struct {  }
+type T8 struct {  }
+type T9 struct {  }
+type T10 struct {  }
+type T11 struct {  }
+'''
+
+[go.lookalike]
+found = [". = 1"]
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type T0 struct {  }
+'''
+
+[go.beyond]
+found = [". = 1.375"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2; x2 T3; x3 T4; x4 T5; x5 T6; x6 T7 }
+type T1 struct { x0 T2; x1 T3; x2 T4 }
+type T2 struct {  }
+type T3 struct {  }
+type T4 struct {  }
+type T5 struct {  }
+type T6 struct {  }
+type T7 struct {  }
+'''
+
+[go.within]
+found = [". = 1.5"]
+[go.within.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2; x2 T3; x3 T4; x4 T5; x5 T6; x6 T7 }
+type T1 struct { x0 T2; x1 T3; x2 T4; x3 T5 }
+type T2 struct {  }
+type T3 struct {  }
+type T4 struct {  }
+type T5 struct {  }
+type T6 struct {  }
+type T7 struct {  }
+'''
+
+[typescript.fault]
+found = [". = 0.08333"]
+[typescript.fault.files]
+"a.ts" = '''
+class T0 {  }
+class T1 {  }
+class T2 {  }
+class T3 {  }
+class T4 {  }
+class T5 {  }
+class T6 {  }
+class T7 {  }
+class T8 {  }
+class T9 {  }
+class T10 {  }
+class T11 {  }
+'''
+
+[typescript.lookalike]
+found = [". = 1"]
+[typescript.lookalike.files]
+"a.ts" = '''
+class T0 {  }
+'''
+
+[typescript.beyond]
+found = [". = 1.375"]
+[typescript.beyond.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2; x2: T3; x3: T4; x4: T5; x5: T6; x6: T7 }
+class T1 { x0: T2; x1: T3; x2: T4 }
+class T2 {  }
+class T3 {  }
+class T4 {  }
+class T5 {  }
+class T6 {  }
+class T7 {  }
+'''
+
+[typescript.within]
+found = [". = 1.5"]
+[typescript.within.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2; x2: T3; x3: T4; x4: T5; x5: T6; x6: T7 }
+class T1 { x0: T2; x1: T3; x2: T4; x3: T5 }
+class T2 {  }
+class T3 {  }
+class T4 {  }
+class T5 {  }
+class T6 {  }
+class T7 {  }
+'''

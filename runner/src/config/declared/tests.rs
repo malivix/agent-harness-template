@@ -143,6 +143,27 @@ fn two_bases_count_both_and_free_only_together() {
 }
 
 #[test]
+fn a_library_extends_one_job_without_replacing_a_known_package() {
+    let path = std::path::Path::new("harness/declared.toml");
+    let parse = |pkg: &str, job: &str| {
+        Declared::parse(
+            Some(&format!(
+                "[[library]]\nlanguage='python'\npackage='{pkg}'\njob='{job}'\n"
+            )),
+            path,
+        )
+    };
+    let base = parse("helper", "http").unwrap();
+    parse("requests", "json").unwrap_err();
+    parse("../client", "http").unwrap_err();
+    parse("client", "").unwrap_err();
+    let none = Declared::default();
+    assert_eq!(base.clone().beside(std::slice::from_ref(&none)), none);
+    assert_eq!(none.clone().beside(&[base.clone(), none.clone()]), none);
+    assert_eq!(none.beside(&[base.clone(), base.clone()]), base);
+}
+
+#[test]
 fn a_file_with_a_fault_is_an_error_at_both_places() {
     let fixture = Fixture::new("declared_faults");
     fixture.git_init();

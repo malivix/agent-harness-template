@@ -18,7 +18,7 @@ from ci_releases import MAX_ARCHIVE, cached_download, download, worker_cache
 from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
 RELEASES = "https://github.com/malivix/agent-harness-template/releases/download"
-RELEASE_VERSION = "0.13.0"
+RELEASE_VERSION = "0.14.0"
 TARGETS = {
     ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
     ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
@@ -201,7 +201,8 @@ def stage(revision, binary, directory):
     """Prepare a complete gzip member before adding its name to the store."""
     if not directory.is_absolute():
         raise ValueError("use an absolute runner directory")
-    compressor = zlib.compressobj(level=1, wbits=31)
+    # Match the Linux install trial. The unoptimized CI build needs the space.
+    compressor = zlib.compressobj(level=6, wbits=31)
     data = bytearray()
     for part in chunks(binary, MAX_EXECUTABLE):
         data.extend(compressor.compress(part))

@@ -1,0 +1,1 @@
+**Proposed.** Follow calls to nonpublic helpers on the same type when looking for shared fields. Show direct and connected pairs separately, with the same denominator. For the response count use distinct resolved targets of direct calls from all methods, including helpers. Leave uncertain calls open. Both checks run only on request.

@@ -1,0 +1,1 @@
+Proposed. On request, count the distinct project modules each module can reach by following imports, including itself. Average those counts over the modules, counting a Go package once. Mark only an increase over every merge base. A missing base, an unresolved import or an empty graph leaves the comparison open.

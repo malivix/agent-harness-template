@@ -1,0 +1,153 @@
+# Replacing a working method with an exception or an empty body. A parent which only throws and a delegation do not count.
+
+[python.fault]
+found = ["a.py:4 C.save = 1"]
+[python.fault.files]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): raise NotImplementedError
+'''
+[python.fault.base]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): return super().save()
+'''
+
+[python.lookalike]
+found = []
+[python.lookalike.files]
+"a.py" = '''
+class A:
+    def save(self): raise NotImplementedError
+class C(A):
+    def save(self): raise NotImplementedError
+'''
+[python.lookalike.base]
+"a.py" = '''
+class A:
+    def save(self): raise NotImplementedError
+class C(A):
+    def save(self): return super().save()
+'''
+
+[python.beyond]
+found = ["a.py:4 C.save = 1"]
+[python.beyond.files]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): pass
+'''
+[python.beyond.base]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): return super().save()
+'''
+
+[python.within]
+found = []
+[python.within.files]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): return super().save()
+'''
+[python.within.base]
+"a.py" = '''
+class A:
+    def save(self): return 7
+class C(A):
+    def save(self): pass
+'''
+
+[typescript.fault]
+found = ["a.ts:5 C.save = 1"]
+[typescript.fault.files]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() { throw new Error("unsupported"); }
+}
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() { return super.save(); }
+}
+'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.files]
+"a.ts" = '''
+class A {
+    save() { throw new Error(); }
+}
+class C extends A {
+    save() { throw new Error("unsupported"); }
+}
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class A {
+    save() { throw new Error(); }
+}
+class C extends A {
+    save() { return super.save(); }
+}
+'''
+
+[typescript.beyond]
+found = ["a.ts:5 C.save = 1"]
+[typescript.beyond.files]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() {  }
+}
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() { return super.save(); }
+}
+'''
+
+[typescript.within]
+found = []
+[typescript.within.files]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() { return super.save(); }
+}
+'''
+[typescript.within.base]
+"a.ts" = '''
+class A {
+    save() { return 7; }
+}
+class C extends A {
+    save() {  }
+}
+'''

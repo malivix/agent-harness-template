@@ -64,6 +64,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         declared_breaks: Vec::new(),
         covered_by_default: Vec::new(),
         startup: None,
+        library_choices: vec![],
         test_runs: crate::measures::TestRuns::new(),
     }
 }
@@ -606,6 +607,108 @@ fn a_sample_has_each_part() {
     }
     let done = finish(Some(results(&rows, &catalog)), fixture.root(), Some(&[]));
     assert_eq!((done.found.len(), done.worse), (2, 2), "{done:#?}");
+}
+
+#[test]
+fn average_reach_shows_change_beside_the_average_in_the_profile() {
+    let catalog = Catalog::load().unwrap();
+    let mut hit = Finding::new(Place::project(), "");
+    let value = |n| Value::exact(Amount::Number(n));
+    hit.sides = Sides {
+        head: value(2.5),
+        bases: vec![BaseValue::same(value(2.25))],
+    };
+    let outcome = found(vec![(hit, Newness::NotAsked)]);
+    let rows = [judged(&catalog, "reach-acd", Level::Weak, outcome)];
+    let report = page("average_reach", &rows, &catalog);
+    assert!(report.contains("| 2.5 (+0.25 modules) | 2.25 |"));
+}
+
+#[test]
+fn effective_library_choices_are_visible_even_without_a_warning() {
+    use crate::measures::UNITS;
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("ways-to-do-one-job").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let files = |text: &str| {
+        [("app.py".to_owned(), text.to_owned())]
+            .into_iter()
+            .collect()
+    };
+    let case = Case {
+        base: Some(files("import requests\nimport httpx\n")),
+        files: files("import requests as r\nimport httpx\nimport requests\n"),
+        ..Case::default()
+    };
+    let result = case.judge(row, unit, Beside::NOTHING).unwrap();
+    let mut buffer = Vec::new();
+    super::json::write(&[(row, &result)], &catalog, &mut buffer).unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    let entry = &data["rows"][0];
+    assert_eq!(entry["outcome"], "clear");
+    let job = &entry["library_choices"][0];
+    assert_eq!(job["language"], "python");
+    assert_eq!(job["job"], "http");
+    assert_eq!(job["head"]["imports"]["requests"], 2);
+    assert_eq!(job["bases"][0]["effective"], 2.0);
+    let effective = job["head"]["effective"].as_f64().unwrap();
+    assert!((effective - 1.889_881_574_842_31).abs() < 1e-10);
+}
+
+#[test]
+fn architecture_preserves_the_original_level_and_names_missing_readings() {
+    let catalog = Catalog::load().unwrap();
+    let rows = [
+        judged(
+            &catalog,
+            "architecture-smells",
+            Level::Weak,
+            unknown(&[Reason::NotReported], Vec::new()),
+        ),
+        judged(
+            &catalog,
+            "new-dependency-cycle",
+            Level::Strong,
+            found(vec![(cycle(5), Newness::New)]),
+        ),
+        judged(
+            &catalog,
+            "lines-of-code",
+            Level::Weak,
+            found(vec![grown("a.py", 501, 1)]),
+        ),
+    ];
+    let report = page("architecture_missing", &rows, &catalog);
+    assert!(report.contains("## Structure"), "{report}");
+    assert!(report.contains("| New cycles | strong | 1 |"), "{report}");
+    assert!(report.contains("| New hubs | missing |"), "{report}");
+    assert!(
+        report.contains("| Files with size changes | weak | 1 |"),
+        "{report}"
+    );
+    assert_eq!(lines(&end_of(&rows, &catalog)).len(), 1);
+    let mut buffer = Vec::new();
+    super::json::write(
+        &[(catalog.find("architecture-smells").unwrap(), &rows[0])],
+        &catalog,
+        &mut buffer,
+    )
+    .unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&buffer).unwrap();
+    assert_eq!(
+        data["rows"][0]["sources"],
+        serde_json::json!([
+            "new-dependency-cycle",
+            "fan-in-fan-out",
+            "instability-distance",
+            "lines-of-code"
+        ])
+    );
 }
 
 fn page(name: &str, rows: &[Judged], catalog: &Catalog) -> String {

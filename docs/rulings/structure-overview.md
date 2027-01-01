@@ -1,0 +1,1 @@
+**Proposed.** Show the four original structure readings together on scheduled runs. Count new cycles, hubs and links to less stable packages separately. Count changed files for size, which has no fixed warning limit. Keep the sources and their levels visible, and issue warnings only at the source.

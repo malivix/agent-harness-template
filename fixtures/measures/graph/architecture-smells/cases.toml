@@ -1,0 +1,75 @@
+# A cycle for languages with load-time cycles. The Rust case adds a
+# dependency on a less stable package, since a crate loads as one unit.
+# A large file with no imports changes only the size reading.
+
+[rust.fault]
+found = ["Less stable dependencies = 1", "Files with size changes = 1"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\nmod c;\nmod d;\nmod e;\n"
+"src/a/mod.rs" = "pub trait A {}\n"
+"src/b/mod.rs" = "use crate::e::E;\npub struct B;\n"
+"src/c/mod.rs" = "use crate::a::A;\npub struct C;\n"
+"src/d/mod.rs" = "use crate::a::A;\npub struct D;\n"
+"src/e/mod.rs" = "pub struct E;\n"
+[rust.fault.files]
+"src/a/mod.rs" = "use crate::b::B;\npub trait A {}\n"
+
+[rust.lookalike]
+found = ["Files with size changes = 1"]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\n"
+"src/n0.rs" = "pub struct N0;\n"
+[rust.lookalike.files]
+"src/n0.rs" = "pub struct N0;\nconst X0: usize = 1;\nconst X1: usize = 1;\nconst X2: usize = 1;\nconst X3: usize = 1;\nconst X4: usize = 1;\nconst X5: usize = 1;\nconst X6: usize = 1;\nconst X7: usize = 1;\nconst X8: usize = 1;\nconst X9: usize = 1;\nconst X10: usize = 1;\nconst X11: usize = 1;\nconst X12: usize = 1;\nconst X13: usize = 1;\nconst X14: usize = 1;\nconst X15: usize = 1;\nconst X16: usize = 1;\nconst X17: usize = 1;\nconst X18: usize = 1;\nconst X19: usize = 1;\nconst X20: usize = 1;\nconst X21: usize = 1;\nconst X22: usize = 1;\nconst X23: usize = 1;\nconst X24: usize = 1;\nconst X25: usize = 1;\nconst X26: usize = 1;\nconst X27: usize = 1;\nconst X28: usize = 1;\nconst X29: usize = 1;\nconst X30: usize = 1;\nconst X31: usize = 1;\nconst X32: usize = 1;\nconst X33: usize = 1;\nconst X34: usize = 1;\nconst X35: usize = 1;\nconst X36: usize = 1;\nconst X37: usize = 1;\nconst X38: usize = 1;\nconst X39: usize = 1;\nconst X40: usize = 1;\nconst X41: usize = 1;\nconst X42: usize = 1;\nconst X43: usize = 1;\nconst X44: usize = 1;\nconst X45: usize = 1;\nconst X46: usize = 1;\nconst X47: usize = 1;\nconst X48: usize = 1;\nconst X49: usize = 1;\nconst X50: usize = 1;\nconst X51: usize = 1;\nconst X52: usize = 1;\nconst X53: usize = 1;\nconst X54: usize = 1;\nconst X55: usize = 1;\nconst X56: usize = 1;\nconst X57: usize = 1;\nconst X58: usize = 1;\nconst X59: usize = 1;\nconst X60: usize = 1;\nconst X61: usize = 1;\nconst X62: usize = 1;\nconst X63: usize = 1;\nconst X64: usize = 1;\nconst X65: usize = 1;\nconst X66: usize = 1;\nconst X67: usize = 1;\nconst X68: usize = 1;\nconst X69: usize = 1;\nconst X70: usize = 1;\nconst X71: usize = 1;\nconst X72: usize = 1;\nconst X73: usize = 1;\nconst X74: usize = 1;\nconst X75: usize = 1;\nconst X76: usize = 1;\nconst X77: usize = 1;\nconst X78: usize = 1;\nconst X79: usize = 1;\n"
+
+[go.fault]
+found = ["New cycles = 1", "Files with size changes = 1"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n1\"\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n2\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+[go.fault.files]
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n0\"\ntype N2 struct {}\n"
+
+[go.lookalike]
+found = ["Files with size changes = 1"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+[go.lookalike.files]
+"n0/file.go" = "package n0\ntype N0 struct {}\nvar X0 = 1\nvar X1 = 1\nvar X2 = 1\nvar X3 = 1\nvar X4 = 1\nvar X5 = 1\nvar X6 = 1\nvar X7 = 1\nvar X8 = 1\nvar X9 = 1\nvar X10 = 1\nvar X11 = 1\nvar X12 = 1\nvar X13 = 1\nvar X14 = 1\nvar X15 = 1\nvar X16 = 1\nvar X17 = 1\nvar X18 = 1\nvar X19 = 1\nvar X20 = 1\nvar X21 = 1\nvar X22 = 1\nvar X23 = 1\nvar X24 = 1\nvar X25 = 1\nvar X26 = 1\nvar X27 = 1\nvar X28 = 1\nvar X29 = 1\nvar X30 = 1\nvar X31 = 1\nvar X32 = 1\nvar X33 = 1\nvar X34 = 1\nvar X35 = 1\nvar X36 = 1\nvar X37 = 1\nvar X38 = 1\nvar X39 = 1\nvar X40 = 1\nvar X41 = 1\nvar X42 = 1\nvar X43 = 1\nvar X44 = 1\nvar X45 = 1\nvar X46 = 1\nvar X47 = 1\nvar X48 = 1\nvar X49 = 1\nvar X50 = 1\nvar X51 = 1\nvar X52 = 1\nvar X53 = 1\nvar X54 = 1\nvar X55 = 1\nvar X56 = 1\nvar X57 = 1\nvar X58 = 1\nvar X59 = 1\nvar X60 = 1\nvar X61 = 1\nvar X62 = 1\nvar X63 = 1\nvar X64 = 1\nvar X65 = 1\nvar X66 = 1\nvar X67 = 1\nvar X68 = 1\nvar X69 = 1\nvar X70 = 1\nvar X71 = 1\nvar X72 = 1\nvar X73 = 1\nvar X74 = 1\nvar X75 = 1\nvar X76 = 1\nvar X77 = 1\nvar X78 = 1\nvar X79 = 1\n"
+
+[python.fault]
+found = ["New cycles = 1", "Files with size changes = 1"]
+[python.fault.both]
+"n0.py" = "import n1\nclass N0: pass\n"
+"n1.py" = "import n2\nclass N1: pass\n"
+"n2.py" = "class N2: pass\n"
+[python.fault.files]
+"n2.py" = "import n0\nclass N2: pass\n"
+
+[python.lookalike]
+found = ["Files with size changes = 1"]
+[python.lookalike.both]
+"n0.py" = "class N0: pass\n"
+[python.lookalike.files]
+"n0.py" = "class N0: pass\nx0=1\nx1=1\nx2=1\nx3=1\nx4=1\nx5=1\nx6=1\nx7=1\nx8=1\nx9=1\nx10=1\nx11=1\nx12=1\nx13=1\nx14=1\nx15=1\nx16=1\nx17=1\nx18=1\nx19=1\nx20=1\nx21=1\nx22=1\nx23=1\nx24=1\nx25=1\nx26=1\nx27=1\nx28=1\nx29=1\nx30=1\nx31=1\nx32=1\nx33=1\nx34=1\nx35=1\nx36=1\nx37=1\nx38=1\nx39=1\nx40=1\nx41=1\nx42=1\nx43=1\nx44=1\nx45=1\nx46=1\nx47=1\nx48=1\nx49=1\nx50=1\nx51=1\nx52=1\nx53=1\nx54=1\nx55=1\nx56=1\nx57=1\nx58=1\nx59=1\nx60=1\nx61=1\nx62=1\nx63=1\nx64=1\nx65=1\nx66=1\nx67=1\nx68=1\nx69=1\nx70=1\nx71=1\nx72=1\nx73=1\nx74=1\nx75=1\nx76=1\nx77=1\nx78=1\nx79=1\n"
+
+[typescript.fault]
+found = ["New cycles = 1", "Files with size changes = 1"]
+[typescript.fault.both]
+"n0.ts" = "import './n1';\nexport class N0 {}\n"
+"n1.ts" = "import './n2';\nexport class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+[typescript.fault.files]
+"n2.ts" = "import './n0';\nexport class N2 {}\n"
+
+[typescript.lookalike]
+found = ["Files with size changes = 1"]
+[typescript.lookalike.both]
+"n0.ts" = "export class N0 {}\n"
+[typescript.lookalike.files]
+"n0.ts" = "export class N0 {}\nconst x0=1;\nconst x1=1;\nconst x2=1;\nconst x3=1;\nconst x4=1;\nconst x5=1;\nconst x6=1;\nconst x7=1;\nconst x8=1;\nconst x9=1;\nconst x10=1;\nconst x11=1;\nconst x12=1;\nconst x13=1;\nconst x14=1;\nconst x15=1;\nconst x16=1;\nconst x17=1;\nconst x18=1;\nconst x19=1;\nconst x20=1;\nconst x21=1;\nconst x22=1;\nconst x23=1;\nconst x24=1;\nconst x25=1;\nconst x26=1;\nconst x27=1;\nconst x28=1;\nconst x29=1;\nconst x30=1;\nconst x31=1;\nconst x32=1;\nconst x33=1;\nconst x34=1;\nconst x35=1;\nconst x36=1;\nconst x37=1;\nconst x38=1;\nconst x39=1;\nconst x40=1;\nconst x41=1;\nconst x42=1;\nconst x43=1;\nconst x44=1;\nconst x45=1;\nconst x46=1;\nconst x47=1;\nconst x48=1;\nconst x49=1;\nconst x50=1;\nconst x51=1;\nconst x52=1;\nconst x53=1;\nconst x54=1;\nconst x55=1;\nconst x56=1;\nconst x57=1;\nconst x58=1;\nconst x59=1;\nconst x60=1;\nconst x61=1;\nconst x62=1;\nconst x63=1;\nconst x64=1;\nconst x65=1;\nconst x66=1;\nconst x67=1;\nconst x68=1;\nconst x69=1;\nconst x70=1;\nconst x71=1;\nconst x72=1;\nconst x73=1;\nconst x74=1;\nconst x75=1;\nconst x76=1;\nconst x77=1;\nconst x78=1;\nconst x79=1;\n"

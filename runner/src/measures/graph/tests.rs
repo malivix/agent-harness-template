@@ -1,5 +1,14 @@
 //! The rows about the import graph against their plain definitions, on many small made projects.
 
+mod architecture;
+mod centrality;
+mod cochange;
+mod cut;
+mod instability;
+mod layers;
+mod structure;
+mod ways;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -52,6 +61,15 @@ impl Made {
             ..Case::default()
         }
     }
+}
+
+fn graph(n: usize, edges: &[(usize, usize)]) -> Case {
+    Made {
+        count: n,
+        head: edges.iter().copied().collect(),
+        base: BTreeSet::default(),
+    }
+    .case()
 }
 
 fn path(module: usize) -> String {
@@ -118,6 +136,83 @@ fn module_of(finding: &Finding) -> usize {
     let path = path_of(finding);
     let number = path.trim_start_matches('m').trim_end_matches(".py");
     number.parse().unwrap()
+}
+
+#[test]
+fn average_reach_counts_each_module_once_including_itself() {
+    for seed in 0..ROUNDS {
+        let made = Made::new(seed);
+        let average = |edges| {
+            let mut table = ways(made.count, edges);
+            for (i, row) in table.iter_mut().enumerate() {
+                row[i] = true;
+            }
+            let pairs = table.iter().flatten().filter(|&&reached| reached).count();
+            let number = |n| f64::from(u32::try_from(n).unwrap());
+            Amount::Number(number(pairs) / number(made.count))
+        };
+        let rows = found(outcome("reach-acd", &made.case()));
+        assert_eq!(rows.len(), 1, "seed {seed}");
+        let sides = &rows[0].0.sides;
+        assert_eq!(sides.head.amount, average(&made.head));
+        assert_eq!(sides.bases.len(), 1);
+        let crate::engine::answer::BaseValue::Known { value, .. } = sides.bases[0] else {
+            panic!("missing base for seed {seed}");
+        };
+        assert_eq!(value.amount, average(&made.base));
+    }
+}
+
+#[test]
+fn reaching_a_chain_from_a_shared_leaf_changes_the_average() {
+    use crate::engine::answer::{Comparison, Direction};
+    let chain = Made {
+        count: 53,
+        base: (0..49)
+            .map(|i| (i, i + 1))
+            .chain([(50, 52), (51, 52)])
+            .collect(),
+        head: Edges::new(),
+    };
+    let mut case = chain.case();
+    case.files = case.base.clone().unwrap();
+    case.files.insert(path(52), "import m0\n".into());
+    let rows = found(outcome("reach-acd", &case));
+    let sides = &rows[0].0.sides;
+    assert_eq!(
+        sides.head.amount,
+        Amount::Number((1275.0 + 5.0 + 150.0) / 53.0)
+    );
+    assert_eq!(sides.compare(Direction::Above), Comparison::Worse);
+
+    case.files = case.base.clone().unwrap();
+    case.files.insert(path(53), "import m52\n".into());
+    let control = found(outcome("reach-acd", &case));
+    assert_eq!(
+        control[0].0.sides.compare(Direction::Above),
+        Comparison::NotWorse
+    );
+}
+
+#[test]
+fn a_missing_target_on_either_side_leaves_average_reach_open() {
+    let open = [("a.ts", "import { x } from './gone'; x();\n")];
+    let closed = [("a.ts", "export const x = 1;\n")];
+    for case in [changed(&open, &closed), changed(&closed, &open)] {
+        assert!(matches!(
+            outcome("reach-acd", &case),
+            Outcome::Unknown { .. }
+        ));
+    }
+}
+
+#[test]
+fn average_reach_runs_only_on_request() {
+    use crate::measures::{RunWhen, run};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("reach-acd").unwrap();
+    assert!(!run::is_due(row, RunWhen::Verify));
+    assert!(run::is_due(row, RunWhen::Schedule));
 }
 
 #[test]

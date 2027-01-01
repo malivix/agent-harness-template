@@ -79,7 +79,7 @@ pub(crate) fn with_catalog(
     })
 }
 
-fn parse(
+pub(crate) fn parse(
     text: &str,
     path: &Path,
     catalog: &Catalog,

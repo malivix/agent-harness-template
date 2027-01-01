@@ -1,0 +1,1 @@
+**Proposed.** Keep separate counts of connected methods per type and connected top-level items per file. Count each line once per group. Treat Python initializers, TypeScript constructors and Rust methods named `new` as constructors. Keep this check on request.

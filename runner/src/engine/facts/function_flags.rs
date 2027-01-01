@@ -19,6 +19,9 @@ impl FunctionFlags {
     /// It is a value that a variable, a property or a field names, as in `const f = () => 1`.
     pub const VALUE: Self = Self(32);
 
+    /// A Python class member explicitly declared with @staticmethod.
+    pub const STATIC_METHOD: Self = Self(64);
+
     /// Both together.
     #[must_use]
     pub fn with(self, other: Self) -> Self {

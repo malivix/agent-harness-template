@@ -1,0 +1,230 @@
+# Fields of project types grow independently of call sites. Three primitive fields add nothing.
+
+[rust.fault]
+found = ["src/lib.rs:1 T0 MPC = 0", "src/lib.rs:1 T0 DAC = 3", "src/lib.rs:2 T1 MPC = 0", "src/lib.rs:2 T1 DAC = 0", "src/lib.rs:3 T2 MPC = 0", "src/lib.rs:3 T2 DAC = 0", "src/lib.rs:4 T3 MPC = 0", "src/lib.rs:4 T3 DAC = 0", "src/lib.rs:5 T4 MPC = 0", "src/lib.rs:5 T4 DAC = 0", "src/lib.rs:6 T5 MPC = 0", "src/lib.rs:6 T5 DAC = 0", "src/lib.rs:7 T6 MPC = 0", "src/lib.rs:7 T6 DAC = 0", "src/lib.rs:8 T7 MPC = 0", "src/lib.rs:8 T7 DAC = 0", "src/lib.rs:9 T8 MPC = 0", "src/lib.rs:9 T8 DAC = 0", "src/lib.rs:10 T9 MPC = 0", "src/lib.rs:10 T9 DAC = 0", "src/lib.rs:11 T10 MPC = 0", "src/lib.rs:11 T10 DAC = 0", "src/lib.rs:12 T11 MPC = 0", "src/lib.rs:12 T11 DAC = 0", "src/lib.rs:13 T12 MPC = 0", "src/lib.rs:13 T12 DAC = 0", "src/lib.rs:14 T13 MPC = 0", "src/lib.rs:14 T13 DAC = 0", "src/lib.rs:15 T14 MPC = 0", "src/lib.rs:15 T14 DAC = 0", "src/lib.rs:16 T15 MPC = 0", "src/lib.rs:16 T15 DAC = 0", "src/lib.rs:17 T16 MPC = 0", "src/lib.rs:17 T16 DAC = 0", "src/lib.rs:18 T17 MPC = 0", "src/lib.rs:18 T17 DAC = 0", "src/lib.rs:19 T18 MPC = 0", "src/lib.rs:19 T18 DAC = 0", "src/lib.rs:20 T19 MPC = 0", "src/lib.rs:20 T19 DAC = 0", "src/lib.rs:21 T20 MPC = 0", "src/lib.rs:21 T20 DAC = 0", "src/lib.rs:22 T21 MPC = 0", "src/lib.rs:22 T21 DAC = 0", "src/lib.rs:23 T22 MPC = 0", "src/lib.rs:23 T22 DAC = 0", "src/lib.rs:24 T23 MPC = 0", "src/lib.rs:24 T23 DAC = 0", "src/lib.rs:25 T24 MPC = 0", "src/lib.rs:25 T24 DAC = 0", "src/lib.rs:26 T25 MPC = 0", "src/lib.rs:26 T25 DAC = 0", "src/lib.rs:27 T26 MPC = 0", "src/lib.rs:27 T26 DAC = 0", "src/lib.rs:28 T27 MPC = 0", "src/lib.rs:28 T27 DAC = 0", "src/lib.rs:29 T28 MPC = 0", "src/lib.rs:29 T28 DAC = 0", "src/lib.rs:30 T29 MPC = 0", "src/lib.rs:30 T29 DAC = 0"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2, x2: T3 }
+pub struct T@1..29@ {  }
+'''
+[rust.fault.base]
+"src/lib.rs" = '''
+pub struct T0 {  }
+pub struct T@1..29@ {  }
+'''
+
+[rust.lookalike]
+found = ["src/lib.rs:1 T0 MPC = 0", "src/lib.rs:1 T0 DAC = 0", "src/lib.rs:2 T1 MPC = 0", "src/lib.rs:2 T1 DAC = 0", "src/lib.rs:3 T2 MPC = 0", "src/lib.rs:3 T2 DAC = 0", "src/lib.rs:4 T3 MPC = 0", "src/lib.rs:4 T3 DAC = 0", "src/lib.rs:5 T4 MPC = 0", "src/lib.rs:5 T4 DAC = 0", "src/lib.rs:6 T5 MPC = 0", "src/lib.rs:6 T5 DAC = 0", "src/lib.rs:7 T6 MPC = 0", "src/lib.rs:7 T6 DAC = 0", "src/lib.rs:8 T7 MPC = 0", "src/lib.rs:8 T7 DAC = 0", "src/lib.rs:9 T8 MPC = 0", "src/lib.rs:9 T8 DAC = 0", "src/lib.rs:10 T9 MPC = 0", "src/lib.rs:10 T9 DAC = 0", "src/lib.rs:11 T10 MPC = 0", "src/lib.rs:11 T10 DAC = 0", "src/lib.rs:12 T11 MPC = 0", "src/lib.rs:12 T11 DAC = 0", "src/lib.rs:13 T12 MPC = 0", "src/lib.rs:13 T12 DAC = 0", "src/lib.rs:14 T13 MPC = 0", "src/lib.rs:14 T13 DAC = 0", "src/lib.rs:15 T14 MPC = 0", "src/lib.rs:15 T14 DAC = 0", "src/lib.rs:16 T15 MPC = 0", "src/lib.rs:16 T15 DAC = 0", "src/lib.rs:17 T16 MPC = 0", "src/lib.rs:17 T16 DAC = 0", "src/lib.rs:18 T17 MPC = 0", "src/lib.rs:18 T17 DAC = 0", "src/lib.rs:19 T18 MPC = 0", "src/lib.rs:19 T18 DAC = 0", "src/lib.rs:20 T19 MPC = 0", "src/lib.rs:20 T19 DAC = 0", "src/lib.rs:21 T20 MPC = 0", "src/lib.rs:21 T20 DAC = 0", "src/lib.rs:22 T21 MPC = 0", "src/lib.rs:22 T21 DAC = 0", "src/lib.rs:23 T22 MPC = 0", "src/lib.rs:23 T22 DAC = 0", "src/lib.rs:24 T23 MPC = 0", "src/lib.rs:24 T23 DAC = 0", "src/lib.rs:25 T24 MPC = 0", "src/lib.rs:25 T24 DAC = 0", "src/lib.rs:26 T25 MPC = 0", "src/lib.rs:26 T25 DAC = 0", "src/lib.rs:27 T26 MPC = 0", "src/lib.rs:27 T26 DAC = 0", "src/lib.rs:28 T27 MPC = 0", "src/lib.rs:28 T27 DAC = 0", "src/lib.rs:29 T28 MPC = 0", "src/lib.rs:29 T28 DAC = 0", "src/lib.rs:30 T29 MPC = 0", "src/lib.rs:30 T29 DAC = 0"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: i32, x1: i32, x2: i32 }
+pub struct T@1..29@ {  }
+'''
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub struct T0 {  }
+pub struct T@1..29@ {  }
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 T0 MPC = 0", "src/lib.rs:1 T0 DAC = 1", "src/lib.rs:2 T1 MPC = 0", "src/lib.rs:2 T1 DAC = 0", "src/lib.rs:3 T2 MPC = 0", "src/lib.rs:3 T2 DAC = 0", "src/lib.rs:4 T3 MPC = 0", "src/lib.rs:4 T3 DAC = 0", "src/lib.rs:5 T4 MPC = 0", "src/lib.rs:5 T4 DAC = 0", "src/lib.rs:6 T5 MPC = 0", "src/lib.rs:6 T5 DAC = 0", "src/lib.rs:7 T6 MPC = 0", "src/lib.rs:7 T6 DAC = 0", "src/lib.rs:8 T7 MPC = 0", "src/lib.rs:8 T7 DAC = 0", "src/lib.rs:9 T8 MPC = 0", "src/lib.rs:9 T8 DAC = 0", "src/lib.rs:10 T9 MPC = 0", "src/lib.rs:10 T9 DAC = 0", "src/lib.rs:11 T10 MPC = 0", "src/lib.rs:11 T10 DAC = 0", "src/lib.rs:12 T11 MPC = 0", "src/lib.rs:12 T11 DAC = 0", "src/lib.rs:13 T12 MPC = 0", "src/lib.rs:13 T12 DAC = 0", "src/lib.rs:14 T13 MPC = 0", "src/lib.rs:14 T13 DAC = 0", "src/lib.rs:15 T14 MPC = 0", "src/lib.rs:15 T14 DAC = 0", "src/lib.rs:16 T15 MPC = 0", "src/lib.rs:16 T15 DAC = 0", "src/lib.rs:17 T16 MPC = 0", "src/lib.rs:17 T16 DAC = 0", "src/lib.rs:18 T17 MPC = 0", "src/lib.rs:18 T17 DAC = 0", "src/lib.rs:19 T18 MPC = 0", "src/lib.rs:19 T18 DAC = 0", "src/lib.rs:20 T19 MPC = 0", "src/lib.rs:20 T19 DAC = 0", "src/lib.rs:21 T20 MPC = 0", "src/lib.rs:21 T20 DAC = 0", "src/lib.rs:22 T21 MPC = 0", "src/lib.rs:22 T21 DAC = 0", "src/lib.rs:23 T22 MPC = 0", "src/lib.rs:23 T22 DAC = 0", "src/lib.rs:24 T23 MPC = 0", "src/lib.rs:24 T23 DAC = 0", "src/lib.rs:25 T24 MPC = 0", "src/lib.rs:25 T24 DAC = 0", "src/lib.rs:26 T25 MPC = 0", "src/lib.rs:26 T25 DAC = 0", "src/lib.rs:27 T26 MPC = 0", "src/lib.rs:27 T26 DAC = 0", "src/lib.rs:28 T27 MPC = 0", "src/lib.rs:28 T27 DAC = 0", "src/lib.rs:29 T28 MPC = 0", "src/lib.rs:29 T28 DAC = 0", "src/lib.rs:30 T29 MPC = 0", "src/lib.rs:30 T29 DAC = 0"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1 }
+pub struct T@1..29@ {  }
+'''
+[rust.beyond.base]
+"src/lib.rs" = '''
+pub struct T0 {  }
+pub struct T@1..29@ {  }
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 T0 MPC = 0", "src/lib.rs:1 T0 DAC = 1", "src/lib.rs:2 T1 MPC = 0", "src/lib.rs:2 T1 DAC = 0", "src/lib.rs:3 T2 MPC = 0", "src/lib.rs:3 T2 DAC = 0", "src/lib.rs:4 T3 MPC = 0", "src/lib.rs:4 T3 DAC = 0", "src/lib.rs:5 T4 MPC = 0", "src/lib.rs:5 T4 DAC = 0", "src/lib.rs:6 T5 MPC = 0", "src/lib.rs:6 T5 DAC = 0", "src/lib.rs:7 T6 MPC = 0", "src/lib.rs:7 T6 DAC = 0", "src/lib.rs:8 T7 MPC = 0", "src/lib.rs:8 T7 DAC = 0", "src/lib.rs:9 T8 MPC = 0", "src/lib.rs:9 T8 DAC = 0", "src/lib.rs:10 T9 MPC = 0", "src/lib.rs:10 T9 DAC = 0", "src/lib.rs:11 T10 MPC = 0", "src/lib.rs:11 T10 DAC = 0", "src/lib.rs:12 T11 MPC = 0", "src/lib.rs:12 T11 DAC = 0", "src/lib.rs:13 T12 MPC = 0", "src/lib.rs:13 T12 DAC = 0", "src/lib.rs:14 T13 MPC = 0", "src/lib.rs:14 T13 DAC = 0", "src/lib.rs:15 T14 MPC = 0", "src/lib.rs:15 T14 DAC = 0", "src/lib.rs:16 T15 MPC = 0", "src/lib.rs:16 T15 DAC = 0", "src/lib.rs:17 T16 MPC = 0", "src/lib.rs:17 T16 DAC = 0", "src/lib.rs:18 T17 MPC = 0", "src/lib.rs:18 T17 DAC = 0", "src/lib.rs:19 T18 MPC = 0", "src/lib.rs:19 T18 DAC = 0", "src/lib.rs:20 T19 MPC = 0", "src/lib.rs:20 T19 DAC = 0", "src/lib.rs:21 T20 MPC = 0", "src/lib.rs:21 T20 DAC = 0", "src/lib.rs:22 T21 MPC = 0", "src/lib.rs:22 T21 DAC = 0", "src/lib.rs:23 T22 MPC = 0", "src/lib.rs:23 T22 DAC = 0", "src/lib.rs:24 T23 MPC = 0", "src/lib.rs:24 T23 DAC = 0", "src/lib.rs:25 T24 MPC = 0", "src/lib.rs:25 T24 DAC = 0", "src/lib.rs:26 T25 MPC = 0", "src/lib.rs:26 T25 DAC = 0", "src/lib.rs:27 T26 MPC = 0", "src/lib.rs:27 T26 DAC = 0", "src/lib.rs:28 T27 MPC = 0", "src/lib.rs:28 T27 DAC = 0", "src/lib.rs:29 T28 MPC = 0", "src/lib.rs:29 T28 DAC = 0", "src/lib.rs:30 T29 MPC = 0", "src/lib.rs:30 T29 DAC = 0"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: i32 }
+pub struct T@1..29@ {  }
+'''
+[rust.within.base]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1 }
+pub struct T@1..29@ {  }
+'''
+
+[python.fault]
+found = ["a.py:1 T0 MPC = 0", "a.py:1 T0 DAC = 3", "a.py:5 T1 MPC = 0", "a.py:5 T1 DAC = 0", "a.py:6 T2 MPC = 0", "a.py:6 T2 DAC = 0", "a.py:7 T3 MPC = 0", "a.py:7 T3 DAC = 0", "a.py:8 T4 MPC = 0", "a.py:8 T4 DAC = 0", "a.py:9 T5 MPC = 0", "a.py:9 T5 DAC = 0", "a.py:10 T6 MPC = 0", "a.py:10 T6 DAC = 0", "a.py:11 T7 MPC = 0", "a.py:11 T7 DAC = 0", "a.py:12 T8 MPC = 0", "a.py:12 T8 DAC = 0", "a.py:13 T9 MPC = 0", "a.py:13 T9 DAC = 0", "a.py:14 T10 MPC = 0", "a.py:14 T10 DAC = 0", "a.py:15 T11 MPC = 0", "a.py:15 T11 DAC = 0", "a.py:16 T12 MPC = 0", "a.py:16 T12 DAC = 0", "a.py:17 T13 MPC = 0", "a.py:17 T13 DAC = 0", "a.py:18 T14 MPC = 0", "a.py:18 T14 DAC = 0", "a.py:19 T15 MPC = 0", "a.py:19 T15 DAC = 0", "a.py:20 T16 MPC = 0", "a.py:20 T16 DAC = 0", "a.py:21 T17 MPC = 0", "a.py:21 T17 DAC = 0", "a.py:22 T18 MPC = 0", "a.py:22 T18 DAC = 0", "a.py:23 T19 MPC = 0", "a.py:23 T19 DAC = 0", "a.py:24 T20 MPC = 0", "a.py:24 T20 DAC = 0", "a.py:25 T21 MPC = 0", "a.py:25 T21 DAC = 0", "a.py:26 T22 MPC = 0", "a.py:26 T22 DAC = 0", "a.py:27 T23 MPC = 0", "a.py:27 T23 DAC = 0", "a.py:28 T24 MPC = 0", "a.py:28 T24 DAC = 0", "a.py:29 T25 MPC = 0", "a.py:29 T25 DAC = 0", "a.py:30 T26 MPC = 0", "a.py:30 T26 DAC = 0", "a.py:31 T27 MPC = 0", "a.py:31 T27 DAC = 0", "a.py:32 T28 MPC = 0", "a.py:32 T28 DAC = 0", "a.py:33 T29 MPC = 0", "a.py:33 T29 DAC = 0"]
+[python.fault.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+    x2: T3
+class T@1..29@: pass
+'''
+[python.fault.base]
+"a.py" = '''
+class T0:
+    pass
+class T@1..29@: pass
+'''
+
+[python.lookalike]
+found = ["a.py:1 T0 MPC = 0", "a.py:1 T0 DAC = 0", "a.py:5 T1 MPC = 0", "a.py:5 T1 DAC = 0", "a.py:6 T2 MPC = 0", "a.py:6 T2 DAC = 0", "a.py:7 T3 MPC = 0", "a.py:7 T3 DAC = 0", "a.py:8 T4 MPC = 0", "a.py:8 T4 DAC = 0", "a.py:9 T5 MPC = 0", "a.py:9 T5 DAC = 0", "a.py:10 T6 MPC = 0", "a.py:10 T6 DAC = 0", "a.py:11 T7 MPC = 0", "a.py:11 T7 DAC = 0", "a.py:12 T8 MPC = 0", "a.py:12 T8 DAC = 0", "a.py:13 T9 MPC = 0", "a.py:13 T9 DAC = 0", "a.py:14 T10 MPC = 0", "a.py:14 T10 DAC = 0", "a.py:15 T11 MPC = 0", "a.py:15 T11 DAC = 0", "a.py:16 T12 MPC = 0", "a.py:16 T12 DAC = 0", "a.py:17 T13 MPC = 0", "a.py:17 T13 DAC = 0", "a.py:18 T14 MPC = 0", "a.py:18 T14 DAC = 0", "a.py:19 T15 MPC = 0", "a.py:19 T15 DAC = 0", "a.py:20 T16 MPC = 0", "a.py:20 T16 DAC = 0", "a.py:21 T17 MPC = 0", "a.py:21 T17 DAC = 0", "a.py:22 T18 MPC = 0", "a.py:22 T18 DAC = 0", "a.py:23 T19 MPC = 0", "a.py:23 T19 DAC = 0", "a.py:24 T20 MPC = 0", "a.py:24 T20 DAC = 0", "a.py:25 T21 MPC = 0", "a.py:25 T21 DAC = 0", "a.py:26 T22 MPC = 0", "a.py:26 T22 DAC = 0", "a.py:27 T23 MPC = 0", "a.py:27 T23 DAC = 0", "a.py:28 T24 MPC = 0", "a.py:28 T24 DAC = 0", "a.py:29 T25 MPC = 0", "a.py:29 T25 DAC = 0", "a.py:30 T26 MPC = 0", "a.py:30 T26 DAC = 0", "a.py:31 T27 MPC = 0", "a.py:31 T27 DAC = 0", "a.py:32 T28 MPC = 0", "a.py:32 T28 DAC = 0", "a.py:33 T29 MPC = 0", "a.py:33 T29 DAC = 0"]
+[python.lookalike.files]
+"a.py" = '''
+class T0:
+    x0: int
+    x1: int
+    x2: int
+class T@1..29@: pass
+'''
+[python.lookalike.base]
+"a.py" = '''
+class T0:
+    pass
+class T@1..29@: pass
+'''
+
+[python.beyond]
+found = ["a.py:1 T0 MPC = 0", "a.py:1 T0 DAC = 1", "a.py:3 T1 MPC = 0", "a.py:3 T1 DAC = 0", "a.py:4 T2 MPC = 0", "a.py:4 T2 DAC = 0", "a.py:5 T3 MPC = 0", "a.py:5 T3 DAC = 0", "a.py:6 T4 MPC = 0", "a.py:6 T4 DAC = 0", "a.py:7 T5 MPC = 0", "a.py:7 T5 DAC = 0", "a.py:8 T6 MPC = 0", "a.py:8 T6 DAC = 0", "a.py:9 T7 MPC = 0", "a.py:9 T7 DAC = 0", "a.py:10 T8 MPC = 0", "a.py:10 T8 DAC = 0", "a.py:11 T9 MPC = 0", "a.py:11 T9 DAC = 0", "a.py:12 T10 MPC = 0", "a.py:12 T10 DAC = 0", "a.py:13 T11 MPC = 0", "a.py:13 T11 DAC = 0", "a.py:14 T12 MPC = 0", "a.py:14 T12 DAC = 0", "a.py:15 T13 MPC = 0", "a.py:15 T13 DAC = 0", "a.py:16 T14 MPC = 0", "a.py:16 T14 DAC = 0", "a.py:17 T15 MPC = 0", "a.py:17 T15 DAC = 0", "a.py:18 T16 MPC = 0", "a.py:18 T16 DAC = 0", "a.py:19 T17 MPC = 0", "a.py:19 T17 DAC = 0", "a.py:20 T18 MPC = 0", "a.py:20 T18 DAC = 0", "a.py:21 T19 MPC = 0", "a.py:21 T19 DAC = 0", "a.py:22 T20 MPC = 0", "a.py:22 T20 DAC = 0", "a.py:23 T21 MPC = 0", "a.py:23 T21 DAC = 0", "a.py:24 T22 MPC = 0", "a.py:24 T22 DAC = 0", "a.py:25 T23 MPC = 0", "a.py:25 T23 DAC = 0", "a.py:26 T24 MPC = 0", "a.py:26 T24 DAC = 0", "a.py:27 T25 MPC = 0", "a.py:27 T25 DAC = 0", "a.py:28 T26 MPC = 0", "a.py:28 T26 DAC = 0", "a.py:29 T27 MPC = 0", "a.py:29 T27 DAC = 0", "a.py:30 T28 MPC = 0", "a.py:30 T28 DAC = 0", "a.py:31 T29 MPC = 0", "a.py:31 T29 DAC = 0"]
+[python.beyond.files]
+"a.py" = '''
+class T0:
+    x0: T1
+class T@1..29@: pass
+'''
+[python.beyond.base]
+"a.py" = '''
+class T0:
+    pass
+class T@1..29@: pass
+'''
+
+[python.within]
+found = ["a.py:1 T0 MPC = 0", "a.py:1 T0 DAC = 1", "a.py:4 T1 MPC = 0", "a.py:4 T1 DAC = 0", "a.py:5 T2 MPC = 0", "a.py:5 T2 DAC = 0", "a.py:6 T3 MPC = 0", "a.py:6 T3 DAC = 0", "a.py:7 T4 MPC = 0", "a.py:7 T4 DAC = 0", "a.py:8 T5 MPC = 0", "a.py:8 T5 DAC = 0", "a.py:9 T6 MPC = 0", "a.py:9 T6 DAC = 0", "a.py:10 T7 MPC = 0", "a.py:10 T7 DAC = 0", "a.py:11 T8 MPC = 0", "a.py:11 T8 DAC = 0", "a.py:12 T9 MPC = 0", "a.py:12 T9 DAC = 0", "a.py:13 T10 MPC = 0", "a.py:13 T10 DAC = 0", "a.py:14 T11 MPC = 0", "a.py:14 T11 DAC = 0", "a.py:15 T12 MPC = 0", "a.py:15 T12 DAC = 0", "a.py:16 T13 MPC = 0", "a.py:16 T13 DAC = 0", "a.py:17 T14 MPC = 0", "a.py:17 T14 DAC = 0", "a.py:18 T15 MPC = 0", "a.py:18 T15 DAC = 0", "a.py:19 T16 MPC = 0", "a.py:19 T16 DAC = 0", "a.py:20 T17 MPC = 0", "a.py:20 T17 DAC = 0", "a.py:21 T18 MPC = 0", "a.py:21 T18 DAC = 0", "a.py:22 T19 MPC = 0", "a.py:22 T19 DAC = 0", "a.py:23 T20 MPC = 0", "a.py:23 T20 DAC = 0", "a.py:24 T21 MPC = 0", "a.py:24 T21 DAC = 0", "a.py:25 T22 MPC = 0", "a.py:25 T22 DAC = 0", "a.py:26 T23 MPC = 0", "a.py:26 T23 DAC = 0", "a.py:27 T24 MPC = 0", "a.py:27 T24 DAC = 0", "a.py:28 T25 MPC = 0", "a.py:28 T25 DAC = 0", "a.py:29 T26 MPC = 0", "a.py:29 T26 DAC = 0", "a.py:30 T27 MPC = 0", "a.py:30 T27 DAC = 0", "a.py:31 T28 MPC = 0", "a.py:31 T28 DAC = 0", "a.py:32 T29 MPC = 0", "a.py:32 T29 DAC = 0"]
+[python.within.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: int
+class T@1..29@: pass
+'''
+[python.within.base]
+"a.py" = '''
+class T0:
+    x0: T1
+class T@1..29@: pass
+'''
+
+[go.fault]
+found = ["a.go:2 T0 MPC = 0", "a.go:2 T0 DAC = 3", "a.go:3 T1 MPC = 0", "a.go:3 T1 DAC = 0", "a.go:4 T2 MPC = 0", "a.go:4 T2 DAC = 0", "a.go:5 T3 MPC = 0", "a.go:5 T3 DAC = 0", "a.go:6 T4 MPC = 0", "a.go:6 T4 DAC = 0", "a.go:7 T5 MPC = 0", "a.go:7 T5 DAC = 0", "a.go:8 T6 MPC = 0", "a.go:8 T6 DAC = 0", "a.go:9 T7 MPC = 0", "a.go:9 T7 DAC = 0", "a.go:10 T8 MPC = 0", "a.go:10 T8 DAC = 0", "a.go:11 T9 MPC = 0", "a.go:11 T9 DAC = 0", "a.go:12 T10 MPC = 0", "a.go:12 T10 DAC = 0", "a.go:13 T11 MPC = 0", "a.go:13 T11 DAC = 0", "a.go:14 T12 MPC = 0", "a.go:14 T12 DAC = 0", "a.go:15 T13 MPC = 0", "a.go:15 T13 DAC = 0", "a.go:16 T14 MPC = 0", "a.go:16 T14 DAC = 0", "a.go:17 T15 MPC = 0", "a.go:17 T15 DAC = 0", "a.go:18 T16 MPC = 0", "a.go:18 T16 DAC = 0", "a.go:19 T17 MPC = 0", "a.go:19 T17 DAC = 0", "a.go:20 T18 MPC = 0", "a.go:20 T18 DAC = 0", "a.go:21 T19 MPC = 0", "a.go:21 T19 DAC = 0", "a.go:22 T20 MPC = 0", "a.go:22 T20 DAC = 0", "a.go:23 T21 MPC = 0", "a.go:23 T21 DAC = 0", "a.go:24 T22 MPC = 0", "a.go:24 T22 DAC = 0", "a.go:25 T23 MPC = 0", "a.go:25 T23 DAC = 0", "a.go:26 T24 MPC = 0", "a.go:26 T24 DAC = 0", "a.go:27 T25 MPC = 0", "a.go:27 T25 DAC = 0", "a.go:28 T26 MPC = 0", "a.go:28 T26 DAC = 0", "a.go:29 T27 MPC = 0", "a.go:29 T27 DAC = 0", "a.go:30 T28 MPC = 0", "a.go:30 T28 DAC = 0", "a.go:31 T29 MPC = 0", "a.go:31 T29 DAC = 0"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2; x2 T3 }
+type T@1..29@ struct {  }
+'''
+[go.fault.base]
+"a.go" = '''
+package demo
+type T0 struct {  }
+type T@1..29@ struct {  }
+'''
+
+[go.lookalike]
+found = ["a.go:2 T0 MPC = 0", "a.go:2 T0 DAC = 0", "a.go:3 T1 MPC = 0", "a.go:3 T1 DAC = 0", "a.go:4 T2 MPC = 0", "a.go:4 T2 DAC = 0", "a.go:5 T3 MPC = 0", "a.go:5 T3 DAC = 0", "a.go:6 T4 MPC = 0", "a.go:6 T4 DAC = 0", "a.go:7 T5 MPC = 0", "a.go:7 T5 DAC = 0", "a.go:8 T6 MPC = 0", "a.go:8 T6 DAC = 0", "a.go:9 T7 MPC = 0", "a.go:9 T7 DAC = 0", "a.go:10 T8 MPC = 0", "a.go:10 T8 DAC = 0", "a.go:11 T9 MPC = 0", "a.go:11 T9 DAC = 0", "a.go:12 T10 MPC = 0", "a.go:12 T10 DAC = 0", "a.go:13 T11 MPC = 0", "a.go:13 T11 DAC = 0", "a.go:14 T12 MPC = 0", "a.go:14 T12 DAC = 0", "a.go:15 T13 MPC = 0", "a.go:15 T13 DAC = 0", "a.go:16 T14 MPC = 0", "a.go:16 T14 DAC = 0", "a.go:17 T15 MPC = 0", "a.go:17 T15 DAC = 0", "a.go:18 T16 MPC = 0", "a.go:18 T16 DAC = 0", "a.go:19 T17 MPC = 0", "a.go:19 T17 DAC = 0", "a.go:20 T18 MPC = 0", "a.go:20 T18 DAC = 0", "a.go:21 T19 MPC = 0", "a.go:21 T19 DAC = 0", "a.go:22 T20 MPC = 0", "a.go:22 T20 DAC = 0", "a.go:23 T21 MPC = 0", "a.go:23 T21 DAC = 0", "a.go:24 T22 MPC = 0", "a.go:24 T22 DAC = 0", "a.go:25 T23 MPC = 0", "a.go:25 T23 DAC = 0", "a.go:26 T24 MPC = 0", "a.go:26 T24 DAC = 0", "a.go:27 T25 MPC = 0", "a.go:27 T25 DAC = 0", "a.go:28 T26 MPC = 0", "a.go:28 T26 DAC = 0", "a.go:29 T27 MPC = 0", "a.go:29 T27 DAC = 0", "a.go:30 T28 MPC = 0", "a.go:30 T28 DAC = 0", "a.go:31 T29 MPC = 0", "a.go:31 T29 DAC = 0"]
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 int; x1 int; x2 int }
+type T@1..29@ struct {  }
+'''
+[go.lookalike.base]
+"a.go" = '''
+package demo
+type T0 struct {  }
+type T@1..29@ struct {  }
+'''
+
+[go.beyond]
+found = ["a.go:2 T0 MPC = 0", "a.go:2 T0 DAC = 1", "a.go:3 T1 MPC = 0", "a.go:3 T1 DAC = 0", "a.go:4 T2 MPC = 0", "a.go:4 T2 DAC = 0", "a.go:5 T3 MPC = 0", "a.go:5 T3 DAC = 0", "a.go:6 T4 MPC = 0", "a.go:6 T4 DAC = 0", "a.go:7 T5 MPC = 0", "a.go:7 T5 DAC = 0", "a.go:8 T6 MPC = 0", "a.go:8 T6 DAC = 0", "a.go:9 T7 MPC = 0", "a.go:9 T7 DAC = 0", "a.go:10 T8 MPC = 0", "a.go:10 T8 DAC = 0", "a.go:11 T9 MPC = 0", "a.go:11 T9 DAC = 0", "a.go:12 T10 MPC = 0", "a.go:12 T10 DAC = 0", "a.go:13 T11 MPC = 0", "a.go:13 T11 DAC = 0", "a.go:14 T12 MPC = 0", "a.go:14 T12 DAC = 0", "a.go:15 T13 MPC = 0", "a.go:15 T13 DAC = 0", "a.go:16 T14 MPC = 0", "a.go:16 T14 DAC = 0", "a.go:17 T15 MPC = 0", "a.go:17 T15 DAC = 0", "a.go:18 T16 MPC = 0", "a.go:18 T16 DAC = 0", "a.go:19 T17 MPC = 0", "a.go:19 T17 DAC = 0", "a.go:20 T18 MPC = 0", "a.go:20 T18 DAC = 0", "a.go:21 T19 MPC = 0", "a.go:21 T19 DAC = 0", "a.go:22 T20 MPC = 0", "a.go:22 T20 DAC = 0", "a.go:23 T21 MPC = 0", "a.go:23 T21 DAC = 0", "a.go:24 T22 MPC = 0", "a.go:24 T22 DAC = 0", "a.go:25 T23 MPC = 0", "a.go:25 T23 DAC = 0", "a.go:26 T24 MPC = 0", "a.go:26 T24 DAC = 0", "a.go:27 T25 MPC = 0", "a.go:27 T25 DAC = 0", "a.go:28 T26 MPC = 0", "a.go:28 T26 DAC = 0", "a.go:29 T27 MPC = 0", "a.go:29 T27 DAC = 0", "a.go:30 T28 MPC = 0", "a.go:30 T28 DAC = 0", "a.go:31 T29 MPC = 0", "a.go:31 T29 DAC = 0"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1 }
+type T@1..29@ struct {  }
+'''
+[go.beyond.base]
+"a.go" = '''
+package demo
+type T0 struct {  }
+type T@1..29@ struct {  }
+'''
+
+[go.within]
+found = ["a.go:2 T0 MPC = 0", "a.go:2 T0 DAC = 1", "a.go:3 T1 MPC = 0", "a.go:3 T1 DAC = 0", "a.go:4 T2 MPC = 0", "a.go:4 T2 DAC = 0", "a.go:5 T3 MPC = 0", "a.go:5 T3 DAC = 0", "a.go:6 T4 MPC = 0", "a.go:6 T4 DAC = 0", "a.go:7 T5 MPC = 0", "a.go:7 T5 DAC = 0", "a.go:8 T6 MPC = 0", "a.go:8 T6 DAC = 0", "a.go:9 T7 MPC = 0", "a.go:9 T7 DAC = 0", "a.go:10 T8 MPC = 0", "a.go:10 T8 DAC = 0", "a.go:11 T9 MPC = 0", "a.go:11 T9 DAC = 0", "a.go:12 T10 MPC = 0", "a.go:12 T10 DAC = 0", "a.go:13 T11 MPC = 0", "a.go:13 T11 DAC = 0", "a.go:14 T12 MPC = 0", "a.go:14 T12 DAC = 0", "a.go:15 T13 MPC = 0", "a.go:15 T13 DAC = 0", "a.go:16 T14 MPC = 0", "a.go:16 T14 DAC = 0", "a.go:17 T15 MPC = 0", "a.go:17 T15 DAC = 0", "a.go:18 T16 MPC = 0", "a.go:18 T16 DAC = 0", "a.go:19 T17 MPC = 0", "a.go:19 T17 DAC = 0", "a.go:20 T18 MPC = 0", "a.go:20 T18 DAC = 0", "a.go:21 T19 MPC = 0", "a.go:21 T19 DAC = 0", "a.go:22 T20 MPC = 0", "a.go:22 T20 DAC = 0", "a.go:23 T21 MPC = 0", "a.go:23 T21 DAC = 0", "a.go:24 T22 MPC = 0", "a.go:24 T22 DAC = 0", "a.go:25 T23 MPC = 0", "a.go:25 T23 DAC = 0", "a.go:26 T24 MPC = 0", "a.go:26 T24 DAC = 0", "a.go:27 T25 MPC = 0", "a.go:27 T25 DAC = 0", "a.go:28 T26 MPC = 0", "a.go:28 T26 DAC = 0", "a.go:29 T27 MPC = 0", "a.go:29 T27 DAC = 0", "a.go:30 T28 MPC = 0", "a.go:30 T28 DAC = 0", "a.go:31 T29 MPC = 0", "a.go:31 T29 DAC = 0"]
+[go.within.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 int }
+type T@1..29@ struct {  }
+'''
+[go.within.base]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1 }
+type T@1..29@ struct {  }
+'''
+
+[typescript.fault]
+found = ["a.ts:1 T0 MPC = 0", "a.ts:1 T0 DAC = 3", "a.ts:2 T1 MPC = 0", "a.ts:2 T1 DAC = 0", "a.ts:3 T2 MPC = 0", "a.ts:3 T2 DAC = 0", "a.ts:4 T3 MPC = 0", "a.ts:4 T3 DAC = 0", "a.ts:5 T4 MPC = 0", "a.ts:5 T4 DAC = 0", "a.ts:6 T5 MPC = 0", "a.ts:6 T5 DAC = 0", "a.ts:7 T6 MPC = 0", "a.ts:7 T6 DAC = 0", "a.ts:8 T7 MPC = 0", "a.ts:8 T7 DAC = 0", "a.ts:9 T8 MPC = 0", "a.ts:9 T8 DAC = 0", "a.ts:10 T9 MPC = 0", "a.ts:10 T9 DAC = 0", "a.ts:11 T10 MPC = 0", "a.ts:11 T10 DAC = 0", "a.ts:12 T11 MPC = 0", "a.ts:12 T11 DAC = 0", "a.ts:13 T12 MPC = 0", "a.ts:13 T12 DAC = 0", "a.ts:14 T13 MPC = 0", "a.ts:14 T13 DAC = 0", "a.ts:15 T14 MPC = 0", "a.ts:15 T14 DAC = 0", "a.ts:16 T15 MPC = 0", "a.ts:16 T15 DAC = 0", "a.ts:17 T16 MPC = 0", "a.ts:17 T16 DAC = 0", "a.ts:18 T17 MPC = 0", "a.ts:18 T17 DAC = 0", "a.ts:19 T18 MPC = 0", "a.ts:19 T18 DAC = 0", "a.ts:20 T19 MPC = 0", "a.ts:20 T19 DAC = 0", "a.ts:21 T20 MPC = 0", "a.ts:21 T20 DAC = 0", "a.ts:22 T21 MPC = 0", "a.ts:22 T21 DAC = 0", "a.ts:23 T22 MPC = 0", "a.ts:23 T22 DAC = 0", "a.ts:24 T23 MPC = 0", "a.ts:24 T23 DAC = 0", "a.ts:25 T24 MPC = 0", "a.ts:25 T24 DAC = 0", "a.ts:26 T25 MPC = 0", "a.ts:26 T25 DAC = 0", "a.ts:27 T26 MPC = 0", "a.ts:27 T26 DAC = 0", "a.ts:28 T27 MPC = 0", "a.ts:28 T27 DAC = 0", "a.ts:29 T28 MPC = 0", "a.ts:29 T28 DAC = 0", "a.ts:30 T29 MPC = 0", "a.ts:30 T29 DAC = 0"]
+[typescript.fault.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2; x2: T3 }
+class T@1..29@ {  }
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class T0 {  }
+class T@1..29@ {  }
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 T0 MPC = 0", "a.ts:1 T0 DAC = 0", "a.ts:2 T1 MPC = 0", "a.ts:2 T1 DAC = 0", "a.ts:3 T2 MPC = 0", "a.ts:3 T2 DAC = 0", "a.ts:4 T3 MPC = 0", "a.ts:4 T3 DAC = 0", "a.ts:5 T4 MPC = 0", "a.ts:5 T4 DAC = 0", "a.ts:6 T5 MPC = 0", "a.ts:6 T5 DAC = 0", "a.ts:7 T6 MPC = 0", "a.ts:7 T6 DAC = 0", "a.ts:8 T7 MPC = 0", "a.ts:8 T7 DAC = 0", "a.ts:9 T8 MPC = 0", "a.ts:9 T8 DAC = 0", "a.ts:10 T9 MPC = 0", "a.ts:10 T9 DAC = 0", "a.ts:11 T10 MPC = 0", "a.ts:11 T10 DAC = 0", "a.ts:12 T11 MPC = 0", "a.ts:12 T11 DAC = 0", "a.ts:13 T12 MPC = 0", "a.ts:13 T12 DAC = 0", "a.ts:14 T13 MPC = 0", "a.ts:14 T13 DAC = 0", "a.ts:15 T14 MPC = 0", "a.ts:15 T14 DAC = 0", "a.ts:16 T15 MPC = 0", "a.ts:16 T15 DAC = 0", "a.ts:17 T16 MPC = 0", "a.ts:17 T16 DAC = 0", "a.ts:18 T17 MPC = 0", "a.ts:18 T17 DAC = 0", "a.ts:19 T18 MPC = 0", "a.ts:19 T18 DAC = 0", "a.ts:20 T19 MPC = 0", "a.ts:20 T19 DAC = 0", "a.ts:21 T20 MPC = 0", "a.ts:21 T20 DAC = 0", "a.ts:22 T21 MPC = 0", "a.ts:22 T21 DAC = 0", "a.ts:23 T22 MPC = 0", "a.ts:23 T22 DAC = 0", "a.ts:24 T23 MPC = 0", "a.ts:24 T23 DAC = 0", "a.ts:25 T24 MPC = 0", "a.ts:25 T24 DAC = 0", "a.ts:26 T25 MPC = 0", "a.ts:26 T25 DAC = 0", "a.ts:27 T26 MPC = 0", "a.ts:27 T26 DAC = 0", "a.ts:28 T27 MPC = 0", "a.ts:28 T27 DAC = 0", "a.ts:29 T28 MPC = 0", "a.ts:29 T28 DAC = 0", "a.ts:30 T29 MPC = 0", "a.ts:30 T29 DAC = 0"]
+[typescript.lookalike.files]
+"a.ts" = '''
+class T0 { x0: number; x1: number; x2: number }
+class T@1..29@ {  }
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class T0 {  }
+class T@1..29@ {  }
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 T0 MPC = 0", "a.ts:1 T0 DAC = 1", "a.ts:2 T1 MPC = 0", "a.ts:2 T1 DAC = 0", "a.ts:3 T2 MPC = 0", "a.ts:3 T2 DAC = 0", "a.ts:4 T3 MPC = 0", "a.ts:4 T3 DAC = 0", "a.ts:5 T4 MPC = 0", "a.ts:5 T4 DAC = 0", "a.ts:6 T5 MPC = 0", "a.ts:6 T5 DAC = 0", "a.ts:7 T6 MPC = 0", "a.ts:7 T6 DAC = 0", "a.ts:8 T7 MPC = 0", "a.ts:8 T7 DAC = 0", "a.ts:9 T8 MPC = 0", "a.ts:9 T8 DAC = 0", "a.ts:10 T9 MPC = 0", "a.ts:10 T9 DAC = 0", "a.ts:11 T10 MPC = 0", "a.ts:11 T10 DAC = 0", "a.ts:12 T11 MPC = 0", "a.ts:12 T11 DAC = 0", "a.ts:13 T12 MPC = 0", "a.ts:13 T12 DAC = 0", "a.ts:14 T13 MPC = 0", "a.ts:14 T13 DAC = 0", "a.ts:15 T14 MPC = 0", "a.ts:15 T14 DAC = 0", "a.ts:16 T15 MPC = 0", "a.ts:16 T15 DAC = 0", "a.ts:17 T16 MPC = 0", "a.ts:17 T16 DAC = 0", "a.ts:18 T17 MPC = 0", "a.ts:18 T17 DAC = 0", "a.ts:19 T18 MPC = 0", "a.ts:19 T18 DAC = 0", "a.ts:20 T19 MPC = 0", "a.ts:20 T19 DAC = 0", "a.ts:21 T20 MPC = 0", "a.ts:21 T20 DAC = 0", "a.ts:22 T21 MPC = 0", "a.ts:22 T21 DAC = 0", "a.ts:23 T22 MPC = 0", "a.ts:23 T22 DAC = 0", "a.ts:24 T23 MPC = 0", "a.ts:24 T23 DAC = 0", "a.ts:25 T24 MPC = 0", "a.ts:25 T24 DAC = 0", "a.ts:26 T25 MPC = 0", "a.ts:26 T25 DAC = 0", "a.ts:27 T26 MPC = 0", "a.ts:27 T26 DAC = 0", "a.ts:28 T27 MPC = 0", "a.ts:28 T27 DAC = 0", "a.ts:29 T28 MPC = 0", "a.ts:29 T28 DAC = 0", "a.ts:30 T29 MPC = 0", "a.ts:30 T29 DAC = 0"]
+[typescript.beyond.files]
+"a.ts" = '''
+class T0 { x0: T1 }
+class T@1..29@ {  }
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class T0 {  }
+class T@1..29@ {  }
+'''
+
+[typescript.within]
+found = ["a.ts:1 T0 MPC = 0", "a.ts:1 T0 DAC = 1", "a.ts:2 T1 MPC = 0", "a.ts:2 T1 DAC = 0", "a.ts:3 T2 MPC = 0", "a.ts:3 T2 DAC = 0", "a.ts:4 T3 MPC = 0", "a.ts:4 T3 DAC = 0", "a.ts:5 T4 MPC = 0", "a.ts:5 T4 DAC = 0", "a.ts:6 T5 MPC = 0", "a.ts:6 T5 DAC = 0", "a.ts:7 T6 MPC = 0", "a.ts:7 T6 DAC = 0", "a.ts:8 T7 MPC = 0", "a.ts:8 T7 DAC = 0", "a.ts:9 T8 MPC = 0", "a.ts:9 T8 DAC = 0", "a.ts:10 T9 MPC = 0", "a.ts:10 T9 DAC = 0", "a.ts:11 T10 MPC = 0", "a.ts:11 T10 DAC = 0", "a.ts:12 T11 MPC = 0", "a.ts:12 T11 DAC = 0", "a.ts:13 T12 MPC = 0", "a.ts:13 T12 DAC = 0", "a.ts:14 T13 MPC = 0", "a.ts:14 T13 DAC = 0", "a.ts:15 T14 MPC = 0", "a.ts:15 T14 DAC = 0", "a.ts:16 T15 MPC = 0", "a.ts:16 T15 DAC = 0", "a.ts:17 T16 MPC = 0", "a.ts:17 T16 DAC = 0", "a.ts:18 T17 MPC = 0", "a.ts:18 T17 DAC = 0", "a.ts:19 T18 MPC = 0", "a.ts:19 T18 DAC = 0", "a.ts:20 T19 MPC = 0", "a.ts:20 T19 DAC = 0", "a.ts:21 T20 MPC = 0", "a.ts:21 T20 DAC = 0", "a.ts:22 T21 MPC = 0", "a.ts:22 T21 DAC = 0", "a.ts:23 T22 MPC = 0", "a.ts:23 T22 DAC = 0", "a.ts:24 T23 MPC = 0", "a.ts:24 T23 DAC = 0", "a.ts:25 T24 MPC = 0", "a.ts:25 T24 DAC = 0", "a.ts:26 T25 MPC = 0", "a.ts:26 T25 DAC = 0", "a.ts:27 T26 MPC = 0", "a.ts:27 T26 DAC = 0", "a.ts:28 T27 MPC = 0", "a.ts:28 T27 DAC = 0", "a.ts:29 T28 MPC = 0", "a.ts:29 T28 DAC = 0", "a.ts:30 T29 MPC = 0", "a.ts:30 T29 DAC = 0"]
+[typescript.within.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: number }
+class T@1..29@ {  }
+'''
+[typescript.within.base]
+"a.ts" = '''
+class T0 { x0: T1 }
+class T@1..29@ {  }
+'''

@@ -101,6 +101,12 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
 }
 
 fn details(all: &mut Json, judged: &Judged) {
+    if !judged.library_choices.is_empty() {
+        all["library_choices"] = json!(judged.library_choices);
+    }
+    if judged.row == crate::measures::architecture::ROW {
+        all["sources"] = json!(crate::measures::architecture::SOURCES.map(|(id, _)| id.0));
+    }
     if !judged.test_runs.is_empty() {
         all["test_runs"] = json!(&judged.test_runs);
     }

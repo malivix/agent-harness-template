@@ -26,7 +26,10 @@ impl Python<'_> {
             ParameterKind::Needed
         };
         let node = self.reader.open(NodeKind::Function)?;
-        let flags = self.flags(first);
+        let mut flags = self.flags(first);
+        if outer.scope == Scope::Class && leading == ParameterKind::Needed {
+            flags = flags.with(FunctionFlags::STATIC_METHOD);
+        }
         let item = self.add_item(first, ItemKind::Function);
         let name = self.reader.place();
         let functions = &mut self.reader.tree().functions;

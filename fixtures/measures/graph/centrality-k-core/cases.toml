@@ -1,0 +1,1042 @@
+# In the fault, the only paths between the two sets of leaves go through n0.
+# The boundary cases end at the same star. Only the first grows the hub.
+# Rust also counts the crate root as an isolated module.
+
+[rust.fault]
+found = [
+  "src/n0.rs PageRank = 0.244", "src/n0.rs betweenness = 0.2414", "src/n0.rs core number = 1",
+  "src/n1.rs PageRank = 0.01892", "src/n1.rs betweenness = 0", "src/n1.rs core number = 1",
+  "src/n2.rs PageRank = 0.01892", "src/n2.rs betweenness = 0", "src/n2.rs core number = 1",
+  "src/n3.rs PageRank = 0.01892", "src/n3.rs betweenness = 0", "src/n3.rs core number = 1",
+  "src/n4.rs PageRank = 0.01892", "src/n4.rs betweenness = 0", "src/n4.rs core number = 1",
+  "src/n5.rs PageRank = 0.01892", "src/n5.rs betweenness = 0", "src/n5.rs core number = 1",
+  "src/n6.rs PageRank = 0.01892", "src/n6.rs betweenness = 0", "src/n6.rs core number = 1",
+  "src/n7.rs PageRank = 0.01892", "src/n7.rs betweenness = 0", "src/n7.rs core number = 1",
+  "src/n8.rs PageRank = 0.01892", "src/n8.rs betweenness = 0", "src/n8.rs core number = 1",
+  "src/n9.rs PageRank = 0.01892", "src/n9.rs betweenness = 0", "src/n9.rs core number = 1",
+  "src/n10.rs PageRank = 0.01892", "src/n10.rs betweenness = 0", "src/n10.rs core number = 1",
+  "src/n11.rs PageRank = 0.01892", "src/n11.rs betweenness = 0", "src/n11.rs core number = 1",
+  "src/n12.rs PageRank = 0.01892", "src/n12.rs betweenness = 0", "src/n12.rs core number = 1",
+  "src/n13.rs PageRank = 0.01892", "src/n13.rs betweenness = 0", "src/n13.rs core number = 1",
+  "src/n14.rs PageRank = 0.01892", "src/n14.rs betweenness = 0", "src/n14.rs core number = 1",
+  "src/n15.rs PageRank = 0.03373", "src/n15.rs betweenness = 0", "src/n15.rs core number = 1",
+  "src/n16.rs PageRank = 0.03373", "src/n16.rs betweenness = 0", "src/n16.rs core number = 1",
+  "src/n17.rs PageRank = 0.03373", "src/n17.rs betweenness = 0", "src/n17.rs core number = 1",
+  "src/n18.rs PageRank = 0.03373", "src/n18.rs betweenness = 0", "src/n18.rs core number = 1",
+  "src/n19.rs PageRank = 0.03373", "src/n19.rs betweenness = 0", "src/n19.rs core number = 1",
+  "src/n20.rs PageRank = 0.03373", "src/n20.rs betweenness = 0", "src/n20.rs core number = 1",
+  "src/n21.rs PageRank = 0.03373", "src/n21.rs betweenness = 0", "src/n21.rs core number = 1",
+  "src/n22.rs PageRank = 0.03373", "src/n22.rs betweenness = 0", "src/n22.rs core number = 1",
+  "src/n23.rs PageRank = 0.03373", "src/n23.rs betweenness = 0", "src/n23.rs core number = 1",
+  "src/n24.rs PageRank = 0.03373", "src/n24.rs betweenness = 0", "src/n24.rs core number = 1",
+  "src/n25.rs PageRank = 0.03373", "src/n25.rs betweenness = 0", "src/n25.rs core number = 1",
+  "src/n26.rs PageRank = 0.03373", "src/n26.rs betweenness = 0", "src/n26.rs core number = 1",
+  "src/n27.rs PageRank = 0.03373", "src/n27.rs betweenness = 0", "src/n27.rs core number = 1",
+  "src/n28.rs PageRank = 0.03373", "src/n28.rs betweenness = 0", "src/n28.rs core number = 1",
+  "src/lib.rs PageRank = 0.01892", "src/lib.rs betweenness = 0", "src/lib.rs core number = 0",
+]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\nmod n5;\nmod n6;\nmod n7;\nmod n8;\nmod n9;\nmod n10;\nmod n11;\nmod n12;\nmod n13;\nmod n14;\nmod n15;\nmod n16;\nmod n17;\nmod n18;\nmod n19;\nmod n20;\nmod n21;\nmod n22;\nmod n23;\nmod n24;\nmod n25;\nmod n26;\nmod n27;\nmod n28;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+"src/n5.rs" = "pub struct N5;\n"
+"src/n6.rs" = "pub struct N6;\n"
+"src/n7.rs" = "pub struct N7;\n"
+"src/n8.rs" = "pub struct N8;\n"
+"src/n9.rs" = "pub struct N9;\n"
+"src/n10.rs" = "pub struct N10;\n"
+"src/n11.rs" = "pub struct N11;\n"
+"src/n12.rs" = "pub struct N12;\n"
+"src/n13.rs" = "pub struct N13;\n"
+"src/n14.rs" = "pub struct N14;\n"
+"src/n15.rs" = "pub struct N15;\n"
+"src/n16.rs" = "pub struct N16;\n"
+"src/n17.rs" = "pub struct N17;\n"
+"src/n18.rs" = "pub struct N18;\n"
+"src/n19.rs" = "pub struct N19;\n"
+"src/n20.rs" = "pub struct N20;\n"
+"src/n21.rs" = "pub struct N21;\n"
+"src/n22.rs" = "pub struct N22;\n"
+"src/n23.rs" = "pub struct N23;\n"
+"src/n24.rs" = "pub struct N24;\n"
+"src/n25.rs" = "pub struct N25;\n"
+"src/n26.rs" = "pub struct N26;\n"
+"src/n27.rs" = "pub struct N27;\n"
+"src/n28.rs" = "pub struct N28;\n"
+[rust.fault.files]
+"src/n0.rs" = "use crate::n15::N15;\nuse crate::n16::N16;\nuse crate::n17::N17;\nuse crate::n18::N18;\nuse crate::n19::N19;\nuse crate::n20::N20;\nuse crate::n21::N21;\nuse crate::n22::N22;\nuse crate::n23::N23;\nuse crate::n24::N24;\nuse crate::n25::N25;\nuse crate::n26::N26;\nuse crate::n27::N27;\nuse crate::n28::N28;\npub struct N0;\n"
+"src/n1.rs" = "use crate::n0::N0;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n0::N0;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n0::N0;\npub struct N3;\n"
+"src/n4.rs" = "use crate::n0::N0;\npub struct N4;\n"
+"src/n5.rs" = "use crate::n0::N0;\npub struct N5;\n"
+"src/n6.rs" = "use crate::n0::N0;\npub struct N6;\n"
+"src/n7.rs" = "use crate::n0::N0;\npub struct N7;\n"
+"src/n8.rs" = "use crate::n0::N0;\npub struct N8;\n"
+"src/n9.rs" = "use crate::n0::N0;\npub struct N9;\n"
+"src/n10.rs" = "use crate::n0::N0;\npub struct N10;\n"
+"src/n11.rs" = "use crate::n0::N0;\npub struct N11;\n"
+"src/n12.rs" = "use crate::n0::N0;\npub struct N12;\n"
+"src/n13.rs" = "use crate::n0::N0;\npub struct N13;\n"
+"src/n14.rs" = "use crate::n0::N0;\npub struct N14;\n"
+
+[rust.lookalike]
+found = [
+  "src/n0.rs PageRank = 0.3814", "src/n0.rs betweenness = 0", "src/n0.rs core number = 1",
+  "src/n1.rs PageRank = 0.2062", "src/n1.rs betweenness = 0", "src/n1.rs core number = 1",
+  "src/n2.rs PageRank = 0.2062", "src/n2.rs betweenness = 0", "src/n2.rs core number = 0",
+  "src/lib.rs PageRank = 0.2062", "src/lib.rs betweenness = 0", "src/lib.rs core number = 0",
+]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+[rust.lookalike.files]
+"src/n1.rs" = "use crate::n0::N0;\npub struct N1;\n"
+
+[rust.beyond]
+found = [
+  "src/n0.rs PageRank = 0.461", "src/n0.rs betweenness = 0", "src/n0.rs core number = 1",
+  "src/n1.rs PageRank = 0.01859", "src/n1.rs betweenness = 0", "src/n1.rs core number = 1",
+  "src/n2.rs PageRank = 0.01859", "src/n2.rs betweenness = 0", "src/n2.rs core number = 1",
+  "src/n3.rs PageRank = 0.01859", "src/n3.rs betweenness = 0", "src/n3.rs core number = 1",
+  "src/n4.rs PageRank = 0.01859", "src/n4.rs betweenness = 0", "src/n4.rs core number = 1",
+  "src/n5.rs PageRank = 0.01859", "src/n5.rs betweenness = 0", "src/n5.rs core number = 1",
+  "src/n6.rs PageRank = 0.01859", "src/n6.rs betweenness = 0", "src/n6.rs core number = 1",
+  "src/n7.rs PageRank = 0.01859", "src/n7.rs betweenness = 0", "src/n7.rs core number = 1",
+  "src/n8.rs PageRank = 0.01859", "src/n8.rs betweenness = 0", "src/n8.rs core number = 1",
+  "src/n9.rs PageRank = 0.01859", "src/n9.rs betweenness = 0", "src/n9.rs core number = 1",
+  "src/n10.rs PageRank = 0.01859", "src/n10.rs betweenness = 0", "src/n10.rs core number = 1",
+  "src/n11.rs PageRank = 0.01859", "src/n11.rs betweenness = 0", "src/n11.rs core number = 1",
+  "src/n12.rs PageRank = 0.01859", "src/n12.rs betweenness = 0", "src/n12.rs core number = 1",
+  "src/n13.rs PageRank = 0.01859", "src/n13.rs betweenness = 0", "src/n13.rs core number = 1",
+  "src/n14.rs PageRank = 0.01859", "src/n14.rs betweenness = 0", "src/n14.rs core number = 1",
+  "src/n15.rs PageRank = 0.01859", "src/n15.rs betweenness = 0", "src/n15.rs core number = 1",
+  "src/n16.rs PageRank = 0.01859", "src/n16.rs betweenness = 0", "src/n16.rs core number = 1",
+  "src/n17.rs PageRank = 0.01859", "src/n17.rs betweenness = 0", "src/n17.rs core number = 1",
+  "src/n18.rs PageRank = 0.01859", "src/n18.rs betweenness = 0", "src/n18.rs core number = 1",
+  "src/n19.rs PageRank = 0.01859", "src/n19.rs betweenness = 0", "src/n19.rs core number = 1",
+  "src/n20.rs PageRank = 0.01859", "src/n20.rs betweenness = 0", "src/n20.rs core number = 1",
+  "src/n21.rs PageRank = 0.01859", "src/n21.rs betweenness = 0", "src/n21.rs core number = 1",
+  "src/n22.rs PageRank = 0.01859", "src/n22.rs betweenness = 0", "src/n22.rs core number = 1",
+  "src/n23.rs PageRank = 0.01859", "src/n23.rs betweenness = 0", "src/n23.rs core number = 1",
+  "src/n24.rs PageRank = 0.01859", "src/n24.rs betweenness = 0", "src/n24.rs core number = 1",
+  "src/n25.rs PageRank = 0.01859", "src/n25.rs betweenness = 0", "src/n25.rs core number = 1",
+  "src/n26.rs PageRank = 0.01859", "src/n26.rs betweenness = 0", "src/n26.rs core number = 1",
+  "src/n27.rs PageRank = 0.01859", "src/n27.rs betweenness = 0", "src/n27.rs core number = 1",
+  "src/n28.rs PageRank = 0.01859", "src/n28.rs betweenness = 0", "src/n28.rs core number = 1",
+  "src/lib.rs PageRank = 0.01859", "src/lib.rs betweenness = 0", "src/lib.rs core number = 0",
+]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\nmod n5;\nmod n6;\nmod n7;\nmod n8;\nmod n9;\nmod n10;\nmod n11;\nmod n12;\nmod n13;\nmod n14;\nmod n15;\nmod n16;\nmod n17;\nmod n18;\nmod n19;\nmod n20;\nmod n21;\nmod n22;\nmod n23;\nmod n24;\nmod n25;\nmod n26;\nmod n27;\nmod n28;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "pub struct N1;\n"
+"src/n2.rs" = "pub struct N2;\n"
+"src/n3.rs" = "pub struct N3;\n"
+"src/n4.rs" = "pub struct N4;\n"
+"src/n5.rs" = "pub struct N5;\n"
+"src/n6.rs" = "pub struct N6;\n"
+"src/n7.rs" = "pub struct N7;\n"
+"src/n8.rs" = "pub struct N8;\n"
+"src/n9.rs" = "pub struct N9;\n"
+"src/n10.rs" = "pub struct N10;\n"
+"src/n11.rs" = "pub struct N11;\n"
+"src/n12.rs" = "pub struct N12;\n"
+"src/n13.rs" = "pub struct N13;\n"
+"src/n14.rs" = "pub struct N14;\n"
+"src/n15.rs" = "pub struct N15;\n"
+"src/n16.rs" = "pub struct N16;\n"
+"src/n17.rs" = "pub struct N17;\n"
+"src/n18.rs" = "pub struct N18;\n"
+"src/n19.rs" = "pub struct N19;\n"
+"src/n20.rs" = "pub struct N20;\n"
+"src/n21.rs" = "pub struct N21;\n"
+"src/n22.rs" = "pub struct N22;\n"
+"src/n23.rs" = "pub struct N23;\n"
+"src/n24.rs" = "pub struct N24;\n"
+"src/n25.rs" = "pub struct N25;\n"
+"src/n26.rs" = "pub struct N26;\n"
+"src/n27.rs" = "pub struct N27;\n"
+"src/n28.rs" = "pub struct N28;\n"
+[rust.beyond.files]
+"src/n1.rs" = "use crate::n0::N0;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n0::N0;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n0::N0;\npub struct N3;\n"
+"src/n4.rs" = "use crate::n0::N0;\npub struct N4;\n"
+"src/n5.rs" = "use crate::n0::N0;\npub struct N5;\n"
+"src/n6.rs" = "use crate::n0::N0;\npub struct N6;\n"
+"src/n7.rs" = "use crate::n0::N0;\npub struct N7;\n"
+"src/n8.rs" = "use crate::n0::N0;\npub struct N8;\n"
+"src/n9.rs" = "use crate::n0::N0;\npub struct N9;\n"
+"src/n10.rs" = "use crate::n0::N0;\npub struct N10;\n"
+"src/n11.rs" = "use crate::n0::N0;\npub struct N11;\n"
+"src/n12.rs" = "use crate::n0::N0;\npub struct N12;\n"
+"src/n13.rs" = "use crate::n0::N0;\npub struct N13;\n"
+"src/n14.rs" = "use crate::n0::N0;\npub struct N14;\n"
+"src/n15.rs" = "use crate::n0::N0;\npub struct N15;\n"
+"src/n16.rs" = "use crate::n0::N0;\npub struct N16;\n"
+"src/n17.rs" = "use crate::n0::N0;\npub struct N17;\n"
+"src/n18.rs" = "use crate::n0::N0;\npub struct N18;\n"
+"src/n19.rs" = "use crate::n0::N0;\npub struct N19;\n"
+"src/n20.rs" = "use crate::n0::N0;\npub struct N20;\n"
+"src/n21.rs" = "use crate::n0::N0;\npub struct N21;\n"
+"src/n22.rs" = "use crate::n0::N0;\npub struct N22;\n"
+"src/n23.rs" = "use crate::n0::N0;\npub struct N23;\n"
+"src/n24.rs" = "use crate::n0::N0;\npub struct N24;\n"
+"src/n25.rs" = "use crate::n0::N0;\npub struct N25;\n"
+"src/n26.rs" = "use crate::n0::N0;\npub struct N26;\n"
+"src/n27.rs" = "use crate::n0::N0;\npub struct N27;\n"
+"src/n28.rs" = "use crate::n0::N0;\npub struct N28;\n"
+
+[rust.within]
+found = [
+  "src/n0.rs PageRank = 0.461", "src/n0.rs betweenness = 0", "src/n0.rs core number = 1",
+  "src/n1.rs PageRank = 0.01859", "src/n1.rs betweenness = 0", "src/n1.rs core number = 1",
+  "src/n2.rs PageRank = 0.01859", "src/n2.rs betweenness = 0", "src/n2.rs core number = 1",
+  "src/n3.rs PageRank = 0.01859", "src/n3.rs betweenness = 0", "src/n3.rs core number = 1",
+  "src/n4.rs PageRank = 0.01859", "src/n4.rs betweenness = 0", "src/n4.rs core number = 1",
+  "src/n5.rs PageRank = 0.01859", "src/n5.rs betweenness = 0", "src/n5.rs core number = 1",
+  "src/n6.rs PageRank = 0.01859", "src/n6.rs betweenness = 0", "src/n6.rs core number = 1",
+  "src/n7.rs PageRank = 0.01859", "src/n7.rs betweenness = 0", "src/n7.rs core number = 1",
+  "src/n8.rs PageRank = 0.01859", "src/n8.rs betweenness = 0", "src/n8.rs core number = 1",
+  "src/n9.rs PageRank = 0.01859", "src/n9.rs betweenness = 0", "src/n9.rs core number = 1",
+  "src/n10.rs PageRank = 0.01859", "src/n10.rs betweenness = 0", "src/n10.rs core number = 1",
+  "src/n11.rs PageRank = 0.01859", "src/n11.rs betweenness = 0", "src/n11.rs core number = 1",
+  "src/n12.rs PageRank = 0.01859", "src/n12.rs betweenness = 0", "src/n12.rs core number = 1",
+  "src/n13.rs PageRank = 0.01859", "src/n13.rs betweenness = 0", "src/n13.rs core number = 1",
+  "src/n14.rs PageRank = 0.01859", "src/n14.rs betweenness = 0", "src/n14.rs core number = 1",
+  "src/n15.rs PageRank = 0.01859", "src/n15.rs betweenness = 0", "src/n15.rs core number = 1",
+  "src/n16.rs PageRank = 0.01859", "src/n16.rs betweenness = 0", "src/n16.rs core number = 1",
+  "src/n17.rs PageRank = 0.01859", "src/n17.rs betweenness = 0", "src/n17.rs core number = 1",
+  "src/n18.rs PageRank = 0.01859", "src/n18.rs betweenness = 0", "src/n18.rs core number = 1",
+  "src/n19.rs PageRank = 0.01859", "src/n19.rs betweenness = 0", "src/n19.rs core number = 1",
+  "src/n20.rs PageRank = 0.01859", "src/n20.rs betweenness = 0", "src/n20.rs core number = 1",
+  "src/n21.rs PageRank = 0.01859", "src/n21.rs betweenness = 0", "src/n21.rs core number = 1",
+  "src/n22.rs PageRank = 0.01859", "src/n22.rs betweenness = 0", "src/n22.rs core number = 1",
+  "src/n23.rs PageRank = 0.01859", "src/n23.rs betweenness = 0", "src/n23.rs core number = 1",
+  "src/n24.rs PageRank = 0.01859", "src/n24.rs betweenness = 0", "src/n24.rs core number = 1",
+  "src/n25.rs PageRank = 0.01859", "src/n25.rs betweenness = 0", "src/n25.rs core number = 1",
+  "src/n26.rs PageRank = 0.01859", "src/n26.rs betweenness = 0", "src/n26.rs core number = 1",
+  "src/n27.rs PageRank = 0.01859", "src/n27.rs betweenness = 0", "src/n27.rs core number = 1",
+  "src/n28.rs PageRank = 0.01859", "src/n28.rs betweenness = 0", "src/n28.rs core number = 1",
+  "src/lib.rs PageRank = 0.01859", "src/lib.rs betweenness = 0", "src/lib.rs core number = 0",
+]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod n0;\nmod n1;\nmod n2;\nmod n3;\nmod n4;\nmod n5;\nmod n6;\nmod n7;\nmod n8;\nmod n9;\nmod n10;\nmod n11;\nmod n12;\nmod n13;\nmod n14;\nmod n15;\nmod n16;\nmod n17;\nmod n18;\nmod n19;\nmod n20;\nmod n21;\nmod n22;\nmod n23;\nmod n24;\nmod n25;\nmod n26;\nmod n27;\nmod n28;\n"
+"src/n0.rs" = "pub struct N0;\n"
+"src/n1.rs" = "use crate::n0::N0;\npub struct N1;\n"
+"src/n2.rs" = "use crate::n0::N0;\npub struct N2;\n"
+"src/n3.rs" = "use crate::n0::N0;\npub struct N3;\n"
+"src/n4.rs" = "use crate::n0::N0;\npub struct N4;\n"
+"src/n5.rs" = "use crate::n0::N0;\npub struct N5;\n"
+"src/n6.rs" = "use crate::n0::N0;\npub struct N6;\n"
+"src/n7.rs" = "use crate::n0::N0;\npub struct N7;\n"
+"src/n8.rs" = "use crate::n0::N0;\npub struct N8;\n"
+"src/n9.rs" = "use crate::n0::N0;\npub struct N9;\n"
+"src/n10.rs" = "use crate::n0::N0;\npub struct N10;\n"
+"src/n11.rs" = "use crate::n0::N0;\npub struct N11;\n"
+"src/n12.rs" = "use crate::n0::N0;\npub struct N12;\n"
+"src/n13.rs" = "use crate::n0::N0;\npub struct N13;\n"
+"src/n14.rs" = "use crate::n0::N0;\npub struct N14;\n"
+"src/n15.rs" = "use crate::n0::N0;\npub struct N15;\n"
+"src/n16.rs" = "use crate::n0::N0;\npub struct N16;\n"
+"src/n17.rs" = "use crate::n0::N0;\npub struct N17;\n"
+"src/n18.rs" = "use crate::n0::N0;\npub struct N18;\n"
+"src/n19.rs" = "use crate::n0::N0;\npub struct N19;\n"
+"src/n20.rs" = "use crate::n0::N0;\npub struct N20;\n"
+"src/n21.rs" = "use crate::n0::N0;\npub struct N21;\n"
+"src/n22.rs" = "use crate::n0::N0;\npub struct N22;\n"
+"src/n23.rs" = "use crate::n0::N0;\npub struct N23;\n"
+"src/n24.rs" = "use crate::n0::N0;\npub struct N24;\n"
+"src/n25.rs" = "use crate::n0::N0;\npub struct N25;\n"
+"src/n26.rs" = "use crate::n0::N0;\npub struct N26;\n"
+"src/n27.rs" = "use crate::n0::N0;\npub struct N27;\n"
+"src/n28.rs" = "use crate::n0::N0;\npub struct N28;\n"
+[rust.within.files]
+"src/n0.rs" = "pub struct N0;\n// same graph\n"
+
+[go.fault]
+found = [
+  "n0 PageRank = 0.244", "n0 betweenness = 0.2586", "n0 core number = 1",
+  "n1 PageRank = 0.01892", "n1 betweenness = 0", "n1 core number = 1",
+  "n2 PageRank = 0.01892", "n2 betweenness = 0", "n2 core number = 1",
+  "n3 PageRank = 0.01892", "n3 betweenness = 0", "n3 core number = 1",
+  "n4 PageRank = 0.01892", "n4 betweenness = 0", "n4 core number = 1",
+  "n5 PageRank = 0.01892", "n5 betweenness = 0", "n5 core number = 1",
+  "n6 PageRank = 0.01892", "n6 betweenness = 0", "n6 core number = 1",
+  "n7 PageRank = 0.01892", "n7 betweenness = 0", "n7 core number = 1",
+  "n8 PageRank = 0.01892", "n8 betweenness = 0", "n8 core number = 1",
+  "n9 PageRank = 0.01892", "n9 betweenness = 0", "n9 core number = 1",
+  "n10 PageRank = 0.01892", "n10 betweenness = 0", "n10 core number = 1",
+  "n11 PageRank = 0.01892", "n11 betweenness = 0", "n11 core number = 1",
+  "n12 PageRank = 0.01892", "n12 betweenness = 0", "n12 core number = 1",
+  "n13 PageRank = 0.01892", "n13 betweenness = 0", "n13 core number = 1",
+  "n14 PageRank = 0.01892", "n14 betweenness = 0", "n14 core number = 1",
+  "n15 PageRank = 0.03274", "n15 betweenness = 0", "n15 core number = 1",
+  "n16 PageRank = 0.03274", "n16 betweenness = 0", "n16 core number = 1",
+  "n17 PageRank = 0.03274", "n17 betweenness = 0", "n17 core number = 1",
+  "n18 PageRank = 0.03274", "n18 betweenness = 0", "n18 core number = 1",
+  "n19 PageRank = 0.03274", "n19 betweenness = 0", "n19 core number = 1",
+  "n20 PageRank = 0.03274", "n20 betweenness = 0", "n20 core number = 1",
+  "n21 PageRank = 0.03274", "n21 betweenness = 0", "n21 core number = 1",
+  "n22 PageRank = 0.03274", "n22 betweenness = 0", "n22 core number = 1",
+  "n23 PageRank = 0.03274", "n23 betweenness = 0", "n23 core number = 1",
+  "n24 PageRank = 0.03274", "n24 betweenness = 0", "n24 core number = 1",
+  "n25 PageRank = 0.03274", "n25 betweenness = 0", "n25 core number = 1",
+  "n26 PageRank = 0.03274", "n26 betweenness = 0", "n26 core number = 1",
+  "n27 PageRank = 0.03274", "n27 betweenness = 0", "n27 core number = 1",
+  "n28 PageRank = 0.03274", "n28 betweenness = 0", "n28 core number = 1",
+  "n29 PageRank = 0.03274", "n29 betweenness = 0", "n29 core number = 1",
+]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\ntype N5 struct {}\n"
+"n6/file.go" = "package n6\ntype N6 struct {}\n"
+"n7/file.go" = "package n7\ntype N7 struct {}\n"
+"n8/file.go" = "package n8\ntype N8 struct {}\n"
+"n9/file.go" = "package n9\ntype N9 struct {}\n"
+"n10/file.go" = "package n10\ntype N10 struct {}\n"
+"n11/file.go" = "package n11\ntype N11 struct {}\n"
+"n12/file.go" = "package n12\ntype N12 struct {}\n"
+"n13/file.go" = "package n13\ntype N13 struct {}\n"
+"n14/file.go" = "package n14\ntype N14 struct {}\n"
+"n15/file.go" = "package n15\ntype N15 struct {}\n"
+"n16/file.go" = "package n16\ntype N16 struct {}\n"
+"n17/file.go" = "package n17\ntype N17 struct {}\n"
+"n18/file.go" = "package n18\ntype N18 struct {}\n"
+"n19/file.go" = "package n19\ntype N19 struct {}\n"
+"n20/file.go" = "package n20\ntype N20 struct {}\n"
+"n21/file.go" = "package n21\ntype N21 struct {}\n"
+"n22/file.go" = "package n22\ntype N22 struct {}\n"
+"n23/file.go" = "package n23\ntype N23 struct {}\n"
+"n24/file.go" = "package n24\ntype N24 struct {}\n"
+"n25/file.go" = "package n25\ntype N25 struct {}\n"
+"n26/file.go" = "package n26\ntype N26 struct {}\n"
+"n27/file.go" = "package n27\ntype N27 struct {}\n"
+"n28/file.go" = "package n28\ntype N28 struct {}\n"
+"n29/file.go" = "package n29\ntype N29 struct {}\n"
+[go.fault.files]
+"n0/file.go" = "package n0\nimport _ \"example.com/demo/n15\"\nimport _ \"example.com/demo/n16\"\nimport _ \"example.com/demo/n17\"\nimport _ \"example.com/demo/n18\"\nimport _ \"example.com/demo/n19\"\nimport _ \"example.com/demo/n20\"\nimport _ \"example.com/demo/n21\"\nimport _ \"example.com/demo/n22\"\nimport _ \"example.com/demo/n23\"\nimport _ \"example.com/demo/n24\"\nimport _ \"example.com/demo/n25\"\nimport _ \"example.com/demo/n26\"\nimport _ \"example.com/demo/n27\"\nimport _ \"example.com/demo/n28\"\nimport _ \"example.com/demo/n29\"\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n0\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n0\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n0\"\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\nimport _ \"example.com/demo/n0\"\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\nimport _ \"example.com/demo/n0\"\ntype N5 struct {}\n"
+"n6/file.go" = "package n6\nimport _ \"example.com/demo/n0\"\ntype N6 struct {}\n"
+"n7/file.go" = "package n7\nimport _ \"example.com/demo/n0\"\ntype N7 struct {}\n"
+"n8/file.go" = "package n8\nimport _ \"example.com/demo/n0\"\ntype N8 struct {}\n"
+"n9/file.go" = "package n9\nimport _ \"example.com/demo/n0\"\ntype N9 struct {}\n"
+"n10/file.go" = "package n10\nimport _ \"example.com/demo/n0\"\ntype N10 struct {}\n"
+"n11/file.go" = "package n11\nimport _ \"example.com/demo/n0\"\ntype N11 struct {}\n"
+"n12/file.go" = "package n12\nimport _ \"example.com/demo/n0\"\ntype N12 struct {}\n"
+"n13/file.go" = "package n13\nimport _ \"example.com/demo/n0\"\ntype N13 struct {}\n"
+"n14/file.go" = "package n14\nimport _ \"example.com/demo/n0\"\ntype N14 struct {}\n"
+
+[go.lookalike]
+found = [
+  "n0 PageRank = 0.3814", "n0 betweenness = 0", "n0 core number = 1",
+  "n1 PageRank = 0.2062", "n1 betweenness = 0", "n1 core number = 1",
+  "n2 PageRank = 0.2062", "n2 betweenness = 0", "n2 core number = 0",
+  "n3 PageRank = 0.2062", "n3 betweenness = 0", "n3 core number = 0",
+]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+[go.lookalike.files]
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n0\"\ntype N1 struct {}\n"
+
+[go.beyond]
+found = [
+  "n0 PageRank = 0.4693", "n0 betweenness = 0", "n0 core number = 1",
+  "n1 PageRank = 0.0183", "n1 betweenness = 0", "n1 core number = 1",
+  "n2 PageRank = 0.0183", "n2 betweenness = 0", "n2 core number = 1",
+  "n3 PageRank = 0.0183", "n3 betweenness = 0", "n3 core number = 1",
+  "n4 PageRank = 0.0183", "n4 betweenness = 0", "n4 core number = 1",
+  "n5 PageRank = 0.0183", "n5 betweenness = 0", "n5 core number = 1",
+  "n6 PageRank = 0.0183", "n6 betweenness = 0", "n6 core number = 1",
+  "n7 PageRank = 0.0183", "n7 betweenness = 0", "n7 core number = 1",
+  "n8 PageRank = 0.0183", "n8 betweenness = 0", "n8 core number = 1",
+  "n9 PageRank = 0.0183", "n9 betweenness = 0", "n9 core number = 1",
+  "n10 PageRank = 0.0183", "n10 betweenness = 0", "n10 core number = 1",
+  "n11 PageRank = 0.0183", "n11 betweenness = 0", "n11 core number = 1",
+  "n12 PageRank = 0.0183", "n12 betweenness = 0", "n12 core number = 1",
+  "n13 PageRank = 0.0183", "n13 betweenness = 0", "n13 core number = 1",
+  "n14 PageRank = 0.0183", "n14 betweenness = 0", "n14 core number = 1",
+  "n15 PageRank = 0.0183", "n15 betweenness = 0", "n15 core number = 1",
+  "n16 PageRank = 0.0183", "n16 betweenness = 0", "n16 core number = 1",
+  "n17 PageRank = 0.0183", "n17 betweenness = 0", "n17 core number = 1",
+  "n18 PageRank = 0.0183", "n18 betweenness = 0", "n18 core number = 1",
+  "n19 PageRank = 0.0183", "n19 betweenness = 0", "n19 core number = 1",
+  "n20 PageRank = 0.0183", "n20 betweenness = 0", "n20 core number = 1",
+  "n21 PageRank = 0.0183", "n21 betweenness = 0", "n21 core number = 1",
+  "n22 PageRank = 0.0183", "n22 betweenness = 0", "n22 core number = 1",
+  "n23 PageRank = 0.0183", "n23 betweenness = 0", "n23 core number = 1",
+  "n24 PageRank = 0.0183", "n24 betweenness = 0", "n24 core number = 1",
+  "n25 PageRank = 0.0183", "n25 betweenness = 0", "n25 core number = 1",
+  "n26 PageRank = 0.0183", "n26 betweenness = 0", "n26 core number = 1",
+  "n27 PageRank = 0.0183", "n27 betweenness = 0", "n27 core number = 1",
+  "n28 PageRank = 0.0183", "n28 betweenness = 0", "n28 core number = 1",
+  "n29 PageRank = 0.0183", "n29 betweenness = 0", "n29 core number = 1",
+]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\ntype N5 struct {}\n"
+"n6/file.go" = "package n6\ntype N6 struct {}\n"
+"n7/file.go" = "package n7\ntype N7 struct {}\n"
+"n8/file.go" = "package n8\ntype N8 struct {}\n"
+"n9/file.go" = "package n9\ntype N9 struct {}\n"
+"n10/file.go" = "package n10\ntype N10 struct {}\n"
+"n11/file.go" = "package n11\ntype N11 struct {}\n"
+"n12/file.go" = "package n12\ntype N12 struct {}\n"
+"n13/file.go" = "package n13\ntype N13 struct {}\n"
+"n14/file.go" = "package n14\ntype N14 struct {}\n"
+"n15/file.go" = "package n15\ntype N15 struct {}\n"
+"n16/file.go" = "package n16\ntype N16 struct {}\n"
+"n17/file.go" = "package n17\ntype N17 struct {}\n"
+"n18/file.go" = "package n18\ntype N18 struct {}\n"
+"n19/file.go" = "package n19\ntype N19 struct {}\n"
+"n20/file.go" = "package n20\ntype N20 struct {}\n"
+"n21/file.go" = "package n21\ntype N21 struct {}\n"
+"n22/file.go" = "package n22\ntype N22 struct {}\n"
+"n23/file.go" = "package n23\ntype N23 struct {}\n"
+"n24/file.go" = "package n24\ntype N24 struct {}\n"
+"n25/file.go" = "package n25\ntype N25 struct {}\n"
+"n26/file.go" = "package n26\ntype N26 struct {}\n"
+"n27/file.go" = "package n27\ntype N27 struct {}\n"
+"n28/file.go" = "package n28\ntype N28 struct {}\n"
+"n29/file.go" = "package n29\ntype N29 struct {}\n"
+[go.beyond.files]
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n0\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n0\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n0\"\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\nimport _ \"example.com/demo/n0\"\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\nimport _ \"example.com/demo/n0\"\ntype N5 struct {}\n"
+"n6/file.go" = "package n6\nimport _ \"example.com/demo/n0\"\ntype N6 struct {}\n"
+"n7/file.go" = "package n7\nimport _ \"example.com/demo/n0\"\ntype N7 struct {}\n"
+"n8/file.go" = "package n8\nimport _ \"example.com/demo/n0\"\ntype N8 struct {}\n"
+"n9/file.go" = "package n9\nimport _ \"example.com/demo/n0\"\ntype N9 struct {}\n"
+"n10/file.go" = "package n10\nimport _ \"example.com/demo/n0\"\ntype N10 struct {}\n"
+"n11/file.go" = "package n11\nimport _ \"example.com/demo/n0\"\ntype N11 struct {}\n"
+"n12/file.go" = "package n12\nimport _ \"example.com/demo/n0\"\ntype N12 struct {}\n"
+"n13/file.go" = "package n13\nimport _ \"example.com/demo/n0\"\ntype N13 struct {}\n"
+"n14/file.go" = "package n14\nimport _ \"example.com/demo/n0\"\ntype N14 struct {}\n"
+"n15/file.go" = "package n15\nimport _ \"example.com/demo/n0\"\ntype N15 struct {}\n"
+"n16/file.go" = "package n16\nimport _ \"example.com/demo/n0\"\ntype N16 struct {}\n"
+"n17/file.go" = "package n17\nimport _ \"example.com/demo/n0\"\ntype N17 struct {}\n"
+"n18/file.go" = "package n18\nimport _ \"example.com/demo/n0\"\ntype N18 struct {}\n"
+"n19/file.go" = "package n19\nimport _ \"example.com/demo/n0\"\ntype N19 struct {}\n"
+"n20/file.go" = "package n20\nimport _ \"example.com/demo/n0\"\ntype N20 struct {}\n"
+"n21/file.go" = "package n21\nimport _ \"example.com/demo/n0\"\ntype N21 struct {}\n"
+"n22/file.go" = "package n22\nimport _ \"example.com/demo/n0\"\ntype N22 struct {}\n"
+"n23/file.go" = "package n23\nimport _ \"example.com/demo/n0\"\ntype N23 struct {}\n"
+"n24/file.go" = "package n24\nimport _ \"example.com/demo/n0\"\ntype N24 struct {}\n"
+"n25/file.go" = "package n25\nimport _ \"example.com/demo/n0\"\ntype N25 struct {}\n"
+"n26/file.go" = "package n26\nimport _ \"example.com/demo/n0\"\ntype N26 struct {}\n"
+"n27/file.go" = "package n27\nimport _ \"example.com/demo/n0\"\ntype N27 struct {}\n"
+"n28/file.go" = "package n28\nimport _ \"example.com/demo/n0\"\ntype N28 struct {}\n"
+"n29/file.go" = "package n29\nimport _ \"example.com/demo/n0\"\ntype N29 struct {}\n"
+
+[go.within]
+found = [
+  "n0 PageRank = 0.4693", "n0 betweenness = 0", "n0 core number = 1",
+  "n1 PageRank = 0.0183", "n1 betweenness = 0", "n1 core number = 1",
+  "n2 PageRank = 0.0183", "n2 betweenness = 0", "n2 core number = 1",
+  "n3 PageRank = 0.0183", "n3 betweenness = 0", "n3 core number = 1",
+  "n4 PageRank = 0.0183", "n4 betweenness = 0", "n4 core number = 1",
+  "n5 PageRank = 0.0183", "n5 betweenness = 0", "n5 core number = 1",
+  "n6 PageRank = 0.0183", "n6 betweenness = 0", "n6 core number = 1",
+  "n7 PageRank = 0.0183", "n7 betweenness = 0", "n7 core number = 1",
+  "n8 PageRank = 0.0183", "n8 betweenness = 0", "n8 core number = 1",
+  "n9 PageRank = 0.0183", "n9 betweenness = 0", "n9 core number = 1",
+  "n10 PageRank = 0.0183", "n10 betweenness = 0", "n10 core number = 1",
+  "n11 PageRank = 0.0183", "n11 betweenness = 0", "n11 core number = 1",
+  "n12 PageRank = 0.0183", "n12 betweenness = 0", "n12 core number = 1",
+  "n13 PageRank = 0.0183", "n13 betweenness = 0", "n13 core number = 1",
+  "n14 PageRank = 0.0183", "n14 betweenness = 0", "n14 core number = 1",
+  "n15 PageRank = 0.0183", "n15 betweenness = 0", "n15 core number = 1",
+  "n16 PageRank = 0.0183", "n16 betweenness = 0", "n16 core number = 1",
+  "n17 PageRank = 0.0183", "n17 betweenness = 0", "n17 core number = 1",
+  "n18 PageRank = 0.0183", "n18 betweenness = 0", "n18 core number = 1",
+  "n19 PageRank = 0.0183", "n19 betweenness = 0", "n19 core number = 1",
+  "n20 PageRank = 0.0183", "n20 betweenness = 0", "n20 core number = 1",
+  "n21 PageRank = 0.0183", "n21 betweenness = 0", "n21 core number = 1",
+  "n22 PageRank = 0.0183", "n22 betweenness = 0", "n22 core number = 1",
+  "n23 PageRank = 0.0183", "n23 betweenness = 0", "n23 core number = 1",
+  "n24 PageRank = 0.0183", "n24 betweenness = 0", "n24 core number = 1",
+  "n25 PageRank = 0.0183", "n25 betweenness = 0", "n25 core number = 1",
+  "n26 PageRank = 0.0183", "n26 betweenness = 0", "n26 core number = 1",
+  "n27 PageRank = 0.0183", "n27 betweenness = 0", "n27 core number = 1",
+  "n28 PageRank = 0.0183", "n28 betweenness = 0", "n28 core number = 1",
+  "n29 PageRank = 0.0183", "n29 betweenness = 0", "n29 core number = 1",
+]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"n0/file.go" = "package n0\ntype N0 struct {}\n"
+"n1/file.go" = "package n1\nimport _ \"example.com/demo/n0\"\ntype N1 struct {}\n"
+"n2/file.go" = "package n2\nimport _ \"example.com/demo/n0\"\ntype N2 struct {}\n"
+"n3/file.go" = "package n3\nimport _ \"example.com/demo/n0\"\ntype N3 struct {}\n"
+"n4/file.go" = "package n4\nimport _ \"example.com/demo/n0\"\ntype N4 struct {}\n"
+"n5/file.go" = "package n5\nimport _ \"example.com/demo/n0\"\ntype N5 struct {}\n"
+"n6/file.go" = "package n6\nimport _ \"example.com/demo/n0\"\ntype N6 struct {}\n"
+"n7/file.go" = "package n7\nimport _ \"example.com/demo/n0\"\ntype N7 struct {}\n"
+"n8/file.go" = "package n8\nimport _ \"example.com/demo/n0\"\ntype N8 struct {}\n"
+"n9/file.go" = "package n9\nimport _ \"example.com/demo/n0\"\ntype N9 struct {}\n"
+"n10/file.go" = "package n10\nimport _ \"example.com/demo/n0\"\ntype N10 struct {}\n"
+"n11/file.go" = "package n11\nimport _ \"example.com/demo/n0\"\ntype N11 struct {}\n"
+"n12/file.go" = "package n12\nimport _ \"example.com/demo/n0\"\ntype N12 struct {}\n"
+"n13/file.go" = "package n13\nimport _ \"example.com/demo/n0\"\ntype N13 struct {}\n"
+"n14/file.go" = "package n14\nimport _ \"example.com/demo/n0\"\ntype N14 struct {}\n"
+"n15/file.go" = "package n15\nimport _ \"example.com/demo/n0\"\ntype N15 struct {}\n"
+"n16/file.go" = "package n16\nimport _ \"example.com/demo/n0\"\ntype N16 struct {}\n"
+"n17/file.go" = "package n17\nimport _ \"example.com/demo/n0\"\ntype N17 struct {}\n"
+"n18/file.go" = "package n18\nimport _ \"example.com/demo/n0\"\ntype N18 struct {}\n"
+"n19/file.go" = "package n19\nimport _ \"example.com/demo/n0\"\ntype N19 struct {}\n"
+"n20/file.go" = "package n20\nimport _ \"example.com/demo/n0\"\ntype N20 struct {}\n"
+"n21/file.go" = "package n21\nimport _ \"example.com/demo/n0\"\ntype N21 struct {}\n"
+"n22/file.go" = "package n22\nimport _ \"example.com/demo/n0\"\ntype N22 struct {}\n"
+"n23/file.go" = "package n23\nimport _ \"example.com/demo/n0\"\ntype N23 struct {}\n"
+"n24/file.go" = "package n24\nimport _ \"example.com/demo/n0\"\ntype N24 struct {}\n"
+"n25/file.go" = "package n25\nimport _ \"example.com/demo/n0\"\ntype N25 struct {}\n"
+"n26/file.go" = "package n26\nimport _ \"example.com/demo/n0\"\ntype N26 struct {}\n"
+"n27/file.go" = "package n27\nimport _ \"example.com/demo/n0\"\ntype N27 struct {}\n"
+"n28/file.go" = "package n28\nimport _ \"example.com/demo/n0\"\ntype N28 struct {}\n"
+"n29/file.go" = "package n29\nimport _ \"example.com/demo/n0\"\ntype N29 struct {}\n"
+[go.within.files]
+"n0/file.go" = "package n0\ntype N0 struct {}\n// same graph\n"
+
+[python.fault]
+found = [
+  "n0.py PageRank = 0.244", "n0.py betweenness = 0.2586", "n0.py core number = 1",
+  "n1.py PageRank = 0.01892", "n1.py betweenness = 0", "n1.py core number = 1",
+  "n2.py PageRank = 0.01892", "n2.py betweenness = 0", "n2.py core number = 1",
+  "n3.py PageRank = 0.01892", "n3.py betweenness = 0", "n3.py core number = 1",
+  "n4.py PageRank = 0.01892", "n4.py betweenness = 0", "n4.py core number = 1",
+  "n5.py PageRank = 0.01892", "n5.py betweenness = 0", "n5.py core number = 1",
+  "n6.py PageRank = 0.01892", "n6.py betweenness = 0", "n6.py core number = 1",
+  "n7.py PageRank = 0.01892", "n7.py betweenness = 0", "n7.py core number = 1",
+  "n8.py PageRank = 0.01892", "n8.py betweenness = 0", "n8.py core number = 1",
+  "n9.py PageRank = 0.01892", "n9.py betweenness = 0", "n9.py core number = 1",
+  "n10.py PageRank = 0.01892", "n10.py betweenness = 0", "n10.py core number = 1",
+  "n11.py PageRank = 0.01892", "n11.py betweenness = 0", "n11.py core number = 1",
+  "n12.py PageRank = 0.01892", "n12.py betweenness = 0", "n12.py core number = 1",
+  "n13.py PageRank = 0.01892", "n13.py betweenness = 0", "n13.py core number = 1",
+  "n14.py PageRank = 0.01892", "n14.py betweenness = 0", "n14.py core number = 1",
+  "n15.py PageRank = 0.03274", "n15.py betweenness = 0", "n15.py core number = 1",
+  "n16.py PageRank = 0.03274", "n16.py betweenness = 0", "n16.py core number = 1",
+  "n17.py PageRank = 0.03274", "n17.py betweenness = 0", "n17.py core number = 1",
+  "n18.py PageRank = 0.03274", "n18.py betweenness = 0", "n18.py core number = 1",
+  "n19.py PageRank = 0.03274", "n19.py betweenness = 0", "n19.py core number = 1",
+  "n20.py PageRank = 0.03274", "n20.py betweenness = 0", "n20.py core number = 1",
+  "n21.py PageRank = 0.03274", "n21.py betweenness = 0", "n21.py core number = 1",
+  "n22.py PageRank = 0.03274", "n22.py betweenness = 0", "n22.py core number = 1",
+  "n23.py PageRank = 0.03274", "n23.py betweenness = 0", "n23.py core number = 1",
+  "n24.py PageRank = 0.03274", "n24.py betweenness = 0", "n24.py core number = 1",
+  "n25.py PageRank = 0.03274", "n25.py betweenness = 0", "n25.py core number = 1",
+  "n26.py PageRank = 0.03274", "n26.py betweenness = 0", "n26.py core number = 1",
+  "n27.py PageRank = 0.03274", "n27.py betweenness = 0", "n27.py core number = 1",
+  "n28.py PageRank = 0.03274", "n28.py betweenness = 0", "n28.py core number = 1",
+  "n29.py PageRank = 0.03274", "n29.py betweenness = 0", "n29.py core number = 1",
+]
+[python.fault.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+"n5.py" = "class N5: pass\n"
+"n6.py" = "class N6: pass\n"
+"n7.py" = "class N7: pass\n"
+"n8.py" = "class N8: pass\n"
+"n9.py" = "class N9: pass\n"
+"n10.py" = "class N10: pass\n"
+"n11.py" = "class N11: pass\n"
+"n12.py" = "class N12: pass\n"
+"n13.py" = "class N13: pass\n"
+"n14.py" = "class N14: pass\n"
+"n15.py" = "class N15: pass\n"
+"n16.py" = "class N16: pass\n"
+"n17.py" = "class N17: pass\n"
+"n18.py" = "class N18: pass\n"
+"n19.py" = "class N19: pass\n"
+"n20.py" = "class N20: pass\n"
+"n21.py" = "class N21: pass\n"
+"n22.py" = "class N22: pass\n"
+"n23.py" = "class N23: pass\n"
+"n24.py" = "class N24: pass\n"
+"n25.py" = "class N25: pass\n"
+"n26.py" = "class N26: pass\n"
+"n27.py" = "class N27: pass\n"
+"n28.py" = "class N28: pass\n"
+"n29.py" = "class N29: pass\n"
+[python.fault.files]
+"n0.py" = "import n15\nimport n16\nimport n17\nimport n18\nimport n19\nimport n20\nimport n21\nimport n22\nimport n23\nimport n24\nimport n25\nimport n26\nimport n27\nimport n28\nimport n29\nclass N0: pass\n"
+"n1.py" = "import n0\nclass N1: pass\n"
+"n2.py" = "import n0\nclass N2: pass\n"
+"n3.py" = "import n0\nclass N3: pass\n"
+"n4.py" = "import n0\nclass N4: pass\n"
+"n5.py" = "import n0\nclass N5: pass\n"
+"n6.py" = "import n0\nclass N6: pass\n"
+"n7.py" = "import n0\nclass N7: pass\n"
+"n8.py" = "import n0\nclass N8: pass\n"
+"n9.py" = "import n0\nclass N9: pass\n"
+"n10.py" = "import n0\nclass N10: pass\n"
+"n11.py" = "import n0\nclass N11: pass\n"
+"n12.py" = "import n0\nclass N12: pass\n"
+"n13.py" = "import n0\nclass N13: pass\n"
+"n14.py" = "import n0\nclass N14: pass\n"
+
+[python.lookalike]
+found = [
+  "n0.py PageRank = 0.3814", "n0.py betweenness = 0", "n0.py core number = 1",
+  "n1.py PageRank = 0.2062", "n1.py betweenness = 0", "n1.py core number = 1",
+  "n2.py PageRank = 0.2062", "n2.py betweenness = 0", "n2.py core number = 0",
+  "n3.py PageRank = 0.2062", "n3.py betweenness = 0", "n3.py core number = 0",
+]
+[python.lookalike.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+[python.lookalike.files]
+"n1.py" = "import n0\nclass N1: pass\n"
+
+[python.beyond]
+found = [
+  "n0.py PageRank = 0.4693", "n0.py betweenness = 0", "n0.py core number = 1",
+  "n1.py PageRank = 0.0183", "n1.py betweenness = 0", "n1.py core number = 1",
+  "n2.py PageRank = 0.0183", "n2.py betweenness = 0", "n2.py core number = 1",
+  "n3.py PageRank = 0.0183", "n3.py betweenness = 0", "n3.py core number = 1",
+  "n4.py PageRank = 0.0183", "n4.py betweenness = 0", "n4.py core number = 1",
+  "n5.py PageRank = 0.0183", "n5.py betweenness = 0", "n5.py core number = 1",
+  "n6.py PageRank = 0.0183", "n6.py betweenness = 0", "n6.py core number = 1",
+  "n7.py PageRank = 0.0183", "n7.py betweenness = 0", "n7.py core number = 1",
+  "n8.py PageRank = 0.0183", "n8.py betweenness = 0", "n8.py core number = 1",
+  "n9.py PageRank = 0.0183", "n9.py betweenness = 0", "n9.py core number = 1",
+  "n10.py PageRank = 0.0183", "n10.py betweenness = 0", "n10.py core number = 1",
+  "n11.py PageRank = 0.0183", "n11.py betweenness = 0", "n11.py core number = 1",
+  "n12.py PageRank = 0.0183", "n12.py betweenness = 0", "n12.py core number = 1",
+  "n13.py PageRank = 0.0183", "n13.py betweenness = 0", "n13.py core number = 1",
+  "n14.py PageRank = 0.0183", "n14.py betweenness = 0", "n14.py core number = 1",
+  "n15.py PageRank = 0.0183", "n15.py betweenness = 0", "n15.py core number = 1",
+  "n16.py PageRank = 0.0183", "n16.py betweenness = 0", "n16.py core number = 1",
+  "n17.py PageRank = 0.0183", "n17.py betweenness = 0", "n17.py core number = 1",
+  "n18.py PageRank = 0.0183", "n18.py betweenness = 0", "n18.py core number = 1",
+  "n19.py PageRank = 0.0183", "n19.py betweenness = 0", "n19.py core number = 1",
+  "n20.py PageRank = 0.0183", "n20.py betweenness = 0", "n20.py core number = 1",
+  "n21.py PageRank = 0.0183", "n21.py betweenness = 0", "n21.py core number = 1",
+  "n22.py PageRank = 0.0183", "n22.py betweenness = 0", "n22.py core number = 1",
+  "n23.py PageRank = 0.0183", "n23.py betweenness = 0", "n23.py core number = 1",
+  "n24.py PageRank = 0.0183", "n24.py betweenness = 0", "n24.py core number = 1",
+  "n25.py PageRank = 0.0183", "n25.py betweenness = 0", "n25.py core number = 1",
+  "n26.py PageRank = 0.0183", "n26.py betweenness = 0", "n26.py core number = 1",
+  "n27.py PageRank = 0.0183", "n27.py betweenness = 0", "n27.py core number = 1",
+  "n28.py PageRank = 0.0183", "n28.py betweenness = 0", "n28.py core number = 1",
+  "n29.py PageRank = 0.0183", "n29.py betweenness = 0", "n29.py core number = 1",
+]
+[python.beyond.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "class N1: pass\n"
+"n2.py" = "class N2: pass\n"
+"n3.py" = "class N3: pass\n"
+"n4.py" = "class N4: pass\n"
+"n5.py" = "class N5: pass\n"
+"n6.py" = "class N6: pass\n"
+"n7.py" = "class N7: pass\n"
+"n8.py" = "class N8: pass\n"
+"n9.py" = "class N9: pass\n"
+"n10.py" = "class N10: pass\n"
+"n11.py" = "class N11: pass\n"
+"n12.py" = "class N12: pass\n"
+"n13.py" = "class N13: pass\n"
+"n14.py" = "class N14: pass\n"
+"n15.py" = "class N15: pass\n"
+"n16.py" = "class N16: pass\n"
+"n17.py" = "class N17: pass\n"
+"n18.py" = "class N18: pass\n"
+"n19.py" = "class N19: pass\n"
+"n20.py" = "class N20: pass\n"
+"n21.py" = "class N21: pass\n"
+"n22.py" = "class N22: pass\n"
+"n23.py" = "class N23: pass\n"
+"n24.py" = "class N24: pass\n"
+"n25.py" = "class N25: pass\n"
+"n26.py" = "class N26: pass\n"
+"n27.py" = "class N27: pass\n"
+"n28.py" = "class N28: pass\n"
+"n29.py" = "class N29: pass\n"
+[python.beyond.files]
+"n1.py" = "import n0\nclass N1: pass\n"
+"n2.py" = "import n0\nclass N2: pass\n"
+"n3.py" = "import n0\nclass N3: pass\n"
+"n4.py" = "import n0\nclass N4: pass\n"
+"n5.py" = "import n0\nclass N5: pass\n"
+"n6.py" = "import n0\nclass N6: pass\n"
+"n7.py" = "import n0\nclass N7: pass\n"
+"n8.py" = "import n0\nclass N8: pass\n"
+"n9.py" = "import n0\nclass N9: pass\n"
+"n10.py" = "import n0\nclass N10: pass\n"
+"n11.py" = "import n0\nclass N11: pass\n"
+"n12.py" = "import n0\nclass N12: pass\n"
+"n13.py" = "import n0\nclass N13: pass\n"
+"n14.py" = "import n0\nclass N14: pass\n"
+"n15.py" = "import n0\nclass N15: pass\n"
+"n16.py" = "import n0\nclass N16: pass\n"
+"n17.py" = "import n0\nclass N17: pass\n"
+"n18.py" = "import n0\nclass N18: pass\n"
+"n19.py" = "import n0\nclass N19: pass\n"
+"n20.py" = "import n0\nclass N20: pass\n"
+"n21.py" = "import n0\nclass N21: pass\n"
+"n22.py" = "import n0\nclass N22: pass\n"
+"n23.py" = "import n0\nclass N23: pass\n"
+"n24.py" = "import n0\nclass N24: pass\n"
+"n25.py" = "import n0\nclass N25: pass\n"
+"n26.py" = "import n0\nclass N26: pass\n"
+"n27.py" = "import n0\nclass N27: pass\n"
+"n28.py" = "import n0\nclass N28: pass\n"
+"n29.py" = "import n0\nclass N29: pass\n"
+
+[python.within]
+found = [
+  "n0.py PageRank = 0.4693", "n0.py betweenness = 0", "n0.py core number = 1",
+  "n1.py PageRank = 0.0183", "n1.py betweenness = 0", "n1.py core number = 1",
+  "n2.py PageRank = 0.0183", "n2.py betweenness = 0", "n2.py core number = 1",
+  "n3.py PageRank = 0.0183", "n3.py betweenness = 0", "n3.py core number = 1",
+  "n4.py PageRank = 0.0183", "n4.py betweenness = 0", "n4.py core number = 1",
+  "n5.py PageRank = 0.0183", "n5.py betweenness = 0", "n5.py core number = 1",
+  "n6.py PageRank = 0.0183", "n6.py betweenness = 0", "n6.py core number = 1",
+  "n7.py PageRank = 0.0183", "n7.py betweenness = 0", "n7.py core number = 1",
+  "n8.py PageRank = 0.0183", "n8.py betweenness = 0", "n8.py core number = 1",
+  "n9.py PageRank = 0.0183", "n9.py betweenness = 0", "n9.py core number = 1",
+  "n10.py PageRank = 0.0183", "n10.py betweenness = 0", "n10.py core number = 1",
+  "n11.py PageRank = 0.0183", "n11.py betweenness = 0", "n11.py core number = 1",
+  "n12.py PageRank = 0.0183", "n12.py betweenness = 0", "n12.py core number = 1",
+  "n13.py PageRank = 0.0183", "n13.py betweenness = 0", "n13.py core number = 1",
+  "n14.py PageRank = 0.0183", "n14.py betweenness = 0", "n14.py core number = 1",
+  "n15.py PageRank = 0.0183", "n15.py betweenness = 0", "n15.py core number = 1",
+  "n16.py PageRank = 0.0183", "n16.py betweenness = 0", "n16.py core number = 1",
+  "n17.py PageRank = 0.0183", "n17.py betweenness = 0", "n17.py core number = 1",
+  "n18.py PageRank = 0.0183", "n18.py betweenness = 0", "n18.py core number = 1",
+  "n19.py PageRank = 0.0183", "n19.py betweenness = 0", "n19.py core number = 1",
+  "n20.py PageRank = 0.0183", "n20.py betweenness = 0", "n20.py core number = 1",
+  "n21.py PageRank = 0.0183", "n21.py betweenness = 0", "n21.py core number = 1",
+  "n22.py PageRank = 0.0183", "n22.py betweenness = 0", "n22.py core number = 1",
+  "n23.py PageRank = 0.0183", "n23.py betweenness = 0", "n23.py core number = 1",
+  "n24.py PageRank = 0.0183", "n24.py betweenness = 0", "n24.py core number = 1",
+  "n25.py PageRank = 0.0183", "n25.py betweenness = 0", "n25.py core number = 1",
+  "n26.py PageRank = 0.0183", "n26.py betweenness = 0", "n26.py core number = 1",
+  "n27.py PageRank = 0.0183", "n27.py betweenness = 0", "n27.py core number = 1",
+  "n28.py PageRank = 0.0183", "n28.py betweenness = 0", "n28.py core number = 1",
+  "n29.py PageRank = 0.0183", "n29.py betweenness = 0", "n29.py core number = 1",
+]
+[python.within.both]
+"n0.py" = "class N0: pass\n"
+"n1.py" = "import n0\nclass N1: pass\n"
+"n2.py" = "import n0\nclass N2: pass\n"
+"n3.py" = "import n0\nclass N3: pass\n"
+"n4.py" = "import n0\nclass N4: pass\n"
+"n5.py" = "import n0\nclass N5: pass\n"
+"n6.py" = "import n0\nclass N6: pass\n"
+"n7.py" = "import n0\nclass N7: pass\n"
+"n8.py" = "import n0\nclass N8: pass\n"
+"n9.py" = "import n0\nclass N9: pass\n"
+"n10.py" = "import n0\nclass N10: pass\n"
+"n11.py" = "import n0\nclass N11: pass\n"
+"n12.py" = "import n0\nclass N12: pass\n"
+"n13.py" = "import n0\nclass N13: pass\n"
+"n14.py" = "import n0\nclass N14: pass\n"
+"n15.py" = "import n0\nclass N15: pass\n"
+"n16.py" = "import n0\nclass N16: pass\n"
+"n17.py" = "import n0\nclass N17: pass\n"
+"n18.py" = "import n0\nclass N18: pass\n"
+"n19.py" = "import n0\nclass N19: pass\n"
+"n20.py" = "import n0\nclass N20: pass\n"
+"n21.py" = "import n0\nclass N21: pass\n"
+"n22.py" = "import n0\nclass N22: pass\n"
+"n23.py" = "import n0\nclass N23: pass\n"
+"n24.py" = "import n0\nclass N24: pass\n"
+"n25.py" = "import n0\nclass N25: pass\n"
+"n26.py" = "import n0\nclass N26: pass\n"
+"n27.py" = "import n0\nclass N27: pass\n"
+"n28.py" = "import n0\nclass N28: pass\n"
+"n29.py" = "import n0\nclass N29: pass\n"
+[python.within.files]
+"n0.py" = "class N0: pass\n# same graph\n"
+
+[typescript.fault]
+found = [
+  "n0.ts PageRank = 0.244", "n0.ts betweenness = 0.2586", "n0.ts core number = 1",
+  "n1.ts PageRank = 0.01892", "n1.ts betweenness = 0", "n1.ts core number = 1",
+  "n2.ts PageRank = 0.01892", "n2.ts betweenness = 0", "n2.ts core number = 1",
+  "n3.ts PageRank = 0.01892", "n3.ts betweenness = 0", "n3.ts core number = 1",
+  "n4.ts PageRank = 0.01892", "n4.ts betweenness = 0", "n4.ts core number = 1",
+  "n5.ts PageRank = 0.01892", "n5.ts betweenness = 0", "n5.ts core number = 1",
+  "n6.ts PageRank = 0.01892", "n6.ts betweenness = 0", "n6.ts core number = 1",
+  "n7.ts PageRank = 0.01892", "n7.ts betweenness = 0", "n7.ts core number = 1",
+  "n8.ts PageRank = 0.01892", "n8.ts betweenness = 0", "n8.ts core number = 1",
+  "n9.ts PageRank = 0.01892", "n9.ts betweenness = 0", "n9.ts core number = 1",
+  "n10.ts PageRank = 0.01892", "n10.ts betweenness = 0", "n10.ts core number = 1",
+  "n11.ts PageRank = 0.01892", "n11.ts betweenness = 0", "n11.ts core number = 1",
+  "n12.ts PageRank = 0.01892", "n12.ts betweenness = 0", "n12.ts core number = 1",
+  "n13.ts PageRank = 0.01892", "n13.ts betweenness = 0", "n13.ts core number = 1",
+  "n14.ts PageRank = 0.01892", "n14.ts betweenness = 0", "n14.ts core number = 1",
+  "n15.ts PageRank = 0.03274", "n15.ts betweenness = 0", "n15.ts core number = 1",
+  "n16.ts PageRank = 0.03274", "n16.ts betweenness = 0", "n16.ts core number = 1",
+  "n17.ts PageRank = 0.03274", "n17.ts betweenness = 0", "n17.ts core number = 1",
+  "n18.ts PageRank = 0.03274", "n18.ts betweenness = 0", "n18.ts core number = 1",
+  "n19.ts PageRank = 0.03274", "n19.ts betweenness = 0", "n19.ts core number = 1",
+  "n20.ts PageRank = 0.03274", "n20.ts betweenness = 0", "n20.ts core number = 1",
+  "n21.ts PageRank = 0.03274", "n21.ts betweenness = 0", "n21.ts core number = 1",
+  "n22.ts PageRank = 0.03274", "n22.ts betweenness = 0", "n22.ts core number = 1",
+  "n23.ts PageRank = 0.03274", "n23.ts betweenness = 0", "n23.ts core number = 1",
+  "n24.ts PageRank = 0.03274", "n24.ts betweenness = 0", "n24.ts core number = 1",
+  "n25.ts PageRank = 0.03274", "n25.ts betweenness = 0", "n25.ts core number = 1",
+  "n26.ts PageRank = 0.03274", "n26.ts betweenness = 0", "n26.ts core number = 1",
+  "n27.ts PageRank = 0.03274", "n27.ts betweenness = 0", "n27.ts core number = 1",
+  "n28.ts PageRank = 0.03274", "n28.ts betweenness = 0", "n28.ts core number = 1",
+  "n29.ts PageRank = 0.03274", "n29.ts betweenness = 0", "n29.ts core number = 1",
+]
+[typescript.fault.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+"n5.ts" = "export class N5 {}\n"
+"n6.ts" = "export class N6 {}\n"
+"n7.ts" = "export class N7 {}\n"
+"n8.ts" = "export class N8 {}\n"
+"n9.ts" = "export class N9 {}\n"
+"n10.ts" = "export class N10 {}\n"
+"n11.ts" = "export class N11 {}\n"
+"n12.ts" = "export class N12 {}\n"
+"n13.ts" = "export class N13 {}\n"
+"n14.ts" = "export class N14 {}\n"
+"n15.ts" = "export class N15 {}\n"
+"n16.ts" = "export class N16 {}\n"
+"n17.ts" = "export class N17 {}\n"
+"n18.ts" = "export class N18 {}\n"
+"n19.ts" = "export class N19 {}\n"
+"n20.ts" = "export class N20 {}\n"
+"n21.ts" = "export class N21 {}\n"
+"n22.ts" = "export class N22 {}\n"
+"n23.ts" = "export class N23 {}\n"
+"n24.ts" = "export class N24 {}\n"
+"n25.ts" = "export class N25 {}\n"
+"n26.ts" = "export class N26 {}\n"
+"n27.ts" = "export class N27 {}\n"
+"n28.ts" = "export class N28 {}\n"
+"n29.ts" = "export class N29 {}\n"
+[typescript.fault.files]
+"n0.ts" = "import './n15';\nimport './n16';\nimport './n17';\nimport './n18';\nimport './n19';\nimport './n20';\nimport './n21';\nimport './n22';\nimport './n23';\nimport './n24';\nimport './n25';\nimport './n26';\nimport './n27';\nimport './n28';\nimport './n29';\nexport class N0 {}\n"
+"n1.ts" = "import './n0';\nexport class N1 {}\n"
+"n2.ts" = "import './n0';\nexport class N2 {}\n"
+"n3.ts" = "import './n0';\nexport class N3 {}\n"
+"n4.ts" = "import './n0';\nexport class N4 {}\n"
+"n5.ts" = "import './n0';\nexport class N5 {}\n"
+"n6.ts" = "import './n0';\nexport class N6 {}\n"
+"n7.ts" = "import './n0';\nexport class N7 {}\n"
+"n8.ts" = "import './n0';\nexport class N8 {}\n"
+"n9.ts" = "import './n0';\nexport class N9 {}\n"
+"n10.ts" = "import './n0';\nexport class N10 {}\n"
+"n11.ts" = "import './n0';\nexport class N11 {}\n"
+"n12.ts" = "import './n0';\nexport class N12 {}\n"
+"n13.ts" = "import './n0';\nexport class N13 {}\n"
+"n14.ts" = "import './n0';\nexport class N14 {}\n"
+
+[typescript.lookalike]
+found = [
+  "n0.ts PageRank = 0.3814", "n0.ts betweenness = 0", "n0.ts core number = 1",
+  "n1.ts PageRank = 0.2062", "n1.ts betweenness = 0", "n1.ts core number = 1",
+  "n2.ts PageRank = 0.2062", "n2.ts betweenness = 0", "n2.ts core number = 0",
+  "n3.ts PageRank = 0.2062", "n3.ts betweenness = 0", "n3.ts core number = 0",
+]
+[typescript.lookalike.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+[typescript.lookalike.files]
+"n1.ts" = "import './n0';\nexport class N1 {}\n"
+
+[typescript.beyond]
+found = [
+  "n0.ts PageRank = 0.4693", "n0.ts betweenness = 0", "n0.ts core number = 1",
+  "n1.ts PageRank = 0.0183", "n1.ts betweenness = 0", "n1.ts core number = 1",
+  "n2.ts PageRank = 0.0183", "n2.ts betweenness = 0", "n2.ts core number = 1",
+  "n3.ts PageRank = 0.0183", "n3.ts betweenness = 0", "n3.ts core number = 1",
+  "n4.ts PageRank = 0.0183", "n4.ts betweenness = 0", "n4.ts core number = 1",
+  "n5.ts PageRank = 0.0183", "n5.ts betweenness = 0", "n5.ts core number = 1",
+  "n6.ts PageRank = 0.0183", "n6.ts betweenness = 0", "n6.ts core number = 1",
+  "n7.ts PageRank = 0.0183", "n7.ts betweenness = 0", "n7.ts core number = 1",
+  "n8.ts PageRank = 0.0183", "n8.ts betweenness = 0", "n8.ts core number = 1",
+  "n9.ts PageRank = 0.0183", "n9.ts betweenness = 0", "n9.ts core number = 1",
+  "n10.ts PageRank = 0.0183", "n10.ts betweenness = 0", "n10.ts core number = 1",
+  "n11.ts PageRank = 0.0183", "n11.ts betweenness = 0", "n11.ts core number = 1",
+  "n12.ts PageRank = 0.0183", "n12.ts betweenness = 0", "n12.ts core number = 1",
+  "n13.ts PageRank = 0.0183", "n13.ts betweenness = 0", "n13.ts core number = 1",
+  "n14.ts PageRank = 0.0183", "n14.ts betweenness = 0", "n14.ts core number = 1",
+  "n15.ts PageRank = 0.0183", "n15.ts betweenness = 0", "n15.ts core number = 1",
+  "n16.ts PageRank = 0.0183", "n16.ts betweenness = 0", "n16.ts core number = 1",
+  "n17.ts PageRank = 0.0183", "n17.ts betweenness = 0", "n17.ts core number = 1",
+  "n18.ts PageRank = 0.0183", "n18.ts betweenness = 0", "n18.ts core number = 1",
+  "n19.ts PageRank = 0.0183", "n19.ts betweenness = 0", "n19.ts core number = 1",
+  "n20.ts PageRank = 0.0183", "n20.ts betweenness = 0", "n20.ts core number = 1",
+  "n21.ts PageRank = 0.0183", "n21.ts betweenness = 0", "n21.ts core number = 1",
+  "n22.ts PageRank = 0.0183", "n22.ts betweenness = 0", "n22.ts core number = 1",
+  "n23.ts PageRank = 0.0183", "n23.ts betweenness = 0", "n23.ts core number = 1",
+  "n24.ts PageRank = 0.0183", "n24.ts betweenness = 0", "n24.ts core number = 1",
+  "n25.ts PageRank = 0.0183", "n25.ts betweenness = 0", "n25.ts core number = 1",
+  "n26.ts PageRank = 0.0183", "n26.ts betweenness = 0", "n26.ts core number = 1",
+  "n27.ts PageRank = 0.0183", "n27.ts betweenness = 0", "n27.ts core number = 1",
+  "n28.ts PageRank = 0.0183", "n28.ts betweenness = 0", "n28.ts core number = 1",
+  "n29.ts PageRank = 0.0183", "n29.ts betweenness = 0", "n29.ts core number = 1",
+]
+[typescript.beyond.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "export class N1 {}\n"
+"n2.ts" = "export class N2 {}\n"
+"n3.ts" = "export class N3 {}\n"
+"n4.ts" = "export class N4 {}\n"
+"n5.ts" = "export class N5 {}\n"
+"n6.ts" = "export class N6 {}\n"
+"n7.ts" = "export class N7 {}\n"
+"n8.ts" = "export class N8 {}\n"
+"n9.ts" = "export class N9 {}\n"
+"n10.ts" = "export class N10 {}\n"
+"n11.ts" = "export class N11 {}\n"
+"n12.ts" = "export class N12 {}\n"
+"n13.ts" = "export class N13 {}\n"
+"n14.ts" = "export class N14 {}\n"
+"n15.ts" = "export class N15 {}\n"
+"n16.ts" = "export class N16 {}\n"
+"n17.ts" = "export class N17 {}\n"
+"n18.ts" = "export class N18 {}\n"
+"n19.ts" = "export class N19 {}\n"
+"n20.ts" = "export class N20 {}\n"
+"n21.ts" = "export class N21 {}\n"
+"n22.ts" = "export class N22 {}\n"
+"n23.ts" = "export class N23 {}\n"
+"n24.ts" = "export class N24 {}\n"
+"n25.ts" = "export class N25 {}\n"
+"n26.ts" = "export class N26 {}\n"
+"n27.ts" = "export class N27 {}\n"
+"n28.ts" = "export class N28 {}\n"
+"n29.ts" = "export class N29 {}\n"
+[typescript.beyond.files]
+"n1.ts" = "import './n0';\nexport class N1 {}\n"
+"n2.ts" = "import './n0';\nexport class N2 {}\n"
+"n3.ts" = "import './n0';\nexport class N3 {}\n"
+"n4.ts" = "import './n0';\nexport class N4 {}\n"
+"n5.ts" = "import './n0';\nexport class N5 {}\n"
+"n6.ts" = "import './n0';\nexport class N6 {}\n"
+"n7.ts" = "import './n0';\nexport class N7 {}\n"
+"n8.ts" = "import './n0';\nexport class N8 {}\n"
+"n9.ts" = "import './n0';\nexport class N9 {}\n"
+"n10.ts" = "import './n0';\nexport class N10 {}\n"
+"n11.ts" = "import './n0';\nexport class N11 {}\n"
+"n12.ts" = "import './n0';\nexport class N12 {}\n"
+"n13.ts" = "import './n0';\nexport class N13 {}\n"
+"n14.ts" = "import './n0';\nexport class N14 {}\n"
+"n15.ts" = "import './n0';\nexport class N15 {}\n"
+"n16.ts" = "import './n0';\nexport class N16 {}\n"
+"n17.ts" = "import './n0';\nexport class N17 {}\n"
+"n18.ts" = "import './n0';\nexport class N18 {}\n"
+"n19.ts" = "import './n0';\nexport class N19 {}\n"
+"n20.ts" = "import './n0';\nexport class N20 {}\n"
+"n21.ts" = "import './n0';\nexport class N21 {}\n"
+"n22.ts" = "import './n0';\nexport class N22 {}\n"
+"n23.ts" = "import './n0';\nexport class N23 {}\n"
+"n24.ts" = "import './n0';\nexport class N24 {}\n"
+"n25.ts" = "import './n0';\nexport class N25 {}\n"
+"n26.ts" = "import './n0';\nexport class N26 {}\n"
+"n27.ts" = "import './n0';\nexport class N27 {}\n"
+"n28.ts" = "import './n0';\nexport class N28 {}\n"
+"n29.ts" = "import './n0';\nexport class N29 {}\n"
+
+[typescript.within]
+found = [
+  "n0.ts PageRank = 0.4693", "n0.ts betweenness = 0", "n0.ts core number = 1",
+  "n1.ts PageRank = 0.0183", "n1.ts betweenness = 0", "n1.ts core number = 1",
+  "n2.ts PageRank = 0.0183", "n2.ts betweenness = 0", "n2.ts core number = 1",
+  "n3.ts PageRank = 0.0183", "n3.ts betweenness = 0", "n3.ts core number = 1",
+  "n4.ts PageRank = 0.0183", "n4.ts betweenness = 0", "n4.ts core number = 1",
+  "n5.ts PageRank = 0.0183", "n5.ts betweenness = 0", "n5.ts core number = 1",
+  "n6.ts PageRank = 0.0183", "n6.ts betweenness = 0", "n6.ts core number = 1",
+  "n7.ts PageRank = 0.0183", "n7.ts betweenness = 0", "n7.ts core number = 1",
+  "n8.ts PageRank = 0.0183", "n8.ts betweenness = 0", "n8.ts core number = 1",
+  "n9.ts PageRank = 0.0183", "n9.ts betweenness = 0", "n9.ts core number = 1",
+  "n10.ts PageRank = 0.0183", "n10.ts betweenness = 0", "n10.ts core number = 1",
+  "n11.ts PageRank = 0.0183", "n11.ts betweenness = 0", "n11.ts core number = 1",
+  "n12.ts PageRank = 0.0183", "n12.ts betweenness = 0", "n12.ts core number = 1",
+  "n13.ts PageRank = 0.0183", "n13.ts betweenness = 0", "n13.ts core number = 1",
+  "n14.ts PageRank = 0.0183", "n14.ts betweenness = 0", "n14.ts core number = 1",
+  "n15.ts PageRank = 0.0183", "n15.ts betweenness = 0", "n15.ts core number = 1",
+  "n16.ts PageRank = 0.0183", "n16.ts betweenness = 0", "n16.ts core number = 1",
+  "n17.ts PageRank = 0.0183", "n17.ts betweenness = 0", "n17.ts core number = 1",
+  "n18.ts PageRank = 0.0183", "n18.ts betweenness = 0", "n18.ts core number = 1",
+  "n19.ts PageRank = 0.0183", "n19.ts betweenness = 0", "n19.ts core number = 1",
+  "n20.ts PageRank = 0.0183", "n20.ts betweenness = 0", "n20.ts core number = 1",
+  "n21.ts PageRank = 0.0183", "n21.ts betweenness = 0", "n21.ts core number = 1",
+  "n22.ts PageRank = 0.0183", "n22.ts betweenness = 0", "n22.ts core number = 1",
+  "n23.ts PageRank = 0.0183", "n23.ts betweenness = 0", "n23.ts core number = 1",
+  "n24.ts PageRank = 0.0183", "n24.ts betweenness = 0", "n24.ts core number = 1",
+  "n25.ts PageRank = 0.0183", "n25.ts betweenness = 0", "n25.ts core number = 1",
+  "n26.ts PageRank = 0.0183", "n26.ts betweenness = 0", "n26.ts core number = 1",
+  "n27.ts PageRank = 0.0183", "n27.ts betweenness = 0", "n27.ts core number = 1",
+  "n28.ts PageRank = 0.0183", "n28.ts betweenness = 0", "n28.ts core number = 1",
+  "n29.ts PageRank = 0.0183", "n29.ts betweenness = 0", "n29.ts core number = 1",
+]
+[typescript.within.both]
+"n0.ts" = "export class N0 {}\n"
+"n1.ts" = "import './n0';\nexport class N1 {}\n"
+"n2.ts" = "import './n0';\nexport class N2 {}\n"
+"n3.ts" = "import './n0';\nexport class N3 {}\n"
+"n4.ts" = "import './n0';\nexport class N4 {}\n"
+"n5.ts" = "import './n0';\nexport class N5 {}\n"
+"n6.ts" = "import './n0';\nexport class N6 {}\n"
+"n7.ts" = "import './n0';\nexport class N7 {}\n"
+"n8.ts" = "import './n0';\nexport class N8 {}\n"
+"n9.ts" = "import './n0';\nexport class N9 {}\n"
+"n10.ts" = "import './n0';\nexport class N10 {}\n"
+"n11.ts" = "import './n0';\nexport class N11 {}\n"
+"n12.ts" = "import './n0';\nexport class N12 {}\n"
+"n13.ts" = "import './n0';\nexport class N13 {}\n"
+"n14.ts" = "import './n0';\nexport class N14 {}\n"
+"n15.ts" = "import './n0';\nexport class N15 {}\n"
+"n16.ts" = "import './n0';\nexport class N16 {}\n"
+"n17.ts" = "import './n0';\nexport class N17 {}\n"
+"n18.ts" = "import './n0';\nexport class N18 {}\n"
+"n19.ts" = "import './n0';\nexport class N19 {}\n"
+"n20.ts" = "import './n0';\nexport class N20 {}\n"
+"n21.ts" = "import './n0';\nexport class N21 {}\n"
+"n22.ts" = "import './n0';\nexport class N22 {}\n"
+"n23.ts" = "import './n0';\nexport class N23 {}\n"
+"n24.ts" = "import './n0';\nexport class N24 {}\n"
+"n25.ts" = "import './n0';\nexport class N25 {}\n"
+"n26.ts" = "import './n0';\nexport class N26 {}\n"
+"n27.ts" = "import './n0';\nexport class N27 {}\n"
+"n28.ts" = "import './n0';\nexport class N28 {}\n"
+"n29.ts" = "import './n0';\nexport class N29 {}\n"
+[typescript.within.files]
+"n0.ts" = "export class N0 {}\n// same graph\n"

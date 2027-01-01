@@ -1,0 +1,1 @@
+**Proposed.** Compare an append-only history of declared costs with separate epsilon and delta budgets for each disjoint population. Use exact decimal addition, keep earlier limits and leave incomplete or unsupported histories open.

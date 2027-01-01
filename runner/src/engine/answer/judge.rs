@@ -351,7 +351,8 @@ impl Case<'_> {
             return Err(place.gap(Reason::Undefined));
         }
         let is_whole = match rests {
-            Rests::OnScope => self.is_whole(),
+            Rests::CheckedScope if !self.is_weighed => return Err(place.gap(Reason::UnclearLink)),
+            Rests::OnScope | Rests::CheckedScope => self.is_whole(),
             Rests::OnPlace => !gaps.touch(place.path.as_ref(), place.lines),
         };
         if !is_whole {

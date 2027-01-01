@@ -66,6 +66,10 @@ fn a_constraint_needs_a_matching_revision_and_the_right_rejection() {
     data["tests"][0]["invalid"] = json!({"refused":"id"});
     let inconclusive = check(&root, &data);
     assert_eq!(inconclusive["outcome"], "unknown");
+    assert_eq!(
+        inconclusive["open"][0]["why"], "the examples did not isolate the constraint",
+        "{inconclusive}"
+    );
     assert_eq!(inconclusive["test_runs"]["constraints"]["unresolved"], 1);
     data["tests"][0]["invalid"] = json!({"refused":"qty"});
     let covered = check(&root, &data);

@@ -47,7 +47,7 @@ impl Unit for Database {
                 (None, 0.0) => covered += 1,
                 (Some("unresolved"), 0.0) => {
                     unresolved += 1;
-                    out.unknown(CONSTRAINTS, place.gap(Reason::NoProbe));
+                    out.unknown(CONSTRAINTS, place.gap(Reason::InconclusiveConstraint));
                 }
                 _ => return Err(Reason::UnknownForm),
             }

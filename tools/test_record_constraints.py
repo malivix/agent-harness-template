@@ -48,6 +48,22 @@ class Constraints(unittest.TestCase):
         case = self.run_pair("qty > 0", extra="CREATE UNIQUE INDEX one ON orders(id)")["tests"][0]
         self.assertEqual(case["invalid"], {"refused": "positive"})
 
+    def test_deferred_references_must_hold_before_rollback(self):
+        def schema(db, rev):
+            db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+            db.execute("INSERT INTO parent VALUES (1)")
+            db.commit()
+            check = ", CONSTRAINT positive CHECK (qty > 0)" if rev == HEAD else ""
+            db.execute("CREATE TABLE orders (id REFERENCES parent(id) DEFERRABLE "
+                       "INITIALLY DEFERRED, qty INTEGER" + check + ")")
+            return {"positive": 1} if rev == HEAD else {}
+
+        for parent, outcome in [(2, "unknown"), (1, "accepted")]:
+            case = Boundary("orders", "qty", ">=", 1, {"id": parent})
+            data = record("orders.sql", HEAD, [BASE], schema, {"positive": case})
+            self.assertEqual(data["tests"][0]["valid"], outcome)
+            self.assertEqual(data["tests"][0]["invalid"], {"refused": "positive"})
+
     def test_ignored_inserts_and_missing_controls_are_not_successes(self):
         trigger = "CREATE TRIGGER skip BEFORE INSERT ON orders BEGIN SELECT RAISE(IGNORE); END"
         with self.assertRaises(ValueError):

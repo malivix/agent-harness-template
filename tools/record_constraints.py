@@ -41,6 +41,10 @@ class Boundary:
             inserted = db.execute(sql, (*self.other.values(), value))
             if inserted.rowcount != 1:
                 raise ValueError("the test did not insert one row")
+            # A deferred reference would normally be checked at commit.
+            # This transaction will only ever roll back.
+            if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                return "unknown"
             return "accepted"
         except sqlite3.IntegrityError as exc:
             if exc.sqlite_errorname == "SQLITE_CONSTRAINT_CHECK":

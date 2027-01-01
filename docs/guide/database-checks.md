@@ -62,7 +62,8 @@ Look under `test_runs.constraints` for this row in `profile.json`.
 Divide `covered` by `new` for the tested share when the denominator
 is positive. The invalid row must fail on the intended constraint.
 A different rejection or a failed valid example counts as
-`unresolved`. Missing results, a failed rollback or a mismatched
+`unresolved`. A deferred foreign key violation also leaves the
+example unresolved. Missing results, a failed rollback or a mismatched
 revision leave the result unknown.
 
 This is a low-confidence check. One pair exercises one boundary,

@@ -545,6 +545,9 @@ or in the same package directory for Go.
   private field has no visible use. Other code may read public fields.
 
 An unrecognized receiver field leaves both answers open for that type.
+The Henderson-Sellers measure, TCC, LCC and relational cohesion describe
+the current project. A value outside its usual range does not tell you
+whether this change made it worse.
 
 ### Which public methods are connected?
 

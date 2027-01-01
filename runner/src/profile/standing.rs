@@ -194,6 +194,20 @@ mod tests {
     use crate::measures::Catalog;
 
     #[test]
+    fn a_cohesion_limit_cannot_show_a_regression_without_a_comparison() {
+        let catalog = Catalog::load().unwrap();
+        let hit = Finding::new(Place::project(), "");
+        for id in ["lcom-henderson-sellers", "tcc-lcc", "relational-cohesion"] {
+            let row = catalog.find(id).unwrap();
+            assert_eq!(
+                standing(row, &hit, &Newness::NotAsked, Crossing::Beyond),
+                Standing::Open,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn average_reach_shows_the_change_in_modules_for_each_base() {
         let catalog = Catalog::load().unwrap();
         let row = catalog.find("reach-acd").unwrap();

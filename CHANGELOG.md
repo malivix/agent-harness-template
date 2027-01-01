@@ -2,6 +2,22 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.13.0 (2027-01-01)
+
+The new checks are optional. Run `harness verify measures` for source counts. For recorded results, select the trusted step that produces them and the report step that reads them in the same run.
+
+- [Count Rust proof code](docs/guide/proofs.md) and see which functions the proofs name.
+- Compare proof inventories to find new assumptions and ignored proofs.
+- Check which model actions ran and which solver questions went unanswered.
+- See whether a proof reached its premise or stopped at a loop bound.
+- Compare the inputs a contract allows and see which changes its properties missed.
+- [Check recorded test events](docs/guide/test-events.md) for missing steps and slow callbacks.
+- See which thread schedules and handoffs the tests covered.
+- Compare lock order, wait times and Go counter test results.
+- [Compare measured work](docs/guide/benchmarks.md) as the input grows.
+- Check allocation counts, peak memory and numerical error.
+- Compare paired timings and see how much extra processors helped.
+
 ## 0.12.0 (2027-01-01)
 
 Run `harness verify measures` for the optional checks. Ordinary verification leaves them out. Each result has its own level.

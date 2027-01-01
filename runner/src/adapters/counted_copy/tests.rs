@@ -733,3 +733,43 @@ fn no_credit_for_a_damaged_integer_report() {
         );
     }
 }
+
+#[test]
+fn use_only_disjoint_declared_integer_blocks_for_a_recorded_input() {
+    let check = |suite: &str, row: &str| {
+        let mut data = sample();
+        data["comparison_suite"] = json!("integer-pairs-v1");
+        data["calls"][0]["test"] = json!("case-0");
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+            data[side]["tests"][0]["id"] = json!("case-0");
+        }
+        report_for(&data, row, suite)
+    };
+    let blocks = |s: &str| format!(r#"{{"cases":[[2,2]],"blocks":{s}}}"#);
+    let id = "input-partition-coverage";
+    let good = check(&blocks("[[2,2],[-8,1],[9,20]]"), id);
+    assert_eq!(good.facts.len(), 2, "{good:?}");
+    assert_eq!(
+        good.facts[0].text.as_deref(),
+        Some("Untested ranges by position in the suite: 2, 3.")
+    );
+    for bad in [
+        "[]",
+        "[[3,1]]",
+        "[[1,2],[2,3]]",
+        "[[-1,0]]",
+        "[[1,3],[6,9],[7,10]]",
+    ] {
+        let suite = blocks(bad);
+        assert_eq!(check(&suite, id).left_out.len(), 1);
+        assert_eq!(check(&suite, "cell-table").facts.len(), 1);
+    }
+    assert_eq!(check("[[2,2]]", id).left_out.len(), 1);
+    assert_eq!(
+        check(r#"{"cases":[[2,2]],"blocks":[[1,2]],"blocks":[[2,8]]}"#, id)
+            .left_out
+            .len(),
+        1
+    );
+}

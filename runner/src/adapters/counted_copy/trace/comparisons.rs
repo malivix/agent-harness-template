@@ -1,5 +1,6 @@
 //! An integer suite names one actual argument per completed test.
 //! Check the relation against the observed branch without replaying code.
+mod suite;
 #[cfg(test)]
 mod tests;
 
@@ -11,6 +12,7 @@ pub(in crate::adapters::counted_copy) struct Observation {
     pub line: u32,
     pub seen: u8,
     pub missing: u8,
+    pub coverage: Result<suite::Coverage, Reason>,
     pub distance: Result<Option<(bool, u32)>, Reason>,
 }
 
@@ -160,8 +162,9 @@ pub(super) fn read(
     if suite.len() > 65536 || walks.len() > 256 {
         return Err(Reason::TooLarge);
     }
-    let cases: Vec<[i32; 2]> =
-        serde_json::from_slice(suite).map_err(|_error| Reason::UnknownForm)?;
+    let mut suite = suite::Suite::parse(suite)?;
+    let coverage = suite.coverage();
+    let cases = suite.cases;
     if cases.len() != walks.len() || cases.len() != report.original.tests.len() {
         return Err(Reason::ReportCut);
     }
@@ -205,6 +208,7 @@ pub(super) fn read(
     }
     Ok(vec![Observation {
         line: test.line,
+        coverage,
         seen,
         missing,
         distance: match outcomes {

@@ -268,11 +268,11 @@ claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["declared", "evidence", "runs"]
-trust = "exact: given declared blocks; without them unknown, blocks cannot be guessed"
-computes = "Take declared blocks of each parameter as predicates, evaluate them on recorded or literal test inputs, report unused blocks; O(inputs x blocks)."
+trust = "one signed integer argument in the example recorder, with disjoint ranges declared in the suite"
+computes = "Count the declared inclusive ranges reached by at least one recorded example. Show the positions of unused ranges."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "nothing declared; copy does not build"
 fault = 'Declared block "negative amount" with no test input'

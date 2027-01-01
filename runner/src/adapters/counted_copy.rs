@@ -83,25 +83,47 @@ fn load(path: &Path, root: &Path, revision: &str) -> Result<Record, Reason> {
     Record::read(&text, root, revision)
 }
 
+impl Record {
+    fn fact(
+        &self,
+        (row, item): (&str, &str),
+        count: u32,
+        unit: Option<&str>,
+        text: Option<String>,
+    ) -> EvidenceFact {
+        EvidenceFact {
+            row: row.to_owned(),
+            item: item.to_owned(),
+            path: Some(self.path.clone()),
+            line: Some(self.line),
+            name: Some(self.function.clone()),
+            text,
+            value: f64::from(count),
+            base: None,
+            unit: unit.map(str::to_owned),
+            tries: None,
+        }
+    }
+}
+
 fn facts(
     record: &Result<Record, Reason>,
     row: &str,
     item: &str,
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let record = record.as_ref().map_err(|why| *why)?;
-    let fact = |count: u32, unit: Option<&str>, text: Option<String>| EvidenceFact {
-        row: row.to_owned(),
-        item: item.to_owned(),
-        path: Some(record.path.clone()),
-        line: Some(record.line),
-        name: Some(record.function.clone()),
-        text,
-        value: f64::from(count),
-        base: None,
-        unit: unit.map(str::to_owned),
-        tries: None,
-    };
+    let fact = |count, unit: Option<&str>, text| record.fact((row, item), count, unit, text);
     match row {
+        "input-partition-coverage" => {
+            let [obs] = record.comparisons.as_deref().map_err(|why| *why)? else {
+                return Err(Reason::UnknownForm);
+            };
+            let blocks = obs.coverage.as_ref().map_err(|why| *why)?;
+            Ok(vec![
+                fact(blocks.used, Some("used"), blocks.note.clone()),
+                fact(blocks.total, Some("blocks"), None),
+            ])
+        }
         "boundary-coverage" | "cell-table" | "branch-distance" => {
             let observations = record.comparisons.as_ref().map_err(|why| *why)?;
             observations

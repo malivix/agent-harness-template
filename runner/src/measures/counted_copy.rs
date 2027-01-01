@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const INPUTS: MeasureId = MeasureId("input-partition-coverage");
 const CELLS: MeasureId = MeasureId("cell-table");
 const DISTANCE: MeasureId = MeasureId("branch-distance");
 const BOUNDARY: MeasureId = MeasureId("boundary-coverage");
@@ -28,12 +29,12 @@ impl Unit for CountedCopy {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY | CELLS | DISTANCE
+            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY | CELLS | DISTANCE | INPUTS
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
-            PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE,
+            PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -214,6 +215,13 @@ impl Group<'_> {
     }
     fn answer(&self, row: MeasureId, out: &mut Answers<'_>, place: Place) -> Result<(), Reason> {
         match row {
+            INPUTS if self.values.len() == 2 => {
+                let fraction = self.share("used", "blocks")?;
+                if let Some(text) = &self.values["used"].text {
+                    out.explain(row, &place, text.clone());
+                }
+                out.value(row, place, fraction, Rests::OnPlace);
+            }
             DATA if self.values.len() == 6 => {
                 let name = place.name.as_deref().ok_or(Reason::UnknownForm)?;
                 let results = [

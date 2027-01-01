@@ -500,3 +500,25 @@ These are weak signals for a single comparison with two literal returns.
 They do not cover nested decisions, multiple limits or combinations of
 parameters. A close result cannot show that the program can actually
 receive such an input.
+
+## Ranges chosen by the test author
+
+For a single integer comparison with two literal returns, the test file
+may supply inclusive ranges alongside its input and result pairs.
+
+```json
+{"cases": [[1, 2], [0, 3]], "blocks": [[-10, -1], [0, 0], [1, 10]]}
+```
+
+With a function that returns 2 for positive inputs and 3 otherwise,
+`input-partition-coverage` reports two ranges tested out of three. The
+first range has no example. The report names unused ranges by position
+starting at one. With one input there are no other parameters to hold
+fixed while testing each choice.
+
+Use up to 256 disjoint, nonempty intervals of signed 32-bit integers.
+Omit impossible ranges. An example in a gap, overlapping ranges or a
+missing declaration leaves this result unknown. The reader runs no
+predicates. The range declarations are part of the test file checked
+against the recording. This is a weak signal for the declared choices
+alone. It issues no trend warning.

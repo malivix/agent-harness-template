@@ -52,6 +52,8 @@ def local(root, path):
 
 def suite_of(data):
     cases = json.loads(data)
+    if type(cases) is dict and set(cases) == {"blocks", "cases"}:
+        cases = cases["cases"]
     if type(cases) is not list or not 1 <= len(cases) <= 256:
         raise ValueError("expected 1 to 256 test pairs")
     for pair in cases:

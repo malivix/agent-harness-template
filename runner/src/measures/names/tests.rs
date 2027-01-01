@@ -118,6 +118,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "boundary-coverage",
         "cell-table",
         "branch-distance",
+        "input-partition-coverage",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

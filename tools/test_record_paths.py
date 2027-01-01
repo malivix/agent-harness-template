@@ -26,6 +26,17 @@ class RecordPaths(unittest.TestCase):
     def invoke(self):
         return record(self.root, "subject.py", "cases.json", REV)
 
+    def test_integer_blocks_are_bound_to_the_actual_test_file(self):
+        data = {"cases": [[1, 2], [0, 2]], "blocks": [[-5, -1], [0, 3]]}
+        source = self.root / "cases.json"
+        source.write_text(json.dumps(data))
+        first = self.invoke()
+        self.assertEqual(len(first["calls"]), 2)
+        data["blocks"][1][1] = 4
+        source.write_text(json.dumps(data))
+        self.assertNotEqual(first["original"]["input"]["suite"],
+                            self.invoke()["original"]["input"]["suite"])
+
     def test_equal_answers_do_not_identify_a_branch(self):
         data = self.invoke()
         self.assertEqual(data["original"], data["copy"])

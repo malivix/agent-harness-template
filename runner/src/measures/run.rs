@@ -172,6 +172,7 @@ fn judge_items(
         row.id.0,
         "mcdc-unique-cause"
             | "mcdc-masking"
+            | "linearizability"
             | "operation-coverage"
             | "answers-off-contract"
             | "wrong-success-answers"

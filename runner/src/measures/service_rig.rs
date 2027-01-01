@@ -5,6 +5,7 @@ use crate::engine::answer::{Amount, Reason, Rests, Sides, Value};
 use std::fmt::Write as _;
 
 const NAME: UnitName = UnitName("service_rig");
+mod register;
 mod replies;
 mod spans;
 const LATENCY: MeasureId = MeasureId("latency-percentile");
@@ -20,9 +21,13 @@ impl Unit for Service {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        LOAD.contains(&row) || replies::ROWS.contains(&row) || spans::ROWS.contains(&row)
+        row == register::ROW
+            || LOAD.contains(&row)
+            || replies::ROWS.contains(&row)
+            || spans::ROWS.contains(&row)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[register::ROW], |rows| register::answer(view, rows));
         for &row in LOAD {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }

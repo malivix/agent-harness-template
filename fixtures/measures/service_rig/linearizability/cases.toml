@@ -1,0 +1,19 @@
+[any.fault]
+found = ["key = 1"]
+[any.fault.files]
+'run.register.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":2,"initial":0,"events":[[1,2,"key","write",1],[3,4,"key","read",0]]},"bases":[]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.register.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":2,"initial":0,"events":[[1,4,"key","write",1],[2,3,"key","read",0]]},"bases":[]}'''
+
+[any.beyond]
+found = ["key = 1"]
+[any.beyond.files]
+'run.register.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":3,"initial":0,"events":[[1,6,"key","write",1],[2,3,"key","read",1],[4,5,"key","read",0]]},"bases":[]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.register.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":3,"initial":0,"events":[[1,6,"key","write",1],[2,5,"key","read",1],[3,4,"key","read",0]]},"bases":[]}'''

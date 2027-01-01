@@ -6,6 +6,7 @@ use crate::exit::HarnessError;
 use std::path::Path;
 
 mod load;
+mod register;
 mod replies;
 pub(crate) use replies::ReplyObservation;
 mod spans;
@@ -48,6 +49,7 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "linearizability" => register::read(&text, item, tree),
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
             replies::read(row, &text, item, tree, bases)
         }

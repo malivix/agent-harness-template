@@ -214,7 +214,7 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.11.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source checks. To use [completed test reports](named-tests.md), set up the optional step and run `harness verify named-tests measures`.
+For 0.12.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source checks. For [recorded paths](paths.md#which-paths-did-the-tests-miss), set up the trusted recorder and run `harness verify record read-paths measures`.
 
 If you are upgrading from before 0.10.0, rename any existing project step called `fetch-lists`. The runner reserves that name for the local import.
 

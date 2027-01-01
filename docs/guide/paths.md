@@ -278,6 +278,11 @@ def choice(x):
 With `[[1, 2], [4, 2]]` in `tests/choices.json`, both inputs return the
 expected value. Both take path 0. Adding `[0, 2]` covers path 1.
 
+The example recorders come from the [source tree](../../tools/).
+The installation archive leaves them out. For the later examples that
+use a script in `tools/`, put that script and `record_paths.py` together
+in your own `tools/` folder. Take both from the same trusted version.
+
 Copy [the recorder](../../tools/record_paths.py) to `tests/record_paths.py`
 from a trusted revision. It compares the original function, a fresh copy
 and a copy that records the return taken in three temporary programs.

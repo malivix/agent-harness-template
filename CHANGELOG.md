@@ -2,6 +2,23 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.12.0 (2027-01-01)
+
+Run `harness verify measures` for the optional checks. Ordinary verification leaves them out. Each result has its own level.
+
+- [Count routes through changed functions](docs/guide/paths.md) and see which decisions change the calls they make.
+- Trace which assignments can reach a read and which values a function can change.
+- Spot parameters passed through several calls and checks repeated by a helper.
+- Review loops with no visible limit and Clippy reports of locks held across a wait.
+- [Use test recordings](docs/guide/paths.md#which-paths-did-the-tests-miss) to find missed paths, loop cases and reads of changed values.
+- See whether tests tried the exact integer boundary and the ranges you chose.
+- Check whether changing each Boolean condition can change the decision.
+- Compare allowed state changes with those the tests tried.
+- See when an error returns the same value as an ordinary answer.
+- Compare how much work a test does as inputs double, before and after the change.
+
+[Update the runner](docs/guide/README.md#7-upgrade-a-project) locally and in CI first. Recordings need a trusted test step. The [study of public changes](docs/research/paths-and-values.md) explains which questions helped and where the checks were wrong.
+
 ## 0.11.0 (2027-01-01)
 
 Run `harness verify measures` for the optional checks. Ordinary verification leaves them out. Each result has its own level.

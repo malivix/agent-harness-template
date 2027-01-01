@@ -890,3 +890,65 @@ fn series_accept_the_declared_types_and_optional_semicolons_of_the_recorder() {
     }
     assert!(missed.is_empty(), "{missed:?}");
 }
+
+#[test]
+fn no_credit_for_missing_or_contradictory_operand_observations() {
+    let dir = Fixture::new("boolean_inputs");
+    let suite = r#"[["01",0]]"#;
+    let code = "def classify(a, b):\n    if a and b:\n        return 1\n    return 0\n";
+    dir.write("src/data.py", code);
+    dir.write("tests/data.json", suite);
+    let mut data = sample();
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("boolean-pairs-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 2], [2, 6]]);
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+        data[side]["tests"][0]["observed"] = json!(hex(b"0"));
+    }
+    let report = |case: &Value, row: &str| {
+        let record = Record::read(&case.to_string(), dir.root(), REV);
+        super::facts(&record, row, "report")
+    };
+    for row in ["condition-coverage", "mcdc-unique-cause", "mcdc-masking"] {
+        assert!(report(&data, row).is_ok(), "{row}");
+        for (field, wrong) in [
+            ("/calls/0/steps/1/1", json!(1)),
+            ("/count", json!(4)),
+            ("/calls/0/steps/2/0", json!(1)),
+            ("/calls/0/test", json!("case-1")),
+            ("/complete", json!(false)),
+            ("/original/input/revision", json!("0".repeat(40))),
+            ("/copy/input/source", json!(hex(b"stale"))),
+            ("/recorded/input/suite", json!(hex(b"other"))),
+            ("/recorded/finished", json!(false)),
+            ("/copy/tests/0/passed", json!(false)),
+            ("/original/tests/0/calls", json!(2)),
+            ("/comparison_suite", json!("integer-pairs-v1")),
+        ] {
+            let mut bad = data.clone();
+            *bad.pointer_mut(field).unwrap() = wrong;
+            assert!(report(&bad, row).is_err(), "{field} in {row}");
+        }
+        let mut bad = data.clone();
+        bad["count"] = json!(4);
+        bad["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 4], [3, 6]]);
+        assert!(
+            report(&bad, row).is_err(),
+            "{row} accepted an evaluation that never ran"
+        );
+    }
+}
+
+#[test]
+fn a_valid_unrelated_walk_has_a_location_even_without_an_integer_suite() {
+    let report = read(&sample());
+    for row in ["mcdc-unique-cause", "mcdc-masking"] {
+        let facts = super::facts(&report, row, "report").unwrap();
+        assert_eq!(facts[0].unit.as_deref(), Some("unsupported"));
+        assert_eq!(facts[0].path.as_deref(), Some("src/data.py"));
+    }
+}

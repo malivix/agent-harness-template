@@ -549,3 +549,50 @@ Use the same recorder and target. The reader checks the older source
 and test file against that revision. It marks an increase in the number
 of untested routes. Missing history, different paths, multiple merge
 bases or an incompatible recording leave the comparison unknown.
+
+## Boolean decisions
+
+Use `tools/record_decisions.py` in the same trusted step for small Boolean
+examples. It accepts a single function with two to four Boolean parameters
+named in order from `a` to `d`. Use a flat expression of two to four
+operands with AND and OR in the usual precedence order. Only the exact
+source form accepted by the example tool runs. For example, save this
+function in `src/choice.py`.
+
+```python
+def choose(a, b):
+    if a and b:
+        return 1
+    return 0
+```
+
+With `[["11", 1], ["10", 0], ["01", 0]]` in `tests/examples.json`, run
+`uv run --no-project python tools/record_decisions.py src/choice.py tests/examples.json`
+and save its output as a counted report. Each string gives the arguments
+in order, one for true and zero for false. The last test supplies true
+for `b`, but the program returns without reading it.
+
+* `condition-coverage` reports three fractions. Here the tests saw four
+  of four operand values. Adding both decision results gives six of six.
+  Two of the four possible input combinations ran every operand. This
+  last fraction is a lower bound. Skipped values earn no coverage.
+* `mcdc-unique-cause` asks for two tests where changing just one input
+  changes the decision. Here `11` and `01` show the effect of `a`.
+* `mcdc-masking` allows other inputs to change too. Both tests must
+  evaluate the input in question and give different decisions. Flipping
+  just that input must change the decision for each test separately.
+
+The last two checks use the Boolean values supplied by the test for the
+comparison, including arguments that the expression skipped. They never
+run skipped code. Repeated operands leave independence unknown. Declare
+a critical function with `[[critical]]`, its `path` and its `function`
+in `harness/declared.toml`. Other decisions with at least three operands
+get information only. Smaller undeclared decisions stay open.
+Each result covers its recorded suite for one function. A gap in another
+function leaves the list incomplete, with confirmed findings still shown.
+
+For each independence check, a separate operator ran five repetitions on
+Linux and Apple silicon. Each repetition identified all five planted
+faults and stayed silent on twelve controls across the four languages.
+This earns medium confidence for these small pure functions. The three
+coverage fractions are descriptive and carry weak weight.

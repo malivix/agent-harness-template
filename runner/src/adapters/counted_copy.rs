@@ -114,6 +114,52 @@ impl Record {
     }
 }
 
+impl Record {
+    fn partitions(&self, row: &str, item: &str) -> Result<Vec<EvidenceFact>, Reason> {
+        let [obs] = self.comparisons.as_deref().map_err(|why| *why)? else {
+            return Err(Reason::UnknownForm);
+        };
+        let blocks = obs.coverage.as_ref().map_err(|why| *why)?;
+        Ok(vec![
+            self.fact((row, item), blocks.used, Some("used"), blocks.note.clone()),
+            self.fact((row, item), blocks.total, Some("blocks"), None),
+        ])
+    }
+    fn decisions(&self, row: &str, item: &str) -> Result<Vec<EvidenceFact>, Reason> {
+        let fact = |n, k: &str, note| self.fact((row, item), n, Some(k), note);
+        // Only a validated recording can identify an unrelated function.
+        let Some(obs) = self.decision.as_ref().map_err(|why| *why)? else {
+            return Ok(vec![fact(0, "unsupported", None)]);
+        };
+        let mut values = vec![fact(obs.terms, "terms", None), fact(obs.line, "line", None)];
+        if row == "condition-coverage" {
+            values.extend([
+                fact(obs.values, "values", None),
+                fact(obs.outcomes, "outcomes", None),
+                fact(obs.complete, "complete", None),
+            ]);
+        } else {
+            if obs.coupled {
+                return Ok(vec![fact(0, "coupled", None)]);
+            }
+            let missing = if row == "mcdc-unique-cause" {
+                &obs.unique
+            } else {
+                &obs.masking
+            };
+            let count = u32::try_from(missing.len()).map_err(|_error| Reason::TooLarge)?;
+            let note = (!missing.is_empty()).then(|| {
+                format!(
+                    "Tests did not show an independent effect for {}.",
+                    missing.join(", ")
+                )
+            });
+            values.push(fact(count, "missing", note));
+        }
+        Ok(values)
+    }
+}
+
 fn facts(
     record: &Result<Record, Reason>,
     row: &str,
@@ -122,20 +168,12 @@ fn facts(
     let record = record.as_ref().map_err(|why| *why)?;
     let fact = |count, unit: Option<&str>, text| record.fact((row, item), count, unit, text);
     match row {
+        "condition-coverage" | "mcdc-unique-cause" | "mcdc-masking" => record.decisions(row, item),
         "open-path-ledger" => {
             let ledger = record.ledger.as_ref().map_err(|why| *why)?;
             Ok(vec![fact(ledger.count, None, Some(ledger.note.clone()))])
         }
-        "input-partition-coverage" => {
-            let [obs] = record.comparisons.as_deref().map_err(|why| *why)? else {
-                return Err(Reason::UnknownForm);
-            };
-            let blocks = obs.coverage.as_ref().map_err(|why| *why)?;
-            Ok(vec![
-                fact(blocks.used, Some("used"), blocks.note.clone()),
-                fact(blocks.total, Some("blocks"), None),
-            ])
-        }
+        "input-partition-coverage" => record.partitions(row, item),
         "boundary-coverage" | "cell-table" | "branch-distance" => {
             let observations = record.comparisons.as_ref().map_err(|why| *why)?;
             observations

@@ -95,7 +95,11 @@ fn nothing_is_stronger_than_its_proof() {
             Level::Medium
         } else if matches!(
             row.id.0,
-            "script-size" | "builds-per-target" | "boundary-coverage"
+            "script-size"
+                | "builds-per-target"
+                | "boundary-coverage"
+                | "mcdc-unique-cause"
+                | "mcdc-masking"
         ) {
             let proof = row
                 .proof
@@ -153,6 +157,8 @@ fn only_inherited_or_proven_rows_are_above_weak() {
     wanted.insert(("script-size", Level::Medium));
     wanted.insert(("builds-per-target", Level::Medium));
     wanted.insert(("boundary-coverage", Level::Medium));
+    wanted.insert(("mcdc-unique-cause", Level::Medium));
+    wanted.insert(("mcdc-masking", Level::Medium));
     wanted.extend(PLANTED.map(|id| (id, Level::Medium)));
     assert_eq!(above, wanted);
     // The older check read only Rust.

@@ -1,5 +1,6 @@
 //! Validate an owner's recording before crediting a single path.
 mod comparisons;
+mod decision;
 mod source;
 use crate::engine::answer::Reason;
 use serde::Deserialize;
@@ -14,6 +15,7 @@ pub(super) struct Record {
     target: String,
     pub(super) function: String,
     pub(super) line: u32,
+    pub(super) decision: Result<Option<decision::Decision>, Reason>,
     pub(super) ledger: Result<comparisons::ledger::Ledger, Reason>,
     pub(super) comparisons: Result<Vec<comparisons::Observation>, Reason>,
     pub(super) loops: Result<Vec<super::loops::Trips>, Reason>,

@@ -77,7 +77,7 @@ fn single(function: &KeptFunction) -> Result<Test<'_>, Reason> {
     )
 }
 
-fn literal(function: &KeptFunction, first: u32) -> Result<i32, Reason> {
+pub(super) fn literal(function: &KeptFunction, first: u32) -> Result<i32, Reason> {
     let word = |i: u32| function.tokens.text(i, &function.text);
     let size = if word(first) == b"-" { 2 } else { 1 };
     if !matches!(word(first + size), b"" | b"\n" | b"}" | b";" | b"\r\n") {
@@ -225,7 +225,7 @@ pub(super) fn read(
     }])
 }
 
-fn position(report: &Report, i: usize, expected: i32) -> Result<usize, Reason> {
+pub(super) fn position(report: &Report, i: usize, expected: i32) -> Result<usize, Reason> {
     let actual = report.original.tests.get(i).ok_or(Reason::ReportCut)?;
     if actual.id != format!("case-{i}")
         || actual.calls != 1

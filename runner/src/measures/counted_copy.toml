@@ -81,10 +81,10 @@ claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "tree", "runs"]
-trust = "approximate: own instrumentation must keep short circuit and types; feasible vectors are not known, so MCC is a lower bound"
+trust = "two to four plain Boolean operands, full vectors only when every operand ran"
 computes = "Rewrite each decision with 2 or more conditions in a throwaway copy to record the evaluated vector as a bit set, then compute condition, C/DC and MCC shares; O(1) for each evaluation."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "copy does not build"
@@ -100,10 +100,10 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "declared"]
-trust = "exact: given the vectors; coupled conditions can never reach it"
+trust = "single Boolean inputs from the suite with executed decision paths; coupled terms stay unknown"
 computes = "From the recorded vectors of each decision search pairs that differ in one condition and in the outcome; O(V^2 x n) for V vectors."
 threshold = "100 % only for declared critical functions; else show decisions with 3 or more conditions"
 unknown_when = "nothing declared; copy does not build"
@@ -119,15 +119,15 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "declared" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["evidence", "declared"]
-trust = "exact: given the vectors and a pure expression"
+trust = "a pure Boolean expression over distinct arguments whose values are specified by the tests"
 computes = "Same vectors; condition i is covered when flipping it alone in the evaluated expression flips the outcome, both in a run where it is true and in a run where it is false, and these two runs have different outcomes; O(V x n) expression evaluations."
 threshold = "100 % only for declared critical functions; else show decisions with 3 or more conditions"
 unknown_when = "nothing declared; copy does not build"
 fault = "a and b tested only with (T,T): neither shown false"
-lookalike = "(T,T), (T,F), (F,not run): fully covered with short circuit"
+lookalike = "(T,T), (T,F), (F,T skipped): fully covered with short circuit"
 proof = "rig"
 limit_test = "one case just beyond the limit and one just inside it"
 

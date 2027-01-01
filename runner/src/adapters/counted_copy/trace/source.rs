@@ -147,9 +147,11 @@ pub(super) fn observe(
     let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
     let data = super::super::data::coverage(function, graph, walks, &work.part(allowance));
     let loops = super::super::loops::coverage(function, graph, walks, &work.part(allowance));
+    let decision = super::decision::read(&report, function, &graph.edges, walks, suite);
     let ledger = super::comparisons::ledger::read(&report, function, suite, walks);
     let comparisons = super::comparisons::read(&report, function, suite, walks);
     Ok(Record {
+        decision,
         ledger,
         comparisons,
         loops,

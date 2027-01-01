@@ -120,6 +120,9 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "branch-distance",
         "input-partition-coverage",
         "open-path-ledger",
+        "condition-coverage",
+        "mcdc-unique-cause",
+        "mcdc-masking",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

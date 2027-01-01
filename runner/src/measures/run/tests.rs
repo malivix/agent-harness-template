@@ -459,3 +459,41 @@ fn a_later_interval_limit_preserves_the_finished_pair_count() {
             .any(|g| g.reason == Reason::WorkLimit)
     );
 }
+
+#[test]
+fn an_unrelated_open_decision_cannot_erase_a_proven_missing_effect_or_give_a_pass() {
+    use crate::engine::answer::{BaseCoverage, Bound, LinkCount, Origin, RowAnswers, SideCoverage};
+    let catalog = Catalog::load().unwrap();
+    let files: crate::engine::BitSet = [0].into_iter().collect();
+    let links = LinkCount {
+        certain: 0,
+        doubtful: 0,
+        missing: 0,
+    };
+    let head = SideCoverage::new(files.clone(), files, vec![], links);
+    let coverage = Coverage::new(head, BaseCoverage::NotNeeded, Origin::Fresh);
+    let other = Gap::file(&Arc::from(Path::new("other.py")), Reason::NotReported);
+    for id in ["mcdc-unique-cause", "mcdc-masking"] {
+        let row = catalog.find(id).unwrap();
+        let mut answers = RowAnswers {
+            examined: Some(2),
+            ..RowAnswers::default()
+        };
+        let check = |a| judge_items(row, a, vec![other.clone()], &coverage);
+        assert!(matches!(check(answers.clone()), Outcome::Unknown { .. }));
+        answers
+            .findings
+            .push(Finding::new(Place::project(), "missing effect"));
+        let Outcome::Found {
+            rows, open, bound, ..
+        } = check(answers.clone())
+        else {
+            panic!("lost a confirmed missing effect");
+        };
+        assert_eq!(rows.len(), 1);
+        assert_eq!(open, std::slice::from_ref(&other));
+        assert_eq!(bound, Bound::AtLeast);
+        answers.gaps.push(Gap::whole(Reason::OtherTree));
+        assert!(matches!(check(answers), Outcome::Unknown { .. }));
+    }
+}

@@ -1,5 +1,6 @@
 //! Match each changed function against a complete recording.
 mod comparisons;
+mod decisions;
 
 use super::changed::change_of;
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
@@ -9,6 +10,9 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const CONDITION: MeasureId = MeasureId("condition-coverage");
+const UNIQUE: MeasureId = MeasureId("mcdc-unique-cause");
+const MASKING: MeasureId = MeasureId("mcdc-masking");
 const LEDGER: MeasureId = MeasureId("open-path-ledger");
 const INPUTS: MeasureId = MeasureId("input-partition-coverage");
 const CELLS: MeasureId = MeasureId("cell-table");
@@ -41,11 +45,15 @@ impl Unit for CountedCopy {
                 | DISTANCE
                 | INPUTS
                 | LEDGER
+                | CONDITION
+                | UNIQUE
+                | MASKING
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
             PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS, LEDGER,
+            CONDITION, UNIQUE, MASKING,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -55,16 +63,34 @@ impl Unit for CountedCopy {
     }
 }
 
+fn unavailable(out: &mut Answers<'_>, row: MeasureId, gap: Gap) {
+    if matches!(row, UNIQUE | MASKING) {
+        out.unresolved_item(row, gap);
+    } else {
+        out.unknown(row, gap);
+    }
+}
+
 fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
-    if matches!(row, PATHS | LEDGER | LOOPS | BOUNDARY | CELLS | DISTANCE)
-        && evidence.left_out_of(row.0).next().is_some()
+    if matches!(
+        row,
+        PATHS | LEDGER | LOOPS | BOUNDARY | CELLS | DISTANCE | UNIQUE | MASKING
+    ) && evidence.left_out_of(row.0).next().is_some()
     {
         return Ok(());
     }
-    let mut seen = grouped(evidence, row)?;
+    report_changed(view, out, row, grouped(evidence, row)?)
+}
+
+fn report_changed<'a>(
+    view: &View<'a>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+    mut seen: Observed<'a>,
+) -> Result<(), Reason> {
     let mut distances = Vec::new();
     let head = view.head();
     for record in head.records() {
@@ -72,42 +98,56 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
         if file.class != PathClass::Product {
             continue;
         }
-        let Some(change) = change_of(view.sources(), &file.path) else {
+        let change = change_of(view.sources(), &file.path);
+        if change.is_none() && !matches!(row, CONDITION | UNIQUE | MASKING) {
             continue;
-        };
+        }
         view.work().draw(1 + record.functions.len() as u64)?;
         let path = file.path.to_str().ok_or(Reason::Unreadable)?;
         for function in &record.functions {
+            let line = function.lines.first;
+            let name = head.name(function.name);
+            let key = (path, line, name);
+            let Some(change) = change else {
+                seen.remove(&key);
+                continue;
+            };
             let flags = function.flags;
             if flags.has(FunctionFlags::TEST)
                 || flags.has(FunctionFlags::NO_BODY)
                 || (change.removed.is_empty() && !change.touches(function.lines))
             {
+                if matches!(row, CONDITION | UNIQUE | MASKING) {
+                    seen.remove(&key);
+                }
                 continue;
             }
-            let line = function.lines.first;
-            let name = head.name(function.name);
-            let span = if matches!(row, LOOPS | BOUNDARY | CELLS | DISTANCE) {
+            let span = if matches!(
+                row,
+                LOOPS | BOUNDARY | CELLS | DISTANCE | CONDITION | UNIQUE | MASKING
+            ) {
                 function.lines
             } else {
                 LineRange::one(line)
             };
             let place = Place::lines(&file.path, span).named(name);
-            let Some(group) = seen.remove(&(path, line, name)) else {
+            let Some(group) = seen.remove(&key) else {
                 if row == LOOPS && function.counts.loops == 0 {
                     continue;
                 }
-                out.unknown(row, place.gap(Reason::NotReported));
+                unavailable(out, row, place.gap(Reason::NotReported));
                 continue;
             };
             // A deletion in the old file need not touch a line in the new
             // one. Never attribute a missing route on that evidence alone.
             if !change.touches(function.lines) && (row != PATHS || group.count("")? != 0) {
-                out.unknown(row, place.gap(Reason::UnclearLink));
+                unavailable(out, row, place.gap(Reason::UnclearLink));
                 continue;
             }
             if matches!(row, BOUNDARY | CELLS | DISTANCE) {
                 distances.extend(group.comparisons(row, change, &place, out)?);
+            } else if matches!(row, CONDITION | UNIQUE | MASKING) {
+                group.decisions(row, view, place, out)?;
             } else if row == LEDGER {
                 let prior = if change.status == crate::engine::facts::ChangeStatus::Added {
                     view.bases().map_or(0, <[crate::engine::Project]>::len)

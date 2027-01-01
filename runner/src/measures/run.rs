@@ -150,11 +150,18 @@ fn judge_items(
     mut item_gaps: Vec<crate::engine::answer::Gap>,
     coverage: &Coverage,
 ) -> Outcome {
-    if answers.values.is_empty() && !item_gaps.is_empty() {
+    // A validated single-function suite is complete for its own decision.
+    // Keep source, revision and malformed report gaps in the ordinary judge.
+    let independent =
+        matches!(row.id.0, "mcdc-unique-cause" | "mcdc-masking") && !answers.findings.is_empty();
+    if answers.values.is_empty() && !independent && !item_gaps.is_empty() {
         answers.gaps.append(&mut item_gaps);
     }
     let mut outcome = judge(row.text.claim, row.looks_at(), answers, coverage);
     if !item_gaps.is_empty() {
+        if independent && let Outcome::Found { bound, .. } = &mut outcome {
+            *bound = bound.with_part_missing();
+        }
         if let Outcome::Unknown { why, .. } = &mut outcome {
             why.extend(item_gaps.iter().map(|g| g.reason));
             why.sort_unstable();

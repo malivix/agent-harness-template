@@ -66,7 +66,10 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         | "cell-table"
         | "branch-distance"
         | "input-partition-coverage"
-        | "open-path-ledger" => {
+        | "open-path-ledger"
+        | "condition-coverage"
+        | "mcdc-unique-cause"
+        | "mcdc-masking" => {
             return path.ends_with(".counted.json");
         }
         "type-coverage"

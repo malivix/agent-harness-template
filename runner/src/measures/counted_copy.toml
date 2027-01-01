@@ -158,9 +158,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "flow", "runs"]
+facts = ["evidence", "flow", "runs", "change"]
 trust = "approximate: ordinary coverage has no order, needs the edge trace; triples depend on line layout"
-computes = "Enumerate (start,end,jump) triples from the line-ordered flow graph and mark those in the ordered edge trace; O(N^2) triples at worst."
+computes = "Count start, last block and destination triples in source order. Mark each distinct triple from completed calls. Quadratic work at worst."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "copy does not build; part of the file unread"
 fault = "An if inside a loop where the skip-then-repeat jump never ran"

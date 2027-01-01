@@ -110,11 +110,10 @@ pub(super) fn observe(
         return Err(Reason::PartUnread);
     }
     let events = walks.iter().map(Vec::len).sum::<usize>();
-    let work = Work::new(
-        (reading.counts.tokens + events as u64 + 1) * limits.steps_per_token,
-        None,
-        needs,
-    );
+    // Each answer has its own limit. A hard rank or path count must not
+    // erase a cheaper answer that uses the same validated walk.
+    let allowance = (reading.counts.tokens + events as u64 + 1) * limits.steps_per_token;
+    let work = Work::new(allowance, None, needs);
     let mut matches = head.kept(&work)?.iter().filter(|f| {
         head.function(f.row).is_some_and(|item| {
             item.lines.first == report.line && head.name(item.name) == report.function
@@ -125,15 +124,28 @@ pub(super) fn observe(
         return Err(Reason::UnclearLink);
     }
     let graph = head.flow(function.row, &work)?;
-    let paths = graph
-        .observed_segments(walks, &work)
-        .map(|(total, visited)| super::Segments { total, visited });
-    let basis = super::super::basis::of(graph.blocks.len(), &graph.edges, walks, &work);
-    if let (Err(why), Err(_)) = (&paths, basis) {
-        return Err(*why);
+    for call in walks {
+        work.draw(1 + call.len() as u64)?;
+        super::super::basis::complete(graph.blocks.len(), &graph.edges, call)?;
     }
-    let prime = super::super::prime::of(graph.blocks.len(), &graph.edges, walks, &work);
+    let paths = graph
+        .observed_segments(walks, &work.part(allowance))
+        .map(|(total, visited)| super::Segments { total, visited });
+    let basis = super::super::basis::of(
+        graph.blocks.len(),
+        &graph.edges,
+        walks,
+        &work.part(allowance),
+    );
+    let prime = super::super::prime::of(
+        graph.blocks.len(),
+        &graph.edges,
+        walks,
+        &work.part(allowance),
+    );
+    let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
     Ok(Record {
+        linear,
         prime,
         path: report.path,
         function: report.function,

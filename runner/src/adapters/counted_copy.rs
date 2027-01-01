@@ -1,5 +1,6 @@
 //! Read recordings from a trusted test step. Never execute a reported command.
 mod basis;
+mod linear;
 mod prime;
 #[cfg(test)]
 mod tests;
@@ -106,6 +107,13 @@ fn facts(
                 fact(paths, Some("paths"), None),
                 fact(pairs, Some("pairs"), None),
                 fact(possible, Some("possible"), None),
+            ])
+        }
+        "lcsaj-coverage" => {
+            let (taken, total) = record.linear?;
+            Ok(vec![
+                fact(taken, Some("taken"), None),
+                fact(total, Some("all"), None),
             ])
         }
         "basis-path-coverage" => {

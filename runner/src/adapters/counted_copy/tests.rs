@@ -429,3 +429,74 @@ fn repeated_calls_fit_the_work_limit_at_sixty_four_paths() {
         assert_eq!(record.prime, Ok([(1, 64), (13, 30)]), "calls {n}");
     }
 }
+
+#[test]
+fn a_python_local_named_goto_keeps_the_straight_run() {
+    let dir = Fixture::new("linear_keyword");
+    for name in ["result", "goto"] {
+        let code = format!(
+            "def classify(x):\n    {name} = 0\n    if x > 0:\n        {name} = 2\n    return {name}\n"
+        );
+        dir.write("src/data.py", &code);
+        dir.write("tests/test_data.py", SUITE);
+        let mut data = sample();
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        }
+        data["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 3], [3, 4]]);
+        data["count"] = json!(4);
+        let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+        assert_eq!(record.linear, Ok((1, 3)), "{name}");
+    }
+}
+
+fn single_hits(n: usize, count: usize) -> Record {
+    use std::fmt::Write;
+    let mut choices = String::new();
+    for i in 1..=n {
+        writeln!(choices, "    if x == {i}:\n        a = 2").unwrap();
+    }
+    let code = format!("def classify(x):\n    a = 0\n{choices}    return a\n");
+    let dir = Fixture::new(std::thread::current().name().unwrap());
+    dir.write("src/data.py", &code);
+    dir.write("tests/test_data.py", SUITE);
+    let mut data = sample();
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        data[side]["tests"][0]["calls"] = json!(count);
+    }
+    let mut total = 0;
+    let calls: Vec<_> = (0..count)
+        .map(|id| {
+            let mut edges = vec![0];
+            for i in 0..n {
+                if id == i {
+                    edges.extend([1 + 3 * i, 3 + 3 * i]);
+                } else {
+                    edges.push(2 + 3 * i);
+                }
+            }
+            edges.push(n * 3 + 1);
+            total += edges.len();
+            let steps = edges.into_iter().enumerate().collect::<Vec<_>>();
+            json!({"test":"test_positive","closed":true,"id":id,"steps":steps})
+        })
+        .collect();
+    data["calls"] = json!(calls);
+    data["count"] = json!(total);
+    Record::read(&data.to_string(), dir.root(), REV).unwrap()
+}
+
+#[test]
+fn repeated_elimination_cannot_starve_the_straight_runs() {
+    let record = single_hits(16, 256);
+    assert_eq!(record.linear, Ok((33, 153)));
+    assert_eq!(record.basis, Ok((17, 17)));
+}
+
+#[test]
+fn saturated_paths_and_expensive_rank_still_leave_the_straight_runs() {
+    let record = single_hits(63, 64);
+    assert_eq!(record.paths.unwrap_err(), Reason::TooLarge);
+    assert_eq!(record.linear, Ok((127, 2080)));
+}

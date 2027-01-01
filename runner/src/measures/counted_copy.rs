@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const LINEAR: MeasureId = MeasureId("lcsaj-coverage");
 const PRIME: MeasureId = MeasureId("prime-path-coverage");
 const BASIS: MeasureId = MeasureId("basis-path-coverage");
 const PATHS: MeasureId = MeasureId("path-coverage");
@@ -18,10 +19,10 @@ impl Unit for CountedCopy {
         UnitName(NAME)
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | BASIS | PRIME)
+        matches!(row, PATHS | BASIS | PRIME | LINEAR)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS, PRIME] {
+        for row in [PATHS, BASIS, PRIME, LINEAR] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -136,6 +137,9 @@ impl Group<'_> {
                     pairs,
                     Rests::OnPlace,
                 );
+            }
+            LINEAR if self.values.len() == 2 => {
+                out.value(row, place, self.share("taken", "all")?, Rests::OnPlace);
             }
             BASIS if self.values.len() == 2 && self.count("rank")? > 0 => {
                 out.value(row, place, self.share("rank", "all")?, Rests::OnPlace);

@@ -380,3 +380,20 @@ Each fraction shows how many of the possible routes or pairs the tests
 ran. A path through incompatible decisions still counts in the total.
 The runner leaves both fractions open above 64 prime paths, when there
 is no pair to count or when it reaches the work limit.
+
+## Which stretches ran together?
+
+The [LCSAJ measure](https://www.qa-systems.com/wp-content/uploads/resources/2020/04/which-coverage-metrics-to-use.pdf#page=9)
+tracks a straight stretch of code and the jump that ends it. The runner
+uses blocks in source order. Each stretch starts at entry or where a
+jump landed. It ends at a jump or exit. The result counts distinct
+combinations of start, last block and destination.
+
+For example, consider an optional assignment followed by a return.
+Taking the assignment and reaching the return in sequence covers one
+stretch. Skipping it covers two others. The first ends when the program
+skips to the return. The second runs from the return to exit.
+
+The same recording gives the share of those combinations that ran.
+A change in how the source is laid out can affect the count. If the
+runner cannot put the blocks in order, the share is unknown.

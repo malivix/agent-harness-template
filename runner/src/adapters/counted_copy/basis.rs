@@ -61,6 +61,21 @@ fn cancel(row: &mut [i128], pivot: &[i128]) -> Option<()> {
     Some(())
 }
 
+pub(super) fn complete(n: usize, edges: &[FlowEdge], walk: &[usize]) -> Result<(), Reason> {
+    let mut at = 0;
+    for &i in walk {
+        let edge = edges.get(i).ok_or(Reason::UnknownForm)?;
+        if edge.from as usize != at {
+            return Err(Reason::UnknownForm);
+        }
+        at = edge.to as usize;
+    }
+    if at != n - 1 {
+        return Err(Reason::ReportCut);
+    }
+    Ok(())
+}
+
 pub(super) fn of(
     n: usize,
     edges: &[FlowEdge],
@@ -75,20 +90,17 @@ pub(super) fn of(
     }
     let mut pivots: Vec<Option<Vec<i128>>> = vec![None; width];
     let mut rank = 0;
+    let mut seen = std::collections::HashSet::new();
     for walk in walks {
-        work.draw((width as u64) * 2 + walk.len() as u64)?;
-        let mut row = vec![0_i128; width];
-        let mut at = 0;
-        for &i in walk {
-            let edge = edges.get(i).ok_or(Reason::UnknownForm)?;
-            if edge.from as usize != at {
-                return Err(Reason::UnknownForm);
-            }
-            row[i] += 1;
-            at = edge.to as usize;
+        work.draw(walk.len() as u64)?;
+        if !seen.insert(walk.as_slice()) {
+            continue;
         }
-        if at != n - 1 {
-            return Err(Reason::ReportCut);
+        work.draw((width as u64) * 2)?;
+        let mut row = vec![0_i128; width];
+        complete(n, edges, walk)?;
+        for &i in walk {
+            row[i] += 1;
         }
         for (i, pivot) in pivots.iter_mut().enumerate() {
             if row[i] == 0 {

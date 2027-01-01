@@ -112,6 +112,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "path-coverage",
         "basis-path-coverage",
         "prime-path-coverage",
+        "lcsaj-coverage",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

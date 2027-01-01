@@ -23,9 +23,9 @@ struct Pair {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Run {
+pub(super) struct Run {
     revision: String,
-    line: u32,
+    pub(super) line: u32,
     code: i32,
     output: String,
     finished: bool,
@@ -68,7 +68,12 @@ impl Pair {
             ("kani", "rust", "0.69.0")
                 if Path::new(&self.path).extension().is_some_and(|s| s == "rs") =>
             {
-                self.kani(row, run)
+                Kani {
+                    name: &self.name,
+                    path: &self.path,
+                    bound: self.bound,
+                }
+                .kani(row, run)
             }
             _ => Err(Reason::UnknownForm),
         }
@@ -98,10 +103,37 @@ impl Pair {
             _ => Err(Reason::NotReported),
         }
     }
+}
+struct Kani<'a> {
+    name: &'a str,
+    path: &'a str,
+    bound: Option<u32>,
+}
+impl Run {
+    pub(super) fn refuted(&self, name: &str, path: &str, tree: &str) -> Result<bool, Reason> {
+        if self.revision != tree {
+            return Err(Reason::OtherTree);
+        }
+        if !self.finished || self.line == 0 {
+            return Err(Reason::ReportCut);
+        }
+        let target = Kani {
+            name,
+            path,
+            bound: None,
+        };
+        match target.kani("spec-mutant-coverage", self)? {
+            ResultOf::Confirmed => Ok(false),
+            ResultOf::Refuted => Ok(true),
+            ResultOf::Empty | ResultOf::Limited => Err(Reason::NotReported),
+        }
+    }
+}
 
+impl Kani<'_> {
     fn kani(&self, row: &str, run: &Run) -> Result<ResultOf, Reason> {
         let output = &run.output;
-        let name = &self.name;
+        let name = self.name;
         if !output.starts_with("Kani Rust Verifier 0.69.0 (standalone)\n")
             || output.matches("Checking harness ").count() != 1
             || !output.contains(&format!("Checking harness {name}...\n"))
@@ -191,7 +223,7 @@ struct Counts<'a> {
 impl<'a> Counts<'a> {
     fn add(
         &mut self,
-        pair: &Pair,
+        pair: &Kani<'_>,
         row: &str,
         run: &Run,
         property: Property<'a>,
@@ -203,7 +235,7 @@ impl<'a> Counts<'a> {
             target,
             location,
         } = property;
-        let name = &pair.name;
+        let name = pair.name;
         if check.contains(".cover.") {
             if !target
                 || row != "vacuous-passes"

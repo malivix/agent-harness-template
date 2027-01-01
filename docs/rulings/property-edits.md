@@ -1,0 +1,1 @@
+- property-edits: **Proposed.** Show a statement only if every eligible edit passed all declared Rust properties. Require an initial successful proof and one result per property for every tested edit. Exclude equivalent and invalid edits. Leave an untested statement or unfinished proof open.

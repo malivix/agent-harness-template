@@ -3,6 +3,7 @@ mod contract;
 mod functional;
 mod model;
 mod outcomes;
+mod spec;
 
 use super::tool_reports::{REPORT, text_of};
 use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
@@ -57,6 +58,7 @@ impl Adapter for Formal {
                 Path::new(&request.folder)
                     .join(&probe.folder)
                     .join(match probe.row.as_str() {
+                        "spec-mutant-coverage" => "run.spec.json",
                         "contract-weakened" => "run.contract.json",
                         "symbolic-paths-closed" => "run.symbolic.json",
                         "bounded-proof" => "run.bounds.json",
@@ -99,6 +101,7 @@ fn read(
         return Err(Reason::OtherTree);
     }
     match row {
+        "spec-mutant-coverage" => spec::read(&text, item, tree),
         "contract-weakened" => contract::read(&text, item, tree, bases),
         "symbolic-paths-closed" | "bounded-proof" | "vacuous-passes" => {
             functional::read(row, &text, item, tree, bases)

@@ -119,9 +119,9 @@ level = "medium"
 limit = { kind = "each" }
 run = "schedule"
 languages = ["rust"]
-facts = ["text", "evidence"]
-trust = "approximate: equivalent mutants look uncovered"
-computes = "Mutate each statement of a proven function, rerun the proof, list elements whose change breaks no rule; one proof for each mutant."
+facts = ["evidence"]
+trust = "approximate: an edit with the same effect can escape every property"
+computes = "Compare all declared Kani properties before and after each planned edit. List statements where all eligible edits went unnoticed."
 threshold = "uncovered element in a changed proven function: ask"
 unknown_when = "no proof files; tool absent"
 fault = "A sort proof that checks order but not that items are kept"

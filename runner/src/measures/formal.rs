@@ -10,6 +10,7 @@ const QUERIES: MeasureId = MeasureId("solver-timeout-share");
 const REPEATS: MeasureId = MeasureId("proof-stability");
 const SYMBOLIC: MeasureId = MeasureId("symbolic-paths-closed");
 const BOUNDED: MeasureId = MeasureId("bounded-proof");
+const SPEC: MeasureId = MeasureId("spec-mutant-coverage");
 const CONTRACT: MeasureId = MeasureId("contract-weakened");
 const VACUOUS: MeasureId = MeasureId("vacuous-passes");
 pub(super) const UNIT: Formal = Formal;
@@ -23,12 +24,12 @@ impl Unit for Formal {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            STATES | DEAD | QUERIES | REPEATS | SYMBOLIC | BOUNDED | VACUOUS | CONTRACT
+            STATES | DEAD | QUERIES | REPEATS | SYMBOLIC | BOUNDED | VACUOUS | CONTRACT | SPEC
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[STATES], |out| states(view, out));
-        for id in [DEAD, SYMBOLIC, BOUNDED, VACUOUS] {
+        for id in [DEAD, SYMBOLIC, BOUNDED, VACUOUS, SPEC] {
             tool_reports::findings(view, out, id, NAME.0);
         }
         out.answer_due(&[CONTRACT], |out| contracts(view, out));

@@ -93,3 +93,12 @@ fn the_contract_reader_requires_its_own_report() {
     assert!(super::can_read(name, "run.contract.json"));
     assert!(!super::can_read(name, "run.queries.json"));
 }
+
+#[test]
+fn the_specification_check_uses_its_own_mutation_report() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let name = "spec-mutant-coverage";
+    assert!(catalog.find(name).unwrap().is_built());
+    assert!(super::can_read(name, "run.spec.json"));
+    assert!(!super::can_read(name, "run.symbolic.json"));
+}

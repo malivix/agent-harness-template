@@ -234,3 +234,32 @@ first in the precondition if required. For each predicate use
 `(OP (+ (* A n) (* C r)) K)` with the corresponding SMT operator
 `<`, `<=`, `=`, `>=` or `>`. Write negative numbers as `(- 1)` and
 separate terms by one space.
+
+## Did the properties notice a change?
+
+A project step can try small edits to a changed Rust function in disposable
+copies. Run the same Kani assertions before editing and after each separate
+edit. Write one `.spec.json` report per function and ask for the `formal`
+adapter in the scheduled tier. A statement appears when every tested edit
+passed every declared property. One replayed failure shows that a property
+noticed the edit.
+
+Set `format` to 1, `tool` to `kani` and `version` to `0.69.0`. Supply the
+function `name`, relative Rust source `path`, full commit `revision` and
+the common `settings` digest. The step owns the choice of statements,
+edits and properties. Set `complete` only after accounting for all of
+them. Keep each assertion in the same source file at the same line across
+edits.
+
+- Give the successful original checks in `baseline`. Each has a unique
+  proof `name` and a `run` in the same format as a functional check above.
+- Give one entry in `statements` per source `line`. List the planned edit
+  IDs in `planned` and include one record for each in `edits`.
+- Give each edit its `id`, `state` and `results`. A `tested` edit needs a
+  result for every original assertion in the same format as `baseline`.
+  An `invalid` edit failed to build. An `equivalent` edit has the same
+  effect as the original. Give these two states an empty results array.
+  An `unfinished` run leaves the answer open.
+
+Unrecognized equivalent edits can make the properties look weaker than
+they are. Review the edit before adding an assertion.

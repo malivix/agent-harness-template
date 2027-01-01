@@ -36,3 +36,19 @@ A mark needs an increase above the 95th percentile. The runner compares a
 stable sample of up to 2,000 functions and needs at least 200. It also checks
 changed functions outside the sample. If an unknown count could change the
 decision, the comparison stays open.
+
+## How many variables overlap?
+
+For each statement the runner counts how many local variables are between
+their first and last mentions, including both ends. It reports the mean
+over the function. Reading a name twice on the same statement counts once.
+A parameter starts at its first mention in the body.
+
+The mean gap tells you how many statements lie between successive mentions
+of a variable. Two mentions on adjacent statements have a gap of zero.
+If no variable appears on two statements, there is no mean gap.
+
+The mark compares the mean number of overlapping variables with the 95th
+percentile of the same sample. This comparison needs no increase. A branch
+can skip a use, so this estimate can overstate how many variables a program
+needs at once.

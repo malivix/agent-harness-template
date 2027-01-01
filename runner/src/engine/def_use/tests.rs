@@ -240,3 +240,15 @@ fn another_graph_or_read_is_refused() {
     let read = used.definitions_of(used.reads.len(), &work);
     assert_eq!(read.err(), Some(Reason::UnknownForm));
 }
+
+#[test]
+fn rust_rebinding_in_one_block_keeps_the_initializer_on_the_old_variable() {
+    let code = "fn f() -> i32 { let x=1; let x=x+1; x }";
+    let function = functions(SourceLanguage::Rust, code).swap_remove(0);
+    let (uses, _) = used(&function);
+    let first = uses.definitions[0].variable;
+    let second = uses.definitions[1].variable;
+    assert_ne!(first, second);
+    assert_eq!(uses.reads[0].variable, first);
+    assert_eq!(uses.reads[1].variable, second);
+}

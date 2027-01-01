@@ -483,7 +483,15 @@ fn declared(layout: &Layout<'_>, open: &[Scope], write: &Write, row: usize) -> D
         },
         to: layout.end(scope.node),
         name: NameId::new(layout.value(token)),
-        scope: scope.node,
+        // A Rust let introduces a new binding even in the same block.
+        // Its lifetime still starts after evaluating the initializer.
+        scope: if layout.language == SourceLanguage::Rust
+            && layout.nodes[around].kind == NodeKind::Statement
+        {
+            around
+        } else {
+            scope.node
+        },
         is_inner: scope.is_inner,
         write: Some(row),
     };

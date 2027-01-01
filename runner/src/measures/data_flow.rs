@@ -1,20 +1,22 @@
 //! Compare local reads with the writes that reach them.
 mod blocks;
 mod pairs;
+mod span;
 #[cfg(test)]
 mod tests;
 
 use super::flow_site;
 use super::shape::functions::{bases, is_unchanged};
 use super::{Answers, MeasureId, Unit, UnitName, View};
-use crate::engine::Project;
 use crate::engine::answer::{Reason, Rests, Sides, Value};
-use crate::engine::facts::SideSet;
+use crate::engine::facts::{RowRef, SideSet};
+use crate::engine::{Project, Work};
 use pairs::{Counts, count};
 
 pub(super) const UNIT: DataFlow = DataFlow;
 const PAIRS: MeasureId = MeasureId("dep-degree");
 const OUTSIDE: MeasureId = MeasureId("oviedo-data-flow");
+const LIVE: MeasureId = MeasureId("live-variables-span");
 const ROWS: [MeasureId; 2] = [PAIRS, OUTSIDE];
 
 #[derive(Clone, Copy, Debug)]
@@ -24,32 +26,45 @@ impl Unit for DataFlow {
         UnitName("data_flow")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row)
+        ROWS.contains(&row) || row == LIVE
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        out.answer_due(&ROWS, |out| answer(view, out));
+        out.answer_due(&ROWS, |out| {
+            view.remaining(|local| answer(local, out, ROWS, count))
+        });
+        out.answer_due(&[LIVE], |out| {
+            view.remaining(|local| answer(local, out, [LIVE], span::count))
+        });
         Ok(())
     }
 }
 
-impl Counts {
-    fn value(self, row: MeasureId) -> Value {
+trait Metric {
+    fn value(&self, row: MeasureId) -> Value;
+    fn detail(&self, row: MeasureId) -> Option<String>;
+}
+
+impl Metric for Counts {
+    fn value(&self, row: MeasureId) -> Value {
         Value::count(if row == PAIRS {
             self.pairs
         } else {
             self.outside
         })
     }
-    fn detail(self) -> String {
+    fn detail(&self, row: MeasureId) -> Option<String> {
+        if row != OUTSIDE {
+            return None;
+        }
         let noun = if self.outside == 1 {
             "definition"
         } else {
             "definitions"
         };
-        format!(
+        Some(format!(
             "{} control flow edges, {} outside {noun}",
             self.edges, self.outside
-        )
+        ))
     }
 }
 
@@ -110,10 +125,16 @@ fn check_files(view: &View<'_>, row: MeasureId, out: &mut Answers<'_>) -> Result
     }
     Ok(())
 }
-fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+
+fn answer<T: Metric, const N: usize>(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    rows: [MeasureId; N],
+    measure: fn(&Project, RowRef, &Work) -> Result<T, Reason>,
+) -> Result<(), Reason> {
     let earlier = bases(view)?;
     let head = view.head();
-    let mut due: Vec<_> = ROWS
+    let mut due: Vec<_> = rows
         .into_iter()
         .enumerate()
         .filter(|&(_, id)| out.is_due(id))
@@ -134,7 +155,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     }
 
     flow_site::visit(view, |site| {
-        let now = match count(head, site.at, view.work()) {
+        let now = match measure(head, site.at, view.work()) {
             Ok(now) => now,
             Err(why) => {
                 for (_, id, rank) in &mut due {
@@ -149,7 +170,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
             }
         };
         let (same_tokens, before) = site.before(view.work(), |p, id, work| {
-            count(p, id, work).map(|c| ROWS.map(|row| c.value(row)))
+            measure(p, id, work).map(|c| rows.map(|row| c.value(row)))
         });
         for (i, id, rank) in &mut due {
             let value = now.value(*id);
@@ -160,8 +181,8 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
                 continue;
             }
             let location = site.place();
-            if *id == OUTSIDE {
-                out.explain(*id, &location, now.detail());
+            if let Some(detail) = now.detail(*id) {
+                out.explain(*id, &location, detail);
             }
             out.value(
                 *id,

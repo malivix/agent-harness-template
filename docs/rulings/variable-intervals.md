@@ -1,0 +1,1 @@
+- variable-intervals: **Proposed.** A variable's interval starts with its first definition or read in the function body and ends at its last. Count each variable once per statement, exclude nested functions and signature declarations, and report the mean gap across pairs of successive mentions. Mark the top five percent by mean overlap on request.

@@ -429,3 +429,33 @@ fn a_list_behind_a_link_is_a_new_doubt_when_it_names_something_else() {
         assert_eq!(is_doubt, at < 3, "{at}: {after:?}");
     }
 }
+
+#[test]
+fn a_later_interval_limit_preserves_the_finished_pair_count() {
+    let fixture = repository("span_limit", 0);
+    fixture.write("new.py", "def f(a): return a+a\n");
+    let catalog = Catalog::load().unwrap();
+    let rows = ["dep-degree", "live-variables-span"].map(|id| catalog.find(id).unwrap());
+    let cell = cell(&fixture);
+    let shared = cell.for_rows(&rows).unwrap();
+    let run_rows = |requested: &[&crate::measures::Row], budget| {
+        let view = View::new(
+            parts(shared),
+            crate::engine::Work::new(budget, None, FactSet::ALL),
+        );
+        let mut out = Answers::new(requested);
+        let result = crate::measures::data_flow::UNIT.run(&view, &mut out);
+        (view.work().spent(), out.finish(result, view.work()))
+    };
+    let (budget, first) = run_rows(&rows[..1], u64::MAX);
+    assert_eq!(first[0].answers.values.len(), 1);
+    let (_, both) = run_rows(&rows, budget);
+    assert_eq!(both[0], first[0]);
+    assert!(
+        both[1]
+            .answers
+            .gaps
+            .iter()
+            .any(|g| g.reason == Reason::WorkLimit)
+    );
+}

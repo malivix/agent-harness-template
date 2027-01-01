@@ -454,3 +454,10 @@ pub(super) fn decides(operator: Operator) -> bool {
         Operator::AndEqual | Operator::OrEqual | Operator::CoalesceEqual
     )
 }
+
+impl KeptFunction {
+    /// End token of each syntax node, using the same expression boundaries as flow.
+    pub(crate) fn node_ends(&self) -> Vec<u32> {
+        Layout::new(self).ends
+    }
+}

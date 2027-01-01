@@ -163,3 +163,67 @@ For a declared allowance the profile also shows `limit_exceeded`.
 Keep the same ordered input labels for both runs. Missing inputs,
 infinities and NaNs leave the comparison open. Use `decimal` for a
 decimal reference.
+
+## Was the same work slower?
+
+Use one `.paired.json` report per comparison. Run 10 to 40 pairs on a
+quiet host after warm-up. Keep the workload and settings unchanged.
+Record times in nanoseconds. Each pair gives its number, which revision
+ran first, the base duration and the new duration. Always put the base
+duration first in the data. Alternate `AB` for base first and `BA` for
+the change first.
+
+```json
+{
+  "format": 1, "name": "sort", "language": "rust", "path": "src/list.rs",
+  "line": 4, "revision": "HEAD_ID", "base": "BASE_ID", "unit": "ns",
+  "host": "lab", "workload": "batch", "settings": "fixed",
+  "load": "quiet", "warm": true, "complete": true, "count": 10,
+  "pairs": [
+    [1,"AB",1000,1110], [2,"BA",1010,1100],
+    [3,"AB",1020,1100], [4,"BA",1020,1150],
+    [5,"AB",1000,1100], [6,"BA",1010,1150],
+    [7,"AB",1000,1100], [8,"BA",1020,1100],
+    [9,"AB",1010,1120], [10,"BA",1020,1110]
+  ]
+}
+```
+
+The value is the lower end of a 95% interval for the geometric mean of
+the paired ratios. The explanation gives the mean, both endpoints and
+the mean for each order. The runner resamples whole pairs 4,096 times
+with a fixed seed. A lower endpoint above 1.05 indicates a slowdown.
+An upper endpoint at or below 1.05 meets the limit. An interval across
+the limit leaves the question undecided. Conflicting results by order
+or a host labelled `shared` leave the comparison open.
+
+## What happens with more processors?
+
+Use `.scaling.json` for the same amount of work on 1, 2, 4 and optionally
+more processors, doubling each time. Each run gives the processor
+count, the number of work items and elapsed nanoseconds. Keep settings
+fixed. Report the available processor count in `processors`.
+
+```json
+{
+  "format": 1, "name": "sort", "language": "go", "path": "batch.go",
+  "line": 4, "revision": "HEAD_ID", "unit": "ns", "processors": 4,
+  "host": "lab", "workload": "batch", "settings": "fixed",
+  "load": "quiet", "warm": true, "complete": true,
+  "runs": [[1,1000,90000],[2,1000,52000],[4,1000,30000]],
+  "history": []
+}
+```
+
+Here the work finished three times as fast on four processors. The
+value is the speedup at the largest measured count. The explanation
+shows each speedup S and the apparent serial share
+`e = (p/S - 1)/(p - 1)` for p processors. The fit minimizes squared
+errors in `p/S - 1 = a(p - 1) + bp(p - 1)`. Coordination costs can
+raise e even when little work is serial.
+
+For a trend, include the last 20 comparable readings from the same
+host and workload. Each entry gives its sequence number starting at
+one, the largest measured processor count, and the times for one
+processor and that largest count. The runner reports the change from
+the median without marking a regression.

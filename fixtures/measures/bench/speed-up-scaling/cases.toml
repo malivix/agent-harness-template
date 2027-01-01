@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 1"]
+[any.fault.files]
+'run.scaling.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"processors":4,"runs":[[1,1000,100],[2,1000,100],[4,1000,100]],"history":[]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 4"]
+[any.lookalike.files]
+'run.scaling.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"processors":4,"runs":[[1,1000,100],[2,1000,50],[4,1000,25]],"history":[[1,4,100,25],[2,4,100,25],[3,4,100,25],[4,4,100,25],[5,4,100,25],[6,4,100,25],[7,4,100,25],[8,4,100,25],[9,4,100,25],[10,4,100,25],[11,4,100,25],[12,4,100,25],[13,4,100,25],[14,4,100,25],[15,4,100,25],[16,4,100,25],[17,4,100,25],[18,4,100,25],[19,4,100,25]]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 3.846"]
+[any.beyond.files]
+'run.scaling.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"processors":4,"runs":[[1,1000,100],[2,1000,50],[4,1000,26]],"history":[[1,4,100,25],[2,4,100,25],[3,4,100,25],[4,4,100,25],[5,4,100,25],[6,4,100,25],[7,4,100,25],[8,4,100,25],[9,4,100,25],[10,4,100,25],[11,4,100,25],[12,4,100,25],[13,4,100,25],[14,4,100,25],[15,4,100,25],[16,4,100,25],[17,4,100,25],[18,4,100,25],[19,4,100,25],[20,4,100,25]]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 4"]
+[any.within.files]
+'run.scaling.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"processors":4,"runs":[[1,1000,100],[2,1000,50],[4,1000,25]],"history":[[1,4,100,25],[2,4,100,25],[3,4,100,25],[4,4,100,25],[5,4,100,25],[6,4,100,25],[7,4,100,25],[8,4,100,25],[9,4,100,25],[10,4,100,25],[11,4,100,25],[12,4,100,25],[13,4,100,25],[14,4,100,25],[15,4,100,25],[16,4,100,25],[17,4,100,25],[18,4,100,25],[19,4,100,25],[20,4,100,25]]}'''

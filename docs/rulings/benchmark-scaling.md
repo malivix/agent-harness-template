@@ -1,0 +1,1 @@
+- benchmark-scaling: **Proposed.** Show speedup at the highest recorded processor count, the apparent serial share for each count and a least-squares fit for serial and coordination terms. Keep trends unmarked.

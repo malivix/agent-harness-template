@@ -66,9 +66,9 @@ level = "weak"
 limit = { kind = "fixed", over = 1.05 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "base"]
+facts = ["evidence"]
 trust = "approximate: other load on the machine; undecided is common"
-computes = "Run base and head in AB, BA order 10 to 40 times, bootstrap the mean of log ratios, print slower, not slower or undecided; O(runs)."
+computes = "Read 10 to 40 alternating pairs, resample their log ratios and report the lower endpoint, interval and geometric mean."
 threshold = "lower limit above 1.05, on a quiet machine"
 unknown_when = "no merge base"
 fault = "A sleep of 10 % of the run time"
@@ -123,9 +123,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "runs"]
+facts = ["evidence"]
 trust = "approximate: mixed fast and slow cores and heat break the model"
-computes = "Run the declared benchmark at 1,2,4,.. cores, compute serial share e and fit a and b by least squares; O(core counts)."
+computes = "Calculate speedup and the apparent serial share at doubled processor counts. Fit the serial and coordination terms by least squares."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: e that rises with p shows overhead, not serial code)"
 unknown_when = "input unread"
 fault = "A lock around the whole loop gives S(p) near 1"

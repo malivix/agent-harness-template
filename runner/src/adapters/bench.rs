@@ -1,4 +1,5 @@
 //! Benchmark results produced by a trusted step. Never execute a benchmark here.
+mod clocks;
 mod counts;
 mod memory;
 mod numbers;
@@ -29,6 +30,8 @@ impl Adapter for Bench {
             read,
             |row| match row {
                 "growth-exponent" => "run.exponent.json",
+                "paired-time-ratio" => "run.paired.json",
+                "speed-up-scaling" => "run.scaling.json",
                 "numeric-error" => "run.numeric.json",
                 "allocations-per-operation" => "run.allocations.json",
                 "peak-memory" => "run.peak.json",
@@ -54,6 +57,7 @@ fn read(
         "allocations-per-operation" => memory::allocations(&text, item, tree, bases),
         "peak-memory" => memory::memory(&text, item, tree, bases),
         "numeric-error" => numbers::read(&text, item, tree, bases),
+        "paired-time-ratio" | "speed-up-scaling" => clocks::read(row, &text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
 }

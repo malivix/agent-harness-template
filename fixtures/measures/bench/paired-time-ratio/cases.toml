@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 1.2"]
+[any.fault.files]
+'run.paired.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"base":"0000000000000000000000000000000000000000","count":10,"pairs":[[1,"AB",1000,1200],[2,"BA",1000,1200],[3,"AB",1000,1200],[4,"BA",1000,1200],[5,"AB",1000,1200],[6,"BA",1000,1200],[7,"AB",1000,1200],[8,"BA",1000,1200],[9,"AB",1000,1200],[10,"BA",1000,1200]]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 1"]
+[any.lookalike.files]
+'run.paired.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"base":"0000000000000000000000000000000000000000","count":10,"pairs":[[1,"AB",1000,1000],[2,"BA",1000,1000],[3,"AB",1000,1000],[4,"BA",1000,1000],[5,"AB",1000,1000],[6,"BA",1000,1000],[7,"AB",1000,1000],[8,"BA",1000,1000],[9,"AB",1000,1000],[10,"BA",1000,1000]]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 1.051"]
+[any.beyond.files]
+'run.paired.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"base":"0000000000000000000000000000000000000000","count":10,"pairs":[[1,"AB",1000,1051],[2,"BA",1000,1051],[3,"AB",1000,1051],[4,"BA",1000,1051],[5,"AB",1000,1051],[6,"BA",1000,1051],[7,"AB",1000,1051],[8,"BA",1000,1051],[9,"AB",1000,1051],[10,"BA",1000,1051]]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 1.05"]
+[any.within.files]
+'run.paired.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"revision":"0000000000000000000000000000000000000000","host":"lab","workload":"batch","settings":"fixed","unit":"ns","warm":true,"load":"quiet","complete":true,"base":"0000000000000000000000000000000000000000","count":10,"pairs":[[1,"AB",1000,1050],[2,"BA",1000,1050],[3,"AB",1000,1050],[4,"BA",1000,1050],[5,"AB",1000,1050],[6,"BA",1000,1050],[7,"AB",1000,1050],[8,"BA",1000,1050],[9,"AB",1000,1050],[10,"BA",1000,1050]]}'''

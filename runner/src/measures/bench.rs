@@ -4,6 +4,8 @@ use crate::adapters::EvidenceFact;
 use crate::engine::answer::{Amount, BaseValue, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
 
+const TIME: MeasureId = MeasureId("paired-time-ratio");
+const SCALE: MeasureId = MeasureId("speed-up-scaling");
 const NUMBER: MeasureId = MeasureId("numeric-error");
 const PEAK: MeasureId = MeasureId("peak-memory");
 const ALLOC: MeasureId = MeasureId("allocations-per-operation");
@@ -19,10 +21,10 @@ impl Unit for Bench {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, GROWTH | WORK | PEAK | ALLOC | NUMBER)
+        matches!(row, GROWTH | WORK | PEAK | ALLOC | NUMBER | TIME | SCALE)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [GROWTH, WORK, PEAK, ALLOC, NUMBER] {
+        for row in [GROWTH, WORK, PEAK, ALLOC, NUMBER, TIME, SCALE] {
             out.answer_due(&[row], |out| readings(view, out, row));
         }
         Ok(())
@@ -43,6 +45,20 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
         let (fact, high) = parts(row, &group)?;
         let place = tool_reports::place_of(fact);
         let unit = fact.unit.as_deref().ok_or(Reason::UnknownForm)?;
+        if matches!((row, unit), (TIME, "lower") | (SCALE, "speed")) {
+            if !fact.value.is_finite() || fact.value <= 0.0 || fact.base.is_some() {
+                return Err(Reason::UnknownForm);
+            }
+            let note = fact.text.clone().ok_or(Reason::UnknownForm)?;
+            out.explain(row, &place, note);
+            out.value(
+                row,
+                place,
+                Sides::head(Value::exact(Amount::Number(fact.value))),
+                Rests::OnPlace,
+            );
+            continue;
+        }
         let value = |number: f64, upper: Option<f64>| match (row, unit) {
             (NUMBER, "steps" | "over_budget" | "within_budget") => distance(number, upper),
             (GROWTH, "slope") | (ALLOC, "rate") if number.is_finite() => {

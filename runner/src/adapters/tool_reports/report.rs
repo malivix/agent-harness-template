@@ -59,6 +59,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),
         "numeric-error" => return path.ends_with(".numeric.json"),
+        "paired-time-ratio" => return path.ends_with(".paired.json"),
+        "speed-up-scaling" => return path.ends_with(".scaling.json"),
         "growth-exponent" => return path.ends_with(".exponent.json"),
         "work-count-change" => return path.ends_with(".work.json"),
         "event-loop-slow-steps" => return path.ends_with(".steps.json"),

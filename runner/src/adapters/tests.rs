@@ -218,3 +218,16 @@ fn the_numeric_error_reader_uses_rounded_references() {
     assert!(super::can_read(row, "run.numeric.json"));
     assert!(!super::can_read(row, "run.exponent.json"));
 }
+
+#[test]
+fn paired_times_and_processor_counts_have_separate_records() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for (name, file) in [
+        ("paired-time-ratio", "run.paired.json"),
+        ("speed-up-scaling", "run.scaling.json"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, file));
+        assert!(!super::can_read(name, "run.work.json"));
+    }
+}

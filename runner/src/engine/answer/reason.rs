@@ -107,6 +107,8 @@ pub enum Reason {
     SharedHost,
     /// A benchmark needs repeatable work at each size.
     VariableWork,
+    /// Which revision ran first changed the timing decision.
+    OrderBias,
 }
 
 impl Reason {
@@ -178,6 +180,7 @@ impl Reason {
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
             Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::OrderBias => "the timing decision depends on which revision ran first",
             Self::VariableWork => "work counts varied between repetitions",
             Self::SharedHost => "the comparison needs a dedicated machine",
             Self::SplitBucket => "a duration bucket crosses the declared limit",

@@ -27,6 +27,7 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
             "run.replies.json"
         }
+        "cross-service-rule" => "run.totals.json",
         "linearizability" => "run.register.json",
         "broken-traces" | "fan-out-tail" | "undeclared-service-links" => "run.spans.json",
         _ => return None,

@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 mod register;
 mod replies;
 mod spans;
+mod totals;
 
 fn fixture() -> (Scratch, String, String) {
     configured("run.load.json", "")

@@ -1,0 +1,1 @@
+- store-totals: **Proposed.** Require one settled control and one confirmed failure per declared store pair and failure point on every revision. Use the same fixture clock interval and seed. Compare integer totals without retaining amounts in the profile.

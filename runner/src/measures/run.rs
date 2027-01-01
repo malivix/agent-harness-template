@@ -173,6 +173,7 @@ fn judge_items(
         "mcdc-unique-cause"
             | "mcdc-masking"
             | "linearizability"
+            | "cross-service-rule"
             | "operation-coverage"
             | "answers-off-contract"
             | "wrong-success-answers"

@@ -26,6 +26,7 @@ mod recovery;
 mod service;
 mod service_call;
 mod state_table;
+mod store_total;
 mod test_system;
 
 pub use allowed::Allowed;
@@ -62,6 +63,7 @@ pub(crate) fn service_label(name: &str) -> bool {
 }
 pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
+pub use store_total::{StoreTotal, TotalSource};
 pub use test_system::TestSystem;
 
 use std::path::Path;
@@ -209,6 +211,9 @@ pub struct Declared {
     /// Queries that must find nothing.
     #[serde(rename = "rule")]
     pub rules: Vec<DataRule>,
+    /// Paired totals in disposable stores after a fixture failure.
+    #[serde(rename = "store_total")]
+    pub store_totals: Vec<StoreTotal>,
     /// Addresses that an adapter may use. They count only from the merge base.
     #[serde(rename = "test_system")]
     pub test_systems: Vec<TestSystem>,

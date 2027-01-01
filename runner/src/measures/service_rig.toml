@@ -124,7 +124,7 @@ limit = { kind = "new" }
 run = "ci"
 languages = ["any"]
 facts = ["evidence", "declared"]
-trust = "exact: at the time of reading; too short a wait gives false alarms"
+trust = "Compares exact integer totals after the declared interval on a settled test fixture."
 computes = "After each injected failure and a settle time run one declared query for each store and compare sums; O(rules x runs)."
 threshold = "0"
 unknown_when = "no started system; nothing declared"

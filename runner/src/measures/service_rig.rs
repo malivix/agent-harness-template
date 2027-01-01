@@ -8,6 +8,7 @@ const NAME: UnitName = UnitName("service_rig");
 mod register;
 mod replies;
 mod spans;
+mod totals;
 const LATENCY: MeasureId = MeasureId("latency-percentile");
 const RATE: MeasureId = MeasureId("throughput");
 const FLOW: MeasureId = MeasureId("littles-law-check");
@@ -21,13 +22,15 @@ impl Unit for Service {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == register::ROW
+        row == totals::ROW
+            || row == register::ROW
             || LOAD.contains(&row)
             || replies::ROWS.contains(&row)
             || spans::ROWS.contains(&row)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[register::ROW], |rows| register::answer(view, rows));
+        out.answer_due(&[totals::ROW], |rows| totals::answer(view, rows));
         for &row in LOAD {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }

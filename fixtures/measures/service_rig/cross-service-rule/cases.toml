@@ -1,0 +1,25 @@
+[any.fault]
+found = ["paired / after_first = 1"]
+[any.fault.files]
+'harness/declared.toml' = """
+[[store_total]]
+name='paired'
+fault='after_first'
+settle_ms=2
+left={store='orders',query='SELECT amount FROM entries'}
+right={store='receipts',query='SELECT amount FROM entries'}
+"""
+'run.totals.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":1,"seed":14,"entries":[{"name":"paired","fault":"after_first","settle_ms":2,"stores":[["orders","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"],["receipts","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"]],"control":{"id":"control","triggered":null,"values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2},"trial":{"id":"failed","triggered":"after_first","values":[[7],[]],"reset":true,"settled":true,"elapsed_ms":2}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":1,"seed":14,"entries":[{"name":"paired","fault":"after_first","settle_ms":2,"stores":[["orders","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"],["receipts","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"]],"control":{"id":"control","triggered":null,"values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2},"trial":{"id":"failed","triggered":"after_first","values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2}}]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'harness/declared.toml' = """
+[[store_total]]
+name='paired'
+fault='after_first'
+settle_ms=2
+left={store='orders',query='SELECT amount FROM entries'}
+right={store='receipts',query='SELECT amount FROM entries'}
+"""
+'run.totals.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":1,"seed":14,"entries":[{"name":"paired","fault":"after_first","settle_ms":2,"stores":[["orders","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"],["receipts","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"]],"control":{"id":"control","triggered":null,"values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2},"trial":{"id":"failed","triggered":"after_first","values":[[7],[3,4]],"reset":true,"settled":true,"elapsed_ms":2}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"count":1,"seed":14,"entries":[{"name":"paired","fault":"after_first","settle_ms":2,"stores":[["orders","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"],["receipts","504e77017c20491263c09fe0b72c2daeecaef7a3ad2d69b387d9ee6734f237f1"]],"control":{"id":"control","triggered":null,"values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2},"trial":{"id":"failed","triggered":"after_first","values":[[7],[7]],"reset":true,"settled":true,"elapsed_ms":2}}]}]}'''

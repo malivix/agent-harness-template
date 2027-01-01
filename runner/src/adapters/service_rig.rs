@@ -10,8 +10,10 @@ mod register;
 mod replies;
 pub(crate) use replies::ReplyObservation;
 mod spans;
+mod totals;
 pub(crate) use load::Statistic;
 pub(crate) use spans::TraceObservation;
+pub(crate) use totals::PairedTotals;
 
 pub(super) const ADAPTER: Service = Service;
 
@@ -49,6 +51,7 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "cross-service-rule" => totals::read(&text, item, tree, bases),
         "linearizability" => register::read(&text, item, tree),
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
             replies::read(row, &text, item, tree, bases)

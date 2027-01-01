@@ -84,6 +84,7 @@ impl Declared {
                 |of| &of.limits,
                 |one| [&one.row, &one.place],
             ),
+            store_totals: store_totals(self.store_totals, bases),
             rules: counted(
                 self.rules,
                 bases,
@@ -97,6 +98,10 @@ impl Declared {
             allowed: in_each(bases, |of| &of.allowed),
         }
     }
+}
+
+fn store_totals(head: Vec<super::StoreTotal>, bases: &[Declared]) -> Vec<super::StoreTotal> {
+    counted(head, bases, |d| &d.store_totals, |r| [&r.name, &r.fault])
 }
 
 fn local_limits(

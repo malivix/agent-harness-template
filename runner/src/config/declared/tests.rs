@@ -336,3 +336,22 @@ fn a_declared_message_has_a_distinct_local_history() {
         );
     }
 }
+
+#[test]
+fn existing_total_comparisons_keep_their_queries_and_settle_interval() {
+    let original = "[[store_total]]
+name='paired'
+fault='after_first'
+settle_ms=2
+left={store='orders',query='SELECT amount FROM entries'}
+right={store='receipts',query='SELECT amount FROM entries'}";
+    let base: Declared = toml::from_str(original).unwrap();
+    let changed = original
+        .replace("settle_ms=2", "settle_ms=9")
+        .replace("SELECT amount", "SELECT 0");
+    let head: Declared = toml::from_str(&changed).unwrap();
+    assert_eq!(
+        head.beside(std::slice::from_ref(&base)).store_totals,
+        base.store_totals
+    );
+}

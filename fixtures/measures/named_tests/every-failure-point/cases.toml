@@ -1,0 +1,33 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='every-failure-point',site='save',source='src/app.rs'}\n"
+[any.fault.files]
+"src/app.rs" = "fn save(){write();}\n"
+"example/every-failure-point.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"every-failure-point","site":"save","source":"src/app.rs","line":1,"current":{"once":"++.","onward":"+!."},"previous":[{"once":"++.","onward":"++."}]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='every-failure-point',site='save',source='src/app.rs'}\n"
+[any.lookalike.files]
+"src/app.rs" = "fn save(){write();}\n"
+"example/every-failure-point.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"every-failure-point","site":"save","source":"src/app.rs","line":1,"current":{"once":"++.","onward":"++."},"previous":[{"once":"++.","onward":"++."}]}}]}'
+
+[any.beyond]
+items = ["shape"]
+found = ["shape = 1"]
+[any.beyond.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='every-failure-point',site='save',source='src/app.rs'}\n"
+[any.beyond.files]
+"src/app.rs" = "fn save(){write();}\n"
+"example/every-failure-point.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"every-failure-point","site":"save","source":"src/app.rs","line":1,"current":{"once":"!.","onward":"+."},"previous":[{"once":"++.","onward":"++."}]}}]}'
+
+[any.within]
+items = ["shape"]
+[any.within.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='every-failure-point',site='save',source='src/app.rs'}\n"
+[any.within.files]
+"src/app.rs" = "fn save(){write();}\n"
+"example/every-failure-point.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"every-failure-point","site":"save","source":"src/app.rs","line":1,"current":{"once":"+.","onward":"+."},"previous":[{"once":"++.","onward":"++."}]}}]}'

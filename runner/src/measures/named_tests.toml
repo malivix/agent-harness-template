@@ -44,20 +44,21 @@ note = "A project test compares both versions in tuple order. Only differences s
 name = "Contract violations at run time (declared test)"
 area = "Formal methods"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "go", "typescript"]
-facts = ["tests", "evidence"]
+facts = ["evidence", "declared", "base"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "Run tests with contracts on (debug assertions, icontract and the like), count failures with a contract label and contracts whose line never ran; O(tests)."
-threshold = "V = 0; Reach of changed contracts = 100 %, else unknown"
+computes = "Compare failures of the exact labelled contract at each revision. Keep ordinary assertions separate."
+threshold = "no new violation, every declared label reached in tests, otherwise unknown"
 unknown_when = "no coverage report; report absent or cut"
 fault = "A postcondition result >= 0 broken by input -1"
 lookalike = "A contract disabled in release builds but run in tests"
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "contracts reached" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "Each declared contract needs a positive execution count from tests with the check enabled."
 
 [leaks-at-test-end]
 name = "Leaks at test end (declared test)"
@@ -67,17 +68,17 @@ looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "base"]
+facts = ["evidence", "declared", "base"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "Hook at suite end lists live goroutines, asyncio tasks, handles and timers by creating function after a short grace wait, minus the base; O(live objects)."
+computes = "Compare counts of live objects at each creating site in the same suite, runtime and grace period."
 threshold = "0"
 unknown_when = "report absent or cut; no merge base"
 fault = "A goroutine blocked forever on a channel"
 lookalike = "A shared connection pool started once"
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "objects listed at the end" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "The test producer observes cleanup. A finished task does not count as live."
 
 [visible-hidden-gap]
 name = "Gap between visible and hidden tests"
@@ -140,37 +141,39 @@ note = "The runner ships the driver, so the row may reach strong."
 name = "Every failure point failed once (N-th call loop) (declared test)"
 area = "Error handling"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "fixed" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "links"]
+facts = ["evidence", "declared", "base", "change"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "For i = 1, 2, ... fail the i-th outside call until a run ends without a failure, group by call place, twice (once, and from i on); survived / points; no hook gives unknown; O(calls x test time)."
-threshold = "no broken state on changed code"
+computes = "Check the survival of state at every successive call ordinal, failing once and then failing every call from that ordinal onward."
+threshold = "no broken state at a declared call on a changed line"
 unknown_when = "report absent or cut; doubtful links"
 fault = "A save that writes two files and leaves the first when the second fails."
 lookalike = "A read that fails and is reported, with the state as before."
 proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
-note = 'The runner ships no driver. The tagged test prints "points tried" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "Each mode must reach the first ordinal that does not trigger a fault at the declared site."
 
 [consumer-bad-delivery]
 name = "Consumer under bad delivery (declared test)"
 area = "Messaging and distributed consistency"
 claim = "presence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["tests", "evidence"]
+facts = ["evidence", "declared", "base"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "Run the handler with an in-memory broker over duplicate, swapped, crash and poison schedules, compare end state with the clean one; n(3+w) runs."
+computes = "Compare state and side effects after duplicate, swapped, replayed and invalid deliveries with the same two events delivered cleanly."
 threshold = "0"
 unknown_when = "input unread"
 fault = "Handler adds the amount twice on a duplicate"
 lookalike = "A handler that sets the status to paid twice"
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "schedules run" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "Tests use an in-memory queue. Unordered effects still count repeated deliveries."

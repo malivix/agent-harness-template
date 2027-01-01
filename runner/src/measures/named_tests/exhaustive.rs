@@ -1,11 +1,9 @@
 //! Dense vectors give every tuple or candidate exactly one position.
-use super::{BAD, Finding, NamedTest, Reason, issue};
+use super::{BAD, Comparison, Counts, NamedTest, Reason, issue};
 use crate::adapters::Observed;
 use crate::config::declared::TestCheck;
 
 const LIMIT: usize = 1 << 20;
-type Counts = std::collections::BTreeMap<&'static str, usize>;
-type Comparison = Result<(Counts, Option<Finding>), Reason>;
 
 pub(super) fn compare(test: &NamedTest, observed: &Observed, bases: usize) -> Comparison {
     match (&test.check, observed) {

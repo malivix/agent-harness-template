@@ -1,0 +1,14 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='leaks-at-test-end',runtime='go',suite='all',grace_ms=10}\n"
+[any.fault.files]
+"example/leaks-at-test-end.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"leaks-at-test-end","runtime":"go","suite":"all","grace_ms":10,"current":{"tests":1,"live":["pool","send"],"finished":["write"]},"previous":[{"tests":1,"live":["pool"],"finished":["write"]}]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='leaks-at-test-end',runtime='go',suite='all',grace_ms=10}\n"
+[any.lookalike.files]
+"example/leaks-at-test-end.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"leaks-at-test-end","runtime":"go","suite":"all","grace_ms":10,"current":{"tests":1,"live":["pool"],"finished":["write"]},"previous":[{"tests":1,"live":["pool"],"finished":["write"]}]}}]}'

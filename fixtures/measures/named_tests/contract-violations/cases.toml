@@ -1,0 +1,14 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='contract-violations',label='positive',kind='post'}\n"
+[any.fault.files]
+"example/contract-violations.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"contract-violations","label":"positive","kind":"post","current":{"enabled":true,"reached":1,"violations":1,"assertions":1},"previous":[{"enabled":true,"reached":1,"violations":0,"assertions":1}]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='contract-violations',label='positive',kind='post'}\n"
+[any.lookalike.files]
+"example/contract-violations.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"contract-violations","label":"positive","kind":"post","current":{"enabled":true,"reached":1,"violations":0,"assertions":1},"previous":[{"enabled":true,"reached":1,"violations":0,"assertions":1}]}}]}'

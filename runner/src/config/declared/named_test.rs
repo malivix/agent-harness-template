@@ -21,6 +21,36 @@ pub struct NamedTest {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(tag = "row", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum TestCheck {
+    /// Expectations for `contract-violations`.
+    ContractViolations {
+        /// Identifier of the exact check.
+        label: String,
+        /// A precondition, postcondition or invariant.
+        kind: String,
+    },
+    /// Expectations for `leaks-at-test-end`.
+    LeaksAtTestEnd {
+        /// Runtime observed at suite end.
+        runtime: String,
+        /// Identifier of the test suite.
+        suite: String,
+        /// Observation window after the final test.
+        grace_ms: u32,
+    },
+    /// Expectations for `every-failure-point`.
+    EveryFailurePoint {
+        /// Identity of the outside call site.
+        site: String,
+        /// File containing this call.
+        source: String,
+    },
+    /// Expectations for `consumer-bad-delivery`.
+    ConsumerBadDelivery {
+        /// Two distinct events in clean delivery order.
+        events: [String; 2],
+        /// Whether the order of effects is significant.
+        ordered: bool,
+    },
     /// Enumerate a Cartesian product in declaration order.
     FullSmallDomain {
         /// The function is deterministic and free of side effects.
@@ -40,6 +70,10 @@ pub enum TestCheck {
 impl TestCheck {
     pub(crate) fn row(&self) -> &'static str {
         match self {
+            Self::ContractViolations { .. } => "contract-violations",
+            Self::LeaksAtTestEnd { .. } => "leaks-at-test-end",
+            Self::EveryFailurePoint { .. } => "every-failure-point",
+            Self::ConsumerBadDelivery { .. } => "consumer-bad-delivery",
             Self::FullSmallDomain { .. } => "full-small-domain",
             Self::BoundedExhaustive { .. } => "bounded-exhaustive",
         }

@@ -1,5 +1,8 @@
 //! Compare completed named tests with requirements fixed before this change.
 mod exhaustive;
+mod runtime;
+type Counts = std::collections::BTreeMap<&'static str, usize>;
+type Comparison = Result<(Counts, Option<Finding>), Reason>;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +16,10 @@ const NAME: UnitName = UnitName("named_tests");
 const ROWS: &[MeasureId] = &[
     MeasureId("full-small-domain"),
     MeasureId("bounded-exhaustive"),
+    MeasureId("contract-violations"),
+    MeasureId("leaks-at-test-end"),
+    MeasureId("every-failure-point"),
+    MeasureId("consumer-bad-delivery"),
 ];
 const BAD: Reason = Reason::UnknownForm;
 
@@ -119,6 +126,7 @@ fn measure(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(),
     view.work()
         .draw(bases.iter().map(|base| base.named_tests.len() as u64).sum())?;
     let tests = required(bases, row)?;
+    let changed = runtime::sites(row, view)?;
     let names = eligible(&tests);
     let mut data = if names.is_empty() {
         std::collections::HashMap::new()
@@ -145,7 +153,12 @@ fn measure(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(),
             {
                 return Err(Reason::UnclearLink);
             }
-            exhaustive::compare(test, &record.observed, bases.len())
+            match row.0 {
+                "full-small-domain" | "bounded-exhaustive" => {
+                    exhaustive::compare(test, &record.observed, bases.len())
+                }
+                _ => runtime::compare(test, &record.observed, bases.len(), &changed),
+            }
         });
         match result {
             Err(why) => out.unresolved_item(row, gap(name, why)),

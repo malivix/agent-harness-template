@@ -12,6 +12,7 @@ fn judge(row: &str, policy: &str, observed: Value) -> Judged {
         "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={{row='{row}',{policy}}}\n"
     );
     let case = Case {
+        files: [("app.rs".into(), "fn save(){write();}\n".into())].into(),
         base: Some([("harness/declared.toml".into(), declaration)].into()),
         ..Case::default()
     };
@@ -220,4 +221,159 @@ fn disagreement_or_duplicate_requirements_cannot_authorize_a_test() {
     let mut duplicate = base.clone();
     duplicate.named_tests.extend(base.named_tests);
     assert_eq!(super::named_items(&[duplicate], row), [""; 0]);
+}
+
+#[test]
+fn an_assertion_is_separate_from_a_broken_postcondition() {
+    let row = "contract-violations";
+    let good = json!({"enabled":true,"reached":1,"violations":0,"assertions":2});
+    let observed = json!({"row":row,"kind":"post","label":"positive","current":{"enabled":true,"reached":1,"violations":1,"assertions":0},"previous":[good]});
+    let result = judge(row, "kind='post',label='positive'", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+#[test]
+fn a_new_unfinished_task_can_replace_an_old_one() {
+    let row = "leaks-at-test-end";
+    let observed = json!({"row":row,"runtime":"go","suite":"all","grace_ms":20,"current":{"tests":1,"live":["send"],"finished":[]},"previous":[{"tests":1,"live":["pool"],"finished":[]} ]});
+    let result = judge(row, "runtime='go',suite='all',grace_ms=20", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+#[test]
+fn a_retry_can_hide_an_error_until_all_later_calls_fail() {
+    let row = "every-failure-point";
+    let observed = json!({"row":row,"site":"save","source":"app.rs","line":1,"current":{"once":"++.","onward":"+!."},"previous":[{"once":"++.","onward":"++."}]});
+    let result = judge(row, "site='save',source='app.rs'", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+#[test]
+fn a_replayed_effect_counts_even_when_the_final_state_matches() {
+    let row = "consumer-bad-delivery";
+    let good = json!({"state":"paid","effects":["stamp"]});
+    let all = json!({"clean":good,"duplicate":good,"swapped":good,"replay":good,"poison":good});
+    let mut broken = all.clone();
+    broken["replay"]["effects"] = json!(["stamp", "stamp"]);
+    let observed = json!({"row":row,"events":["left","right"],"ordered":false,"current":broken,"previous":[all]});
+    let result = judge(row, "events=['left','right'],ordered=false", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+fn open(result: &Judged) {
+    assert!(
+        matches!(
+            result.outcome,
+            crate::engine::answer::Outcome::Unknown { .. }
+        ),
+        "{result:?}"
+    );
+    assert!(!result.crossings.contains(&Crossing::Beyond));
+    assert_eq!(result.test_runs, super::BTreeMap::new());
+}
+
+#[test]
+fn a_disabled_or_uncovered_contract_cannot_be_called_satisfied() {
+    let row = "contract-violations";
+    let good = json!({"enabled":true,"reached":1,"violations":0,"assertions":2});
+    for (field, wrong) in [
+        ("enabled", json!(false)),
+        ("reached", json!(0)),
+        ("violations", json!(2)),
+    ] {
+        let mut observed =
+            json!({"row":row,"kind":"pre","label":"positive","current":good,"previous":[good]});
+        observed["current"][field] = wrong;
+        open(&judge(row, "kind='pre',label='positive'", observed));
+    }
+}
+
+#[test]
+fn cleanup_uses_the_same_runtime_suite_and_grace_period() {
+    let row = "leaks-at-test-end";
+    let good = json!({"tests":1,"live":[],"finished":["pool"]});
+    for (field, wrong) in [
+        ("runtime", json!("go")),
+        ("suite", json!("short")),
+        ("grace_ms", json!(100)),
+    ] {
+        let mut observed = json!({"row":row,"runtime":"python","suite":"all","grace_ms":20,"current":good,"previous":[good]});
+        observed[field] = wrong;
+        open(&judge(
+            row,
+            "runtime='python',suite='all',grace_ms=20",
+            observed,
+        ));
+    }
+}
+
+#[test]
+fn a_partial_failure_sweep_is_not_proof_of_recovery() {
+    let row = "every-failure-point";
+    for once in ["", ".", "+", "++++.", "+.+.", "+?."] {
+        let observed = json!({"row":row,"site":"save","source":"app.rs","line":1,"current":{"once":once,"onward":"++."},"previous":[{"once":"++.","onward":"++."}]});
+        open(&judge(row, "site='save',source='app.rs'", observed));
+    }
+}
+
+#[test]
+fn a_different_pair_of_events_cannot_prove_the_ordering_rule() {
+    let row = "consumer-bad-delivery";
+    let good = json!({"state":"paid","effects":[]});
+    let all = json!({"clean":good,"duplicate":good,"swapped":good,"replay":good,"poison":good});
+    let observed =
+        json!({"row":row,"events":["left","third"],"ordered":false,"current":all,"previous":[all]});
+    open(&judge(
+        row,
+        "events=['left','right'],ordered=false",
+        observed,
+    ));
+}
+
+#[test]
+fn an_unchanged_failure_is_still_a_broken_state_at_a_changed_site() {
+    let row = "every-failure-point";
+    let sample = json!({"once":"!.","onward":"!."});
+    let observed = json!({"row":row,"site":"save","source":"app.rs","line":1,"current":sample,"previous":[sample]});
+    let result = judge(row, "site='save',source='app.rs'", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+#[test]
+fn a_new_broken_schedule_is_visible_beside_an_existing_failure() {
+    let row = "consumer-bad-delivery";
+    let clean = json!({"state":"paid","effects":["a","b"]});
+    let wrong = json!({"state":"paid","effects":["b","a"]});
+    let previous =
+        json!({"clean":clean,"duplicate":wrong,"swapped":clean,"replay":clean,"poison":clean});
+    let mut broken = previous.clone();
+    broken["swapped"] = wrong;
+    let mut observation = json!({"row":row,"events":["left","right"],"ordered":true,"current":broken,"previous":[previous]});
+    let result = judge(
+        row,
+        "events=['left','right'],ordered=true",
+        observation.clone(),
+    );
+    assert_eq!(result.crossings, [Crossing::Beyond]);
+    observation["ordered"] = json!(false);
+    let ok = judge(row, "events=['left','right'],ordered=false", observation);
+    assert_eq!(ok.test_runs["shape"]["swapped"], 0);
+}
+
+#[test]
+fn a_second_task_from_the_same_site_is_new() {
+    let row = "leaks-at-test-end";
+    let observed = json!({"row":row,"runtime":"go","suite":"all","grace_ms":20,"current":{"tests":1,"live":["send","send"],"finished":[]},"previous":[{"tests":1,"live":["send"],"finished":[]} ]});
+    let result = judge(row, "runtime='go',suite='all',grace_ms=20", observed);
+    assert_eq!(result.crossings, [Crossing::Beyond]);
+    assert_eq!(result.test_runs["shape"]["new"], 1);
+}
+
+#[test]
+fn an_unrelated_change_cannot_establish_a_broken_changed_site() {
+    let row = "every-failure-point";
+    for (path, line) in [("other.rs", 1), ("app.rs", 0), ("app.rs", 20)] {
+        let observed = json!({"row":row,"site":"save","source":path,"line":line,"current":{"once":"!.","onward":"!."},"previous":[{"once":"+.","onward":"+."}]});
+        open(&judge(row, "site='save',source='app.rs'", observed));
+    }
 }

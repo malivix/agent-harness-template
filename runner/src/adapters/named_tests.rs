@@ -1,8 +1,10 @@
 //! Read completed test observations without executing a project test.
+pub(crate) mod samples;
 use super::{Adapter, Evidence, Request, Room, builds};
 use crate::config::declared::BuildInput;
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
+use samples::{ContractSample, DeliverySample, EndSample, FailureSample};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -24,6 +26,32 @@ pub(crate) struct TestRecord {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "row", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Observed {
+    ContractViolations {
+        label: String,
+        kind: String,
+        current: ContractSample,
+        previous: Vec<ContractSample>,
+    },
+    LeaksAtTestEnd {
+        runtime: String,
+        suite: String,
+        grace_ms: u32,
+        current: EndSample,
+        previous: Vec<EndSample>,
+    },
+    EveryFailurePoint {
+        site: String,
+        source: String,
+        line: u32,
+        current: FailureSample,
+        previous: Vec<FailureSample>,
+    },
+    ConsumerBadDelivery {
+        events: [String; 2],
+        ordered: bool,
+        current: Box<DeliverySample>,
+        previous: Vec<DeliverySample>,
+    },
     FullSmallDomain {
         arguments: Vec<String>,
         vs_bases: Vec<String>,
@@ -37,6 +65,10 @@ pub(crate) enum Observed {
 impl Observed {
     pub(crate) fn row(&self) -> &'static str {
         match self {
+            Self::ContractViolations { .. } => "contract-violations",
+            Self::LeaksAtTestEnd { .. } => "leaks-at-test-end",
+            Self::EveryFailurePoint { .. } => "every-failure-point",
+            Self::ConsumerBadDelivery { .. } => "consumer-bad-delivery",
             Self::FullSmallDomain { .. } => "full-small-domain",
             Self::BoundedExhaustive { .. } => "bounded-exhaustive",
         }
@@ -67,7 +99,14 @@ impl Adapter for NamedTests {
     }
     fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
         let mut answer = Evidence::begin(request, "named-tests", "1");
-        for row in ["full-small-domain", "bounded-exhaustive"] {
+        for row in [
+            "full-small-domain",
+            "bounded-exhaustive",
+            "contract-violations",
+            "leaks-at-test-end",
+            "every-failure-point",
+            "consumer-bad-delivery",
+        ] {
             builds::respond(
                 request,
                 row,

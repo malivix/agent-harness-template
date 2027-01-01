@@ -196,3 +196,16 @@ fn work_counts_and_growth_use_distinct_inputs() {
         assert!(!super::can_read(name, "run.waits.json"));
     }
 }
+
+#[test]
+fn allocation_events_and_process_peaks_are_separate() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for (name, file) in [
+        ("allocations-per-operation", "run.allocations.json"),
+        ("peak-memory", "run.peak.json"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, file));
+        assert!(!super::can_read(name, "run.work.json"));
+    }
+}

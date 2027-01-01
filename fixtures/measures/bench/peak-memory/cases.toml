@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 130000"]
+[any.fault.files]
+'run.peak.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,130000],[2,130000],[3,130000]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100000],[2,100000],[3,100000]]}],"limit_bytes":null}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 100000"]
+[any.lookalike.files]
+'run.peak.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,93000],[2,100000],[3,107000]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100000],[2,100000],[3,100000]]}],"limit_bytes":null}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 100001"]
+[any.beyond.files]
+'run.peak.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100001],[2,100001],[3,100001]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100000],[2,100000],[3,100000]]}],"limit_bytes":100000}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 100000"]
+[any.within.files]
+'run.peak.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100000],[2,100000],[3,100000]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"platform":"macos","unit":"bytes","workload":"batch","host":"lab","settings":"fixed","scope":"child","isolated_launcher":true,"peaks":[[1,100000],[2,100000],[3,100000]]}],"limit_bytes":100000}'''

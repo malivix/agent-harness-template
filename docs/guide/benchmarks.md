@@ -56,3 +56,76 @@ logarithm is 2. Compare that with a previous run where the count doubled
 and the exponent was 1. The increase exceeds the limit of 0.25.
 Repeated trials must agree at each size. The exponent describes the
 observed sizes alone.
+
+## Count allocations per operation
+
+Use one `.allocations.json` report per benchmark. Record three windows
+after warm-up. Each pair contains the window number and its reading.
+The operation count applies to one window. The three readings must
+agree on each side.
+
+```json
+{
+  "format": 1, "name": "buffer", "language": "rust", "path": "src/list.rs",
+  "line": 4,
+  "head": {
+    "revision": "HEAD_ID", "workload": "copy", "settings": "fixed",
+    "tool": "allocation_counter", "scope": "thread", "unit": "events",
+    "operations": 100, "warm": true, "complete": true,
+    "samples": [[1,150],[2,150],[3,150]]
+  },
+  "bases": [{
+    "revision": "BASE_ID", "workload": "copy", "settings": "fixed",
+    "tool": "allocation_counter", "scope": "thread", "unit": "events",
+    "operations": 100, "warm": true, "complete": true,
+    "samples": [[1,100],[2,100],[3,100]]
+  }]
+}
+```
+
+The measured thread went from one allocation per operation to 1.5.
+Keep the same scope and instrumentation across revisions.
+
+| Language | Tool | Scope | Unit | What to record |
+| --- | --- | --- | --- | --- |
+| Rust | `allocation_counter` | `thread` | `events` | Total allocations by the measured thread |
+| Python | `memray` | `payload` | `events` | Python allocation events for the declared buffer site, counted once |
+| Go | `benchmem` | `benchmark` | `allocs_per_op` | The printed integer rate from the benchmark |
+
+The Go rate has limited precision. Python snapshots of retained blocks
+can miss a buffer freed before the end of the run.
+
+## Compare peak memory
+
+Use one `.peak.json` report per benchmark. Run the same workload three
+times per revision. Launch a fresh child each time. Use a small
+launcher whose own memory use cannot mask the child's peak. Record
+only completed runs and include the child's startup. Report Linux
+readings in `KiB` or macOS readings in `bytes`.
+
+```json
+{
+  "format": 1, "name": "buffer", "language": "go", "path": "batch.go",
+  "line": 4, "limit_bytes": 8388608,
+  "head": {
+    "revision": "HEAD_ID", "host": "lab", "platform": "linux",
+    "workload": "copy", "settings": "fixed", "scope": "child",
+    "isolated_launcher": true, "complete": true, "unit": "KiB",
+    "peaks": [[1,9500],[2,9300],[3,9400]]
+  },
+  "bases": [{
+    "revision": "BASE_ID", "host": "lab", "platform": "linux",
+    "workload": "copy", "settings": "fixed", "scope": "child",
+    "isolated_launcher": true, "complete": true, "unit": "KiB",
+    "peaks": [[1,7100],[2,7200],[3,7100]]
+  }]
+}
+```
+
+Here the new median exceeds the declared eight MiB. The profile keeps
+`limit_exceeded` under `test_runs`, with 1 for a breach and 0 otherwise.
+A smaller peak that still exceeds the limit keeps that 1 even though
+the change improved memory use. Without
+`limit_bytes`, the runner flags an increase only when all three new
+peaks exceed all three earlier peaks. The report shows the ranges in
+bytes.

@@ -1,0 +1,1 @@
+- benchmark-allocations: **Proposed.** Compare three matching warmed readings within the same scope. Use the printed Go rate, Rust thread allocations or Python buffer events. Retained blocks cannot measure freed allocations.

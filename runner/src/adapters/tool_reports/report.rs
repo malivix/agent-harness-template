@@ -56,6 +56,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         return true;
     }
     let wanted: &[Form] = match row {
+        "allocations-per-operation" => return path.ends_with(".allocations.json"),
+        "peak-memory" => return path.ends_with(".peak.json"),
         "growth-exponent" => return path.ends_with(".exponent.json"),
         "work-count-change" => return path.ends_with(".work.json"),
         "event-loop-slow-steps" => return path.ends_with(".steps.json"),

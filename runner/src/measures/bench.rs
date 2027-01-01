@@ -1,8 +1,10 @@
 //! Compare only runs with matching workloads and counters.
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Amount, BaseValue, Reason, Rests, Sides, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+const PEAK: MeasureId = MeasureId("peak-memory");
+const ALLOC: MeasureId = MeasureId("allocations-per-operation");
 const GROWTH: MeasureId = MeasureId("growth-exponent");
 const WORK: MeasureId = MeasureId("work-count-change");
 const NAME: UnitName = UnitName("bench");
@@ -15,10 +17,10 @@ impl Unit for Bench {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, GROWTH | WORK)
+        matches!(row, GROWTH | WORK | PEAK | ALLOC)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [GROWTH, WORK] {
+        for row in [GROWTH, WORK, PEAK, ALLOC] {
             out.answer_due(&[row], |out| readings(view, out, row));
         }
         Ok(())
@@ -26,11 +28,12 @@ impl Unit for Bench {
 }
 
 fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
-    let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {
-        return Ok(());
-    };
+    let reports = tool_reports::for_grouping(view, out, row, NAME.0)?;
     let mut names = BTreeSet::new();
-    for fact in report.facts_of(row.0) {
+    for fact in reports
+        .into_iter()
+        .flat_map(|report| report.facts_of(row.0))
+    {
         let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
         if !names.insert(name) {
             return Err(Reason::UnclearLink);
@@ -38,10 +41,15 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
         let place = tool_reports::place_of(fact);
         let unit = fact.unit.as_deref().ok_or(Reason::UnknownForm)?;
         let value = |number: f64| match (row, unit) {
-            (GROWTH, "slope") if number.is_finite() => Ok(Value::exact(Amount::Number(number))),
-            (WORK, "count" | "overlap") => tool_reports::whole_number(number)
-                .map(Value::count)
-                .ok_or(Reason::UnknownForm),
+            (GROWTH, "slope") | (ALLOC, "rate") if number.is_finite() => {
+                Ok(Value::exact(Amount::Number(number)))
+            }
+            (WORK, "count" | "overlap")
+            | (PEAK, "over" | "bytes" | "over_budget" | "within_budget") => {
+                tool_reports::whole_number(number)
+                    .map(Value::count)
+                    .ok_or(Reason::UnknownForm)
+            }
             _ => Err(Reason::UnknownForm),
         };
         let head = value(fact.value)?;
@@ -52,6 +60,16 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
             BaseValue::same(old)
         };
         let note = fact.text.clone().ok_or(Reason::UnknownForm)?;
+        if matches!(unit, "over_budget" | "within_budget") {
+            out.completed_test(
+                row,
+                name,
+                BTreeMap::from([("limit_exceeded", usize::from(unit == "over_budget"))]),
+            );
+        }
+        if row == PEAK && matches!(unit, "bytes" | "within_budget") {
+            out.informational_by_default(row, &place);
+        }
         out.explain(row, &place, note);
         out.value(
             row,

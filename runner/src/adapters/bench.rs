@@ -1,5 +1,6 @@
 //! Benchmark results produced by a trusted step. Never execute a benchmark here.
 mod counts;
+mod memory;
 use super::records::{self, Layout};
 use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
@@ -27,6 +28,8 @@ impl Adapter for Bench {
             read,
             |row| match row {
                 "growth-exponent" => "run.exponent.json",
+                "allocations-per-operation" => "run.allocations.json",
+                "peak-memory" => "run.peak.json",
                 _ => "run.work.json",
             },
         ))
@@ -46,6 +49,8 @@ fn read(
     }
     match row {
         "work-count-change" | "growth-exponent" => counts::read(row, &text, item, tree, bases),
+        "allocations-per-operation" => memory::allocations(&text, item, tree, bases),
+        "peak-memory" => memory::memory(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
 }

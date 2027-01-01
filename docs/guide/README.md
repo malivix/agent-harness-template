@@ -218,7 +218,9 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.13.0, update the runner locally and in CI before adding new settings. An older runner may reject them. An existing scheduled `measures` step picks up the new source counts. For [proofs](proofs.md), [test events](test-events.md) and [benchmarks](benchmarks.md), run the trusted recorder, the report step and `measures` together. The runner reads the reports without installing or starting the tools that produced them.
+For 0.14.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. An existing scheduled `measures` step picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can also run `harness verify measures` to see them on demand.
+
+For [proofs](proofs.md), [test events](test-events.md) and [benchmarks](benchmarks.md), run the trusted recorder, the report step and `measures` together. The runner reads the reports without installing or starting the tools that produced them.
 
 If you are upgrading from before 0.10.0, rename any existing project step called `fetch-lists`. The runner reserves that name for the local import.
 

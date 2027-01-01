@@ -2,6 +2,20 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.14.0 (2027-01-01)
+
+Run `harness verify measures` for the optional [structure checks](docs/measure-engine.md#which-parts-of-the-structure-changed). Each result has its own level. Ordinary verification leaves these checks out.
+
+- See which imports form cycles and which links could break them.
+- Find modules that connect distant parts of a project or repeatedly change together.
+- Compare the fields methods share and the calls they make.
+- Spot empty overrides and methods that may have missed a new field.
+- Find gaps and overlaps in [decision tables](docs/measure-engine.md#does-every-input-have-one-answer).
+- See which [option combinations](docs/measure-engine.md#which-option-combinations-did-the-tests-exercise) completed tests covered.
+- Estimate whether a queue can catch up and whether readers and writers must share a replica.
+- Compare recorded privacy costs against the limits for each population.
+- Find quality areas with no enabled check or recorded explanation.
+
 ## 0.13.0 (2027-01-01)
 
 The new checks are optional. Run `harness verify measures` for source counts. For recorded results, select the trusted step that produces them and the report step that reads them in the same run.

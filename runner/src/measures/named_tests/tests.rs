@@ -377,3 +377,86 @@ fn an_unrelated_change_cannot_establish_a_broken_changed_site() {
         open(&judge(row, "site='save',source='app.rs'", observed));
     }
 }
+
+#[test]
+fn the_pass_gap_uses_only_matching_tasks_and_keeps_its_sign() {
+    let row = "visible-hidden-gap";
+    let result = judge(
+        row,
+        "tasks=5",
+        json!({"row":row,"visible":"--++?","hidden":"++?--"}),
+    );
+    assert_eq!(result.crossings, [Crossing::NoMark], "{result:?}");
+    let crate::engine::answer::Outcome::Found { rows, .. } = result.outcome else {
+        panic!("missing value")
+    };
+    let gap = rows[0].0.sides.head.amount.as_number().unwrap();
+    assert!((gap + 100.0 / 3.0).abs() < 0.00001);
+    assert_eq!(result.test_runs["shape"]["excluded"], 2);
+    assert_eq!(result.test_runs["shape"]["hidden_total"], 3);
+}
+
+#[test]
+fn the_released_example_must_still_decode() {
+    let row = "unreadable-old-data";
+    let digest = crate::sha256::hex(b"fn save(){write();}\n");
+    let policy = format!("release='v1',sample='app.rs',sha256='{digest}'");
+    let result = judge(
+        row,
+        &policy,
+        json!({"row":row,"release":"v1","sample":"app.rs","sha256":digest,"current":"failed","previous":["missing"]}),
+    );
+    assert_eq!(result.crossings, [Crossing::Beyond], "{result:?}");
+}
+
+#[test]
+fn no_hidden_evaluation_or_an_unmatched_task_set_cannot_supply_a_gap() {
+    let row = "visible-hidden-gap";
+    for hidden in ["??", "+++", "?", "++x", "x-"] {
+        open(&judge(
+            row,
+            "tasks=2",
+            json!({"row":row,"visible":"++","hidden":hidden}),
+        ));
+    }
+}
+
+#[test]
+fn a_newer_file_or_a_different_sample_cannot_confirm_the_old_reader() {
+    let row = "unreadable-old-data";
+    let digest = crate::sha256::hex(b"fn save(){write();}\n");
+    let policy = format!("release='old',sample='app.rs',sha256='{digest}'");
+    let good = json!({"row":row,"release":"old","sample":"app.rs","sha256":digest,"current":"read","previous":["missing"]});
+    for (field, wrong) in [
+        ("release", json!("latest")),
+        ("sample", json!("other.txt")),
+        ("sha256", json!("0".repeat(64))),
+        ("current", json!("missing")),
+        ("previous", json!(["read"])),
+        ("current", json!("skipped")),
+    ] {
+        let mut observed = good.clone();
+        observed[field] = wrong;
+        open(&judge(row, &policy, observed));
+    }
+    let alternate = crate::sha256::hex(b"replacement");
+    let mut observation = good;
+    observation["sha256"] = json!(alternate);
+    open(&judge(
+        row,
+        &policy.replace(&digest, &alternate),
+        observation,
+    ));
+}
+
+#[test]
+fn keep_a_hidden_failure_even_when_its_visible_partner_is_missing() {
+    let row = "visible-hidden-gap";
+    let result = judge(
+        row,
+        "tasks=2",
+        json!({"row":row,"visible":"+?","hidden":"+-"}),
+    );
+    assert_eq!(result.test_runs["shape"]["excluded"], 1);
+    assert_eq!(result.test_runs["shape"]["hidden_failures"], 1);
+}

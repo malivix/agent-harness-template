@@ -26,6 +26,17 @@ pub(crate) struct TestRecord {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "row", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Observed {
+    VisibleHiddenGap {
+        visible: String,
+        hidden: String,
+    },
+    UnreadableOldData {
+        release: String,
+        sample: String,
+        sha256: String,
+        current: samples::Decoding,
+        previous: Vec<samples::Decoding>,
+    },
     ContractViolations {
         label: String,
         kind: String,
@@ -65,6 +76,8 @@ pub(crate) enum Observed {
 impl Observed {
     pub(crate) fn row(&self) -> &'static str {
         match self {
+            Self::VisibleHiddenGap { .. } => "visible-hidden-gap",
+            Self::UnreadableOldData { .. } => "unreadable-old-data",
             Self::ContractViolations { .. } => "contract-violations",
             Self::LeaksAtTestEnd { .. } => "leaks-at-test-end",
             Self::EveryFailurePoint { .. } => "every-failure-point",
@@ -102,6 +115,8 @@ impl Adapter for NamedTests {
         for row in [
             "full-small-domain",
             "bounded-exhaustive",
+            "visible-hidden-gap",
+            "unreadable-old-data",
             "contract-violations",
             "leaks-at-test-end",
             "every-failure-point",

@@ -41,3 +41,11 @@ pub(crate) struct DeliverySample {
     pub replay: Terminal,
     pub poison: Terminal,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Decoding {
+    Read,
+    Failed,
+    Missing,
+}

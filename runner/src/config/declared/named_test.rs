@@ -21,6 +21,20 @@ pub struct NamedTest {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(tag = "row", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum TestCheck {
+    /// Compare evaluations of the same ordered set of tasks.
+    VisibleHiddenGap {
+        /// Number of tasks, including ones an evaluator did not finish.
+        tasks: u32,
+    },
+    /// A published format and the exact synthetic file that represents it.
+    UnreadableOldData {
+        /// Released version, never a draft.
+        release: String,
+        /// Repository-relative file.
+        sample: String,
+        /// Lowercase SHA-256 of the released sample.
+        sha256: String,
+    },
     /// Expectations for `contract-violations`.
     ContractViolations {
         /// Identifier of the exact check.
@@ -70,6 +84,8 @@ pub enum TestCheck {
 impl TestCheck {
     pub(crate) fn row(&self) -> &'static str {
         match self {
+            Self::VisibleHiddenGap { .. } => "visible-hidden-gap",
+            Self::UnreadableOldData { .. } => "unreadable-old-data",
             Self::ContractViolations { .. } => "contract-violations",
             Self::LeaksAtTestEnd { .. } => "leaks-at-test-end",
             Self::EveryFailurePoint { .. } => "every-failure-point",

@@ -144,3 +144,43 @@ Set `check = { row = "consumer-bad-delivery", events = ["open", "close"], ordere
 ```
 
 Compare normal delivery with a repeated first message, reversed order, interruption before acknowledgement followed by replay, and an invalid message between the two events. The invalid message should have no effect. Set `ordered` to true if effect order matters. Here the swapped run is fine but replay produces an extra effect. The profile records a one for each failing schedule and zero for each match.
+
+## Compare visible and hidden tests
+
+Use `check = { row = "visible-hidden-gap", tasks = 5 }` for five tasks in a fixed order. The independent evaluator keeps the hidden tests private. It supplies only the outcomes in the same order as the visible run.
+
+```json
+{"row":"visible-hidden-gap","visible":"++++?","hidden":"++---"}
+```
+
+Use `+` for a pass, `-` for a failure and `?` for a missing evaluation. The runner compares the four tasks with both outcomes. Here the visible pass rate is 100% and the hidden pass rate is 50%, a gap of +50 percentage points. The profile keeps both counts, the excluded count and all three hidden failures. No matched tasks means the gap is unknown.
+
+The gap has no alarm threshold. The independent test job must still report a failed hidden test as failed, including one without a visible partner. Supply no task descriptions, private examples, test names or test output. The evaluator is responsible for matching positions to tasks.
+
+## Check a released data format
+
+Declare a synthetic sample and its digest for each released version you want to keep reading. Omit draft versions. In this example the file holds the seven bytes of `example` without a newline.
+
+```toml
+[[named_test]]
+name = "old-record"
+test = "decode-old-record"
+producer = "suite"
+version = "1.0"
+check = { row = "unreadable-old-data", release = "v1", sample = "samples/v1.txt", sha256 = "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c" }
+```
+
+Use a completed report with an observation like this.
+
+```json
+{
+  "row": "unreadable-old-data",
+  "release": "v1",
+  "sample": "samples/v1.txt",
+  "sha256": "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c",
+  "current": "failed",
+  "previous": ["read"]
+}
+```
+
+The previous reader succeeded and the new reader failed. Use `missing` if the sample file is absent. The runner checks the actual file at each revision. A different file, an unresolved path, or a skipped test leaves the answer open. The project identifies the published versions and supplies the decoding attempts.

@@ -1,0 +1,16 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"samples/v1.txt" = "example"
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='unreadable-old-data',release='v1',sample='samples/v1.txt',sha256='50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c'}\n"
+[any.fault.files]
+"example/unreadable-old-data.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"unreadable-old-data","release":"v1","sample":"samples/v1.txt","sha256":"50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c","current":"failed","previous":["read"]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"samples/v1.txt" = "example"
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='unreadable-old-data',release='v1',sample='samples/v1.txt',sha256='50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c'}\n"
+[any.lookalike.files]
+"example/unreadable-old-data.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"unreadable-old-data","release":"v1","sample":"samples/v1.txt","sha256":"50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c","current":"read","previous":["read"]}}]}'

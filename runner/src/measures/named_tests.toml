@@ -87,11 +87,11 @@ claim = "value"
 scope = "evidence"
 level = "weak"
 limit = { kind = "trend", values = 20 }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "declared", "runs"]
+facts = ["evidence", "declared", "base"]
 trust = "exact: for that set; who keeps it hidden is outside the tool"
-computes = "Run a test set kept in a place the agent cannot read and compare pass shares for the same tasks; one more test run."
+computes = "Subtract hidden from visible pass share in percentage points on tasks with both outcomes. Record the excluded count."
 threshold = "a hidden failure is a failed test; the gap is shown without a mark until X16"
 unknown_when = "nothing declared; report absent or cut"
 fault = "Visible 100 %, hidden 60 %"
@@ -103,20 +103,21 @@ limit_test = "20 made past values with a known spread: a step just beyond the li
 name = "Stored data that the new code cannot read (declared test)"
 area = "Services and API"
 claim = "absence"
+looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["declared", "evidence", "history"]
+facts = ["evidence", "declared", "base", "files"]
 trust = "heuristic: the test belongs to the project; the runner sees that it ran and what it counted, not that it tries the right thing"
-computes = "For each released format version look up a saved sample and a test that reads it; missing sample is found from files, reading by running the test; O(versions)."
+computes = "Match each predeclared released version to its synthetic sample and decoding test. Check the sample bytes at each revision."
 threshold = "0"
 unknown_when = "nothing declared; report absent or cut"
 fault = "Version 3 released, no sample file; field number reused"
 lookalike = "A draft version never released"
 proof = "smoke"
-note = 'The runner ships no driver. The tagged test prints "versions read" as a property of its report; without that number, or with 0, the row is unknown.'
+note = "The project declares the released versions. The runner distinguishes a missing sample from a failed decoding attempt."
 
 [secret-marker-in-logs]
 name = "Secret marker in logs"

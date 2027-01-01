@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const PRIME: MeasureId = MeasureId("prime-path-coverage");
 const BASIS: MeasureId = MeasureId("basis-path-coverage");
 const PATHS: MeasureId = MeasureId("path-coverage");
 
@@ -17,10 +18,10 @@ impl Unit for CountedCopy {
         UnitName(NAME)
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | BASIS)
+        matches!(row, PATHS | BASIS | PRIME)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS] {
+        for row in [PATHS, BASIS, PRIME] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -37,26 +38,20 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
         return Ok(());
     }
     let mut seen = BTreeMap::new();
-    let mut totals = BTreeMap::new();
     let done: std::collections::BTreeSet<_> =
         evidence.done.get(row.0).into_iter().flatten().collect();
     for fact in evidence.facts_of(row.0).filter(|f| done.contains(&f.item)) {
         let (Some(path), Some(line), Some(name)) = (&fact.path, fact.line, &fact.name) else {
             return Err(Reason::UnknownForm);
         };
-        if fact.unit.as_deref() == Some("all") {
-            if totals
-                .insert((&fact.item, path.as_str(), line, name.as_str()), fact.value)
-                .is_some()
-            {
-                return Err(Reason::UnclearLink);
-            }
-            continue;
-        }
-        if seen
-            .insert((path.as_str(), line, name.as_str()), fact)
-            .is_some()
-        {
+        let group = seen
+            .entry((path.as_str(), line, name.as_str()))
+            .or_insert_with(|| Group {
+                item: &fact.item,
+                values: BTreeMap::new(),
+            });
+        let key = fact.unit.as_deref().unwrap_or_default();
+        if group.item != fact.item || group.values.insert(key, fact).is_some() {
             return Err(Reason::UnclearLink);
         }
     }
@@ -82,52 +77,80 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             let line = function.lines.first;
             let name = head.name(function.name);
             let place = Place::lines(&file.path, LineRange::one(line)).named(name);
-            let Some(fact) = seen.remove(&(path, line, name)) else {
+            let Some(group) = seen.remove(&(path, line, name)) else {
                 out.unknown(row, place.gap(Reason::NotReported));
                 continue;
             };
-            let total = totals.remove(&(&fact.item, path, line, name));
             // A deletion in the old file need not touch a line in the new
             // one. Never attribute a missing route on that evidence alone.
-            if !change.touches(function.lines) && (row != PATHS || fact.value != 0.0) {
+            if !change.touches(function.lines) && (row != PATHS || group.count("")? != 0) {
                 out.unknown(row, place.gap(Reason::UnclearLink));
                 continue;
             }
-            answer(row, out, place, fact, total)?;
+            group.answer(row, out, place)?;
         }
     }
-    if !seen.is_empty() || !totals.is_empty() {
+    if !seen.is_empty() {
         out.unknown(row, Gap::whole(Reason::OtherTree));
     }
     Ok(())
 }
 
-fn answer(
-    row: MeasureId,
-    out: &mut Answers<'_>,
-    place: Place,
-    fact: &crate::adapters::EvidenceFact,
-    total: Option<f64>,
-) -> Result<(), Reason> {
-    let value = tool_reports::whole_number(fact.value).ok_or(Reason::UnknownForm)?;
-    if row == BASIS {
-        let whole = total
-            .and_then(tool_reports::whole_number)
-            .ok_or(Reason::UnknownForm)?;
-        if value == 0 || value > whole || fact.unit.as_deref() != Some("rank") {
-            return Err(Reason::UnknownForm);
-        }
-        let share = Amount::Share { part: value, whole };
-        out.value(row, place, Sides::head(Value::exact(share)), Rests::OnPlace);
-        return Ok(());
-    }
-    let missing = value;
-    if missing > 0 {
-        let text = fact.text.clone().ok_or(Reason::UnknownForm)?;
-        let mut finding = Finding::new(place, text);
-        finding.sides = Sides::head(Value::count(missing));
-        out.finding(PATHS, finding);
-    }
+struct Group<'a> {
+    item: &'a str,
+    values: BTreeMap<&'a str, &'a crate::adapters::EvidenceFact>,
+}
 
-    Ok(())
+impl Group<'_> {
+    fn count(&self, unit: &str) -> Result<u64, Reason> {
+        self.values
+            .get(unit)
+            .and_then(|f| tool_reports::whole_number(f.value))
+            .ok_or(Reason::UnknownForm)
+    }
+    fn share(&self, part: &str, whole: &str) -> Result<Sides, Reason> {
+        let amount = Amount::Share {
+            part: self.count(part)?,
+            whole: self.count(whole)?,
+        };
+        if !amount.is_defined() {
+            return Err(Reason::Undefined);
+        }
+        Ok(Sides::head(Value::exact(amount)))
+    }
+    fn answer(&self, row: MeasureId, out: &mut Answers<'_>, place: Place) -> Result<(), Reason> {
+        match row {
+            PRIME if self.values.len() == 4 => {
+                let name = place.name.as_deref().ok_or(Reason::UnknownForm)?;
+                let paths = self.share("prime", "paths")?;
+                let pairs = self.share("pairs", "possible")?;
+                out.value(
+                    row,
+                    place.clone().named(&format!("{name} prime paths")),
+                    paths,
+                    Rests::OnPlace,
+                );
+                out.value(
+                    row,
+                    place.clone().named(&format!("{name} edge pairs")),
+                    pairs,
+                    Rests::OnPlace,
+                );
+            }
+            BASIS if self.values.len() == 2 && self.count("rank")? > 0 => {
+                out.value(row, place, self.share("rank", "all")?, Rests::OnPlace);
+            }
+            PATHS if self.values.len() == 1 => {
+                let missing = self.count("")?;
+                if missing > 0 {
+                    let text = self.values[""].text.clone().ok_or(Reason::UnknownForm)?;
+                    let mut finding = Finding::new(place, text);
+                    finding.sides = Sides::head(Value::count(missing));
+                    out.finding(PATHS, finding);
+                }
+            }
+            _ => return Err(Reason::UnknownForm),
+        }
+        Ok(())
+    }
 }

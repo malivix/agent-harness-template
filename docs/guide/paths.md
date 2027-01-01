@@ -364,3 +364,19 @@ every block is reachable from entry and can reach the exit. It leaves
 the result open on overflow or if the retained matrix needs more than
 a million entries. An impossible route can keep the share below 100%.
 The fraction carries no warning threshold.
+
+## Did the tests run these steps together?
+
+Use the same recording for two more fractions. The first counts prime
+paths. These are routes with no repeated block except a possible return
+to the start. A route counts only if it cannot be extended at either end
+under that rule. A cycle starting at a different block counts separately.
+
+The second fraction counts consecutive pairs of edges. Running the last
+step of one call and the first step of another never earns a pair.
+Going round a loop once can miss the pair that takes a second trip.
+
+Each fraction shows how many of the possible routes or pairs the tests
+ran. A path through incompatible decisions still counts in the total.
+The runner leaves both fractions open above 64 prime paths, when there
+is no pair to count or when it reaches the work limit.

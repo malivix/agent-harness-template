@@ -1,0 +1,1 @@
+- prime-paths: **Proposed.** Show separate fractions for prime paths and consecutive edge pairs within completed calls. Distinguish parallel edges and rotations of a cycle. Keep the result open above 64 prime paths or when the graph or recording is incomplete.

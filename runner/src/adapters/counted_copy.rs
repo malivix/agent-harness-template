@@ -1,5 +1,6 @@
 //! Read recordings from a trusted test step. Never execute a reported command.
 mod basis;
+mod prime;
 #[cfg(test)]
 mod tests;
 mod trace;
@@ -98,6 +99,15 @@ fn facts(
         tries: None,
     };
     match row {
+        "prime-path-coverage" => {
+            let [(ran, paths), (pairs, possible)] = record.prime?;
+            Ok(vec![
+                fact(ran, Some("prime"), None),
+                fact(paths, Some("paths"), None),
+                fact(pairs, Some("pairs"), None),
+                fact(possible, Some("possible"), None),
+            ])
+        }
         "basis-path-coverage" => {
             let (rank, total) = record.basis?;
             Ok(vec![

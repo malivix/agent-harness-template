@@ -132,7 +132,9 @@ pub(super) fn observe(
     if let (Err(why), Err(_)) = (&paths, basis) {
         return Err(*why);
     }
+    let prime = super::super::prime::of(graph.blocks.len(), &graph.edges, walks, &work);
     Ok(Record {
+        prime,
         path: report.path,
         function: report.function,
         line: report.line,

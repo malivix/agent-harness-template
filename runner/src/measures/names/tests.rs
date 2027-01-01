@@ -111,6 +111,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "lock-across-wait",
         "path-coverage",
         "basis-path-coverage",
+        "prime-path-coverage",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

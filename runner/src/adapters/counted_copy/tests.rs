@@ -399,3 +399,33 @@ fn one_cut_report_does_not_hide_the_other_measured_share() {
         "{result:?}"
     );
 }
+
+#[test]
+fn repeated_calls_fit_the_work_limit_at_sixty_four_paths() {
+    let code = format!(
+        "def classify(x):\n    a = 0\n{}    return a\n",
+        "    if x > 0:\n        a = 2\n".repeat(6)
+    );
+    let dir = Fixture::new("repeated_choices");
+    dir.write("src/data.py", &code);
+    dir.write("tests/test_data.py", SUITE);
+    let steps = std::iter::once(0)
+        .chain((0..6).flat_map(|i| [1 + i * 3, 3 + i * 3]))
+        .chain([19])
+        .enumerate()
+        .collect::<Vec<_>>();
+    for n in [1, 256] {
+        let mut data = sample();
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+            data[side]["tests"][0]["calls"] = json!(n);
+        }
+        let calls: Vec<_> = (0..n)
+            .map(|id| json!({"test":"test_positive","closed":true,"id":id,"steps":steps}))
+            .collect();
+        data["calls"] = json!(calls);
+        data["count"] = json!(n * steps.len());
+        let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+        assert_eq!(record.prime, Ok([(1, 64), (13, 30)]), "calls {n}");
+    }
+}

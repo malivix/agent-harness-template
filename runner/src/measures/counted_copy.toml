@@ -196,7 +196,7 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "flow", "runs"]
+facts = ["evidence", "flow", "runs", "change"]
 trust = "exact: below the cap; infeasible paths are counted as missing"
 computes = "Enumerate prime paths by extending simple paths up to 64 for each function, else unknown, and match them against executed edge sequences; exponential, so capped."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: use for functions with at most 64 paths)"

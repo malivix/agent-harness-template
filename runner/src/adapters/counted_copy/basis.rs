@@ -13,7 +13,7 @@ fn reaches(start: usize, next: &[Vec<usize>]) -> bool {
     seen.into_iter().all(|yes| yes)
 }
 
-fn dimension(n: usize, edges: &[FlowEdge]) -> Result<usize, Reason> {
+pub(super) fn dimension(n: usize, edges: &[FlowEdge]) -> Result<usize, Reason> {
     if n < 2 || n > edges.len() + 1 {
         return Err(Reason::UnknownForm);
     }

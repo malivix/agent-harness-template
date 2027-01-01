@@ -56,7 +56,9 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         return true;
     }
     let wanted: &[Form] = match row {
-        "path-coverage" | "basis-path-coverage" => return path.ends_with(".counted.json"),
+        "path-coverage" | "basis-path-coverage" | "prime-path-coverage" => {
+            return path.ends_with(".counted.json");
+        }
         "type-coverage"
         | "live-mutants-changed-lines"
         | "emptied-functions"

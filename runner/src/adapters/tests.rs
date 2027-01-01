@@ -84,3 +84,12 @@ fn the_functional_reports_belong_to_their_own_question() {
         assert!(!super::can_read(name, "run.model.json"));
     }
 }
+
+#[test]
+fn the_contract_reader_requires_its_own_report() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let name = "contract-weakened";
+    assert!(catalog.find(name).unwrap().is_built());
+    assert!(super::can_read(name, "run.contract.json"));
+    assert!(!super::can_read(name, "run.queries.json"));
+}

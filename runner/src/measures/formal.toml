@@ -132,15 +132,14 @@ proof = "rig"
 name = "Contract weakened"
 area = "Formal methods"
 claim = "presence"
-looks_at = "both"
 scope = "evidence"
 level = "medium"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python"]
-facts = ["text", "base"]
-trust = "exact: within the translated fragment"
-computes = "Translate old and new pre and post of a changed contract to SMT and ask two implications; outside linear arithmetic and booleans the answer is unknown; two solver calls."
+facts = ["change", "evidence"]
+trust = "exact for the supplied predicates, assuming faithful translation and correct negative solver answers"
+computes = "Rebuild two Z3 questions from linear integer conditions and a Boolean flag. Check witnesses for rejected calls and newly allowed results. List announced breaks separately."
 threshold = "weaker = 0 without a stated break"
 unknown_when = "no proof files; no merge base"
 fault = "requires n >= 0 becomes requires n > 0: weaker"

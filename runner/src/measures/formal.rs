@@ -10,6 +10,7 @@ const QUERIES: MeasureId = MeasureId("solver-timeout-share");
 const REPEATS: MeasureId = MeasureId("proof-stability");
 const SYMBOLIC: MeasureId = MeasureId("symbolic-paths-closed");
 const BOUNDED: MeasureId = MeasureId("bounded-proof");
+const CONTRACT: MeasureId = MeasureId("contract-weakened");
 const VACUOUS: MeasureId = MeasureId("vacuous-passes");
 pub(super) const UNIT: Formal = Formal;
 
@@ -22,7 +23,7 @@ impl Unit for Formal {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            STATES | DEAD | QUERIES | REPEATS | SYMBOLIC | BOUNDED | VACUOUS
+            STATES | DEAD | QUERIES | REPEATS | SYMBOLIC | BOUNDED | VACUOUS | CONTRACT
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -30,11 +31,24 @@ impl Unit for Formal {
         for id in [DEAD, SYMBOLIC, BOUNDED, VACUOUS] {
             tool_reports::findings(view, out, id, NAME.0);
         }
+        out.answer_due(&[CONTRACT], |out| contracts(view, out));
         out.answer_due(&[BOUNDED], |out| bounds(view, out));
         tool_reports::shares(view, out, QUERIES, NAME.0, "unanswered");
         tool_reports::shares(view, out, REPEATS, NAME.0, "passed");
         Ok(())
     }
+}
+
+fn contracts(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    if !super::names::announced_break(view)? {
+        tool_reports::findings(view, out, CONTRACT, NAME.0);
+    } else if let Some(report) = tool_reports::evidence(view, out, CONTRACT, NAME.0) {
+        view.work().draw(report.facts.len() as u64)?;
+        for fact in report.facts_of(CONTRACT.0).filter(|f| f.value > 0.0) {
+            out.declared_break(CONTRACT, tool_reports::place_of(fact));
+        }
+    }
+    Ok(())
 }
 
 fn bounds(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {

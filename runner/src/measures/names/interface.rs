@@ -1,6 +1,7 @@
 //! Compatibility of public declarations as written. Type inference and
 //! macro expansion belong to the compiler.
 mod declared;
+pub(in crate::measures) use declared::by_commit;
 mod reports;
 mod signature;
 mod surface;
@@ -122,7 +123,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let bases = functions::bases(view)?;
     out.looked(ROW, 0);
     let reports = reports::Reports::read(view)?;
-    let explicit = declared::by_commit(view)?;
+    let explicit = by_commit(view)?;
     let formats = view.base_formats()?;
     let head = index(view, view.head(), out)?;
     let mut broken = BTreeMap::new();

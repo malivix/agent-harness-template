@@ -185,3 +185,52 @@ an unresolved condition or an incomplete loop leaves the answer open.
 The profile keeps the requested loop bound beside the result. A completed
 check applies within that bound and the tool's model. An unreachable
 premise counts only when the assertion was unreachable too.
+
+## Can an old caller still use the function?
+
+A `.contract.json` report asks two questions. Does the function now reject
+an input it used to accept? For inputs both versions accept, can it now
+return a result the old contract ruled out? The runner checks each witness
+against the conditions. It trusts the producer for the translation from
+source and the solver for answers that say no witness exists. An explicit
+breaking commit puts the change in `declared_breaks` in the profile.
+
+Use `format` 1, `tool` set to `z3`, `version` set to `5.5.0`, a target
+`name`, `language` (`rust` or `python`), relative source `path` and
+one-based `line`. Give the current contract in `head` and its previous
+version in the single-element `bases` array. Each has a `revision` commit
+ID and three conditions.
+
+- `pre` lists conditions on input `n`.
+- `post` lists conditions on `n` and result `r`.
+- `flag` either requires a Boolean input `b` to be true or false, or is
+  null when either value works.
+
+Each list contains 1 to 64 predicates, all required. A predicate
+`[a,c,k,op]` compares `a*n + c*r` to `k` with `lt`, `le`, `eq`, `ge` or
+`gt`. Use signed 32-bit coefficients and set `c` to zero in `pre`.
+The solver uses mathematical integers. Use this representation only where
+it describes the source semantics, including the absence of overflow.
+
+In order, write two entries in `questions`. Each has the solver `input`,
+`status` and `witness`. For `sat` the witness is `[n,r,b]`, using signed
+64-bit integers and a Boolean. For `unsat` it is null. Other answers leave
+the comparison open.
+
+Build the input with LF line endings, including after the last line.
+
+```text
+(set-logic QF_LIA)
+(declare-const n Int)
+(declare-const r Int)
+(declare-const b Bool)
+(assert QUESTION)
+```
+
+Replace `QUESTION` with `(and OLD_PRE (not NEW_PRE))` for the first check
+and `(and OLD_PRE NEW_PRE NEW_POST (not OLD_POST))` for the second.
+Expand each list to `(and P1 P2 ...)` in order. Include `b` or `(not b)`
+first in the precondition if required. For each predicate use
+`(OP (+ (* A n) (* C r)) K)` with the corresponding SMT operator
+`<`, `<=`, `=`, `>=` or `>`. Write negative numbers as `(- 1)` and
+separate terms by one space.

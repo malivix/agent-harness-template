@@ -1,0 +1,1 @@
+- contract-comparison: **Proposed.** Compare mathematical integer conditions for one input, one result and an optional Boolean flag. Require both solver questions and check any counterexample directly. List a conventional breaking commit separately, using the same convention as interface checks.

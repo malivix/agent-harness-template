@@ -3,7 +3,7 @@
 use super::{EvidenceFact, Reason};
 use serde::Deserialize;
 use std::fmt::Write as _;
-use std::path::{Component, Path};
+use std::path::Path;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -322,16 +322,7 @@ pub(super) fn read(
     let pair: Pair = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
     let bounded = row == "bounded-proof";
     if pair.format != 1
-        || pair.name.is_empty()
-        || pair.name.len() > 128
-        || !pair
-            .name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        || pair.path.chars().any(char::is_control)
-        || Path::new(&pair.path)
-            .components()
-            .any(|c| !matches!(c, Component::Normal(_)))
+        || !super::valid_target(&pair.name, &pair.path)
         || pair.settings.len() != 64
         || !pair.settings.bytes().all(|b| b.is_ascii_hexdigit())
         || bounded != pair.bound.is_some()

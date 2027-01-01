@@ -1,4 +1,5 @@
 //! Read completed, revision-bound records from a trusted proof step.
+mod contract;
 mod functional;
 mod model;
 mod outcomes;
@@ -7,7 +8,7 @@ use super::tool_reports::{REPORT, text_of};
 use super::{Adapter, Evidence, EvidenceFact, LeftOut, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
-use std::path::Path;
+use std::path::{Component, Path};
 
 pub(super) const ADAPTER: Formal = Formal;
 const FIXTURE: &str = "0000000000000000000000000000000000000000";
@@ -56,6 +57,7 @@ impl Adapter for Formal {
                 Path::new(&request.folder)
                     .join(&probe.folder)
                     .join(match probe.row.as_str() {
+                        "contract-weakened" => "run.contract.json",
                         "symbolic-paths-closed" => "run.symbolic.json",
                         "bounded-proof" => "run.bounds.json",
                         "vacuous-passes" => "run.premise.json",
@@ -69,6 +71,17 @@ impl Adapter for Formal {
         }
         Ok(answer)
     }
+}
+
+fn valid_target(name: &str, path: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && !path.is_empty()
+        && !path.chars().any(char::is_control)
+        && Path::new(path)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
 }
 
 fn read(
@@ -86,6 +99,7 @@ fn read(
         return Err(Reason::OtherTree);
     }
     match row {
+        "contract-weakened" => contract::read(&text, item, tree, bases),
         "symbolic-paths-closed" | "bounded-proof" | "vacuous-passes" => {
             functional::read(row, &text, item, tree, bases)
         }

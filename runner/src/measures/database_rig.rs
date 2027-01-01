@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 mod calls;
 mod edits;
+mod parallel;
 mod plans;
 mod queries;
 pub(super) use calls::crossing as calls_crossing;
@@ -31,6 +32,7 @@ impl Unit for Database {
                 | queries::ROW
                 | calls::ROW
                 | edits::ROW
+                | parallel::ROW
                 | plans::TIME
                 | plans::PAGES
                 | plans::ERROR
@@ -41,6 +43,7 @@ impl Unit for Database {
         out.answer_due(&[queries::ROW], |rows| queries::answer(view, rows));
         out.answer_due(&[calls::ROW], |rows| calls::answer(view, rows));
         out.answer_due(&[edits::ROW], |rows| edits::answer(view, rows));
+        out.answer_due(&[parallel::ROW], |rows| parallel::answer(view, rows));
         for row in [plans::TIME, plans::PAGES, plans::ERROR] {
             out.answer_due(&[row], |rows| plans::answer(view, rows, row));
         }

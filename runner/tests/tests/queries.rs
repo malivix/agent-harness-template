@@ -124,6 +124,42 @@ fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
 }
 
 #[test]
+fn a_rule_needs_a_matching_query_and_a_successful_parallel_control() {
+    let file = "run.parallel.json";
+    let (root, _, base) = configured(file);
+    write(
+        &root,
+        "harness/declared.toml",
+        "[[rule]]\nstore='stock'\nname='remaining'\nquery='SELECT qty FROM stock WHERE qty < 0'\n",
+    );
+    write(&root, "reserve.py", "def reserve(): pass\n");
+    let head = commit(&root, "feat/a", Some(&base));
+    let snapshot = |revision: &str, bad: u32| {
+        json!({"revision":revision,"complete":true,"count":1,"seed":7,"workers":2,"rounds":2,
+        "entries":[{"store":"stock","name":"remaining","operation":"reserve","query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1",
+        "path":"reserve.py","line":1,"control":[[2,1],[2,1]],"actual":[[2,bad],[2,0]]}]})
+    };
+    let mut report = json!({"format":1,"producer":"sqlite","version":"3.46","complete":true,
+        "head":snapshot(&head,1),"bases":[snapshot(&base,0)]});
+    let run = |d: &Value| read_row(&root, file, "business-rule-under-parallel", d);
+    let row = run(&report);
+    assert_eq!(row["found"][0]["new"], "yes", "{row}");
+    assert_eq!(
+        row["test_runs"]["stock / remaining"]["violations"], 1,
+        "{row}"
+    );
+    report["bases"][0] = snapshot(&base, 1);
+    assert_eq!(run(&report)["found"][0]["new"], "no");
+    report["head"] = snapshot(&head, 0);
+    assert_eq!(run(&report)["outcome"], "clear");
+    report["head"]["entries"][0]["control"] = json!([[2, 0], [2, 0]]);
+    assert_eq!(run(&report)["outcome"], "unknown");
+    report["head"] = snapshot(&head, 0);
+    report["head"]["entries"][0]["query_hash"] = json!("a".repeat(64));
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
 fn the_same_lookup_can_start_scanning_the_table() {
     let file = "run.pg-plans.json";
     let (root, head, base) = configured(file);

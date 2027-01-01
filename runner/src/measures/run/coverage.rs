@@ -62,6 +62,7 @@ impl<'a> Scopes<'a> {
                             | "old-release-new-schema"
                             | "calls-per-item"
                             | "pages-per-row"
+                            | "business-rule-under-parallel"
                     ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {

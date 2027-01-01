@@ -1,0 +1,87 @@
+[python.fault]
+found = ["reserve.py:1 stock / remaining = 1"]
+[python.fault.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.py","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,1]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.py","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[python.lookalike]
+found = []
+[python.lookalike.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.py","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.py","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[rust.fault]
+found = ["reserve.rs:1 stock / remaining = 1"]
+[rust.fault.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.rs","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,1]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.rs","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[rust.lookalike]
+found = []
+[rust.lookalike.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.rs","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.rs","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[typescript.fault]
+found = ["reserve.ts:1 stock / remaining = 1"]
+[typescript.fault.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.ts","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,1]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.ts","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.ts","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.ts","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[go.fault]
+found = ["reserve.go:1 stock / remaining = 1"]
+[go.fault.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.go","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,1]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.go","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''
+
+[go.lookalike]
+found = []
+[go.lookalike.files]
+'harness/declared.toml' = """
+[[rule]]
+store='stock'
+name='remaining'
+query='SELECT qty FROM stock WHERE qty < 0'
+"""
+'run.parallel.json' = '''{"format":1,"producer":"sqlite","version":"3.46","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.go","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":1,"workers":2,"rounds":2,"entries":[{"store":"stock","name":"remaining","operation":"reserve","path":"reserve.go","line":1,"query_hash":"1ba36939b8c0abaa46c00da12aab3d7f4ee22f7b496a3bf6afa8467b608466f1","control":[[2,1],[2,1]],"actual":[[2,0],[2,0]]}]}]}'''

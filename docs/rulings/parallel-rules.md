@@ -1,0 +1,1 @@
+- parallel-rules: **Proposed.** Test each declared data rule after synchronized calls on fresh synthetic state. Require the same test to expose a planted fault. Keep the operation, rule query, seed and workload fixed across revisions. A clean run describes the tested rounds only.

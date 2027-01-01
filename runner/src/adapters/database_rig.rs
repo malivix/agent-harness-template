@@ -4,6 +4,8 @@ pub(crate) use calls::DriverCounts;
 mod compatibility;
 mod constraints;
 mod edits;
+mod parallel;
+pub(crate) use parallel::ConcurrentRuns;
 mod plans;
 pub(crate) use plans::PageGrowth;
 mod queries;
@@ -42,6 +44,7 @@ impl Adapter for Database {
                 "old-release-new-schema" => "run.compatibility.json",
                 "calls-per-item" => "run.item-calls.json",
                 "query-config-mutants" => "run.query-edits.json",
+                "business-rule-under-parallel" => "run.parallel.json",
                 "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
                 _ => "run.constraints.json",
             },
@@ -66,6 +69,7 @@ fn read(
         "old-release-new-schema" => compatibility::read(&text, item, tree, bases),
         "calls-per-item" => calls::read(&text, item, tree, bases),
         "query-config-mutants" => edits::read(&text, item, tree, bases),
+        "business-rule-under-parallel" => parallel::read(&text, item, tree, bases),
         "planner-q-error" | "pages-per-row" | "query-time" => {
             plans::read(row, &text, item, tree, bases)
         }

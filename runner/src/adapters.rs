@@ -28,7 +28,7 @@ pub(crate) use counted_copy::fallback_form;
 mod coverage;
 mod data_rows;
 mod database_rig;
-pub(crate) use database_rig::{DriverCounts, PageGrowth, Preparation};
+pub(crate) use database_rig::{ConcurrentRuns, DriverCounts, PageGrowth, Preparation};
 mod formal;
 mod fuzz;
 mod mutation;

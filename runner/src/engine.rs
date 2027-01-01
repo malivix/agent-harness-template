@@ -29,6 +29,7 @@ mod graph;
 mod grouped;
 mod history;
 mod import_alias;
+mod in_order;
 mod joined;
 mod kept;
 mod lexer;
@@ -71,6 +72,7 @@ pub use history::{
     VisitPatch, commit_lines, headers_before, history, read_patches,
 };
 pub use import_alias::ImportAlias;
+pub(crate) use in_order::in_order;
 pub use lexer::{LineBreaks, Scanner, tokens};
 pub use limits::Limits;
 pub use links::{

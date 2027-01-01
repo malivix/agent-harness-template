@@ -12,6 +12,25 @@ fn catalog() -> Catalog {
 }
 
 #[test]
+fn reading_units_together_preserves_row_order_and_proofs() {
+    let serial = Catalog::read(UNITS, 1).unwrap();
+    assert_eq!(serial, Catalog::read(UNITS, 4).unwrap());
+    assert_eq!(serial, catalog());
+    let expected = UNITS.iter().flat_map(|entry| super::ids(entry.catalog));
+    assert!(serial.rows().iter().map(|row| row.id).eq(expected));
+}
+
+#[test]
+fn a_broken_catalog_names_the_first_file_even_across_workers() {
+    let mut entries = UNITS.to_vec();
+    entries[1].catalog = "[unfinished";
+    entries.last_mut().unwrap().catalog = "[also-unfinished";
+    let serial = Catalog::read(&entries, 1).unwrap_err().to_string();
+    assert!(serial.contains(&format!("measures/{}.toml", entries[1].unit.name())));
+    assert_eq!(serial, Catalog::read(&entries, 4).unwrap_err().to_string());
+}
+
+#[test]
 fn it_holds_each_of_the_446_rows_once() {
     let catalog = catalog();
     let mut seen = BTreeSet::new();

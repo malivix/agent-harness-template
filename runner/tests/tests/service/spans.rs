@@ -7,8 +7,7 @@ const PARENT: &str = "broken-traces";
 const SERVICES: &str =
     "[[service]]\nname='front'\ncalls=[{to='stock'}]\n[[service]]\nname='stock'\n";
 
-fn snapshot(revision: &str, parallel: bool) -> Value {
-    let start = if parallel { 2 } else { 7 };
+fn snapshot(revision: &str, start: u32) -> Value {
     json!({"revision":revision,"complete":true,"full":true,"count":3,"workload":"purchase","seed":32,"slow_us":5,
         "code":[["front","stock"]],"spans":[
         [1,1,"entry",null,"front",null,0,20],
@@ -18,7 +17,7 @@ fn snapshot(revision: &str, parallel: bool) -> Value {
 
 fn report(head: &str, base: &str) -> Value {
     json!({"format":1,"producer":"example","version":"1","complete":true,
-        "head":snapshot(head,true),"bases":[snapshot(base,false)]})
+        "head":snapshot(head,2),"bases":[snapshot(base,7)]})
 }
 
 #[test]

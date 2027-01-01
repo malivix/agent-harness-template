@@ -1,0 +1,1 @@
+**Proposed.** Compare each member with every other class and treat protected names as visible to descendants. Exclude ancestor pairs in both directions from the MOOD coupling denominator. Count each inherited name once, including in a diamond. Compare QMOOD properties against each merge base separately. Keep these checks on request and leave missing terms open.

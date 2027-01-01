@@ -15,6 +15,7 @@ pub(super) struct Node {
     pub place: Place,
     pub package: Option<Arc<Path>>,
     pub outgoing: BTreeSet<Key>,
+    pub typed: BTreeSet<Key>,
     pub neighbors: BTreeSet<Key>,
     pub sites: u64,
     pub fields: u64,

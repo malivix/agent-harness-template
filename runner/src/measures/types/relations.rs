@@ -7,6 +7,58 @@ use crate::measures::{Answers, MeasureId, View};
 use side::{Node, Side};
 use std::collections::BTreeMap;
 
+/// Missing field types affect all three counts. A doubtful call affects
+/// only the client count.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub(super) enum Unclear {
+    #[default]
+    None,
+    Calls,
+    Signature,
+    Field,
+}
+
+/// Keep type annotations separate from calls when counting direct class coupling.
+#[derive(Default)]
+pub(super) struct ClassLinks {
+    pub clients: std::collections::BTreeSet<usize>,
+    pub typed: std::collections::BTreeSet<usize>,
+    pub fields: u64,
+    pub gap: Unclear,
+}
+
+pub(super) fn classes<'a>(
+    project: &'a crate::engine::Project,
+    scopes: &crate::measures::shape::types::Scopes<'a>,
+    keys: &BTreeMap<Key, usize>,
+    work: &crate::engine::Work,
+) -> Result<Vec<ClassLinks>, Reason> {
+    let side = Side::read(project, scopes, work)?;
+    let mut links: Vec<_> = (0..keys.len()).map(|_| ClassLinks::default()).collect();
+    for (key, &i) in keys {
+        let node = side.nodes.get(key).ok_or(Reason::PartUnread)?;
+        work.draw(1 + node.outgoing.len() as u64 + node.typed.len() as u64)?;
+        let here = &mut links[i];
+        here.fields = node.fields;
+        here.gap = if node.unclear || node.fields_gap.is_some() {
+            Unclear::Field
+        } else if node.signature_gap.is_some() {
+            Unclear::Signature
+        } else if node.calls_open {
+            Unclear::Calls
+        } else {
+            Unclear::None
+        };
+        here.clients
+            .extend(node.outgoing.iter().filter_map(|k| keys.get(k).copied()));
+        for &j in node.typed.iter().filter_map(|k| keys.get(k)) {
+            links[i].typed.insert(j);
+            links[j].typed.insert(i);
+        }
+    }
+    Ok(links)
+}
+
 pub(super) const H: MeasureId = MeasureId("relational-cohesion");
 pub(super) const CBO: MeasureId = MeasureId("cbo");
 pub(super) const BOTH: MeasureId = MeasureId("mpc-dac");

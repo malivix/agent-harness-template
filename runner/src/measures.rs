@@ -26,6 +26,7 @@ pub mod run;
 mod run_when;
 mod runs;
 mod scope;
+mod trends;
 mod unit;
 mod unit_entry;
 mod unit_name;

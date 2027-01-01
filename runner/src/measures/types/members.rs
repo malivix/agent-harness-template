@@ -10,7 +10,8 @@ use crate::measures::marks::code::Code;
 use crate::measures::shape::types::Scopes;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-const PRIVATE: u16 = 1;
+pub(super) const PRIVATE: u16 = 1;
+pub(super) const PROTECTED: u16 = 6;
 
 /// Keep the declaration tokens while the reader still knows the difference
 /// between a private field and one that clients are free to read.
@@ -31,8 +32,17 @@ pub(super) fn visibility(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), R
                 SourceLanguage::TypeScript
                 | SourceLanguage::Script
                 | SourceLanguage::JavaScript => {
-                    matches!(before(1), "private" | "#")
-                        || (before(1) == "readonly" && before(2) == "private")
+                    let mut modifier = 1;
+                    while matches!(
+                        before(modifier),
+                        "static" | "readonly" | "declare" | "override" | "abstract"
+                    ) {
+                        modifier += 1;
+                    }
+                    if before(modifier) == "protected" {
+                        notes.add(PROTECTED, ty.item, Some(name), 0)?;
+                    }
+                    name.starts_with('#') || matches!(before(modifier), "private" | "#")
                 }
             };
             if private {

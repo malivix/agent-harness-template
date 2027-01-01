@@ -615,6 +615,45 @@ For Python and TypeScript, the inheritance checks in
 The runner follows names through imports. When several parents supply a
 method and the target is uncertain, it leaves the comparison open.
 
+### How does the class design change across a project?
+
+For Python and TypeScript, `harness verify measures` shows six
+[MOOD factors](https://zenodo.org/record/1217073/files/1995_5ICSQ_Abreu_et_al.pdf#page=2).
+
+- MHF and AHF measure how often a method or field is hidden from another
+  class. Each declaration is compared with every other class.
+- MIF and AIF give the share of available methods and fields that came from
+  an ancestor. A replacement in the child counts as a declaration.
+- PF compares overrides with the opportunities to replace an inherited method.
+- CF compares directed links between unrelated classes with all such possible
+  links. A parent and its descendants contribute in neither direction.
+
+The [visibility rule](https://citeseerx.ist.psu.edu/document?doi=da237454ab871bb46aa4a38f0bc8649b71874803&repid=rep1&type=pdf#page=3)
+counts protected members as visible to descendants. The runner uses Python's leading
+underscore convention and treats double leading underscores that trigger
+name mangling as private. It excludes constructors and static methods from
+the instance method counts. Unknown parents leave inheritance comparisons
+open. When there is no opportunity to override, PF is undefined.
+
+The six [QMOOD attributes](https://doi.org/10.1109/32.979986) each use
+their own [published weights](https://www.inf.ufpr.br/gres/papersW/IST.pdf#page=25).
+The explanation shows each weight and both inputs. Divide each current
+property by its value at the same merge base before applying the weight.
+An absent or zero divisor leaves the affected attribute unknown.
+Each merge base has its own comparison.
+
+The project properties count classes, roots with children and distinct
+ancestors. Class averages cover hidden fields, fields typed as other project
+classes, neighbors linked by a type declaration, parameter cohesion,
+inherited methods, public methods, all declared methods and methods that
+are abstract or overridden. For ratios, only classes with a denominator
+contribute. Parameter cohesion follows
+[SQMetrics, equation 7](https://ruomoplus.lib.uom.gr/bitstream/8000/1843/1/knowledge-03-00036-v2.pdf#page=14).
+Inferred types and dynamic calls can hide links.
+
+Each figure can show a change from its own last 20 exact readings.
+There is no combined grade or automatic warning.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

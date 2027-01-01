@@ -135,7 +135,7 @@ impl Family {
         Ok(())
     }
 
-    fn index(&self, record: &FileRecord, row: u32) -> Option<usize> {
+    pub(super) fn index(&self, record: &FileRecord, row: u32) -> Option<usize> {
         self.items
             .get(&RowRef {
                 file: record.file,

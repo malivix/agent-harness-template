@@ -1,5 +1,6 @@
 //! Class inheritance and the methods a subclass leaves unimplemented.
 mod body;
+pub(super) mod design;
 mod graph;
 mod overrides;
 use super::members::Key;

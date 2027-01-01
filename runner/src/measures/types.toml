@@ -122,7 +122,7 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "items", "links", "runs"]
+facts = ["types", "items", "links", "imports", "runs"]
 trust = "heuristic: without types client links are missed, and Python has no real visibility"
 computes = "Count hidden, inherited, overridden members and client links over the class graph; a factor with a zero divisor is undefined; O(members + E)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: quoted ranges (for example MHF 8 to 25 %) come from single sources)"
@@ -141,8 +141,8 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "items", "tree", "links", "base", "runs"]
-trust = "heuristic: six fixed weightings of doubtful counts; four of the six formulas are not in the row and need the paper first"
+facts = ["types", "items", "tree", "links", "imports", "base", "runs"]
+trust = "heuristic: published weights applied to written types and visible inheritance. Unwritten connections can change the estimates."
 computes = "Design properties per version divided by those of the base version, then the published weights; a zero in the base gives unknown; O(members + E)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row"
 unknown_when = "doubtful links; no merge base"

@@ -59,6 +59,7 @@ impl Source<'_> {
             match self.target(word) {
                 Ok(Some(other)) if other != id => {
                     node.outgoing.insert(other);
+                    node.typed.insert(other);
                     linked = true;
                 }
                 Ok(_) => {}

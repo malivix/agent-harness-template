@@ -2,6 +2,8 @@
 
 mod cohesion;
 mod connections;
+#[cfg(test)]
+mod design_tests;
 mod family;
 #[cfg(test)]
 mod family_tests;
@@ -30,6 +32,10 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
 const ROWS: &[RowAnswer] = &[
+    (
+        &[family::design::FACTORS, family::design::QUALITY],
+        family::design::answer,
+    ),
     (&[parts::ROW], parts::answer),
     (&[family::SIZE, family::REFUSED], family::answer),
     (

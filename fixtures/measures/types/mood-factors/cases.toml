@@ -1,0 +1,185 @@
+# Separate readings only. Trend alarms await calibration.
+
+[python.fault]
+found = ["MHF = 0", "AHF = 0.375", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[python.fault.files]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    owner:A
+    def view(self,t:int): return t
+'''
+[python.fault.base]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+
+[python.lookalike]
+found = ["MHF = 0", "AHF = 0.75", "MIF = 0", "AIF = 0", "CF = 0.1667"]
+[python.lookalike.files]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B:
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+[python.lookalike.base]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+
+[python.beyond]
+found = ["MHF = 0", "AHF = 0.625", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[python.beyond.files]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+2
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+[python.beyond.base]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+
+[python.within]
+found = ["MHF = 0.125", "AHF = 0.625", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[python.within.files]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def _extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+[python.within.base]
+"a.py" = '''
+class A:
+    _h:int
+    x:int
+    def work(self,t:int): return t
+    def extra(self,t:int): return t
+class B(A):
+    _v:int
+    def work(self,t:int): return t+1
+class C:
+    _owner:A
+    def view(self,t:int): return t
+'''
+
+[typescript.fault]
+found = ["MHF = 0", "AHF = 0.375", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[typescript.fault.files]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { owner:A; view(t:number){return t;} }
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+
+[typescript.lookalike]
+found = ["MHF = 0", "AHF = 0.75", "MIF = 0", "AIF = 0", "CF = 0.1667"]
+[typescript.lookalike.files]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+
+[typescript.beyond]
+found = ["MHF = 0", "AHF = 0.625", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[typescript.beyond.files]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+2;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+
+[typescript.within]
+found = ["MHF = 0.125", "AHF = 0.625", "MIF = 0.2", "AIF = 0.3333", "CF = 0.25", "PF = 0.5"]
+[typescript.within.files]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} protected extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''
+[typescript.within.base]
+"a.ts" = '''
+class A { protected h:number; x:number; work(t:number){return t;} extra(t:number){return t;} }
+class B extends A { private v:number; work(t:number){return t+1;} }
+class C { private owner:A; view(t:number){return t;} }
+'''

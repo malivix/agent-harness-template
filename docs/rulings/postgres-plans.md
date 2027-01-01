@@ -1,0 +1,1 @@
+- postgres-plans: **Proposed.** Read two executions of a declared query on analyzed synthetic data. Report estimates per executed node, compare the increase in root blocks per returned row at matching sizes and show warm execution time separately from planning. Require explicit matching scale for the time guideline. Treat a missing comparison as unknown for that query.

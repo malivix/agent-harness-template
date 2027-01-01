@@ -4,6 +4,8 @@ pub(crate) use calls::DriverCounts;
 mod compatibility;
 mod constraints;
 mod edits;
+mod plans;
+pub(crate) use plans::PageGrowth;
 mod queries;
 pub(crate) use queries::Preparation;
 
@@ -40,6 +42,7 @@ impl Adapter for Database {
                 "old-release-new-schema" => "run.compatibility.json",
                 "calls-per-item" => "run.item-calls.json",
                 "query-config-mutants" => "run.query-edits.json",
+                "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
                 _ => "run.constraints.json",
             },
         ))
@@ -63,6 +66,9 @@ fn read(
         "old-release-new-schema" => compatibility::read(&text, item, tree, bases),
         "calls-per-item" => calls::read(&text, item, tree, bases),
         "query-config-mutants" => edits::read(&text, item, tree, bases),
+        "planner-q-error" | "pages-per-row" | "query-time" => {
+            plans::read(row, &text, item, tree, bases)
+        }
         _ => Err(Reason::UnknownForm),
     }
 }
@@ -117,6 +123,15 @@ fn snapshots<T: serde::de::DeserializeOwned>(
     revision: fn(&T) -> &str,
 ) -> Result<(T, Vec<T>), Reason> {
     let report: Report<T> = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
+    ordered(report, tree, bases, revision)
+}
+
+fn ordered<T>(
+    report: Report<T>,
+    tree: &str,
+    bases: &[String],
+    revision: fn(&T) -> &str,
+) -> Result<(T, Vec<T>), Reason> {
     if !report.complete {
         return Err(Reason::ReportCut);
     }

@@ -61,6 +61,7 @@ impl<'a> Scopes<'a> {
                             | "queries-off-schema"
                             | "old-release-new-schema"
                             | "calls-per-item"
+                            | "pages-per-row"
                     ) && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {

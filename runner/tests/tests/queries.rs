@@ -124,6 +124,45 @@ fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
 }
 
 #[test]
+fn the_same_lookup_can_start_scanning_the_table() {
+    let file = "run.pg-plans.json";
+    let (root, head, base) = configured(file);
+    let run = |data: &Value| read_row(&root, file, "pages-per-row", data);
+    let sample = |size: u32, hits: u32| {
+        let plan = json!({"Plan":{"Node Type":if hits>4 {"Seq Scan"} else {"Index Scan"},
+            "Plan Rows":1,"Actual Rows":1,"Actual Loops":1,"Shared Hit Blocks":hits,"Shared Read Blocks":1},
+            "Planning Time":90.0,"Execution Time":0.1});
+        json!({"size":size,"analyzed":true,"warm":true,"runs":[plan,plan]})
+    };
+    let snapshot = |revision: &str, hits: u32| {
+        json!({"revision":revision,"complete":true,
+        "conditions":"local_v1","seed":1,"count":1,"entries":[{"name":"orders","path":"orders.sql",
+        "line":1,"background":false,"aggregate":false,"production_size":20000,
+        "samples":[sample(2000,3),sample(20000,hits)]}]})
+    };
+    let mut report = json!({"format":1,"complete":true,"producer":"postgresql","version":"16.10",
+        "head":snapshot(&head,243),"bases":[snapshot(&base,3)]});
+    let row = run(&report);
+    assert_eq!(row["found"][0]["value"]["number"], 240.0, "{row}");
+    assert_eq!(
+        row["found"][0]["before"][0]["value"]["number"], 0.0,
+        "{row}"
+    );
+    let mut extra = report["head"]["entries"][0].clone();
+    extra["name"] = json!("another");
+    report["head"]["count"] = json!(2);
+    report["head"]["entries"]
+        .as_array_mut()
+        .unwrap()
+        .push(extra);
+    let mixed = run(&report);
+    assert_eq!(mixed["found"][0]["value"]["number"], 240.0, "{mixed}");
+    assert_eq!(mixed["open"][0]["lines"], json!([1, 1]), "{mixed}");
+    report["head"]["conditions"] = json!("cold");
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
 fn only_a_previously_working_query_can_demonstrate_a_broken_upgrade() {
     let file = "run.compatibility.json";
     let (root, head, base) = configured(file);

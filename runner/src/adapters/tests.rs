@@ -180,6 +180,16 @@ fn recorded_go_test_results_have_their_own_input() {
 }
 
 #[test]
+fn plan_measurements_require_postgres_observations() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for row in ["pages-per-row", "planner-q-error", "query-time"] {
+        assert!(super::can_read(row, "run.pg-plans.json"), "{row}");
+        assert!(catalog.find(row).unwrap().is_built());
+        assert!(!super::can_read(row, "run.prepared.json"));
+    }
+}
+
+#[test]
 fn query_edits_need_a_test_observation() {
     let catalog = crate::measures::Catalog::load().unwrap();
     let row = "query-config-mutants";

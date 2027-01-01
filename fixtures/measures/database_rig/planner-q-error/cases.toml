@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.sql:4 orders node 1 = 5000"]
+[any.fault.files]
+'run.pg-plans.json' = '''{"format":1,"complete":true,"producer":"postgresql","version":"16.10","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"conditions":"warm_lab","seed":7,"count":1,"entries":[{"name":"orders","path":"orders.sql","line":4,"background":false,"aggregate":false,"production_size":20000,"samples":[{"size":20000,"analyzed":true,"warm":true,"runs":[{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":100000,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200},{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":100000,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200}]}]}]},"bases":[]}'''
+
+[any.lookalike]
+found = ["orders.sql:4 orders node 1 = 1"]
+[any.lookalike.files]
+'run.pg-plans.json' = '''{"format":1,"complete":true,"producer":"postgresql","version":"16.10","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"conditions":"warm_lab","seed":7,"count":1,"entries":[{"name":"orders","path":"orders.sql","line":4,"background":false,"aggregate":false,"production_size":20000,"samples":[{"size":20000,"analyzed":true,"warm":true,"runs":[{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":20,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200},{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":20,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200}]}]}]},"bases":[]}'''
+
+[any.beyond]
+found = ["orders.sql:4 orders node 1 = 1.05"]
+[any.beyond.files]
+'run.pg-plans.json' = '''{"format":1,"complete":true,"producer":"postgresql","version":"16.10","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"conditions":"warm_lab","seed":7,"count":1,"entries":[{"name":"orders","path":"orders.sql","line":4,"background":false,"aggregate":false,"production_size":20000,"samples":[{"size":20000,"analyzed":true,"warm":true,"runs":[{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":21,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200},{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":21,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200}]}]}]},"bases":[]}'''
+
+[any.within]
+found = ["orders.sql:4 orders node 1 = 1"]
+[any.within.files]
+'run.pg-plans.json' = '''{"format":1,"complete":true,"producer":"postgresql","version":"16.10","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"conditions":"warm_lab","seed":7,"count":1,"entries":[{"name":"orders","path":"orders.sql","line":4,"background":false,"aggregate":false,"production_size":20000,"samples":[{"size":20000,"analyzed":true,"warm":true,"runs":[{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":20,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200},{"Plan":{"Node Type":"Index Scan","Plan Rows":20,"Actual Rows":20,"Actual Loops":1,"Shared Hit Blocks":3,"Shared Read Blocks":0},"Execution Time":1,"Planning Time":200}]}]}]},"bases":[]}'''

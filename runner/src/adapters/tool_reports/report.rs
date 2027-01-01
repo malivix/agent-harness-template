@@ -61,6 +61,9 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "old-release-new-schema" => return path.ends_with(".compatibility.json"),
         "calls-per-item" => return path.ends_with(".item-calls.json"),
         "query-config-mutants" => return path.ends_with(".query-edits.json"),
+        "planner-q-error" | "pages-per-row" | "query-time" => {
+            return path.ends_with(".pg-plans.json");
+        }
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),
         "numeric-error" => return path.ends_with(".numeric.json"),

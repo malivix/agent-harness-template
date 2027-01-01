@@ -1,6 +1,7 @@
 //! Read ordinary test events from a trusted report step.
 mod handoffs;
 mod monitor;
+mod nesting;
 mod orders;
 mod steps;
 mod waits;
@@ -31,6 +32,7 @@ impl Adapter for Runtime {
                 "event-loop-slow-steps" => "run.steps.json",
                 "schedules-explored" => "run.orders.json",
                 "sync-pair-coverage" => "run.handoffs.json",
+                "lock-order-cycles" => "run.nesting.json",
                 "lock-contention" => "run.waits.json",
                 _ => "run.events.json",
             },
@@ -62,6 +64,7 @@ fn read(
     }
     match row {
         "sync-pair-coverage" => handoffs::read(&text, item, tree),
+        "lock-order-cycles" => nesting::read(&text, item, tree, bases),
         "lock-contention" => waits::read(&text, item, tree, bases),
         "schedules-explored" => orders::read(&text, item, tree),
         "event-loop-slow-steps" => steps::read(&text, item, tree),

@@ -59,6 +59,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         "event-loop-slow-steps" => return path.ends_with(".steps.json"),
         "schedules-explored" => return path.ends_with(".orders.json"),
         "sync-pair-coverage" => return path.ends_with(".handoffs.json"),
+        "lock-order-cycles" => return path.ends_with(".nesting.json"),
         "lock-contention" => return path.ends_with(".waits.json"),
         "runtime-monitor" => return path.ends_with(".events.json"),
         "honest-proof" => return path.ends_with(".proofs.json"),

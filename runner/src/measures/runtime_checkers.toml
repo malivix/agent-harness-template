@@ -43,13 +43,13 @@ name = "Lock order cycles"
 area = "Runtime checkers and concurrency"
 claim = "presence"
 scope = "evidence"
-level = "medium"
+level = "weak"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "links"]
+facts = ["evidence"]
 trust = "approximate: only recorded orders; a static name-based version cannot tell lock instances apart"
-computes = "Record (thread, held set, new lock) through a wrapper or the race tool in tests, build edges and find strongly connected parts with Tarjan, drop cycles from one thread or under a common outer lock; O(V+E)."
+computes = "Compare strongly connected groups of recorded lock instances across two complete test runs. Exclude groups seen on only one worker or inside a shared outer lock."
 threshold = "new = 0 or a reason"
 unknown_when = "doubtful links"
 fault = "f locks A then B, g locks B then A"

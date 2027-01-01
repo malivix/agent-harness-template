@@ -149,3 +149,47 @@ the revision labels with full commit IDs.
 The share rose from 5% to 10% of available worker time. The denominator
 is elapsed time times the number of workers. A shared host, a missing
 worker or a wait longer than elapsed time leaves the comparison open.
+
+## Did the order of locks change?
+
+A `.nesting.json` report compares two completed test runs. Record a
+worker taking one or more distinct locks and releasing them in reverse
+order before the next visit begins. Give each lock instance a stable
+label across revisions. Use different labels for separate instances
+of the same type.
+
+```json
+{
+  "format": 1, "name": "batch", "language": "python", "path": "queue.py",
+  "line": 4,
+  "head": {
+    "revision": "HEAD_ID", "complete": true,
+    "locks": ["a","b"], "workers": ["x","y"], "count": 8,
+    "events": [
+      [1,"x","take","a"], [2,"x","take","b"],
+      [3,"x","drop","b"], [4,"x","drop","a"],
+      [5,"y","take","b"], [6,"y","take","a"],
+      [7,"y","drop","a"], [8,"y","drop","b"]
+    ]
+  },
+  "bases": [{
+    "revision": "BASE_ID", "complete": true,
+    "locks": ["a","b"], "workers": ["x","y"], "count": 8,
+    "events": [
+      [1,"x","take","a"], [2,"x","take","b"],
+      [3,"x","drop","b"], [4,"x","drop","a"],
+      [5,"y","take","a"], [6,"y","take","b"],
+      [7,"y","drop","b"], [8,"y","drop","a"]
+    ]
+  }]
+}
+```
+
+Replace both revision labels with full commit IDs. The new run shows a
+cycle between a and b. The test can finish normally. A cycle describes
+only the orders it observed. The runner groups locks that reach each
+other, compares groups by their members and sets aside groups seen on
+just one worker or inside a common outer lock. Interleaved workers,
+reentrant locks, missing events and unmatched releases leave the order
+open. A run can have up to 32 locks per visit and 262,144 ordered pairs
+before duplicates are removed.

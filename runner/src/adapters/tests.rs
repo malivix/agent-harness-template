@@ -160,3 +160,12 @@ fn the_handoff_inventory_and_wait_share_have_different_reports() {
         assert!(!super::can_read(name, "run.events.json"));
     }
 }
+
+#[test]
+fn the_nested_order_reader_requires_its_own_stream() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "lock-order-cycles";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.nesting.json"));
+    assert!(!super::can_read(row, "run.handoffs.json"));
+}

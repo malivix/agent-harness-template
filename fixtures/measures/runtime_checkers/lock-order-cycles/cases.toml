@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch/x+y = 1"]
+[any.fault.files]
+'run.nesting.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","y"],[6,"b","take","x"],[7,"b","drop","x"],[8,"b","drop","y"]],"count":8,"locks":["x","y"],"workers":["a","b"]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","x"],[6,"b","take","y"],[7,"b","drop","y"],[8,"b","drop","x"]],"count":8,"locks":["x","y"],"workers":["a","b"]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.nesting.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","z"],[6,"b","take","t"],[7,"b","drop","t"],[8,"b","drop","z"]],"count":8,"locks":["t","x","y","z"],"workers":["a","b"]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","x"],[6,"b","take","y"],[7,"b","drop","y"],[8,"b","drop","x"]],"count":8,"locks":["x","y"],"workers":["a","b"]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch/x+y+z = 1"]
+[any.beyond.files]
+'run.nesting.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","y"],[6,"b","take","z"],[7,"b","drop","z"],[8,"b","drop","y"],[9,"b","take","z"],[10,"b","take","x"],[11,"b","drop","x"],[12,"b","drop","z"]],"count":12,"locks":["x","y","z"],"workers":["a","b"]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","x"],[6,"b","take","y"],[7,"b","drop","y"],[8,"b","drop","x"]],"count":8,"locks":["x","y"],"workers":["a","b"]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.nesting.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","g"],[2,"a","take","x"],[3,"a","take","y"],[4,"a","drop","y"],[5,"a","drop","x"],[6,"a","drop","g"],[7,"b","take","g"],[8,"b","take","y"],[9,"b","take","x"],[10,"b","drop","x"],[11,"b","drop","y"],[12,"b","drop","g"]],"count":12,"locks":["g","x","y"],"workers":["a","b"]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","events":[[1,"a","take","x"],[2,"a","take","y"],[3,"a","drop","y"],[4,"a","drop","x"],[5,"b","take","x"],[6,"b","take","y"],[7,"b","drop","y"],[8,"b","drop","x"]],"count":8,"locks":["x","y"],"workers":["a","b"]}]}'''

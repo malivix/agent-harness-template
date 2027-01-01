@@ -1,0 +1,1 @@
+- recorded-lock-orders: **Proposed.** Compare groups of lock instances in completed serialized test visits. Set aside single-worker orders and groups under a common outer lock. A new group describes an observed order without predicting a hang.

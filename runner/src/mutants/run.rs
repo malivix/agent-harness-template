@@ -208,11 +208,9 @@ impl Language {
 fn tree_of(root: &Path, commit: &str) -> Option<String> {
     let mut git = std::process::Command::new("git");
     git.arg("-C").arg(root);
-    let output = git
-        .args(["rev-parse", "--verify", "--quiet"])
-        .arg(format!("{commit}^{{tree}}"))
-        .output()
-        .ok()?;
+    git.args(["rev-parse", "--verify", "--quiet"])
+        .arg(format!("{commit}^{{tree}}"));
+    let output = crate::launch::output(&mut git).ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
     output.status.success().then(|| text.trim().to_owned())
 }

@@ -13,7 +13,7 @@ fn during_start<T>(lock: &std::sync::Mutex<()>, start: impl FnOnce() -> T) -> T 
 
 #[cfg(test)]
 thread_local! {
-    static STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// On macOS pipe creation and setting close-on-exec can be separate operations.
@@ -29,6 +29,11 @@ pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
     }
     #[cfg(not(target_os = "macos"))]
     command.spawn()
+}
+
+/// Preserve the configured streams and wait outside the start lock.
+pub(crate) fn status(command: &mut Command) -> io::Result<std::process::ExitStatus> {
+    spawn(command)?.wait()
 }
 
 /// Start a reader that accepts requests on its input.

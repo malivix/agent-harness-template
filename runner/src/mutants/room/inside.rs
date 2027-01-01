@@ -125,7 +125,7 @@ fn unmark(path: &Path) {
             "+",
         ]);
         // What still stands in the way says so when it is removed.
-        let _said = find.stderr(std::process::Stdio::null()).status();
+        let _said = crate::launch::status(find.stderr(std::process::Stdio::null()));
     }
 }
 

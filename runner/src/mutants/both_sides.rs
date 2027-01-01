@@ -205,13 +205,15 @@ fn check_out(root: &Path, base: &str, room: &Room, folder: &Path) -> Option<BTre
             .env("GIT_INDEX_FILE", &index);
         git
     };
-    let is_read = git(&["read-tree", base]).status().ok()?.success();
+    let is_read = crate::launch::status(&mut git(&["read-tree", base]))
+        .ok()?
+        .success();
     let mut prefix = std::ffi::OsString::from("--prefix=");
     prefix.push(folder);
     prefix.push("/");
     let mut write = git(&["checkout-index", "--all", "--quiet"]);
-    let is_written = is_read && write.arg(prefix).status().ok()?.success();
-    let listed = git(&["ls-files", "-z"]).output().ok()?;
+    let is_written = is_read && crate::launch::status(write.arg(prefix)).ok()?.success();
+    let listed = crate::launch::output(&mut git(&["ls-files", "-z"])).ok()?;
     room.forget(&index);
     if !is_written || !listed.status.success() {
         return None;

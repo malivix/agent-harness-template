@@ -1,6 +1,6 @@
 //! Average cumulative dependency. The graph counts other modules, so add self once.
 
-use super::side::{Counted, Side};
+use super::side::Side;
 use crate::engine::Project;
 use crate::engine::answer::{Amount, BaseValue, Gap, Place, Reason, Rests, Sides, Value};
 use crate::measures::{Answers, MeasureId, View};
@@ -9,12 +9,7 @@ pub(super) const ROW: MeasureId = MeasureId("reach-acd");
 
 fn average(project: &Project, view: &View<'_>) -> Result<(Value, u32), Reason> {
     let work = view.work();
-    let side = Side::new(project, Counted::Every, work)?;
-    let open = &project.imports(work)?.unresolved;
-    work.draw(1 + open.len() as u64)?;
-    if open.iter().any(|link| side.module(link.from).is_some()) {
-        return Err(Reason::UnclearLink);
-    }
+    let side = Side::resolved(project, work)?;
     let counts = side.graph()?.reach_counts(work)?;
     work.draw(1 + counts.len() as u64)?;
     // File numbers can have holes. Count only representatives, once per Go package.

@@ -199,7 +199,7 @@ claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["items", "imports", "base"]
 trust = "approximate: Python visibility is a convention (underscore, __all__)"

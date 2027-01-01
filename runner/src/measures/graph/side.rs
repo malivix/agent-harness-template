@@ -53,6 +53,17 @@ pub(super) enum Counted {
 }
 
 impl<'a> Side<'a> {
+    /// Project-wide estimates need a target for every static import.
+    pub(super) fn resolved(project: &'a Project, work: &Work) -> Result<Self, Reason> {
+        let side = Self::new(project, Counted::Every, work)?;
+        let open = &project.imports(work)?.unresolved;
+        work.draw(1 + open.len() as u64)?;
+        if open.iter().any(|link| side.module(link.from).is_some()) {
+            return Err(Reason::UnclearLink);
+        }
+        Ok(side)
+    }
+
     pub(super) fn new(project: &'a Project, counted: Counted, work: &Work) -> Result<Self, Reason> {
         let graph = project.imports(work)?;
         work.draw(1 + graph.edges.len() as u64 + project.records().len() as u64)?;

@@ -1,0 +1,1 @@
+**Proposed** — Estimate possible references from declared visibility within files or Go packages, honoring literal Python export lists and leaving computed lists open. Keep this estimate opt-in because it cannot show actual use.

@@ -5,8 +5,10 @@ mod average;
 mod cut;
 mod cycles;
 mod fan_out;
+mod folders;
 mod forbidden;
 mod open_ways;
+mod potential;
 mod reach;
 mod side;
 mod twins;
@@ -36,6 +38,8 @@ const ROWS: &[RowAnswer] = &[
     (&[fan_out::ROW], fan_out::answer),
     (&[average::ROW], average::answer),
     (&[cut::ROW], cut::answer),
+    (&[potential::ROW], potential::answer),
+    (&[folders::ROW], folders::answer),
 ];
 
 impl Unit for GraphRows {

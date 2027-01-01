@@ -1,0 +1,182 @@
+# One internal import per folder. One added crossing and one removed crossing
+# end at exactly the same share, but only the first change makes it worse.
+
+[rust.fault]
+found = ["Q = 0", "TurboMQ = 1", "src/a inside share = 2 of 4 (50 %)", "src/b inside share = 2 of 4 (50 %)"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\n"
+"src/a/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/a/one.rs" = "use crate::a::two::Atwo;\npub struct Aone;\n"
+"src/a/two.rs" = "pub struct Atwo;\n"
+"src/b/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/b/one.rs" = "use crate::b::two::Btwo;\npub struct Bone;\n"
+"src/b/two.rs" = "pub struct Btwo;\n"
+[rust.fault.files]
+"src/a/one.rs" = "use crate::a::two::Atwo;\nuse crate::b::one::Bone;\nuse crate::b::two::Btwo;\npub struct Aone;\n"
+
+[rust.lookalike]
+found = ["Q = 0.5", "TurboMQ = 2", "src/a inside share = 2 of 2 (100 %)", "src/b inside share = 2 of 2 (100 %)"]
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\n"
+"src/a/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/a/one.rs" = "use crate::a::two::Atwo;\nuse crate::b::one::Bone;\nuse crate::b::two::Btwo;\npub struct Aone;\n"
+"src/a/two.rs" = "pub struct Atwo;\n"
+"src/b/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/b/one.rs" = "use crate::b::two::Btwo;\npub struct Bone;\n"
+"src/b/two.rs" = "pub struct Btwo;\n"
+[rust.lookalike.files]
+"src/a/one.rs" = "use crate::a::two::Atwo;\npub struct Aone;\n"
+
+[rust.beyond]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "src/a inside share = 2 of 3 (66.67 %)", "src/b inside share = 2 of 3 (66.67 %)"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\n"
+"src/a/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/a/one.rs" = "use crate::a::two::Atwo;\npub struct Aone;\n"
+"src/a/two.rs" = "pub struct Atwo;\n"
+"src/b/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/b/one.rs" = "use crate::b::two::Btwo;\npub struct Bone;\n"
+"src/b/two.rs" = "pub struct Btwo;\n"
+[rust.beyond.files]
+"src/a/one.rs" = "use crate::a::two::Atwo;\nuse crate::b::one::Bone;\npub struct Aone;\n"
+
+[rust.within]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "src/a inside share = 2 of 3 (66.67 %)", "src/b inside share = 2 of 3 (66.67 %)"]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname = \"demo\"\n"
+"src/lib.rs" = "mod a;\nmod b;\n"
+"src/a/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/a/one.rs" = "use crate::a::two::Atwo;\nuse crate::b::one::Bone;\nuse crate::b::two::Btwo;\npub struct Aone;\n"
+"src/a/two.rs" = "pub struct Atwo;\n"
+"src/b/mod.rs" = "pub mod one;\npub mod two;\n"
+"src/b/one.rs" = "use crate::b::two::Btwo;\npub struct Bone;\n"
+"src/b/two.rs" = "pub struct Btwo;\n"
+[rust.within.files]
+"src/a/one.rs" = "use crate::a::two::Atwo;\nuse crate::b::one::Bone;\npub struct Aone;\n"
+
+[go.fault]
+found = ["Q = 0", "TurboMQ = 1", "a inside share = 2 of 4 (50 %)", "b inside share = 2 of 4 (50 %)"]
+[go.fault.both]
+"go.mod" = "module example.com/demo\n"
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\n"
+"a/two/file.go" = "package two\n"
+"b/one/file.go" = "package one\nimport _ \"example.com/demo/b/two\"\n"
+"b/two/file.go" = "package two\n"
+[go.fault.files]
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\nimport _ \"example.com/demo/b/one\"\nimport _ \"example.com/demo/b/two\"\n"
+
+[go.lookalike]
+found = ["Q = 0.5", "TurboMQ = 2", "a inside share = 2 of 2 (100 %)", "b inside share = 2 of 2 (100 %)"]
+[go.lookalike.both]
+"go.mod" = "module example.com/demo\n"
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\nimport _ \"example.com/demo/b/one\"\nimport _ \"example.com/demo/b/two\"\n"
+"a/two/file.go" = "package two\n"
+"b/one/file.go" = "package one\nimport _ \"example.com/demo/b/two\"\n"
+"b/two/file.go" = "package two\n"
+[go.lookalike.files]
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\n"
+
+[go.beyond]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[go.beyond.both]
+"go.mod" = "module example.com/demo\n"
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\n"
+"a/two/file.go" = "package two\n"
+"b/one/file.go" = "package one\nimport _ \"example.com/demo/b/two\"\n"
+"b/two/file.go" = "package two\n"
+[go.beyond.files]
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\nimport _ \"example.com/demo/b/one\"\n"
+
+[go.within]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[go.within.both]
+"go.mod" = "module example.com/demo\n"
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\nimport _ \"example.com/demo/b/one\"\nimport _ \"example.com/demo/b/two\"\n"
+"a/two/file.go" = "package two\n"
+"b/one/file.go" = "package one\nimport _ \"example.com/demo/b/two\"\n"
+"b/two/file.go" = "package two\n"
+[go.within.files]
+"a/one/file.go" = "package one\nimport _ \"example.com/demo/a/two\"\nimport _ \"example.com/demo/b/one\"\n"
+
+[python.fault]
+found = ["Q = 0", "TurboMQ = 1", "a inside share = 2 of 4 (50 %)", "b inside share = 2 of 4 (50 %)"]
+[python.fault.both]
+"a/one.py" = "import a.two\nx = 1\n"
+"a/two.py" = "x = 1\n"
+"b/one.py" = "import b.two\nx = 1\n"
+"b/two.py" = "x = 1\n"
+[python.fault.files]
+"a/one.py" = "import a.two\nimport b.one\nimport b.two\nx = 1\n"
+
+[python.lookalike]
+found = ["Q = 0.5", "TurboMQ = 2", "a inside share = 2 of 2 (100 %)", "b inside share = 2 of 2 (100 %)"]
+[python.lookalike.both]
+"a/one.py" = "import a.two\nimport b.one\nimport b.two\nx = 1\n"
+"a/two.py" = "x = 1\n"
+"b/one.py" = "import b.two\nx = 1\n"
+"b/two.py" = "x = 1\n"
+[python.lookalike.files]
+"a/one.py" = "import a.two\nx = 1\n"
+
+[python.beyond]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[python.beyond.both]
+"a/one.py" = "import a.two\nx = 1\n"
+"a/two.py" = "x = 1\n"
+"b/one.py" = "import b.two\nx = 1\n"
+"b/two.py" = "x = 1\n"
+[python.beyond.files]
+"a/one.py" = "import a.two\nimport b.one\nx = 1\n"
+
+[python.within]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[python.within.both]
+"a/one.py" = "import a.two\nimport b.one\nimport b.two\nx = 1\n"
+"a/two.py" = "x = 1\n"
+"b/one.py" = "import b.two\nx = 1\n"
+"b/two.py" = "x = 1\n"
+[python.within.files]
+"a/one.py" = "import a.two\nimport b.one\nx = 1\n"
+
+[typescript.fault]
+found = ["Q = 0", "TurboMQ = 1", "a inside share = 2 of 4 (50 %)", "b inside share = 2 of 4 (50 %)"]
+[typescript.fault.both]
+"a/one.ts" = "import './two';\nexport const x = 1;\n"
+"a/two.ts" = "export const x = 1;\n"
+"b/one.ts" = "import './two';\nexport const x = 1;\n"
+"b/two.ts" = "export const x = 1;\n"
+[typescript.fault.files]
+"a/one.ts" = "import './two';\nimport '../b/one';\nimport '../b/two';\nexport const x = 1;\n"
+
+[typescript.lookalike]
+found = ["Q = 0.5", "TurboMQ = 2", "a inside share = 2 of 2 (100 %)", "b inside share = 2 of 2 (100 %)"]
+[typescript.lookalike.both]
+"a/one.ts" = "import './two';\nimport '../b/one';\nimport '../b/two';\nexport const x = 1;\n"
+"a/two.ts" = "export const x = 1;\n"
+"b/one.ts" = "import './two';\nexport const x = 1;\n"
+"b/two.ts" = "export const x = 1;\n"
+[typescript.lookalike.files]
+"a/one.ts" = "import './two';\nexport const x = 1;\n"
+
+[typescript.beyond]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[typescript.beyond.both]
+"a/one.ts" = "import './two';\nexport const x = 1;\n"
+"a/two.ts" = "export const x = 1;\n"
+"b/one.ts" = "import './two';\nexport const x = 1;\n"
+"b/two.ts" = "export const x = 1;\n"
+[typescript.beyond.files]
+"a/one.ts" = "import './two';\nimport '../b/one';\nexport const x = 1;\n"
+
+[typescript.within]
+found = ["Q = 0.1667", "TurboMQ = 1.333", "a inside share = 2 of 3 (66.67 %)", "b inside share = 2 of 3 (66.67 %)"]
+[typescript.within.both]
+"a/one.ts" = "import './two';\nimport '../b/one';\nimport '../b/two';\nexport const x = 1;\n"
+"a/two.ts" = "export const x = 1;\n"
+"b/one.ts" = "import './two';\nexport const x = 1;\n"
+"b/two.ts" = "export const x = 1;\n"
+[typescript.within.files]
+"a/one.ts" = "import './two';\nimport '../b/one';\nexport const x = 1;\n"

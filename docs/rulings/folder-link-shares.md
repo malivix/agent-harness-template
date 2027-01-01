@@ -1,0 +1,1 @@
+**Proposed** — Count both ends of each distinct directed import in the folders containing its modules. Highlight a falling internal share for the affected folder and keep Q and TurboMQ informational because their scales differ.

@@ -54,7 +54,9 @@ const CASES: &[(&str, Rows)] = &[
         "fan-in-fan-out",
         "forbidden-link",
         "largest-cyclic-group",
+        "modularity-turbomq",
         "new-dependency-cycle",
+        "potential-links",
         "reach-acd",
         "reach-of-change"),
     cases!("handlers":

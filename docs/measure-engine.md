@@ -385,6 +385,38 @@ whether removing an import would preserve behavior. The estimate stays
 open if a target is missing or a doubtful reference can affect the cost.
 No cycle means no suggestion.
 
+### Which items can other modules use?
+
+Run `harness verify measures` to see how much code is visible across module
+boundaries. Consider each pair of distinct items in turn. The first can
+refer to the second if they share a module or the second is public. For
+example, two functions in A and one in B give six possible directions.
+Making one of A's functions private leaves five if all others are public.
+
+This estimate uses declared visibility and counts a Go package as one
+module. It omits local items. In Python it uses a literal `__all__` list
+or tuple when present and otherwise follows the underscore convention.
+Computed exports can leave the estimate open. With fewer than two items
+there is no share to report. An increase suggests reviewing the public
+interface. Actual use can be much lower.
+
+### Which folders depend more on outside code?
+
+The same command counts both ends of each distinct directed import.
+For each folder, divide the ends of internal links by all link ends
+in the folder. If two folders each have one internal link, each starts
+at 100%. A new import between them lowers both shares to two thirds.
+A repeat of the same import changes neither share.
+
+The report highlights drops in this share. It groups files by their
+parent folder and Go packages by the parent of the package directory.
+Folders without links have no share. Two project values give context.
+TurboMQ adds the folder shares. Modularity Q takes the fraction of all
+links that stay inside folders and subtracts the sum of squared fractions
+of link ends in each folder. These values depend on the layout chosen
+by the project and stay informational. Both comparisons need resolved
+imports and a merge base.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

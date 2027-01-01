@@ -6,7 +6,7 @@ mod weights;
 
 use std::collections::HashMap;
 
-use super::side::{Counted, Edge, Side};
+use super::side::{Edge, Side};
 use crate::engine::answer::{Amount, BaseValue, Gap, Place, Reason, Rests, Sides, Value};
 use crate::engine::{Project, Work};
 use crate::measures::{Answers, MeasureId, View};
@@ -50,12 +50,8 @@ fn choose(project: &Project, work: &Work) -> Result<Cut, Reason> {
     {
         return Err(Reason::PartUnread);
     }
-    let side = Side::new(project, Counted::Every, work)?;
-    let open = &project.imports(work)?.unresolved;
-    work.draw(1 + open.len() as u64 + side.edges.len() as u64)?;
-    if open.iter().any(|link| side.module(link.from).is_some()) {
-        return Err(Reason::UnclearLink);
-    }
+    let side = Side::resolved(project, work)?;
+    work.draw(side.edges.len() as u64)?;
     let graph = side.graph()?;
     let parts = graph.components(work)?;
     let mut locations = HashMap::new();

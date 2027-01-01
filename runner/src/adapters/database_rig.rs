@@ -1,5 +1,7 @@
 //! Read completed test database reports. The runner never opens the database.
 mod constraints;
+mod queries;
+pub(crate) use queries::Preparation;
 
 use super::records::{self, Layout};
 use super::tool_reports::text_of;
@@ -27,7 +29,10 @@ impl Adapter for Database {
             request,
             Layout::Inventory,
             read,
-            |_| "run.constraints.json",
+            |row| match row {
+                "queries-off-schema" => "run.prepared.json",
+                _ => "run.constraints.json",
+            },
         ))
     }
 }
@@ -45,6 +50,7 @@ fn read(
     }
     match row {
         "constraint-coverage" => constraints::read(&text, item, tree, bases),
+        "queries-off-schema" => queries::read(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
 }

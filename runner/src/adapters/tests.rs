@@ -180,6 +180,16 @@ fn recorded_go_test_results_have_their_own_input() {
 }
 
 #[test]
+fn prepared_queries_do_not_share_the_constraint_inventory() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "queries-off-schema";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.prepared.json"));
+    assert!(!super::can_read(row, "run.queries.json"));
+    assert!(!super::can_read(row, "run.constraints.json"));
+}
+
+#[test]
 fn new_database_constraints_use_their_own_inventory() {
     let catalog = crate::measures::Catalog::load().unwrap();
     let row = "constraint-coverage";

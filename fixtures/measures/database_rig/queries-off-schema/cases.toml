@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.sql:2 read_orders = 1"]
+[any.fault.files]
+'run.prepared.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_orders","path":"orders.sql","line":2,"result":"invalid"}]},"bases":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_orders","path":"orders.sql","line":2,"result":"fits"}]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.prepared.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_orders","path":"orders.sql","line":2,"result":"fits"}]},"bases":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_orders","path":"orders.sql","line":2,"result":"fits"}]}]}'''
+
+[any.beyond]
+found = ["orders.sql:2 read_amount = 1"]
+[any.beyond.files]
+'run.prepared.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_amount","path":"orders.sql","line":2,"result":"wrong_type"}]},"bases":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_amount","path":"orders.sql","line":2,"result":"fits"}]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.prepared.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_amount","path":"orders.sql","line":2,"result":"fits"}]},"bases":[{"revision":"0000000000000000000000000000000000000000","migrated":true,"complete":true,"count":1,"queries":[{"name":"read_amount","path":"orders.sql","line":2,"result":"fits"}]}]}'''

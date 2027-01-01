@@ -97,6 +97,8 @@ pub enum Reason {
     IncompleteLoop,
     /// A valid control or the cause of the rejection could not be established.
     InconclusiveConstraint,
+    /// A literal query could not be checked against a migrated database.
+    QueryNotChecked,
     /// All planned edits were equivalent.
     EquivalentEdits,
     /// There was no usable edit and at least one failed to compile.
@@ -190,6 +192,7 @@ impl Reason {
             Self::InvalidEdit => "no usable edit remained after a build failure",
             Self::IncompleteLoop => "the loop did not finish within the checked bound",
             Self::InconclusiveConstraint => "the examples did not isolate the constraint",
+            Self::QueryNotChecked => "the query could not be checked against the migrated database",
         }
     }
 }

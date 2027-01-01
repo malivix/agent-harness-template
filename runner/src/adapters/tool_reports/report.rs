@@ -57,6 +57,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
     }
     let wanted: &[Form] = match row {
         "constraint-coverage" => return path.ends_with(".constraints.json"),
+        "queries-off-schema" => return path.ends_with(".prepared.json"),
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),
         "numeric-error" => return path.ends_with(".numeric.json"),

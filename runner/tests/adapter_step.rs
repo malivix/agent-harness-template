@@ -197,6 +197,7 @@ tool = "harness"
         end_of_record\n";
 
     mod constraints;
+    mod queries;
 
     #[test]
     fn what_a_coverage_report_says_reaches_the_page_for_people() {

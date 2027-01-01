@@ -49,6 +49,16 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     if rows.iter().any(|(row, _)| row.id == architecture::ROW) && all.len() + 9 < MOST {
         all.extend(structure(rows));
     }
+    if all.len() + 20 < MOST {
+        let summaries: Vec<_> = rows
+            .iter()
+            .filter_map(|(row, judged)| database_summary(row, judged))
+            .collect();
+        if !summaries.is_empty() {
+            all.extend(heading("Database checks"));
+            all.extend(summaries);
+        }
+    }
     for (row, judged) in rows {
         if row.id.0 == "bounded-proof" {
             if judged.test_runs.is_empty() {
@@ -76,6 +86,36 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
     all
+}
+
+fn database_summary(row: &Row, judged: &Judged) -> Option<String> {
+    match row.id.0 {
+        "queries-off-schema" => {
+            let counts = judged.test_runs.get("queries")?;
+            let total = *counts.get("total")?;
+            if total == 0 {
+                return Some("- No queries in the test inventory.".into());
+            }
+            let checked = counts.get("readable")?;
+            let broken = counts.get("broken")?;
+            Some(format!(
+                "- Checked {checked} of {total} queries, {broken} broken."
+            ))
+        }
+        "constraint-coverage" => {
+            let counts = judged.test_runs.get("constraints")?;
+            let total = *counts.get("new")?;
+            if total == 0 {
+                return Some("- No new constraints.".into());
+            }
+            let covered = counts.get("covered")?;
+            let open = counts.get("unresolved")?;
+            Some(format!(
+                "- {covered} of {total} new constraints rejected the right example, {open} unresolved."
+            ))
+        }
+        _ => None,
+    }
 }
 
 fn structure(results: &Rows<'_>) -> Vec<String> {

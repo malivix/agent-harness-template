@@ -55,9 +55,9 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if row.id.0 == "constraint-coverage"
+                    if matches!(row.id.0, "constraint-coverage" | "queries-off-schema")
                         && let Ok(bases) = &self.parts.reading.sources.change.bases
-                        && bases.len() > 1
+                        && !bases.is_empty()
                     {
                         own.comparison_coverage(row, Ok(bases.len()))
                     } else if row.unit.0 == "named_tests"

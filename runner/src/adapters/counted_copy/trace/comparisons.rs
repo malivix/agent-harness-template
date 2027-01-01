@@ -1,5 +1,6 @@
 //! An integer suite names one actual argument per completed test.
 //! Check the relation against the observed branch without replaying code.
+pub(super) mod ledger;
 mod suite;
 #[cfg(test)]
 mod tests;
@@ -66,14 +67,35 @@ fn single(function: &KeptFunction) -> Result<Test<'_>, Reason> {
     {
         return Err(Reason::UnknownForm);
     }
+    relation(
+        function,
+        2,
+        [
+            literal(function, nodes[5].token + 1)?,
+            literal(function, nodes[6].token + 1)?,
+        ],
+    )
+}
+
+fn literal(function: &KeptFunction, first: u32) -> Result<i32, Reason> {
+    let word = |i: u32| function.tokens.text(i, &function.text);
+    let size = if word(first) == b"-" { 2 } else { 1 };
+    if !matches!(word(first + size), b"" | b"\n" | b"}" | b";" | b"\r\n") {
+        return Err(Reason::UnknownForm);
+    }
+    integer(&(first..first + size).map(word).collect::<Vec<_>>())
+}
+
+fn relation(function: &KeptFunction, offset: usize, returns: [i32; 2]) -> Result<Test<'_>, Reason> {
+    let nodes = &function.nodes;
     let tokens = &function.tokens;
     let [param] = *function.parameters else {
         return Err(Reason::UnknownForm);
     };
     let word = |i: u32| tokens.text(i, &function.text);
-    let at = nodes[2].token;
+    let at = nodes[offset].token;
     let mut start = at + 1;
-    let mut end = nodes[4].token;
+    let mut end = nodes[offset + 2].token;
     if word(start) == b"(" && end > start && tokens.mate[start as usize] == end - 1 {
         start += 1;
         end -= 1;
@@ -93,20 +115,12 @@ fn single(function: &KeptFunction) -> Result<Test<'_>, Reason> {
     };
     let line = function.first_line - 1 + tokens.line_of(tokens.start[op as usize]);
     let value = integer(&range.map(word).collect::<Vec<_>>())?;
-    let result = |i: usize| {
-        let first = nodes[i].token + 1;
-        let size = if word(first) == b"-" { 2 } else { 1 };
-        if !matches!(word(first + size), b"" | b"\n" | b"}" | b";" | b"\r\n") {
-            return Err(Reason::UnknownForm);
-        }
-        integer(&(first..first + size).map(word).collect::<Vec<_>>())
-    };
     Ok(Test {
         line,
         op: word(op),
         value,
         reversed,
-        returns: [result(5)?, result(6)?],
+        returns,
     })
 }
 
@@ -173,18 +187,8 @@ pub(super) fn read(
     let mut missing = test.cells();
     let mut outcomes = 0u8;
     let mut nearest = None;
-    for (i, ([x, expected], actual)) in cases.into_iter().zip(&report.original.tests).enumerate() {
-        if actual.id != format!("case-{i}")
-            || actual.calls != 1
-            || actual.observed != crate::sha256::hex(expected.to_string().as_bytes())
-        {
-            return Err(Reason::ToolFailed);
-        }
-        let call = report
-            .calls
-            .iter()
-            .position(|c| c.test == actual.id)
-            .ok_or(Reason::ReportCut)?;
+    for (i, [x, expected]) in cases.into_iter().enumerate() {
+        let call = position(report, i, expected)?;
         let taken = test.takes(x)?;
         let path = if taken { [0, 1, 3] } else { [0, 2, 4] };
         if walks[call] != path || test.returns[usize::from(!taken)] != expected {
@@ -219,4 +223,19 @@ pub(super) fn read(
             _ => Err(Reason::NotReported),
         },
     }])
+}
+
+fn position(report: &Report, i: usize, expected: i32) -> Result<usize, Reason> {
+    let actual = report.original.tests.get(i).ok_or(Reason::ReportCut)?;
+    if actual.id != format!("case-{i}")
+        || actual.calls != 1
+        || actual.observed != crate::sha256::hex(expected.to_string().as_bytes())
+    {
+        return Err(Reason::ToolFailed);
+    }
+    report
+        .calls
+        .iter()
+        .position(|c| c.test == actual.id)
+        .ok_or(Reason::ReportCut)
 }

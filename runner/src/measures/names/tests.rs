@@ -119,6 +119,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "cell-table",
         "branch-distance",
         "input-partition-coverage",
+        "open-path-ledger",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

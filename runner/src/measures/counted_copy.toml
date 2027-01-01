@@ -26,11 +26,11 @@ looks_at = "head"
 scope = "evidence"
 level = "weak"
 limit = { kind = "new" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "evidence", "change", "base"]
-trust = "approximate: exact path numbers on our graph; impossible paths stay open without a solver; checked is not known. Finding 76: a list of outcomes named the missing case in 3 of 47"
-computes = "Engine part: P(f) in O(N+E) and conditions per number; adapter part: instrumented copy of the changed functions, set of executed numbers from passing tests; open = P - taken - shown impossible by intervals; above 64 uncounted."
+trust = "one signed integer argument and up to six direct literal comparisons in the example recorder; a recorded route can still lack a useful assertion"
+computes = "List missing outcomes in decision order. Exclude impossible signed integer combinations by checking constant intervals. Leave more than 64 routes uncounted."
 threshold = "changed function: Open not above the merge base, new function: 0 or a reason; uncounted is shown, not passed"
 unknown_when = "copy does not build; report absent or cut"
 fault = "A changed function with 6 paths of which the tests take 5: prints the chain of conditions of the sixth."

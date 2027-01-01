@@ -522,3 +522,30 @@ missing declaration leaves this result unknown. The reader runs no
 predicates. The range declarations are part of the test file checked
 against the recording. This is a weak signal for the declared choices
 alone. It issues no trend warning.
+
+## Untested routes
+
+`open-path-ledger` shows which combinations of decisions a test missed.
+Read the letters from the first decision to the last. For example, with
+`x < 3` followed by `7 < x`, an input of zero follows `TF`. The two
+untested routes are `FF` and `FT`. No signed integer can take `TT`, so
+the report excludes it. The check considers the lowest input, every
+literal and its next representable integer. Each comparison stays
+constant between these points.
+
+Use one comparison with two literal returns, or up to six successive
+comparisons that set a single local result. They must all compare the
+same unchanged signed integer input with literal integers. The check
+leaves loops, compound expressions and more than 64 routes open.
+Recording a route does not establish that the test made a useful check.
+
+For a new file the check asks about every missing route. For an edit to
+an existing function, save a recording of the same function and test
+file from the merge base. During the same verification run, have the
+trusted step write or restore it beside `run.counted.json` as
+`run.counted.base.json`. A previously untouched file does not count.
+List only the current report in the step.
+Use the same recorder and target. The reader checks the older source
+and test file against that revision. It marks an increase in the number
+of untested routes. Missing history, different paths, multiple merge
+bases or an incompatible recording leave the comparison unknown.

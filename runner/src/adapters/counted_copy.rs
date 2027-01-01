@@ -48,17 +48,25 @@ impl Adapter for CountedCopy {
                 let record = loaded
                     .entry(item)
                     .or_insert_with(|| load(path, root, revision));
-                match facts(record, row, item) {
-                    Ok(fact) => {
-                        result
-                            .done
-                            .entry(row.clone())
-                            .or_default()
-                            .push(item.clone());
-                        result.facts.extend(fact);
+                let mut fact = match facts(record, row, item) {
+                    Ok(values) => values,
+                    Err(reason) => {
+                        result.left_out.push(LeftOut::new(row, item, reason));
+                        continue;
                     }
-                    Err(reason) => result.left_out.push(LeftOut::new(row, item, reason)),
+                };
+                if row == "open-path-ledger"
+                    && let Ok(head) = record
+                    && let [one] = fact.as_mut_slice()
+                {
+                    one.base = prior(head, path, root, &request.bases).map(f64::from);
                 }
+                result
+                    .done
+                    .entry(row.clone())
+                    .or_default()
+                    .push(item.clone());
+                result.facts.extend(fact);
             }
         }
         for probe in &request.probes {
@@ -114,6 +122,10 @@ fn facts(
     let record = record.as_ref().map_err(|why| *why)?;
     let fact = |count, unit: Option<&str>, text| record.fact((row, item), count, unit, text);
     match row {
+        "open-path-ledger" => {
+            let ledger = record.ledger.as_ref().map_err(|why| *why)?;
+            Ok(vec![fact(ledger.count, None, Some(ledger.note.clone()))])
+        }
         "input-partition-coverage" => {
             let [obs] = record.comparisons.as_deref().map_err(|why| *why)? else {
                 return Err(Reason::UnknownForm);
@@ -223,4 +235,12 @@ impl trace::Segments {
         }
         note
     }
+}
+
+fn prior(head: &Record, path: &Path, root: &Path, bases: &[String]) -> Option<u32> {
+    let [base] = bases else {
+        return None;
+    };
+    let text = text_of(&super::tool_reports::base_of(path)).ok()?;
+    head.previous(&text, root, base).ok()
 }

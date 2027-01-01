@@ -79,6 +79,7 @@ class RecordPaths(unittest.TestCase):
         self.assertEqual([[edge for _, edge in call["steps"]] for call in data["calls"]],
                          [[0, 1, 3, 4, 6, 7], [0, 2, 4, 6, 7], [0, 1, 3, 5, 7]])
         self.assertEqual(data["count"], 16)
+        self.assertEqual(data["comparison_suite"], "integer-series-v1")
 
     def test_a_missing_marker_does_not_count_as_false(self):
         from record_paths import exits

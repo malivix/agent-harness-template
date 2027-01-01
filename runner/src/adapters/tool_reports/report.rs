@@ -65,7 +65,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         | "boundary-coverage"
         | "cell-table"
         | "branch-distance"
-        | "input-partition-coverage" => {
+        | "input-partition-coverage"
+        | "open-path-ledger" => {
             return path.ends_with(".counted.json");
         }
         "type-coverage"

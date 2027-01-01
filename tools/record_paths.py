@@ -260,6 +260,8 @@ def record(root, path, suite, revision):
                   **runs, complete=True, count=sum(len(c["steps"]) for c in calls), calls=calls)
     if not points:
         report["comparison_suite"] = "integer-pairs-v1"
+    elif not trips:
+        report["comparison_suite"] = "integer-series-v1"
     return report
 
 

@@ -9,8 +9,12 @@ use std::path::Path;
 #[derive(Debug)]
 pub(super) struct Record {
     pub(super) path: String,
+    suite: String,
+    build: String,
+    target: String,
     pub(super) function: String,
     pub(super) line: u32,
+    pub(super) ledger: Result<comparisons::ledger::Ledger, Reason>,
     pub(super) comparisons: Result<Vec<comparisons::Observation>, Reason>,
     pub(super) loops: Result<Vec<super::loops::Trips>, Reason>,
     pub(super) data: Result<[(u32, u32); 3], Reason>,
@@ -161,6 +165,40 @@ impl Report {
 }
 
 impl Record {
+    pub(super) fn previous(&self, text: &str, root: &Path, revision: &str) -> Result<u32, Reason> {
+        if !crate::git::is_object_id(revision) || text.len() > 8 << 20 {
+            return Err(Reason::OtherTree);
+        }
+        let data: Report = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
+        let walks = data.check(revision)?;
+        let inputs = &data.original.input;
+        if data.function != self.function
+            || data.path != self.path
+            || data.suite != self.suite
+            || inputs.build != self.build
+            || inputs.target != self.target
+        {
+            return Err(Reason::OtherTree);
+        }
+        // Only ask Git for the same two local paths already validated at the head.
+        let previous = |path: &str, hash: &str| {
+            let bytes = crate::git::show(root, revision, path)
+                .map_err(|_error| Reason::Unreadable)?
+                .ok_or(Reason::NoBaseReport)?
+                .into_bytes();
+            if bytes.len() > crate::engine::Limits::FILE_BYTES {
+                return Err(Reason::TooLarge);
+            }
+            if crate::sha256::hex(&bytes) != hash {
+                return Err(Reason::OtherTree);
+            }
+            Ok(bytes)
+        };
+        let code = previous(&self.path, &inputs.source)?;
+        let suite = previous(&self.suite, &inputs.suite)?;
+        Ok(source::observe(data, code, &walks, &suite)?.ledger?.count)
+    }
+
     pub(super) fn read(text: &str, root: &Path, revision: &str) -> Result<Self, Reason> {
         let data: Report = serde_json::from_str(text).map_err(|e| {
             if e.is_eof() {

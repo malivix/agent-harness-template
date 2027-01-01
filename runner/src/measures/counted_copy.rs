@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const LEDGER: MeasureId = MeasureId("open-path-ledger");
 const INPUTS: MeasureId = MeasureId("input-partition-coverage");
 const CELLS: MeasureId = MeasureId("cell-table");
 const DISTANCE: MeasureId = MeasureId("branch-distance");
@@ -29,12 +30,22 @@ impl Unit for CountedCopy {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY | CELLS | DISTANCE | INPUTS
+            PATHS
+                | BASIS
+                | PRIME
+                | LINEAR
+                | DATA
+                | LOOPS
+                | BOUNDARY
+                | CELLS
+                | DISTANCE
+                | INPUTS
+                | LEDGER
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for row in [
-            PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS,
+            PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE, INPUTS, LEDGER,
         ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
@@ -48,7 +59,7 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
-    if matches!(row, PATHS | LOOPS | BOUNDARY | CELLS | DISTANCE)
+    if matches!(row, PATHS | LEDGER | LOOPS | BOUNDARY | CELLS | DISTANCE)
         && evidence.left_out_of(row.0).next().is_some()
     {
         return Ok(());
@@ -97,6 +108,13 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             }
             if matches!(row, BOUNDARY | CELLS | DISTANCE) {
                 distances.extend(group.comparisons(row, change, &place, out)?);
+            } else if row == LEDGER {
+                let prior = if change.status == crate::engine::facts::ChangeStatus::Added {
+                    view.bases().map_or(0, <[crate::engine::Project]>::len)
+                } else {
+                    0
+                };
+                group.ledger(place, prior, out)?;
             } else if row == LOOPS {
                 group.loops(change, &place, function.counts.loops, out)?;
             } else {
@@ -159,6 +177,28 @@ impl Group<'_> {
             return Err(Reason::Undefined);
         }
         Ok(Sides::head(Value::exact(amount)))
+    }
+    fn ledger(&self, place: Place, prior: usize, out: &mut Answers<'_>) -> Result<(), Reason> {
+        let missing = self.count("")?;
+        if missing != 0 {
+            let text = self.values[""].text.clone().ok_or(Reason::UnknownForm)?;
+            let mut finding = Finding::new(place, text);
+            finding.sides = Sides::head(Value::count(missing));
+            finding.at_base = if prior == 0 {
+                self.values[""]
+                    .base
+                    .and_then(tool_reports::whole_number)
+                    .map(|before| crate::engine::answer::BaseMatch::from(missing <= before))
+                    .into_iter()
+                    .collect()
+            } else if prior == 1 {
+                vec![crate::engine::answer::BaseMatch::NotThere]
+            } else {
+                Vec::new()
+            };
+            out.finding(LEDGER, finding);
+        }
+        Ok(())
     }
     fn loops(
         &self,
@@ -273,5 +313,33 @@ impl Group<'_> {
             _ => return Err(Reason::UnknownForm),
         }
         Ok(())
+    }
+}
+
+#[test]
+fn a_matching_prior_count_distinguishes_an_increase_from_a_repeat() {
+    use crate::engine::Work;
+    use crate::engine::answer::BaseMatch;
+    use crate::engine::facts::FactSet;
+    use crate::measures::Catalog;
+    let catalog = Catalog::load().unwrap();
+    for (before, added, expected) in [
+        (Some(1), 0, vec![BaseMatch::NotThere]),
+        (Some(2), 0, vec![BaseMatch::There]),
+        (Some(3), 0, vec![BaseMatch::There]),
+        (None, 0, vec![]),
+        (None, 1, vec![BaseMatch::NotThere]),
+        (None, 2, vec![]),
+    ] {
+        let fact=serde_json::from_value(serde_json::json!({"row":"open-path-ledger","value":2,"base":before,"text":"two missing routes","item":"case"})).unwrap();
+        let group = Group {
+            item: "case",
+            values: [("", &fact)].into(),
+        };
+        let mut answers = Answers::new(&[catalog.find(LEDGER.0).unwrap()]);
+        answers.looked(LEDGER, 1);
+        group.ledger(Place::project(), added, &mut answers).unwrap();
+        let reports = answers.finish(Ok(()), &Work::new(100, None, FactSet::ALL));
+        assert_eq!(reports[0].answers.findings[0].at_base, expected);
     }
 }

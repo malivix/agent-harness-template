@@ -773,3 +773,120 @@ fn use_only_disjoint_declared_integer_blocks_for_a_recorded_input() {
         1
     );
 }
+
+#[test]
+fn the_ledger_separates_missing_routes_from_impossible_ones() {
+    let dir = Fixture::new("integer_series");
+    let suite = "[[0,5]]";
+    let code = "def classify(x):\n    y = -1\n    if x < 3:\n        y = 5\n    if 7 < x:\n        y = 6\n    return y\n";
+    dir.write("src/data.py", code);
+    dir.write("tests/data.json", suite);
+    let mut data = sample();
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("integer-series-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 3], [3, 5], [4, 7]]);
+    data["count"] = json!(5);
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+        data[side]["tests"][0]["observed"] = json!(hex(b"5"));
+    }
+    let report = |input: &Value| {
+        let record = Record::read(&input.to_string(), dir.root(), REV);
+        super::facts(&record, "open-path-ledger", "report")
+    };
+    let hit = report(&data).unwrap();
+    assert_eq!(
+        hit[0].text.as_deref(),
+        Some("Untested routes in decision order are FF, FT. Impossible routes excluded: 1.")
+    );
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 2], [2, 4], [3, 6], [4, 7]]);
+    assert_eq!(report(&data).unwrap_err(), Reason::ToolFailed);
+}
+
+#[test]
+fn the_previous_route_count_needs_the_actual_base_and_matching_target() {
+    let dir = Fixture::new("past_ledger");
+    dir.git_init();
+    dir.write("src/data.py", SOURCE);
+    let suite = "[[2,2]]";
+    dir.write("tests/data.json", suite);
+    let revision = dir.commit("test: prepare the old comparison");
+    let mut data = sample();
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("integer-pairs-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+    }
+    let head = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+    let path = dir.root().join("run.counted.json");
+    let base = |old: &Value| {
+        dir.write("run.counted.base.json", &old.to_string());
+        super::prior(&head, &path, dir.root(), std::slice::from_ref(&revision))
+    };
+    assert_eq!(base(&data), None);
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["revision"] = json!(revision);
+    }
+    dir.write("tests/data.json", "[]");
+    assert_eq!(base(&data), Some(1));
+    for field in ["target", "source", "suite", "build"] {
+        let mut bad = data.clone();
+        for side in ["original", "copy", "recorded"] {
+            bad[side]["input"][field] = json!("0".repeat(64));
+        }
+        assert_eq!(base(&bad), None, "{field}");
+    }
+}
+
+#[test]
+fn series_accept_the_declared_types_and_optional_semicolons_of_the_recorder() {
+    let dir = Fixture::new("series_types");
+    let suite = "[[2,5]]";
+    dir.write("tests/data.json", suite);
+    let mut data = sample();
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("integer-series-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 3], [3, 4]]);
+    data["count"] = json!(4);
+    let mut missed = vec![];
+    for (lang, code) in [
+        (
+            "rs",
+            "fn classify(x:i32) -> i32 {\n    let mut y: i32 = 0;\n    if x > 0 { y = 5; }\n    return y;\n}\n",
+        ),
+        (
+            "go",
+            "package main\nfunc classify(x int) int {\n    var y int = 0\n    if x > 0 { y = 5 }\n    return y\n}\n",
+        ),
+        (
+            "ts",
+            "function classify(x:number):number {\n    let y: number = 0\n    if (x > 0) { y = 5; }\n    return y;\n}\n",
+        ),
+        (
+            "ts",
+            "function classify(x:number):number {\n    let y = 0\n    if (x > 0) { y = 5; }\n    return y;\n}\n",
+        ),
+    ] {
+        let path = format!("src/data.{lang}");
+        dir.write(&path, code);
+        data["path"] = json!(path);
+        data["line"] = json!(if lang == "go" { 2 } else { 1 });
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+            data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+            data[side]["tests"][0]["id"] = json!("case-0");
+            data[side]["tests"][0]["observed"] = json!(hex(b"5"));
+        }
+        let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+        if record.ledger.map(|entry| entry.count) != Ok(1) {
+            missed.push(lang);
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}

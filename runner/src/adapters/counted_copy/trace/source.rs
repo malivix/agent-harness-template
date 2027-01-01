@@ -147,14 +147,19 @@ pub(super) fn observe(
     let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
     let data = super::super::data::coverage(function, graph, walks, &work.part(allowance));
     let loops = super::super::loops::coverage(function, graph, walks, &work.part(allowance));
+    let ledger = super::comparisons::ledger::read(&report, function, suite, walks);
     let comparisons = super::comparisons::read(&report, function, suite, walks);
     Ok(Record {
+        ledger,
         comparisons,
         loops,
         data,
         linear,
         prime,
         path: report.path,
+        suite: report.suite,
+        build: report.original.input.build,
+        target: report.original.input.target,
         function: report.function,
         line: report.line,
         paths,

@@ -167,7 +167,7 @@ const CASES: &[(&str, Rows)] = &[
         "type-and-lint-findings",
         "type-coverage",
         "useless-operations"),
-    cases!("types": "lcom-henderson-sellers", "lcom1", "rfc", "tcc-lcc"),
+    cases!("types": "cbo", "lcom-henderson-sellers", "lcom1", "mpc-dac", "relational-cohesion", "rfc", "tcc-lcc"),
     cases!("words":
         "name-contradicts-code",
         "spelling",

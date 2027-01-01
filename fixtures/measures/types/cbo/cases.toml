@@ -1,0 +1,238 @@
+# Five distinct neighbors versus five repeats. Only new neighbors increase the count.
+
+[rust.fault]
+found = ["src/lib.rs:1 T0 = 5", "src/lib.rs:2 T1 = 1", "src/lib.rs:3 T2 = 1", "src/lib.rs:4 T3 = 1", "src/lib.rs:5 T4 = 1", "src/lib.rs:6 T5 = 1", "src/lib.rs:7 T6 = 0", "src/lib.rs:8 T7 = 0", "src/lib.rs:9 T8 = 0", "src/lib.rs:10 T9 = 0", "src/lib.rs:11 T10 = 0", "src/lib.rs:12 T11 = 0", "src/lib.rs:13 T12 = 0", "src/lib.rs:14 T13 = 0", "src/lib.rs:15 T14 = 0", "src/lib.rs:16 T15 = 0", "src/lib.rs:17 T16 = 0", "src/lib.rs:18 T17 = 0", "src/lib.rs:19 T18 = 0", "src/lib.rs:20 T19 = 0", "src/lib.rs:21 T20 = 0", "src/lib.rs:22 T21 = 0", "src/lib.rs:23 T22 = 0", "src/lib.rs:24 T23 = 0", "src/lib.rs:25 T24 = 0", "src/lib.rs:26 T25 = 0", "src/lib.rs:27 T26 = 0", "src/lib.rs:28 T27 = 0", "src/lib.rs:29 T28 = 0", "src/lib.rs:30 T29 = 0"]
+[rust.fault.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2, x2: T3, x3: T4, x4: T5 }
+pub struct T@1..29@ {  }
+'''
+[rust.fault.base]
+"src/lib.rs" = '''
+pub struct T0 {  }
+pub struct T@1..29@ {  }
+'''
+
+[rust.lookalike]
+found = ["src/lib.rs:1 T0 = 1", "src/lib.rs:2 T1 = 1", "src/lib.rs:3 T2 = 0", "src/lib.rs:4 T3 = 0", "src/lib.rs:5 T4 = 0", "src/lib.rs:6 T5 = 0", "src/lib.rs:7 T6 = 0", "src/lib.rs:8 T7 = 0", "src/lib.rs:9 T8 = 0", "src/lib.rs:10 T9 = 0", "src/lib.rs:11 T10 = 0", "src/lib.rs:12 T11 = 0", "src/lib.rs:13 T12 = 0", "src/lib.rs:14 T13 = 0", "src/lib.rs:15 T14 = 0", "src/lib.rs:16 T15 = 0", "src/lib.rs:17 T16 = 0", "src/lib.rs:18 T17 = 0", "src/lib.rs:19 T18 = 0", "src/lib.rs:20 T19 = 0", "src/lib.rs:21 T20 = 0", "src/lib.rs:22 T21 = 0", "src/lib.rs:23 T22 = 0", "src/lib.rs:24 T23 = 0", "src/lib.rs:25 T24 = 0", "src/lib.rs:26 T25 = 0", "src/lib.rs:27 T26 = 0", "src/lib.rs:28 T27 = 0", "src/lib.rs:29 T28 = 0", "src/lib.rs:30 T29 = 0"]
+[rust.lookalike.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T1, x2: T1, x3: T1, x4: T1, x5: T1 }
+pub struct T@1..29@ {  }
+'''
+[rust.lookalike.base]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1 }
+pub struct T@1..29@ {  }
+'''
+
+[rust.beyond]
+found = ["src/lib.rs:1 T0 = 2", "src/lib.rs:2 T1 = 1", "src/lib.rs:3 T2 = 1", "src/lib.rs:4 T3 = 0", "src/lib.rs:5 T4 = 0", "src/lib.rs:6 T5 = 0", "src/lib.rs:7 T6 = 0", "src/lib.rs:8 T7 = 0", "src/lib.rs:9 T8 = 0", "src/lib.rs:10 T9 = 0", "src/lib.rs:11 T10 = 0", "src/lib.rs:12 T11 = 0", "src/lib.rs:13 T12 = 0", "src/lib.rs:14 T13 = 0", "src/lib.rs:15 T14 = 0", "src/lib.rs:16 T15 = 0", "src/lib.rs:17 T16 = 0", "src/lib.rs:18 T17 = 0", "src/lib.rs:19 T18 = 0", "src/lib.rs:20 T19 = 0", "src/lib.rs:21 T20 = 0", "src/lib.rs:22 T21 = 0", "src/lib.rs:23 T22 = 0", "src/lib.rs:24 T23 = 0", "src/lib.rs:25 T24 = 0", "src/lib.rs:26 T25 = 0", "src/lib.rs:27 T26 = 0", "src/lib.rs:28 T27 = 0", "src/lib.rs:29 T28 = 0", "src/lib.rs:30 T29 = 0"]
+[rust.beyond.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2 }
+pub struct T@1..29@ {  }
+'''
+[rust.beyond.base]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1 }
+pub struct T@1..29@ {  }
+'''
+
+[rust.within]
+found = ["src/lib.rs:1 T0 = 2", "src/lib.rs:2 T1 = 1", "src/lib.rs:3 T2 = 1", "src/lib.rs:4 T3 = 0", "src/lib.rs:5 T4 = 0", "src/lib.rs:6 T5 = 0", "src/lib.rs:7 T6 = 0", "src/lib.rs:8 T7 = 0", "src/lib.rs:9 T8 = 0", "src/lib.rs:10 T9 = 0", "src/lib.rs:11 T10 = 0", "src/lib.rs:12 T11 = 0", "src/lib.rs:13 T12 = 0", "src/lib.rs:14 T13 = 0", "src/lib.rs:15 T14 = 0", "src/lib.rs:16 T15 = 0", "src/lib.rs:17 T16 = 0", "src/lib.rs:18 T17 = 0", "src/lib.rs:19 T18 = 0", "src/lib.rs:20 T19 = 0", "src/lib.rs:21 T20 = 0", "src/lib.rs:22 T21 = 0", "src/lib.rs:23 T22 = 0", "src/lib.rs:24 T23 = 0", "src/lib.rs:25 T24 = 0", "src/lib.rs:26 T25 = 0", "src/lib.rs:27 T26 = 0", "src/lib.rs:28 T27 = 0", "src/lib.rs:29 T28 = 0", "src/lib.rs:30 T29 = 0"]
+[rust.within.files]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2, x2: T2 }
+pub struct T@1..29@ {  }
+'''
+[rust.within.base]
+"src/lib.rs" = '''
+pub struct T0 { x0: T1, x1: T2 }
+pub struct T@1..29@ {  }
+'''
+
+[python.fault]
+found = ["a.py:1 T0 = 5", "a.py:7 T1 = 1", "a.py:8 T2 = 1", "a.py:9 T3 = 1", "a.py:10 T4 = 1", "a.py:11 T5 = 1", "a.py:12 T6 = 0", "a.py:13 T7 = 0", "a.py:14 T8 = 0", "a.py:15 T9 = 0", "a.py:16 T10 = 0", "a.py:17 T11 = 0", "a.py:18 T12 = 0", "a.py:19 T13 = 0", "a.py:20 T14 = 0", "a.py:21 T15 = 0", "a.py:22 T16 = 0", "a.py:23 T17 = 0", "a.py:24 T18 = 0", "a.py:25 T19 = 0", "a.py:26 T20 = 0", "a.py:27 T21 = 0", "a.py:28 T22 = 0", "a.py:29 T23 = 0", "a.py:30 T24 = 0", "a.py:31 T25 = 0", "a.py:32 T26 = 0", "a.py:33 T27 = 0", "a.py:34 T28 = 0", "a.py:35 T29 = 0"]
+[python.fault.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+    x2: T3
+    x3: T4
+    x4: T5
+class T@1..29@: pass
+'''
+[python.fault.base]
+"a.py" = '''
+class T0:
+    pass
+class T@1..29@: pass
+'''
+
+[python.lookalike]
+found = ["a.py:1 T0 = 1", "a.py:8 T1 = 1", "a.py:9 T2 = 0", "a.py:10 T3 = 0", "a.py:11 T4 = 0", "a.py:12 T5 = 0", "a.py:13 T6 = 0", "a.py:14 T7 = 0", "a.py:15 T8 = 0", "a.py:16 T9 = 0", "a.py:17 T10 = 0", "a.py:18 T11 = 0", "a.py:19 T12 = 0", "a.py:20 T13 = 0", "a.py:21 T14 = 0", "a.py:22 T15 = 0", "a.py:23 T16 = 0", "a.py:24 T17 = 0", "a.py:25 T18 = 0", "a.py:26 T19 = 0", "a.py:27 T20 = 0", "a.py:28 T21 = 0", "a.py:29 T22 = 0", "a.py:30 T23 = 0", "a.py:31 T24 = 0", "a.py:32 T25 = 0", "a.py:33 T26 = 0", "a.py:34 T27 = 0", "a.py:35 T28 = 0", "a.py:36 T29 = 0"]
+[python.lookalike.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T1
+    x2: T1
+    x3: T1
+    x4: T1
+    x5: T1
+class T@1..29@: pass
+'''
+[python.lookalike.base]
+"a.py" = '''
+class T0:
+    x0: T1
+class T@1..29@: pass
+'''
+
+[python.beyond]
+found = ["a.py:1 T0 = 2", "a.py:4 T1 = 1", "a.py:5 T2 = 1", "a.py:6 T3 = 0", "a.py:7 T4 = 0", "a.py:8 T5 = 0", "a.py:9 T6 = 0", "a.py:10 T7 = 0", "a.py:11 T8 = 0", "a.py:12 T9 = 0", "a.py:13 T10 = 0", "a.py:14 T11 = 0", "a.py:15 T12 = 0", "a.py:16 T13 = 0", "a.py:17 T14 = 0", "a.py:18 T15 = 0", "a.py:19 T16 = 0", "a.py:20 T17 = 0", "a.py:21 T18 = 0", "a.py:22 T19 = 0", "a.py:23 T20 = 0", "a.py:24 T21 = 0", "a.py:25 T22 = 0", "a.py:26 T23 = 0", "a.py:27 T24 = 0", "a.py:28 T25 = 0", "a.py:29 T26 = 0", "a.py:30 T27 = 0", "a.py:31 T28 = 0", "a.py:32 T29 = 0"]
+[python.beyond.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+class T@1..29@: pass
+'''
+[python.beyond.base]
+"a.py" = '''
+class T0:
+    x0: T1
+class T@1..29@: pass
+'''
+
+[python.within]
+found = ["a.py:1 T0 = 2", "a.py:5 T1 = 1", "a.py:6 T2 = 1", "a.py:7 T3 = 0", "a.py:8 T4 = 0", "a.py:9 T5 = 0", "a.py:10 T6 = 0", "a.py:11 T7 = 0", "a.py:12 T8 = 0", "a.py:13 T9 = 0", "a.py:14 T10 = 0", "a.py:15 T11 = 0", "a.py:16 T12 = 0", "a.py:17 T13 = 0", "a.py:18 T14 = 0", "a.py:19 T15 = 0", "a.py:20 T16 = 0", "a.py:21 T17 = 0", "a.py:22 T18 = 0", "a.py:23 T19 = 0", "a.py:24 T20 = 0", "a.py:25 T21 = 0", "a.py:26 T22 = 0", "a.py:27 T23 = 0", "a.py:28 T24 = 0", "a.py:29 T25 = 0", "a.py:30 T26 = 0", "a.py:31 T27 = 0", "a.py:32 T28 = 0", "a.py:33 T29 = 0"]
+[python.within.files]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+    x2: T2
+class T@1..29@: pass
+'''
+[python.within.base]
+"a.py" = '''
+class T0:
+    x0: T1
+    x1: T2
+class T@1..29@: pass
+'''
+
+[go.fault]
+found = ["a.go:2 T0 = 5", "a.go:3 T1 = 1", "a.go:4 T2 = 1", "a.go:5 T3 = 1", "a.go:6 T4 = 1", "a.go:7 T5 = 1", "a.go:8 T6 = 0", "a.go:9 T7 = 0", "a.go:10 T8 = 0", "a.go:11 T9 = 0", "a.go:12 T10 = 0", "a.go:13 T11 = 0", "a.go:14 T12 = 0", "a.go:15 T13 = 0", "a.go:16 T14 = 0", "a.go:17 T15 = 0", "a.go:18 T16 = 0", "a.go:19 T17 = 0", "a.go:20 T18 = 0", "a.go:21 T19 = 0", "a.go:22 T20 = 0", "a.go:23 T21 = 0", "a.go:24 T22 = 0", "a.go:25 T23 = 0", "a.go:26 T24 = 0", "a.go:27 T25 = 0", "a.go:28 T26 = 0", "a.go:29 T27 = 0", "a.go:30 T28 = 0", "a.go:31 T29 = 0"]
+[go.fault.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2; x2 T3; x3 T4; x4 T5 }
+type T@1..29@ struct {  }
+'''
+[go.fault.base]
+"a.go" = '''
+package demo
+type T0 struct {  }
+type T@1..29@ struct {  }
+'''
+
+[go.lookalike]
+found = ["a.go:2 T0 = 1", "a.go:3 T1 = 1", "a.go:4 T2 = 0", "a.go:5 T3 = 0", "a.go:6 T4 = 0", "a.go:7 T5 = 0", "a.go:8 T6 = 0", "a.go:9 T7 = 0", "a.go:10 T8 = 0", "a.go:11 T9 = 0", "a.go:12 T10 = 0", "a.go:13 T11 = 0", "a.go:14 T12 = 0", "a.go:15 T13 = 0", "a.go:16 T14 = 0", "a.go:17 T15 = 0", "a.go:18 T16 = 0", "a.go:19 T17 = 0", "a.go:20 T18 = 0", "a.go:21 T19 = 0", "a.go:22 T20 = 0", "a.go:23 T21 = 0", "a.go:24 T22 = 0", "a.go:25 T23 = 0", "a.go:26 T24 = 0", "a.go:27 T25 = 0", "a.go:28 T26 = 0", "a.go:29 T27 = 0", "a.go:30 T28 = 0", "a.go:31 T29 = 0"]
+[go.lookalike.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T1; x2 T1; x3 T1; x4 T1; x5 T1 }
+type T@1..29@ struct {  }
+'''
+[go.lookalike.base]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1 }
+type T@1..29@ struct {  }
+'''
+
+[go.beyond]
+found = ["a.go:2 T0 = 2", "a.go:3 T1 = 1", "a.go:4 T2 = 1", "a.go:5 T3 = 0", "a.go:6 T4 = 0", "a.go:7 T5 = 0", "a.go:8 T6 = 0", "a.go:9 T7 = 0", "a.go:10 T8 = 0", "a.go:11 T9 = 0", "a.go:12 T10 = 0", "a.go:13 T11 = 0", "a.go:14 T12 = 0", "a.go:15 T13 = 0", "a.go:16 T14 = 0", "a.go:17 T15 = 0", "a.go:18 T16 = 0", "a.go:19 T17 = 0", "a.go:20 T18 = 0", "a.go:21 T19 = 0", "a.go:22 T20 = 0", "a.go:23 T21 = 0", "a.go:24 T22 = 0", "a.go:25 T23 = 0", "a.go:26 T24 = 0", "a.go:27 T25 = 0", "a.go:28 T26 = 0", "a.go:29 T27 = 0", "a.go:30 T28 = 0", "a.go:31 T29 = 0"]
+[go.beyond.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2 }
+type T@1..29@ struct {  }
+'''
+[go.beyond.base]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1 }
+type T@1..29@ struct {  }
+'''
+
+[go.within]
+found = ["a.go:2 T0 = 2", "a.go:3 T1 = 1", "a.go:4 T2 = 1", "a.go:5 T3 = 0", "a.go:6 T4 = 0", "a.go:7 T5 = 0", "a.go:8 T6 = 0", "a.go:9 T7 = 0", "a.go:10 T8 = 0", "a.go:11 T9 = 0", "a.go:12 T10 = 0", "a.go:13 T11 = 0", "a.go:14 T12 = 0", "a.go:15 T13 = 0", "a.go:16 T14 = 0", "a.go:17 T15 = 0", "a.go:18 T16 = 0", "a.go:19 T17 = 0", "a.go:20 T18 = 0", "a.go:21 T19 = 0", "a.go:22 T20 = 0", "a.go:23 T21 = 0", "a.go:24 T22 = 0", "a.go:25 T23 = 0", "a.go:26 T24 = 0", "a.go:27 T25 = 0", "a.go:28 T26 = 0", "a.go:29 T27 = 0", "a.go:30 T28 = 0", "a.go:31 T29 = 0"]
+[go.within.files]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2; x2 T2 }
+type T@1..29@ struct {  }
+'''
+[go.within.base]
+"a.go" = '''
+package demo
+type T0 struct { x0 T1; x1 T2 }
+type T@1..29@ struct {  }
+'''
+
+[typescript.fault]
+found = ["a.ts:1 T0 = 5", "a.ts:2 T1 = 1", "a.ts:3 T2 = 1", "a.ts:4 T3 = 1", "a.ts:5 T4 = 1", "a.ts:6 T5 = 1", "a.ts:7 T6 = 0", "a.ts:8 T7 = 0", "a.ts:9 T8 = 0", "a.ts:10 T9 = 0", "a.ts:11 T10 = 0", "a.ts:12 T11 = 0", "a.ts:13 T12 = 0", "a.ts:14 T13 = 0", "a.ts:15 T14 = 0", "a.ts:16 T15 = 0", "a.ts:17 T16 = 0", "a.ts:18 T17 = 0", "a.ts:19 T18 = 0", "a.ts:20 T19 = 0", "a.ts:21 T20 = 0", "a.ts:22 T21 = 0", "a.ts:23 T22 = 0", "a.ts:24 T23 = 0", "a.ts:25 T24 = 0", "a.ts:26 T25 = 0", "a.ts:27 T26 = 0", "a.ts:28 T27 = 0", "a.ts:29 T28 = 0", "a.ts:30 T29 = 0"]
+[typescript.fault.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2; x2: T3; x3: T4; x4: T5 }
+class T@1..29@ {  }
+'''
+[typescript.fault.base]
+"a.ts" = '''
+class T0 {  }
+class T@1..29@ {  }
+'''
+
+[typescript.lookalike]
+found = ["a.ts:1 T0 = 1", "a.ts:2 T1 = 1", "a.ts:3 T2 = 0", "a.ts:4 T3 = 0", "a.ts:5 T4 = 0", "a.ts:6 T5 = 0", "a.ts:7 T6 = 0", "a.ts:8 T7 = 0", "a.ts:9 T8 = 0", "a.ts:10 T9 = 0", "a.ts:11 T10 = 0", "a.ts:12 T11 = 0", "a.ts:13 T12 = 0", "a.ts:14 T13 = 0", "a.ts:15 T14 = 0", "a.ts:16 T15 = 0", "a.ts:17 T16 = 0", "a.ts:18 T17 = 0", "a.ts:19 T18 = 0", "a.ts:20 T19 = 0", "a.ts:21 T20 = 0", "a.ts:22 T21 = 0", "a.ts:23 T22 = 0", "a.ts:24 T23 = 0", "a.ts:25 T24 = 0", "a.ts:26 T25 = 0", "a.ts:27 T26 = 0", "a.ts:28 T27 = 0", "a.ts:29 T28 = 0", "a.ts:30 T29 = 0"]
+[typescript.lookalike.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T1; x2: T1; x3: T1; x4: T1; x5: T1 }
+class T@1..29@ {  }
+'''
+[typescript.lookalike.base]
+"a.ts" = '''
+class T0 { x0: T1 }
+class T@1..29@ {  }
+'''
+
+[typescript.beyond]
+found = ["a.ts:1 T0 = 2", "a.ts:2 T1 = 1", "a.ts:3 T2 = 1", "a.ts:4 T3 = 0", "a.ts:5 T4 = 0", "a.ts:6 T5 = 0", "a.ts:7 T6 = 0", "a.ts:8 T7 = 0", "a.ts:9 T8 = 0", "a.ts:10 T9 = 0", "a.ts:11 T10 = 0", "a.ts:12 T11 = 0", "a.ts:13 T12 = 0", "a.ts:14 T13 = 0", "a.ts:15 T14 = 0", "a.ts:16 T15 = 0", "a.ts:17 T16 = 0", "a.ts:18 T17 = 0", "a.ts:19 T18 = 0", "a.ts:20 T19 = 0", "a.ts:21 T20 = 0", "a.ts:22 T21 = 0", "a.ts:23 T22 = 0", "a.ts:24 T23 = 0", "a.ts:25 T24 = 0", "a.ts:26 T25 = 0", "a.ts:27 T26 = 0", "a.ts:28 T27 = 0", "a.ts:29 T28 = 0", "a.ts:30 T29 = 0"]
+[typescript.beyond.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2 }
+class T@1..29@ {  }
+'''
+[typescript.beyond.base]
+"a.ts" = '''
+class T0 { x0: T1 }
+class T@1..29@ {  }
+'''
+
+[typescript.within]
+found = ["a.ts:1 T0 = 2", "a.ts:2 T1 = 1", "a.ts:3 T2 = 1", "a.ts:4 T3 = 0", "a.ts:5 T4 = 0", "a.ts:6 T5 = 0", "a.ts:7 T6 = 0", "a.ts:8 T7 = 0", "a.ts:9 T8 = 0", "a.ts:10 T9 = 0", "a.ts:11 T10 = 0", "a.ts:12 T11 = 0", "a.ts:13 T12 = 0", "a.ts:14 T13 = 0", "a.ts:15 T14 = 0", "a.ts:16 T15 = 0", "a.ts:17 T16 = 0", "a.ts:18 T17 = 0", "a.ts:19 T18 = 0", "a.ts:20 T19 = 0", "a.ts:21 T20 = 0", "a.ts:22 T21 = 0", "a.ts:23 T22 = 0", "a.ts:24 T23 = 0", "a.ts:25 T24 = 0", "a.ts:26 T25 = 0", "a.ts:27 T26 = 0", "a.ts:28 T27 = 0", "a.ts:29 T28 = 0", "a.ts:30 T29 = 0"]
+[typescript.within.files]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2; x2: T2 }
+class T@1..29@ {  }
+'''
+[typescript.within.base]
+"a.ts" = '''
+class T0 { x0: T1; x1: T2 }
+class T@1..29@ {  }
+'''

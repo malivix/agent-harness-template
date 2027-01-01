@@ -3,7 +3,6 @@ use super::members::{self, Key, Record, Types};
 use super::{connections, responses};
 use crate::engine::answer::{Amount, BaseValue, Gap, PairKind, Place, Reason, Rests, Sides, Value};
 use crate::engine::{BitSet, Work};
-use crate::measures::shape::types::Scopes;
 use crate::measures::{Answers, MeasureId, View};
 use std::collections::HashMap;
 
@@ -164,10 +163,8 @@ fn current(view: &View<'_>, head: &Types, out: &Answers<'_>) -> Result<responses
 }
 
 fn report(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let compare = out.is_due(PAIRS) || out.is_due(responses::ROW);
-    let old = if compare { view.bases() } else { Ok(&[][..]) };
-    let scopes = Scopes::new(view, old.map_or(0, <[crate::engine::Project]>::len));
-    let head = members::read(view.head(), &scopes, view.work())?;
+    let comparison = super::Comparison::new(view, out, [PAIRS, responses::ROW]);
+    let head = members::read(view.head(), &comparison.scopes, view.work())?;
     if out.is_due(NORMAL) {
         normalized(&head, out)?;
     }
@@ -180,33 +177,14 @@ fn report(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
             result,
         )
     });
-    if !compare {
-        return Ok(());
-    }
-    let read_old = |part: &View<'_>| {
-        let projects = old?;
-        if projects.is_empty() {
-            return Err(Reason::NoMergeBase);
-        }
-        let bases = projects
-            .iter()
-            .map(|p| members::read(p, &scopes, part.work()))
-            .collect::<Result<Vec<_>, _>>()?;
-        attempt(part, out, PAIRS, |v, result| {
-            show_pairs(&head, &bases, v.work(), result)
+    comparison.run(view, out, members::read, |part, result, bases, projects| {
+        attempt(part, result, PAIRS, |v, answers| {
+            show_pairs(&head, bases, v.work(), answers)
         });
-        attempt(part, out, responses::ROW, |v, result| {
-            responses::show(&head, &calls?, (&bases, projects), v.work(), result)
+        attempt(part, result, responses::ROW, |v, answers| {
+            responses::show(&head, &calls?, (bases, projects), v.work(), answers)
         });
-        Ok(())
-    };
-    if let Err(why) = view.remaining(read_old) {
-        for id in [PAIRS, responses::ROW] {
-            if out.is_due(id) {
-                out.unknown(id, Gap::whole(why));
-            }
-        }
-    }
+    });
     Ok(())
 }
 

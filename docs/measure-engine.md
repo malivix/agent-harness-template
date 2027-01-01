@@ -563,6 +563,26 @@ inside an outside function stay outside the count. The runner compares
 this number with the earlier type and the project's usual range.
 If it cannot identify a call target, the affected answers stay open.
 
+### Which types depend on each other?
+
+On request, the runner follows written types, imports and direct calls.
+It can miss links that require type inference. It leaves unresolved links
+open. A type's references to itself do not count as links to other types.
+
+- Relational cohesion counts distinct links within a source directory,
+  adds one and divides by the number of types there. A link from A to B
+  and a link back count separately. A directory with one type shows one
+  without a warning. With no types the value is undefined.
+- Coupling between objects (CBO) counts the different types that a type
+  names or that name it. Two types that name each other each gain one
+  neighbor, even if they refer to one another many times.
+- Message passing coupling (MPC) counts call sites outside the type.
+  Data abstraction coupling (DAC) counts fields whose written types
+  include another project type. Two calls to the same function count
+  twice. A field holding a collection of several types counts once.
+  Each count has its own comparison with the earlier code and its own
+  range across the project.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

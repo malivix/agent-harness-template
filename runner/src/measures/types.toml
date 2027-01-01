@@ -82,9 +82,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "fixed", under = 1.5, over = 4 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["types", "links"]
+facts = ["types", "links", "imports"]
 trust = "approximate: links by name inside one package, which are seldom doubtful"
 computes = "Count the distinct links between types of a package, H = (R+1)/N; N = 0 undefined; O(E)."
 threshold = "1.5 to 4.0 (tool advice)"
@@ -236,7 +236,7 @@ level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "types", "base"]
+facts = ["links", "types", "imports", "base"]
 trust = "heuristic for MPC (receiver type unknown), approximate for DAC (written field types)"
 computes = "Count call sites whose callee is outside the type, and fields whose written type is another project type; O(nodes)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"

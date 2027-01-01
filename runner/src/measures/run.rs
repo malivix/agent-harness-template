@@ -200,6 +200,15 @@ fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
     criterion
 }
 
+// A type can report two independent quantities at the same place.
+fn quantity(row: super::MeasureId, name: &str) -> &str {
+    if row.0 == "mpc-dac" {
+        name.rsplit_once(' ').map_or(name, |(_, kind)| kind)
+    } else {
+        name
+    }
+}
+
 fn judged(
     row: &Row,
     mut report: RowReport,
@@ -254,7 +263,7 @@ fn judged(
                         .place
                         .name
                         .as_deref()
-                        .and_then(|name| report.by_name.get(name))
+                        .and_then(|name| report.by_name.get(quantity(row.id, name)))
                         .unwrap_or(&report.population);
                     let upper = &report.upper_population;
                     if !upper.is_empty() && (!open.is_empty() || upper.len() != population.len()) {

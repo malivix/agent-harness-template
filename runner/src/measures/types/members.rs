@@ -62,7 +62,7 @@ pub(super) struct Record {
     pub fields_unclear: bool,
 }
 
-fn key(record: &FileRecord, scope: u32, at: u32) -> Option<Key> {
+pub(super) fn key(record: &FileRecord, scope: u32, at: u32) -> Option<Key> {
     let own = record.items.get(at as usize)?;
     if own.kind != ItemKind::Type || own.is_local {
         return None;
@@ -116,6 +116,21 @@ fn methods(project: &Project, record: &FileRecord, scope: u32, types: &mut Types
     }
 }
 
+pub(super) fn source<'a>(
+    project: &'a Project,
+    scopes: &Scopes<'a>,
+    record: &FileRecord,
+) -> Result<Option<(u32, &'a crate::engine::facts::SourceFile)>, Reason> {
+    let file = project
+        .sources()
+        .file(record.file)
+        .ok_or(Reason::PartUnread)?;
+    Ok(scopes
+        .number(file)
+        .filter(|_| file.class.may_get_finding())
+        .map(|scope| (scope, file)))
+}
+
 pub(super) fn read<'a>(
     project: &'a Project,
     scopes: &Scopes<'a>,
@@ -123,11 +138,7 @@ pub(super) fn read<'a>(
 ) -> Result<Types, Reason> {
     let mut types = Types::new();
     for record in project.records() {
-        let file = project
-            .sources()
-            .file(record.file)
-            .ok_or(Reason::PartUnread)?;
-        let Some(scope) = scopes.number(file).filter(|_| file.class.may_get_finding()) else {
+        let Some((scope, file)) = source(project, scopes, record)? else {
             continue;
         };
         let sizes = [

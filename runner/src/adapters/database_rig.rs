@@ -3,6 +3,7 @@ mod calls;
 pub(crate) use calls::DriverCounts;
 mod compatibility;
 mod constraints;
+mod edits;
 mod queries;
 pub(crate) use queries::Preparation;
 
@@ -38,6 +39,7 @@ impl Adapter for Database {
                 "queries-off-schema" => "run.prepared.json",
                 "old-release-new-schema" => "run.compatibility.json",
                 "calls-per-item" => "run.item-calls.json",
+                "query-config-mutants" => "run.query-edits.json",
                 _ => "run.constraints.json",
             },
         ))
@@ -60,6 +62,7 @@ fn read(
         "queries-off-schema" => queries::read(&text, item, tree, bases),
         "old-release-new-schema" => compatibility::read(&text, item, tree, bases),
         "calls-per-item" => calls::read(&text, item, tree, bases),
+        "query-config-mutants" => edits::read(&text, item, tree, bases),
         _ => Err(Reason::UnknownForm),
     }
 }

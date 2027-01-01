@@ -110,6 +110,7 @@ flowchart LR
 | [Try a database constraint](database-checks.md) | Check that the new rule rejects an invalid row and accepts a valid one. |
 | [Prepare queries after a migration](prepared-queries.md) | Find a query that still asks for a column the change removed. |
 | [Count calls per item](calls-per-item.md) | Check whether a list now makes an extra request for each record. |
+| [Try small changes to a query](query-edits.md) | Find a changed query whose tests miss a plausible mistake. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

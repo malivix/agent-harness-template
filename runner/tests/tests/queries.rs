@@ -72,6 +72,33 @@ fn a_migration_can_break_one_query_while_another_remains_unread() {
 }
 
 #[test]
+fn a_surviving_query_edit_is_a_gap_only_if_no_test_caught_an_edit() {
+    let file = "run.query-edits.json";
+    let (root, head, base) = configured(file);
+    let run = |data: &Value| read_row(&root, file, "query-config-mutants", data);
+    let mut report = json!({"format":1,"producer":"sqlite","version":"3.55","complete":true,
+        "head":{"revision":head,"complete":true,"count":1,"queries":[{
+            "name":"lookup","path":"orders.sql","line":2,"identity":"a".repeat(64),"count":1,
+            "edits":[{"operator":"join","site":12,"outcome":"survived","reached":1,"rerun":1}]
+        }]},
+        "bases":[{"revision":base,"complete":true,"count":0,"queries":[]}]});
+    let first = run(&report);
+    assert_eq!(first["found"][0]["item"], "lookup", "{first}");
+    assert_eq!(first["test_runs"]["lookup"]["survived"], 1);
+    let query = &mut report["head"]["queries"][0];
+    query["count"] = json!(2);
+    query["edits"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"operator":"limit","site":57,"outcome":"caught","reached":1,"rerun":1}));
+    let detected = run(&report);
+    assert_eq!(detected["outcome"], "clear", "{detected}");
+    assert_eq!(detected["test_runs"]["lookup"]["caught"], 1);
+    report["head"]["queries"][0]["edits"][1]["rerun"] = json!(0);
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
 fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
     let file = "run.item-calls.json";
     let (root, head, base) = configured(file);

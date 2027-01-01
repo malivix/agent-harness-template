@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.sql:4 list_orders = 1"]
+[any.fault.files]
+'run.query-edits.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"queries":[{"name":"list_orders","path":"orders.sql","line":4,"identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","count":1,"edits":[{"operator":"join","outcome":"survived","site":6,"reached":1,"rerun":1}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":0,"queries":[]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.query-edits.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"queries":[{"name":"list_orders","path":"orders.sql","line":4,"identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","count":1,"edits":[{"operator":"order","outcome":"equivalent","site":6,"reached":1,"rerun":1}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":0,"queries":[]}]}'''
+
+[any.beyond]
+found = ["orders.sql:4 first_orders = 1"]
+[any.beyond.files]
+'run.query-edits.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"queries":[{"name":"first_orders","path":"orders.sql","line":4,"identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","count":1,"edits":[{"operator":"limit","outcome":"survived","site":6,"reached":1,"rerun":1}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":0,"queries":[]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.query-edits.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"queries":[{"name":"first_orders","path":"orders.sql","line":4,"identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","count":1,"edits":[{"operator":"limit","outcome":"caught","site":6,"reached":1,"rerun":1}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":0,"queries":[]}]}'''

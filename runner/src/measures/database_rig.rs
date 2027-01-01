@@ -5,6 +5,7 @@ use crate::engine::answer::{BaseMatch, Finding, Reason};
 use std::collections::BTreeMap;
 
 mod calls;
+mod edits;
 mod queries;
 pub(super) use calls::crossing as calls_crossing;
 
@@ -22,12 +23,16 @@ impl Unit for Database {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, CONSTRAINTS | COMPATIBILITY | queries::ROW | calls::ROW)
+        matches!(
+            row,
+            CONSTRAINTS | COMPATIBILITY | queries::ROW | calls::ROW | edits::ROW
+        )
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[queries::ROW], |rows| queries::answer(view, rows));
         out.answer_due(&[calls::ROW], |rows| calls::answer(view, rows));
+        out.answer_due(&[edits::ROW], |rows| edits::answer(view, rows));
         for row in [CONSTRAINTS, COMPATIBILITY] {
             out.answer_due(&[row], |rows| pairs(view, rows, row));
         }

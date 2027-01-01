@@ -1,0 +1,1 @@
+- query-edits: **Proposed.** Test a changed literal query by editing one operation at a time in a fresh test database. Count a detection only when a passing test reaches the query and reproducibly fails with a changed result. Keep invalid, unreached and explicitly equivalent edits separate. A surviving edit with no detections raises a question about the test.

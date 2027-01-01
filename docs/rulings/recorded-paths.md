@@ -1,0 +1,1 @@
+- recorded-paths: **Proposed.** On request, count paths in changed functions from a trusted test step. Require matching results in the original, a clean copy and a recorded copy. Read each walk against the current source. Leave missing recordings and uncertain deletions open. An untaken path may be impossible.

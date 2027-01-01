@@ -137,6 +137,21 @@ impl Numbering {
 }
 
 impl FlowGraph {
+    /// Count unique segments of complete calls using a single set of offsets.
+    pub(crate) fn observed_segments(
+        &self,
+        calls: &[Vec<usize>],
+        work: &Work,
+    ) -> Result<(u64, Vec<u64>), Reason> {
+        let graph = Numbering::new(self.blocks.len(), &self.edges, work)?;
+        let mut visited = std::collections::BTreeSet::new();
+        for call in calls {
+            work.draw(1 + call.len() as u64)?;
+            visited.extend(graph.walk(call)?);
+        }
+        Ok((graph.total, visited.into_iter().collect()))
+    }
+
     /// Number the acyclic segments of one complete invocation in edge order.
     /// Each element of `walk` is an index in this graph's edges.
     ///

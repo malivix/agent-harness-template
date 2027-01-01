@@ -1,0 +1,245 @@
+[any.fault]
+found = ["src/data.py:1 classify = 1"]
+[any.fault.files]
+"src/data.py" = '''
+def classify(x):
+    if x > 0:
+        return 2
+    return 3
+'''
+"tests/test_data.py" = '''
+from src.data import classify
+def test_positive():
+    assert classify(2) == 2
+'''
+"run.counted.json" = '''
+{
+  "format": 1,
+  "path": "src/data.py",
+  "suite": "tests/test_data.py",
+  "function": "classify",
+  "line": 1,
+  "original": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "227ebf410153f1304d62baa5d4bb34dc6eb3cbf43ae66999dab361cfc4e1247d",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      }
+    ]
+  },
+  "copy": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "227ebf410153f1304d62baa5d4bb34dc6eb3cbf43ae66999dab361cfc4e1247d",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      }
+    ]
+  },
+  "recorded": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "227ebf410153f1304d62baa5d4bb34dc6eb3cbf43ae66999dab361cfc4e1247d",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      }
+    ]
+  },
+  "complete": true,
+  "count": 3,
+  "calls": [
+    {
+      "test": "test_positive",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "closed": true
+    }
+  ]
+}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"src/data.py" = '''
+def classify(x):
+    if x > 0:
+        return 2
+    return 3
+'''
+"tests/test_data.py" = '''
+from src.data import classify
+def test_positive():
+    assert classify(2) == 2
+def test_negative():
+    assert classify(-1) == 3
+'''
+"run.counted.json" = '''
+{
+  "format": 1,
+  "path": "src/data.py",
+  "suite": "tests/test_data.py",
+  "function": "classify",
+  "line": 1,
+  "original": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "b97bfbf10b6f6a90df87c576a85505645bcd7c6402c541e7e25218a5db7775a1",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      },
+      {
+        "id": "test_negative",
+        "passed": true,
+        "observed": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+        "calls": 1
+      }
+    ]
+  },
+  "copy": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "b97bfbf10b6f6a90df87c576a85505645bcd7c6402c541e7e25218a5db7775a1",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      },
+      {
+        "id": "test_negative",
+        "passed": true,
+        "observed": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+        "calls": 1
+      }
+    ]
+  },
+  "recorded": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "2054b1de916e4d4d0d99d9a9aa9539291d2f64893482a3d075c7c902c6a6e999",
+      "suite": "b97bfbf10b6f6a90df87c576a85505645bcd7c6402c541e7e25218a5db7775a1",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_positive",
+        "passed": true,
+        "observed": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "calls": 1
+      },
+      {
+        "id": "test_negative",
+        "passed": true,
+        "observed": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+        "calls": 1
+      }
+    ]
+  },
+  "complete": true,
+  "count": 6,
+  "calls": [
+    {
+      "test": "test_positive",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "closed": true
+    },
+    {
+      "test": "test_negative",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ]
+      ],
+      "closed": true
+    }
+  ]
+}
+'''

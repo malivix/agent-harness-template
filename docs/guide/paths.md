@@ -249,3 +249,86 @@ base leaves the comparison open.
 The runner does not launch Clippy for this check. Clippy can still warn
 after an explicit drop. The count cannot tell whether a task blocked.
 It covers Rust awaits only.
+
+## Which paths did the tests miss?
+
+Suppose a function returns the same integer whether a comparison succeeds
+or fails. Two passing tests could both take the same branch. The path
+report shows which branch ran and lists the numbers of the missing paths.
+Numbers start at zero and belong to this version of the function.
+
+The example recorder in this repository accepts one standalone function
+with a signed integer parameter, one comparison against an integer and two
+explicit literal returns. It supports Python, Rust with `i32`, Go with
+`package main` and TypeScript with `number`. Other shapes need their own
+recorder. For example, put this in `src/choice.py`.
+
+```python
+def choice(x):
+    if x > 0:
+        return 2
+    return 2
+```
+
+With `[[1, 2], [4, 2]]` in `tests/choices.json`, both inputs return the
+expected value. Both take path 0. Adding `[0, 2]` covers path 1.
+
+Copy [the recorder](../../tools/record_paths.py) to `tests/record_paths.py`
+from a trusted revision. It compares the original function, a fresh copy
+and a copy that records the return taken in three temporary programs.
+Supply up to 256 pairs of signed 32-bit integers. Use one report per function.
+
+Follow the [report setup](project-settings.md#bring-a-report-into-the-measures).
+Put these steps before the scheduled `measures` step in `harness/gates.toml`.
+
+```toml
+[[scheduled]]
+id = "record"
+program = "sh"
+args = ["-c", "uv run --no-project tests/record_paths.py src/choice.py tests/choices.json > choice.counted.json"]
+parser = "exit-code"
+measure = "QM-01"
+
+[[scheduled]]
+id = "read-paths"
+program = "harness"
+args = ["adapter", "counted_copy"]
+parser = "facts"
+measure = "QM-01"
+reports = ["choice.counted.json"]
+report_only = true
+```
+
+Add both entries to `harness/quality.toml`. Use a free ID in both files.
+
+```toml
+[[row]]
+qm = "QM-01"
+step = "record"
+tier = "scheduled"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "record"
+
+[[row]]
+qm = "QM-01"
+step = "read-paths"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "record"
+```
+
+Run `harness verify record read-paths measures`. Ordinary verification
+leaves both steps out.
+
+The reader checks source and test file hashes, the Git revision, completed
+tests, results and the order of the edges. It trusts the producer to report
+actual executions. Never take a saved report from an untrusted change.
+With missing evidence, the result stays open. Deletions can also leave it
+open for other functions in that file. Missing numbers appear in up to 64
+ranges. A path through incompatible conditions may never run.

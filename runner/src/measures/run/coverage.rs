@@ -43,10 +43,11 @@ impl<'a> Scopes<'a> {
     }
 
     pub(super) fn of(&self, row: &Row, report: &RowReport) -> Coverage {
-        // The runner pairs manifests and compiler targets at each best base.
+        // Some units join reports to source records. Include unread files in
+        // their coverage even if the adapter answered every requested item.
         if row.text.scope == Scope::Evidence
             && (matches!(row.id.0, "scorecard" | "slsa-level" | "cvss" | "epss")
-                || !matches!(row.unit.0, "outside_lists" | "licences"))
+                || !matches!(row.unit.0, "outside_lists" | "licences" | "counted_copy"))
         {
             // The unit asks the adapter that has its name.
             let mut all = self.parts.evidence.iter();

@@ -45,14 +45,14 @@ claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["flow", "evidence"]
+facts = ["flow", "evidence", "change"]
 trust = "approximate: impossible paths lower the share; loops are cut at back edges"
-computes = "Ball-Larus edge values, instrumented copy of the changed functions, one bit per path; PC = bits / P; O(N+E) to prepare, a few additions at run time. Same instrument as open-path-ledger."
+computes = "Number complete test walks with Ball-Larus offsets. Keep distinct numbers in a sorted set. Show the fraction taken and up to 64 ranges of missing numbers. The example recorder handles one integer comparison and two literal returns."
 threshold = "no share; the list of open paths in changed functions"
-unknown_when = "copy does not build; report absent or cut"
-fault = "Tests that take 3 of 8 paths: 0.375 and the list."
+unknown_when = "unread file, missing or inconsistent recording, unclear deletion, or more than 2^32 - 1 missing paths"
+fault = "Tests that take 3 of 8 paths leave 5 numbers missing."
 lookalike = "A function with one path that is run: 1."
 proof = "smoke"
 

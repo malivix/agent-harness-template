@@ -1,12 +1,21 @@
 use super::{GATES, Scratch, commit, git, profile_of, project, write};
 use serde_json::{Value, json};
 
+mod spans;
+
 fn fixture() -> (Scratch, String, String) {
+    configured("run.load.json", "")
+}
+
+fn configured(input: &str, declared: &str) -> (Scratch, String, String) {
     let root = project();
     let gates = GATES
         .replace("tool_reports", "service_rig")
-        .replace("lint.sarif", "run.load.json");
+        .replace("lint.sarif", input);
     write(&root, "harness/gates.toml", &gates);
+    if !declared.is_empty() {
+        write(&root, "harness/declared.toml", declared);
+    }
     let base = git(&root, &["rev-parse", "main"]);
     let head = commit(&root, "feat/a", Some(&base));
     git(&root, &["update-ref", "refs/remotes/origin/main", &base]);
@@ -31,8 +40,12 @@ fn load(head: &str, n: u32) -> Value {
 }
 
 fn profile(root: &std::path::Path, data: &Value) -> Value {
-    write(root, "in/run.load.json", &data.to_string());
-    let (path, log) = profile_of(root, &["fast", "--ci", "--rerun"]);
+    results(root, "run.load.json", data, &["fast", "--ci", "--rerun"])
+}
+
+fn results(root: &std::path::Path, input: &str, data: &Value, args: &[&str]) -> Value {
+    write(root, &format!("in/{input}"), &data.to_string());
+    let (path, log) = profile_of(root, args);
     let report: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let mut result = json!({});
     for entry in report["rows"].as_array().expect(&log) {

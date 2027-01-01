@@ -1,0 +1,1 @@
+- service-call-overlap: **Proposed.** Measure the largest number of concurrent client spans under one parent per caller. Use half-open intervals and the measured slow share for that workload. Leave the caller unresolved when a parent is missing.

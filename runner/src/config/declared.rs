@@ -51,6 +51,15 @@ pub use project_option::ProjectOption;
 pub(crate) use recovery::Promise;
 pub use recovery::{Queue, Quorum};
 pub use service::{Service, ServicePrice, ServiceRole};
+
+/// Logical names shared by the declared service model and recorded calls.
+pub(crate) fn service_label(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
 pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
 pub use test_system::TestSystem;

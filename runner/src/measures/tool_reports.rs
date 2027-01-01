@@ -36,6 +36,14 @@ impl Unit for ToolReports {
     }
 }
 
+pub(super) fn expected_bases(view: &View<'_>) -> usize {
+    view.sources()
+        .change
+        .bases
+        .as_ref()
+        .map_or(1, |b| b.len().max(1))
+}
+
 /// Charge structured observations before decoding any of their fields.
 pub(super) fn payload<'a>(
     view: &View<'_>,

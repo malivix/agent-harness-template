@@ -1,0 +1,15 @@
+[any.fault]
+found = ["front to tax = 1"]
+[any.fault.base]
+'harness/declared.toml' = "[[service]]\nname='front'\ncalls=[{to='stock'},{to='metrics'}]\n[[service]]\nname='stock'\n[[service]]\nname='metrics'\n"
+[any.fault.files]
+'harness/declared.toml' = "[[service]]\nname='front'\ncalls=[{to='stock'},{to='metrics'}]\n[[service]]\nname='stock'\n[[service]]\nname='metrics'\n"
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","tax",2,4]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":2,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7]],"code":[["front","stock"]]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.base]
+'harness/declared.toml' = "[[service]]\nname='front'\ncalls=[{to='stock'},{to='metrics'}]\n[[service]]\nname='stock'\n[[service]]\nname='metrics'\n"
+[any.lookalike.files]
+'harness/declared.toml' = "[[service]]\nname='front'\ncalls=[{to='stock'},{to='metrics'}]\n[[service]]\nname='stock'\n[[service]]\nname='metrics'\n"
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","metrics",2,4]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":2,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7]],"code":[["front","stock"]]}]}'''

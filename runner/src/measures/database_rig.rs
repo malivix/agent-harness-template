@@ -66,15 +66,7 @@ impl Unit for Database {
     }
 }
 
-fn expected_bases(view: &View<'_>) -> usize {
-    view.sources()
-        .change
-        .bases
-        .as_ref()
-        .map_or(1, |b| b.len().max(1))
-}
-
-use tool_reports::payload;
+use tool_reports::{expected_bases, payload};
 
 fn pairs(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {

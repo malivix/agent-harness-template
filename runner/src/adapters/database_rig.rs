@@ -20,7 +20,7 @@ use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
-use serde::Deserialize;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -76,7 +76,7 @@ fn read(
     }
 }
 
-use records::validate;
+use records::{Report, check_bases, ordered, snapshots, validate};
 
 fn index_entry<'a, T>(
     entries: &mut BTreeMap<&'a str, &'a T>,
@@ -93,67 +93,4 @@ fn index_entry<'a, T>(
         return Err(Reason::UnclearLink);
     }
     Ok(())
-}
-
-fn check_bases(count: usize, bases: &[String]) -> Result<(), Reason> {
-    if bases.is_empty() || bases.len() != count {
-        return Err(Reason::NoBaseReport);
-    }
-    if bases.len() > 4 {
-        return Err(Reason::TooManyBases);
-    }
-    Ok(())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Report<T> {
-    format: u32,
-    producer: String,
-    version: String,
-    complete: bool,
-    head: T,
-    bases: Vec<T>,
-}
-
-/// Return a complete comparison in Git's order, independent of serialization order.
-fn snapshots<T: serde::de::DeserializeOwned>(
-    text: &str,
-    tree: &str,
-    bases: &[String],
-    revision: fn(&T) -> &str,
-) -> Result<(T, Vec<T>), Reason> {
-    let report: Report<T> = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-    ordered(report, tree, bases, revision)
-}
-
-fn ordered<T>(
-    report: Report<T>,
-    tree: &str,
-    bases: &[String],
-    revision: fn(&T) -> &str,
-) -> Result<(T, Vec<T>), Reason> {
-    if !report.complete {
-        return Err(Reason::ReportCut);
-    }
-    validate(
-        report.format,
-        &report.producer,
-        &report.version,
-        revision(&report.head),
-        tree,
-    )?;
-    check_bases(report.bases.len(), bases)?;
-    let mut previous = BTreeMap::new();
-    for snapshot in report.bases {
-        let id = revision(&snapshot);
-        if id.is_empty() || previous.insert(id.to_owned(), snapshot).is_some() {
-            return Err(Reason::UnclearLink);
-        }
-    }
-    let history = bases
-        .iter()
-        .map(|base| previous.remove(base).ok_or(Reason::OtherTree))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok((report.head, history))
 }

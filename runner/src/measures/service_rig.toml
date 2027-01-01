@@ -262,6 +262,7 @@ proof = "smoke"
 limit_test = "one case just beyond the limit and one just inside it"
 
 [undeclared-service-links]
+looks_at = "head"
 name = "Undeclared service links"
 area = "Services and API"
 claim = "absence"
@@ -270,7 +271,7 @@ level = "medium"
 limit = { kind = "new" }
 run = "ci"
 languages = ["any"]
-facts = ["evidence", "links", "formats", "declared"]
+facts = ["evidence", "links", "formats", "declared", "base"]
 trust = "approximate: traces show only what the run touched"
 computes = "Set differences of links from traces, code and declarations, extractor recall against traces; O(links)."
 threshold = "0 new undeclared links; print the recall next to it"

@@ -1,0 +1,1 @@
+- service-trace-parents: **Proposed.** Join parent IDs only within the same trace. Count client and consumer spans per logical link. Only genuine entries may start without context. Require complete sampling at every revision.

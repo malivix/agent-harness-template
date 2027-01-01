@@ -6,7 +6,9 @@ use crate::exit::HarnessError;
 use std::path::Path;
 
 mod load;
+mod spans;
 pub(crate) use load::Statistic;
+pub(crate) use spans::TraceObservation;
 
 pub(super) const ADAPTER: Service = Service;
 
@@ -44,6 +46,9 @@ fn read(
         return Err(Reason::TooLarge);
     }
     match row {
+        "broken-traces" | "fan-out-tail" | "undeclared-service-links" => {
+            spans::read(row, &text, item, tree, bases)
+        }
         "latency-percentile" | "throughput" | "littles-law-check" => {
             load::read(row, &text, item, tree, bases)
         }

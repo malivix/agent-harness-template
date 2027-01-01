@@ -1,0 +1,1 @@
+- service-trace-links: **Proposed.** Compare the union of observed and code links with the effective service declarations. Measure code recall against distinct observed links. Require complete logical labels and report unresolved code separately from missing trace context.

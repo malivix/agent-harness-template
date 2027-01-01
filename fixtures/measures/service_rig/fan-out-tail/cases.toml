@@ -1,0 +1,19 @@
+[any.fault]
+found = ["front = 0.75"]
+[any.fault.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",2,4]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",7,9]],"code":[["front","stock"]]}]}'''
+
+[any.lookalike]
+found = ["front = 0.5"]
+[any.lookalike.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",7,9]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",7,9]],"code":[["front","stock"]]}]}'''
+
+[any.beyond]
+found = ["front = 0.75"]
+[any.beyond.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",2,4]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",7,9]],"code":[["front","stock"]]}]}'''
+
+[any.within]
+found = ["front = 0.75"]
+[any.within.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",2,4]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[1,3,"client",1,"front","stock",2,4]],"code":[["front","stock"]]}]}'''

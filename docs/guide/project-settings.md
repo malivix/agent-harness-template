@@ -323,7 +323,7 @@ An existing rule keeps the settings from the merge base for this comparison. If 
 
 Run `harness verify measures` to see separate counts for wildcard projections such as `SELECT t.*`, a leading `%` or `_` in a literal `LIKE` or `ILIKE` pattern, and `ORDER BY random()`. The profile points to the first matching statement for each pattern in SQL files. No database settings are needed.
 
-The check skips multiplication, `count(*)`, projections directly inside `EXISTS`, and escaped leading wildcards. A pattern supplied at runtime leaves the result open. These are clues for reviewing queries. They say nothing about table size or elapsed time.
+The check skips multiplication, `count(*)`, projections directly inside `EXISTS`, and escaped leading wildcards. The check ignores `GRANT` and `REVOKE` statements. A pattern supplied at runtime leaves only the leading wildcard count incomplete. If the reader skips a statement, the profile marks all reported counts incomplete. These are clues for reviewing queries. They say nothing about table size or elapsed time.
 
 ## Check workflows, build files and text colors
 

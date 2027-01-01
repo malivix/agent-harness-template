@@ -83,3 +83,53 @@ fn distinct_on_is_a_projection_prefix_but_a_function_is_not() {
     let other = query("SELECT sum(x) * 2 FROM t;");
     assert!(matches!(other, Outcome::Clear { .. }), "{other:?}");
 }
+
+#[test]
+fn privilege_stars_do_not_select_result_columns() {
+    for sql in [
+        "GRANT SELECT ON inventory.* TO analyst;",
+        "REVOKE SELECT, UPDATE ON inventory.* FROM analyst;",
+    ] {
+        let result = query(sql);
+        assert!(matches!(result, Outcome::Clear { .. }), "{result:?}");
+    }
+}
+
+#[test]
+fn an_unread_statement_keeps_the_count_explicitly_partial() {
+    for sql in [
+        "SELECT * FROM items; SELECT * FROM items WHERE ${condition};",
+        "SELECT * FROM items; EXECUTE other;",
+    ] {
+        let result = query(sql);
+        let Outcome::Found { rows, open, .. } = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(open.len(), 1, "{open:?}");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].0.text.as_str(),
+            "1 occurrence of wildcard projection in the statements checked. The count is incomplete."
+        );
+    }
+}
+
+#[test]
+fn an_unknown_like_operand_only_limits_the_leading_pattern_count() {
+    let result = query(
+        "SELECT * FROM items WHERE title LIKE $1 ORDER BY random();
+         SELECT id FROM items WHERE title LIKE '%box';",
+    );
+    let Outcome::Found { rows, open, .. } = result else {
+        panic!("{result:?}");
+    };
+    assert_eq!(open.len(), 1);
+    assert_eq!(rows.len(), 3);
+    for (hit, _) in rows {
+        assert_eq!(
+            hit.text.contains("incomplete"),
+            hit.place.name.as_deref() == Some("leading wildcard"),
+            "{hit:?}"
+        );
+    }
+}

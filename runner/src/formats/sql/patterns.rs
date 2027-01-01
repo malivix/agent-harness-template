@@ -27,6 +27,13 @@ pub(crate) struct Patterns {
 
 pub(crate) fn query_patterns(text: &str) -> Result<Patterns, Reason> {
     let tokens = lexer::tokens(text)?;
+    // SELECT in a privilege list does not start a result set.
+    if tokens
+        .first()
+        .is_some_and(|t| t.is("grant") || t.is("revoke"))
+    {
+        return Ok(Patterns::default());
+    }
     let mut result = Patterns::default();
     let mut stack = Vec::new();
     let mut frame = Frame::default();

@@ -55,7 +55,7 @@ pub(super) fn protobuf(
                             &format!("changed:{}:{}", field.written, current.written),
                         ),
                         current.line,
-                        "A message field changed type or cardinality.",
+                        field_change(&field.written, &current.written),
                     );
                 }
             } else {
@@ -93,6 +93,16 @@ pub(super) fn protobuf(
         }
     }
     methods(old, new, out)
+}
+
+fn field_change(old: &str, new: &str) -> &'static str {
+    if old.strip_prefix("optional ") == Some(new) || new.strip_prefix("optional ") == Some(old) {
+        "The optional label changed. Check how clients track field presence."
+    } else if old.starts_with("oneof ") || new.starts_with("oneof ") {
+        "A field declaration or its oneof group changed."
+    } else {
+        "A message field changed type or cardinality."
+    }
 }
 
 fn methods(old: &Contract, new: &Contract, out: &mut Comparison) -> ResultOf<()> {

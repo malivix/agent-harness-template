@@ -11,12 +11,15 @@ pub(super) const ROW: MeasureId = MeasureId("sql-smells");
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let formats = view.formats()?;
     let mut files = HashSet::new();
+    let mut partial = false;
+    let mut unknown_pattern = false;
     view.work().draw(
         (view.sources().files.len() + formats.statements.len() + formats.gaps.len()) as u64,
     )?;
     for (id, file) in view.sources().numbered() {
         if file.side.has(SideSet::HEAD) && file.class.may_get_finding() && is_sql(&file.path) {
             files.insert(file.path.as_ref());
+            partial |= file.hidden;
             if !file.hidden {
                 out.inspected(ROW, SideSet::HEAD, id);
             }
@@ -24,6 +27,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     for gap in &formats.gaps {
         if files.contains(gap.path.as_ref()) {
+            partial = true;
             out.unknown(ROW, gap.clone());
         }
     }
@@ -38,12 +42,14 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let counts = match query_patterns(&statement.text) {
             Ok(known) => known,
             Err(reason) => {
+                partial = true;
                 out.unknown(ROW, place.gap(reason));
                 continue;
             }
         };
         examined += 1;
         if counts.uncertain {
+            unknown_pattern = true;
             out.unknown(ROW, place.gap(Reason::UnknownForm));
         }
         for (kind, n) in [
@@ -61,6 +67,11 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     out.looked(ROW, examined);
     for (kind, (place, count)) in totals {
+        let scope = if partial || (unknown_pattern && kind == "leading wildcard") {
+            " in the statements checked. The count is incomplete."
+        } else {
+            "."
+        };
         let word = if count == 1 {
             "occurrence"
         } else {
@@ -68,7 +79,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         };
         out.finding(
             ROW,
-            Finding::new(place, format!("{count} {word} of {kind}.")),
+            Finding::new(place, format!("{count} {word} of {kind}{scope}")),
         );
     }
     Ok(())

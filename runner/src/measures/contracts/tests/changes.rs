@@ -279,3 +279,31 @@ fn a_minimum_size_of_zero_keeps_all_strings() {
     let zero = json!({"type":"string","minLength":0});
     safe(PATH, &schema(&plain, &zero), &schema(&zero, &plain));
 }
+
+#[test]
+fn an_optional_label_changes_presence_without_changing_the_field_type() {
+    let plain = r#"syntax = "proto3"; message Ticket { int32 priority = 1; }"#;
+    let explicit = plain.replace("int32", "optional int32");
+    for (old, new) in [(plain, explicit.as_str()), (explicit.as_str(), plain)] {
+        let result = answer("task.proto", old, new);
+        let Outcome::Found { rows, .. } = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].0.text.contains("presence"), "{rows:?}");
+        assert!(!rows[0].0.text.contains("type"));
+    }
+    let repeated = plain.replace("int32", "repeated int32");
+    let result = answer("task.proto", &explicit, &repeated);
+    assert!(
+        matches!(result, Outcome::Found { rows, .. } if rows[0].0.text.contains("cardinality"))
+    );
+}
+
+#[test]
+fn moving_an_unchanged_field_to_a_choice_names_the_group_change() {
+    let old = r#"syntax = "proto3"; message Ticket { int32 priority = 1; }"#;
+    let new = old.replace("int32 priority = 1;", "oneof level { int32 priority = 1; }");
+    let result = answer("task.proto", old, &new);
+    assert!(matches!(result, Outcome::Found { rows, .. } if rows[0].0.text.contains("oneof")));
+}

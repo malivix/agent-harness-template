@@ -2,6 +2,7 @@
 mod basis;
 mod data;
 mod linear;
+mod loops;
 mod prime;
 #[cfg(test)]
 mod tests;
@@ -101,6 +102,16 @@ fn facts(
         tries: None,
     };
     match row {
+        "loop-coverage" => {
+            let loops = record.loops.as_ref().map_err(|why| *why)?;
+            let n = u32::try_from(loops.len()).map_err(|_error| Reason::TooLarge)?;
+            let mut items = vec![fact(n, Some("loops"), None)];
+            for trips in loops {
+                let key = format!("{}-{}", trips.first, trips.last);
+                items.push(fact(u32::from(trips.seen), Some(&key), None));
+            }
+            Ok(items)
+        }
         "data-flow-coverage" => {
             let mut items = Vec::new();
             for ((part, whole), (seen, all)) in record.data?.into_iter().zip([

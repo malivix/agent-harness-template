@@ -138,11 +138,11 @@ claim = "absence"
 scope = "evidence"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "tree"]
-trust = "exact: for syntactic loops; iterator chains are not counted"
-computes = "Insert a saturating counter (0,1,2+) in each loop of a throwaway copy, dump at exit, report missing classes for changed loops; O(1) for each pass."
+facts = ["evidence", "flow", "tree", "change", "runs"]
+trust = "approximate: pre-tested loops with one recorded decision. Other loop shapes can leave the result open."
+computes = "Count entries to each loop body up to two, starting fresh on each visit from outside. Report missing extremes for changed loops."
 threshold = "changed loop never run with 0 or with 2 or more: show"
 unknown_when = "input unread"
 fault = "A changed for loop only ever run with one item"

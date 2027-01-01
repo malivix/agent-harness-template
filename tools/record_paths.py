@@ -99,6 +99,32 @@ def assignments(source, lang):
     return first, points
 
 
+def loop_of(text, lang):
+    """Only a counter reduced by one down to a fixed integer."""
+    test = rf"\2[ \t]*>[ \t]*({NUMBER})"
+    update = r"(\2[ \t]*=[ \t]*\2[ \t]*-[ \t]*1;?)"
+    end = r"(return[ \t]+\2;?)"
+    if lang == "py":
+        shape = rf"def {NAME}\({NAME}\):\n    while {test}:\n        {update}\n    {end}"
+    else:
+        head = rf"fn {NAME}\(mut {NAME}:\s*i32\)\s*->\s*i32\s*{{" if lang == "rs" else HEAD[lang]
+        word = "for" if lang == "go" else "while"
+        shape = rf"{head}\s*{word}\s*\(?{test}\)?\s*{{\s*{update}\s*}}\s*{end}\s*}}"
+    return re.fullmatch(shape + r"\s*", text, re.ASCII)
+
+
+def loop_exits(lines, trips):
+    start = 0
+    for n in trips:
+        if lines[start:start + n + 1] != ["p0"] * n + ["p1"] or start + n + 1 >= len(lines):
+            raise ValueError("incomplete loop trace")
+        yield [0, 1] + [2, 4] * n + [3, 5]
+        yield lines[start + n + 1]
+        start += n + 2
+    if start != len(lines):
+        raise ValueError("extra loop marker")
+
+
 def exits(lines, count):
     # Require an explicit marker for each decision, in execution order.
     if not count:
@@ -192,8 +218,17 @@ def record(root, path, suite, revision):
         raise ValueError("unknown language or revision")
     match = re.fullmatch(SHAPES[lang] + r"\s*", text, flags=re.ASCII)
     points = []
+    trips = []
     if not match:
-        match, points = assignments(text, lang)
+        match = loop_of(text, lang)
+        if match:
+            limit = int(match[3])
+            trips = [max(0, arg - limit) for arg, _ in cases]
+            if not -(2**31) <= limit < 2**31 or sum(trips) > 65536:
+                raise ValueError("loop exceeds the example recorder's input range")
+            points = [(match.start(4), None), (match.start(5), None)]
+        else:
+            match, points = assignments(text, lang)
     line = text.count("\n", 0, match.start(1)) + 1
     target = platform.system() + "-" + platform.machine()
     build = digest(Path(__file__).read_bytes() + json.dumps(TOOLS[lang]).encode())
@@ -210,7 +245,9 @@ def record(root, path, suite, revision):
                 text = copy.read_bytes().decode("ascii")
             code = program(text, lang, cases, match, points, recording)
             lines = execute(folder, lang, code)
-            tests, calls = observe(list(exits(lines, len(points) if recording else 0)), cases, recording)
+            if recording:
+                lines = list(loop_exits(lines, trips) if trips else exits(lines, len(points)))
+            tests, calls = observe(lines, cases, recording)
             runs[side] = dict(input=identity, tests=tests, exit=0, finished=True)
     if not runs["original"] == runs["copy"] == runs["recorded"]:
         raise ValueError("outcome changed")

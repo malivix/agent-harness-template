@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const LOOPS: MeasureId = MeasureId("loop-coverage");
 const DATA: MeasureId = MeasureId("data-flow-coverage");
 const LINEAR: MeasureId = MeasureId("lcsaj-coverage");
 const PRIME: MeasureId = MeasureId("prime-path-coverage");
@@ -20,10 +21,10 @@ impl Unit for CountedCopy {
         UnitName(NAME)
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | BASIS | PRIME | LINEAR | DATA)
+        matches!(row, PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS, PRIME, LINEAR, DATA] {
+        for row in [PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -36,7 +37,7 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
-    if row == PATHS && evidence.left_out_of(row.0).next().is_some() {
+    if matches!(row, PATHS | LOOPS) && evidence.left_out_of(row.0).next().is_some() {
         return Ok(());
     }
     let mut seen = BTreeMap::new();
@@ -78,8 +79,16 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             }
             let line = function.lines.first;
             let name = head.name(function.name);
-            let place = Place::lines(&file.path, LineRange::one(line)).named(name);
+            let span = if row == LOOPS {
+                function.lines
+            } else {
+                LineRange::one(line)
+            };
+            let place = Place::lines(&file.path, span).named(name);
             let Some(group) = seen.remove(&(path, line, name)) else {
+                if row == LOOPS && function.counts.loops == 0 {
+                    continue;
+                }
                 out.unknown(row, place.gap(Reason::NotReported));
                 continue;
             };
@@ -89,7 +98,11 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
                 out.unknown(row, place.gap(Reason::UnclearLink));
                 continue;
             }
-            group.answer(row, out, place)?;
+            if row == LOOPS {
+                group.loops(change, &place, function.counts.loops, out)?;
+            } else {
+                group.answer(row, out, place)?;
+            }
         }
     }
     if !seen.is_empty() {
@@ -119,6 +132,59 @@ impl Group<'_> {
             return Err(Reason::Undefined);
         }
         Ok(Sides::head(Value::exact(amount)))
+    }
+    fn loops(
+        &self,
+        change: &crate::engine::facts::ChangedFile,
+        place: &Place,
+        expected: u16,
+        out: &mut Answers<'_>,
+    ) -> Result<(), Reason> {
+        let count = self.count("loops")?;
+        if count != u64::from(expected) || count + 1 != self.values.len() as u64 {
+            return Err(Reason::UnclearLink);
+        }
+        let bounds = place.lines.ok_or(Reason::UnknownForm)?;
+        for &unit in self.values.keys().filter(|&&key| key != "loops") {
+            let (start, end) = unit.split_once('-').ok_or(Reason::UnknownForm)?;
+            let line = |s: &str| s.parse::<u32>().map_err(|_error| Reason::UnknownForm);
+            let lines = LineRange {
+                first: line(start)?,
+                last: line(end)?,
+            };
+            if lines.first < bounds.first || lines.last > bounds.last || lines.first > lines.last {
+                return Err(Reason::UnknownForm);
+            }
+            let mut site = place.clone();
+            site.lines = Some(LineRange::one(lines.first));
+            let seen = self.count(unit)?;
+            if seen > 7 {
+                return Err(Reason::UnknownForm);
+            }
+            if !change.touches(lines) {
+                if !change.removed.is_empty() {
+                    out.unknown(LOOPS, site.gap(Reason::UnclearLink));
+                }
+                continue;
+            }
+            let mut missing = Vec::new();
+            if seen & 1 == 0 {
+                missing.push("zero");
+            }
+            if seen & 4 == 0 {
+                missing.push("two or more");
+            }
+            if !missing.is_empty() {
+                let text = format!(
+                    "No test recorded {} passes through this loop.",
+                    missing.join(" or ")
+                );
+                let mut finding = Finding::new(site, text);
+                finding.sides = Sides::head(Value::count(missing.len() as u64));
+                out.finding(LOOPS, finding);
+            }
+        }
+        Ok(())
     }
     fn answer(&self, row: MeasureId, out: &mut Answers<'_>, place: Place) -> Result<(), Reason> {
         match row {

@@ -75,3 +75,25 @@ class RecordPaths(unittest.TestCase):
         for lines in [["2"], ["p0", "2"], ["p1", "p0", "2"], ["p0", "p1"]]:
             with self.assertRaises(ValueError):
                 list(exits(lines, 2))
+
+    def test_loops_record_each_pass_and_the_exit(self):
+        code = """def compare(value):
+    while value > 0:
+        value = value - 1
+    return value
+"""
+        (self.root / "subject.py").write_text(code)
+        (self.root / "cases.json").write_text("[[0,0],[1,0],[2,0]]")
+        data = self.invoke()
+        self.assertEqual([[edge for _, edge in call["steps"]] for call in data["calls"]],
+                         [[0, 1, 3, 5], [0, 1, 2, 4, 3, 5], [0, 1, 2, 4, 2, 4, 3, 5]])
+        (self.root / "cases.json").write_text("[[2147483647,0]]")
+        with self.assertRaises(ValueError):
+            self.invoke()
+
+    def test_an_incomplete_iteration_cannot_pass(self):
+        from record_paths import loop_exits
+
+        for lines in [["p1", "0"], ["p0", "0"], ["p0", "p1"], ["p0", "p1", "0", "p1"]]:
+            with self.assertRaises(ValueError):
+                list(loop_exits(lines, [1]))

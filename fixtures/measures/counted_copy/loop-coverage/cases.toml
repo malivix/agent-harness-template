@@ -1,0 +1,332 @@
+[any.fault]
+found = ["src/data.py:2 classify = 2"]
+[any.fault.files]
+"src/data.py" = '''
+def classify(x):
+    while x > 0:
+        x = x - 1
+    return x
+'''
+"tests/test_data.py" = '''
+from src.data import classify
+def test_one():
+    assert classify(1) == 0
+'''
+"run.counted.json" = '''
+{
+  "format": 1,
+  "path": "src/data.py",
+  "suite": "tests/test_data.py",
+  "function": "classify",
+  "line": 1,
+  "original": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "d2c15d9f307a16e596f9ba14f8300873885882565503fdd8fbd0ef7caac172f9",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "copy": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "d2c15d9f307a16e596f9ba14f8300873885882565503fdd8fbd0ef7caac172f9",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "recorded": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "d2c15d9f307a16e596f9ba14f8300873885882565503fdd8fbd0ef7caac172f9",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "complete": true,
+  "count": 6,
+  "calls": [
+    {
+      "test": "test_one",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          5
+        ]
+      ],
+      "closed": true
+    }
+  ]
+}
+'''
+
+[any.lookalike]
+[any.lookalike.files]
+"src/data.py" = '''
+def classify(x):
+    while x > 0:
+        x = x - 1
+    return x
+'''
+"tests/test_data.py" = '''
+from src.data import classify
+def test_one():
+    assert classify(1) == 0
+def test_zero():
+    assert classify(0) == 0
+def test_several():
+    assert classify(2) == 0
+'''
+"run.counted.json" = '''
+{
+  "format": 1,
+  "path": "src/data.py",
+  "suite": "tests/test_data.py",
+  "function": "classify",
+  "line": 1,
+  "original": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "a76f5542f3b033fc14df2d89d81e6790beb636eceb59a9bbb1b0c78fc2f6926c",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_zero",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_several",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "copy": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "a76f5542f3b033fc14df2d89d81e6790beb636eceb59a9bbb1b0c78fc2f6926c",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_zero",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_several",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "recorded": {
+    "input": {
+      "revision": "0000000000000000000000000000000000000000",
+      "source": "b9cd15ae2745399e490d5baa0235b20597197eaa03965de4752b0f8a6aac5406",
+      "suite": "a76f5542f3b033fc14df2d89d81e6790beb636eceb59a9bbb1b0c78fc2f6926c",
+      "target": "local",
+      "build": "edb69ff3853fc9bc9dc8046ce3f2997441abac0939cd4629dbaad5f30f62f33b"
+    },
+    "finished": true,
+    "exit": 0,
+    "tests": [
+      {
+        "id": "test_one",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_zero",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      },
+      {
+        "id": "test_several",
+        "passed": true,
+        "observed": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "calls": 1
+      }
+    ]
+  },
+  "complete": true,
+  "count": 18,
+  "calls": [
+    {
+      "test": "test_one",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          5
+        ]
+      ],
+      "closed": true
+    },
+    {
+      "test": "test_zero",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "closed": true
+    },
+    {
+      "test": "test_several",
+      "id": 0,
+      "steps": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "closed": true
+    }
+  ]
+}
+'''

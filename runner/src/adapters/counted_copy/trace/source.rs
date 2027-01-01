@@ -145,7 +145,9 @@ pub(super) fn observe(
     );
     let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
     let data = super::super::data::coverage(function, graph, walks, &work.part(allowance));
+    let loops = super::super::loops::coverage(function, graph, walks, &work.part(allowance));
     Ok(Record {
+        loops,
         data,
         linear,
         prime,

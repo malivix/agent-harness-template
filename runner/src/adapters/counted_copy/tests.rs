@@ -565,3 +565,65 @@ fn the_next_iteration_can_read_the_value_from_the_last_one() {
         assert_eq!(record.data, Ok([(writes, 4), (pairs, 8), (pairs, 8)]));
     }
 }
+
+fn recorded_loops(code: &str, walk: Vec<usize>) -> Record {
+    let dir = Fixture::new(std::thread::current().name().unwrap());
+    dir.write("src/data.py", code);
+    dir.write("tests/test_data.py", SUITE);
+    let mut data = sample();
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+    }
+    let steps = walk.into_iter().enumerate().collect::<Vec<_>>();
+    data["calls"][0]["steps"] = json!(steps);
+    data["count"] = json!(steps.len());
+    Record::read(&data.to_string(), dir.root(), REV).unwrap()
+}
+
+#[test]
+fn inner_loop_visits_start_over_on_each_outer_pass() {
+    let code = "def classify(x):\n    while x > 0:\n        y = x\n        while y > 0:\n            y = y - 1\n        x = x - 1\n    return x\n";
+    let record = recorded_loops(
+        code,
+        vec![0, 1, 2, 4, 5, 7, 5, 7, 6, 8, 2, 4, 5, 7, 6, 8, 3, 9],
+    );
+    let loops = record.loops.unwrap();
+    assert_eq!(
+        loops.iter().map(|l| (l.first, l.seen)).collect::<Vec<_>>(),
+        [(2, 4), (4, 6)]
+    );
+}
+
+#[test]
+fn break_counts_an_iteration_even_without_a_back_edge() {
+    let code = "def classify(x):\n    while x > 0:\n        if x == 9:\n            break\n        x = x - 1\n    return x\n";
+    let record = recorded_loops(code, vec![0, 1, 2, 4, 6, 8]);
+    assert_eq!(record.loops.unwrap()[0].seen, 2);
+}
+
+#[test]
+fn never_reaching_an_inner_loop_is_different_from_zero_iterations() {
+    let code = "def classify(x):\n    while x > 0:\n        y = x\n        while y > 0:\n            y = y - 1\n        x = x - 1\n    return x\n";
+    let record = recorded_loops(code, vec![0, 1, 3, 9]);
+    let loops = record.loops.unwrap();
+    assert_eq!(loops[0].seen, 1);
+    assert_eq!(loops[1].seen, 0);
+}
+
+#[test]
+fn the_iteration_binding_is_not_a_second_decision() {
+    for (items, walk, seen) in [
+        ("items", vec![0, 1, 2, 4, 5, 3, 6], Some(2)),
+        ("items", vec![0, 1, 3, 6], Some(1)),
+        ("[1,2,3]", vec![0, 1, 2, 4, 5, 2, 4, 5, 2, 4, 5, 3, 6], None),
+    ] {
+        let text = format!(
+            "def classify(items):\n    for item in {items}:\n        print(item)\n    return 0\n"
+        );
+        let record = recorded_loops(&text, walk);
+        assert_eq!(
+            record.loops.map(|l| l[0].seen),
+            seen.ok_or(Reason::UnclearLink)
+        );
+    }
+}

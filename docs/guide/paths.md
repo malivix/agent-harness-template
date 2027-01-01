@@ -420,3 +420,29 @@ to count as a simple route. Each call starts fresh. The totals can
 include routes that no input takes. The check does not follow aliases
 or shared storage. Captured or skippable reads, uncertain writes,
 a missing source for a value or no pairs to count leave the answer open.
+
+## Did the tests skip and repeat each changed loop?
+
+The loop check uses the same recording. It reports a missing case if
+no test skipped the body or no test entered it at least twice. Running
+the body once in each of two calls does not cover repetition. Entering
+the body and immediately leaving with a break or return counts as one
+pass. Skipping the whole statement does not exercise the loop test.
+
+The example recorder accepts a single counter that goes down by one
+while it is greater than an integer literal, then returns the counter.
+For example, try inputs 0, 1 and 2 in this function.
+
+```python
+def drain(n):
+    while n > 0:
+        n = n - 1
+    return n
+```
+
+The example accepts at most 65,536 passes across the suite. A custom
+recorder can report nested loops. Each visit from outside starts a
+new count. The check needs a single decision before each pass. More
+complex conditions, fixed collection literals and loops that test
+after the body can leave the result open. A missing case can be
+impossible for the inputs this function accepts.

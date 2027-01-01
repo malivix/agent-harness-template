@@ -7,7 +7,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types", "base"]
 trust = "approximate: only uses through self, this or the receiver; getters hide uses"
@@ -26,7 +26,7 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "fixed", over = 1 }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["types"]
 trust = "approximate, as lcom1; value above 1 as unused field is exact only for private fields"

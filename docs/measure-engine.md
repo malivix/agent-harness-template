@@ -527,6 +527,25 @@ An unresolved import or a missing merge base leaves the overall answer
 open. When a package has no meaningful ratio, known observations stay
 visible and the profile identifies the incomplete reading.
 
+### Do the methods use the same fields?
+
+`harness verify measures` reports two estimates for each record or class.
+Repeated use of a field in one method counts once. The reader follows
+direct uses through `self`, `this` or the Go receiver. Getters and indirect
+calls can hide shared state. Methods are matched in the declaring file,
+or in the same package directory for Go.
+
+- LCOM1 counts method pairs that share no fields, subtracts the number
+  that share a field and stops at zero. A data record with no methods
+  has zero pairs. A mark requires both growth and a value above the
+  project's 95th percentile, with at least 30 types.
+- Henderson-Sellers LCOM compares the average number of methods per
+  field with the total number of methods. It needs two methods and at
+  least one field. A value above one gets a mark only when a seemingly
+  private field has no visible use. Other code may read public fields.
+
+An unrecognized receiver field leaves both answers open for that type.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

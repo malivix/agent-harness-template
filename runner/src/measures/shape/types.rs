@@ -102,7 +102,7 @@ impl Own {
 
 /// Where the methods of a type stand: its file, and in Go every file of its folder. A renamed file
 /// has the scope of its new path.
-struct Scopes<'a> {
+pub(in crate::measures) struct Scopes<'a> {
     renames: HashMap<&'a Path, &'a Path>,
     numbers: HashMap<&'a Path, u32>,
     /// The scopes with a file that is not the same on all sides.
@@ -110,7 +110,7 @@ struct Scopes<'a> {
 }
 
 impl<'a> Scopes<'a> {
-    fn new(view: &View<'a>, bases: usize) -> Self {
+    pub(in crate::measures) fn new(view: &View<'a>, bases: usize) -> Self {
         let set = view.sources();
         let mut found = Self {
             renames: moves(set).map(|(old, now)| (old, &**now)).collect(),
@@ -142,7 +142,7 @@ impl<'a> Scopes<'a> {
         })
     }
 
-    fn number(&self, file: &'a SourceFile) -> Option<u32> {
+    pub(in crate::measures) fn number(&self, file: &'a SourceFile) -> Option<u32> {
         self.numbers.get(self.path(file)?).copied()
     }
 }

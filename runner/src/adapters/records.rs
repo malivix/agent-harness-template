@@ -9,6 +9,15 @@ use std::path::{Component, Path};
 
 pub(super) const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
+/// Bound the input before decoding service or database observations.
+pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
+    let text = super::tool_reports::text_of(path)?;
+    if text.len() > 8 << 20 {
+        return Err(Reason::TooLarge);
+    }
+    Ok(text)
+}
+
 /// One name identifies both a planted example and its report suffix.
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {

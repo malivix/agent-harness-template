@@ -1,5 +1,4 @@
 //! Read local service experiments without starting the service.
-use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room, records};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
@@ -46,10 +45,7 @@ fn read(
     tree: &str,
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
-    let text = text_of(path)?;
-    if text.len() > 8 << 20 {
-        return Err(Reason::TooLarge);
-    }
+    let text = records::experiment_text(path)?;
     match row {
         "cross-service-rule" => totals::read(&text, item, tree, bases),
         "linearizability" => register::read(&text, item, tree),

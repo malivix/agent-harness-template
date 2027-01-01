@@ -1,7 +1,7 @@
 //! Values from isolated service experiments.
 use super::{Answers, Crossing, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::adapters::ServiceStatistic;
-use crate::engine::answer::{Amount, Reason, Rests, Sides, Value};
+use crate::engine::answer::{Amount, BaseMatch, Place, Reason, Rests, Sides, Value};
 use std::fmt::Write as _;
 
 const NAME: UnitName = UnitName("service_rig");
@@ -49,6 +49,18 @@ fn decode<T: serde::de::DeserializeOwned>(
     fact: &crate::adapters::EvidenceFact,
 ) -> Result<T, Reason> {
     serde_json::from_str(tool_reports::payload(view, fact)?).map_err(|_error| Reason::UnknownForm)
+}
+
+fn previous(place: &Place, observed: Vec<Option<bool>>) -> Vec<BaseMatch> {
+    observed
+        .into_iter()
+        .map(|old| {
+            old.map_or_else(
+                || BaseMatch::NotKnown(place.gap(Reason::NoBaseReport)),
+                BaseMatch::from,
+            )
+        })
+        .collect()
 }
 
 fn compare(

@@ -16,7 +16,6 @@ mod recovery;
 pub(crate) use queries::Preparation;
 
 use super::records::{self, Layout};
-use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
@@ -55,10 +54,7 @@ fn read(
     tree: &str,
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
-    let text = text_of(path)?;
-    if text.len() > 8 << 20 {
-        return Err(Reason::TooLarge);
-    }
+    let text = records::experiment_text(path)?;
     match row {
         "constraint-coverage" => constraints::read(&text, item, tree, bases),
         "queries-off-schema" => queries::read(&text, item, tree, bases),

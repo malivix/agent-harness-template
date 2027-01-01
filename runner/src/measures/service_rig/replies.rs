@@ -2,7 +2,7 @@
 use super::{Answers, MeasureId, NAME, Reason, View, tool_reports};
 use crate::adapters::ReplyObservation;
 use crate::engine::{
-    answer::{BaseMatch, Finding, LineRange, Place},
+    answer::{Finding, LineRange, Place},
     facts::SideSet,
 };
 use std::collections::BTreeMap;
@@ -61,16 +61,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             }
             .named(&issue.name);
             let mut finding = Finding::new(place, issue.reason);
-            finding.at_base = issue
-                .prior
-                .into_iter()
-                .map(|old| {
-                    old.map_or_else(
-                        || BaseMatch::NotKnown(finding.place.gap(Reason::NoBaseReport)),
-                        BaseMatch::from,
-                    )
-                })
-                .collect();
+            finding.at_base = super::previous(&finding.place, issue.prior);
             out.finding(row, finding);
         }
     }

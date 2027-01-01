@@ -2,7 +2,7 @@
 use super::{Answers, MeasureId, NAME, Reason, View, tool_reports};
 use crate::adapters::PairedTotals;
 use crate::config::declared::{StoreTotal, TotalSource, service_label};
-use crate::engine::answer::{BaseMatch, Finding};
+use crate::engine::answer::Finding;
 use crate::formats::declared_query;
 use std::collections::BTreeMap;
 
@@ -86,16 +86,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                     rule.settle_ms
                 ),
             );
-            finding.at_base = data
-                .previous
-                .into_iter()
-                .map(|old| {
-                    old.map_or_else(
-                        || BaseMatch::NotKnown(finding.place.gap(Reason::NoBaseReport)),
-                        BaseMatch::from,
-                    )
-                })
-                .collect();
+            finding.at_base = super::previous(&finding.place, data.previous);
             out.finding(ROW, finding);
         }
     }

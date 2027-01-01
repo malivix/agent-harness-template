@@ -36,6 +36,13 @@ impl Unit for Service {
     }
 }
 
+fn decode<T: serde::de::DeserializeOwned>(
+    view: &View<'_>,
+    fact: &crate::adapters::EvidenceFact,
+) -> Result<T, Reason> {
+    serde_json::from_str(tool_reports::payload(view, fact)?).map_err(|_error| Reason::UnknownForm)
+}
+
 fn compare(
     row: MeasureId,
     value: f64,
@@ -83,8 +90,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
         return Ok(());
     };
     for fact in report.facts_of(row.0) {
-        let s: ServiceStatistic = serde_json::from_str(tool_reports::payload(view, fact)?)
-            .map_err(|_error| Reason::UnknownForm)?;
+        let s: ServiceStatistic = decode(view, fact)?;
         let place = tool_reports::place_of(fact);
         let mut note = format!(
             "{} requests per run over {} us. Runs {}. Seed {}.",

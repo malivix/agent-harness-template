@@ -126,8 +126,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
     let mut edges = Vec::new();
     let expected = tool_reports::expected_bases(view);
     for fact in report.facts_of(row.0) {
-        let data: Observation = serde_json::from_str(tool_reports::payload(view, fact)?)
-            .map_err(|_error| Reason::UnknownForm)?;
+        let data: Observation = super::decode(view, fact)?;
         let place = tool_reports::place_of(fact);
         match (row, data) {
             (TAIL, Observation::MissingParent) => {

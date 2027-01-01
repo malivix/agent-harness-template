@@ -40,8 +40,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
         return Ok(());
     };
     for fact in report.facts_of(row.0) {
-        let data: ReplyObservation = serde_json::from_str(tool_reports::payload(view, fact)?)
-            .map_err(|_error| Reason::UnknownForm)?;
+        let data: ReplyObservation = super::decode(view, fact)?;
         let path = fact.path.as_deref().ok_or(Reason::UnknownForm)?;
         bind(view, Path::new(path), &data.documents)?;
         let counts = if row == COVER {

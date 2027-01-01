@@ -44,12 +44,12 @@ area = "Size and complexity"
 claim = "value"
 scope = "change"
 level = "weak"
-limit = { kind = "new", over = 64 }
-run = "verify"
+limit = { kind = "worse", bad = "above", over = 64 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: exact on our graph, but exceptions, panics and impossible paths are not in it"
-computes = "Remove back edges, then P(v) = sum of P(w) over successors in reverse topological order, saturating at 2^63; short-circuit conditions split first; O(N+E)."
+trust = "counts paths in the graph, including choices that cannot occur together. Hidden exits are omitted and counts stop at 2^63"
+computes = "Split each back edge into a finish and a new start. Sum successor counts in reverse topological order, then add all starts. Short circuits split first. Counts at 2^63 are lower bounds. O(N+E)."
 threshold = "new or changed function above 64 and above its merge-base value: show"
 unknown_when = "part of the file unread; no merge base"
 fault = "A function that goes from 48 to 96 paths by one more independent if."

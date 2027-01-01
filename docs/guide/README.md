@@ -103,6 +103,7 @@ flowchart LR
 | Check the change | `harness verify`. Its last line gives the result and names each failed check. `help:` says what to run next. After a pass, a warning says [what the change made worse](project-settings.md#what-a-change-made-worse). |
 | Run some steps, also those of CI | `harness verify <step>...` |
 | Doubt a reused pass | `harness verify --rerun` |
+| [Count paths through a changed function](paths.md) | `harness verify measures` shows how branches and loops affect the count. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |

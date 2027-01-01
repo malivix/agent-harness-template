@@ -112,6 +112,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("security": "split-effect", "test-data-leakage"),
     cases!("services": "service-coupling-indices","service-cycles-foreign-tables","time-budget-inversion","retry-amplification","availability-bound","single-points-of-failure","worst-case-bill"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
+    cases!("paths": "ball-larus-paths"),
     cases!("shape":
         "abc-size",
         "cognitive-complexity",

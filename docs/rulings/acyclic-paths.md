@@ -1,0 +1,1 @@
+- acyclic-paths: **Proposed.** Count paths in a changed function on request. An edge back to an active ancestor in a depth-first walk ends a path and starts another. Report counts of 2^63 or more as a lower bound. Mark a new or larger count above 64 even if the earlier count also exceeded 64. The graph can include impossible combinations of decisions and omit implicit exits.

@@ -1,5 +1,6 @@
 //! Read recordings from a trusted test step. Never execute a reported command.
 mod basis;
+mod data;
 mod linear;
 mod prime;
 #[cfg(test)]
@@ -100,6 +101,18 @@ fn facts(
         tries: None,
     };
     match row {
+        "data-flow-coverage" => {
+            let mut items = Vec::new();
+            for ((part, whole), (seen, all)) in record.data?.into_iter().zip([
+                ("writes", "all-writes"),
+                ("pairs", "all-pairs"),
+                ("routes", "all-routes"),
+            ]) {
+                items.push(fact(part, Some(seen), None));
+                items.push(fact(whole, Some(all), None));
+            }
+            Ok(items)
+        }
         "prime-path-coverage" => {
             let [(ran, paths), (pairs, possible)] = record.prime?;
             Ok(vec![

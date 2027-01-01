@@ -272,3 +272,30 @@ fn go_short_declarations_reuse_parameters_only_in_the_outer_body() {
         assert_eq!(write.variable == parameter.variable, reuse, "{body}");
     }
 }
+
+#[test]
+fn visiting_a_block_does_not_prove_a_skippable_read_ran() {
+    for (lang, text) in [
+        (
+            SourceLanguage::Python,
+            "def f(x,y):\n    return x < 0 < y\n",
+        ),
+        (
+            SourceLanguage::TypeScript,
+            "function f(a, x) { return a?.use(x); }",
+        ),
+        (
+            SourceLanguage::Python,
+            "def f(x,y):\n    assert x, y\n    return x\n",
+        ),
+    ] {
+        let function = functions(lang, text).swap_remove(0);
+        let work = Work::new(1_000_000, None, FactSet::default());
+        let graph = flow(&function, &work).unwrap();
+        assert_eq!(
+            graph.recorded_uses(&function, &work),
+            Err(Reason::UnclearLink),
+            "{text}"
+        );
+    }
+}

@@ -1,0 +1,1 @@
+- recorded-local-values: **Proposed.** Report the shares of local writes with a reachable use, write and read pairs, and simple routes between them from complete recordings. Stop at reassignment. Include parameters and keep separate calls apart. Leave uncertain writes and captured reads open.

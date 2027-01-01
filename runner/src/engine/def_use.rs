@@ -9,7 +9,7 @@ pub use definition::Definition;
 pub use name_read::NameRead;
 
 use super::answer::Reason;
-use super::facts::KeptFunction;
+use super::facts::{KeptFunction, NodeKind};
 use super::flow::{Act, Layout, WriteForm};
 use super::{BitSet, FlowGraph, Work};
 use reaching::{Writes, reaching};
@@ -45,6 +45,51 @@ pub struct DefUse {
 /// [`Reason::WorkLimit`], [`Reason::Deadline`], or [`Reason::UnknownForm`] when `flow` is not the
 /// graph of `function`.
 pub fn def_use(flow: &FlowGraph, function: &KeptFunction, work: &Work) -> Result<DefUse, Reason> {
+    solve(flow, function, work).map(|(uses, _)| uses)
+}
+
+impl FlowGraph {
+    /// Block visits alone cannot establish whether an optional write ran.
+    pub(crate) fn recorded_uses(
+        &self,
+        function: &KeptFunction,
+        work: &Work,
+    ) -> Result<DefUse, Reason> {
+        let (uses, writes) = solve(self, function, work)?;
+        if writes.iter().any(|w| !w.takes) || uses.reads.iter().any(|r| r.is_captured) {
+            return Err(Reason::UnclearLink);
+        }
+        work.draw((function.tokens.len() + function.nodes.len()) as u64 * 3)?;
+        let layout = Layout::new(function);
+        let mut starts: Vec<_> = function
+            .nodes
+            .iter()
+            .filter(|node| {
+                matches!(
+                    node.kind,
+                    NodeKind::Statement | NodeKind::Return | NodeKind::Condition | NodeKind::Throw
+                )
+            })
+            .map(|node| node.token)
+            .collect();
+        starts.sort_unstable();
+        for r in &uses.reads {
+            let at = starts.partition_point(|&start| start <= r.token);
+            let first = starts[..at].last().copied().unwrap_or(0);
+            work.draw(1 + u64::from(r.token - first))?;
+            if layout.skips_read(r.token, first) {
+                return Err(Reason::UnclearLink);
+            }
+        }
+        Ok(uses)
+    }
+}
+
+fn solve(
+    flow: &FlowGraph,
+    function: &KeptFunction,
+    work: &Work,
+) -> Result<(DefUse, Vec<Writes>), Reason> {
     if flow.function != function.row {
         return Err(Reason::UnknownForm);
     }
@@ -78,7 +123,7 @@ pub fn def_use(flow: &FlowGraph, function: &KeptFunction, work: &Work) -> Result
         mut made, writes, ..
     } = finder;
     made.reaching = reaching(flow, &writes, names.names.len(), work)?;
-    Ok(made)
+    Ok((made, writes))
 }
 
 /// What a write takes away.

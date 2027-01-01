@@ -10,6 +10,7 @@ pub(super) struct Record {
     pub(super) path: String,
     pub(super) function: String,
     pub(super) line: u32,
+    pub(super) data: Result<[(u32, u32); 3], Reason>,
     pub(super) linear: Result<(u32, u32), Reason>,
     pub(super) prime: Result<[(u32, u32); 2], Reason>,
     pub(super) basis: Result<(u32, u32), Reason>,

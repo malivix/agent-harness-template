@@ -95,7 +95,7 @@ pub(super) fn observe(
         threads: 1,
         ..Limits::gate()
     };
-    let needs = FactSet::of(&[FactGroup::Flow]);
+    let needs = FactSet::of(&[FactGroup::Flow, FactGroup::DefUse]);
     let plan = ReadPlan {
         needs,
         units: &[],
@@ -144,7 +144,9 @@ pub(super) fn observe(
         &work.part(allowance),
     );
     let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
+    let data = super::super::data::coverage(function, graph, walks, &work.part(allowance));
     Ok(Record {
+        data,
         linear,
         prime,
         path: report.path,

@@ -500,3 +500,68 @@ fn saturated_paths_and_expensive_rank_still_leave_the_straight_runs() {
     assert_eq!(record.paths.unwrap_err(), Reason::TooLarge);
     assert_eq!(record.linear, Ok((127, 2080)));
 }
+
+#[test]
+fn assignments_reaching_the_return_are_distinct_from_overwritten_values() {
+    let code = "def classify(x):\n    a = 0\n    if x > 0:\n        a = 2\n    if x > 3:\n        a = 3\n    return a\n";
+    let dir = Fixture::new("write_and_read");
+    dir.write("src/data.py", code);
+    dir.write("tests/test_data.py", SUITE);
+    for (edges, want) in [
+        (vec![vec![0, 1, 3, 4, 6, 7]], [(2, 4), (3, 5), (3, 6)]),
+        (
+            vec![vec![0, 1, 3, 4, 6, 7], vec![0, 2, 5, 7]],
+            [(3, 4), (4, 5), (5, 6)],
+        ),
+        (
+            vec![
+                vec![0, 1, 3, 4, 6, 7],
+                vec![0, 2, 5, 7],
+                vec![0, 1, 3, 5, 7],
+            ],
+            [(4, 4), (5, 5), (6, 6)],
+        ),
+    ] {
+        let mut data = sample();
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+            data[side]["tests"][0]["calls"] = json!(edges.len());
+        }
+        data["count"] = json!(edges.iter().map(Vec::len).sum::<usize>());
+        data["calls"] = json!(
+            edges
+                .into_iter()
+                .enumerate()
+                .map(|(id, walk)| {
+                    let steps = walk.into_iter().enumerate().collect::<Vec<_>>();
+                    json!({"test":"test_positive","closed":true,"id":id,"steps":steps})
+                })
+                .collect::<Vec<_>>()
+        );
+        let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+        assert_eq!(record.data, Ok(want));
+    }
+}
+
+#[test]
+fn the_next_iteration_can_read_the_value_from_the_last_one() {
+    let code = "def classify(x):\n    a = 0\n    while x > 0:\n        a = a + 1\n        x = x - 1\n    return a\n";
+    let dir = Fixture::new("loop_variables");
+    dir.write("src/data.py", code);
+    dir.write("tests/test_data.py", SUITE);
+    for (edges, writes, pairs) in [
+        (vec![0, 1, 3, 5], 2, 2),
+        (vec![0, 1, 2, 4, 3, 5], 4, 5),
+        (vec![0, 1, 2, 4, 2, 4, 3, 5], 4, 7),
+    ] {
+        let mut data = sample();
+        for side in ["original", "copy", "recorded"] {
+            data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        }
+        let steps = edges.into_iter().enumerate().collect::<Vec<_>>();
+        data["calls"][0]["steps"] = json!(steps);
+        data["count"] = json!(steps.len());
+        let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+        assert_eq!(record.data, Ok([(writes, 4), (pairs, 8), (pairs, 8)]));
+    }
+}

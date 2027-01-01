@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const DATA: MeasureId = MeasureId("data-flow-coverage");
 const LINEAR: MeasureId = MeasureId("lcsaj-coverage");
 const PRIME: MeasureId = MeasureId("prime-path-coverage");
 const BASIS: MeasureId = MeasureId("basis-path-coverage");
@@ -19,10 +20,10 @@ impl Unit for CountedCopy {
         UnitName(NAME)
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | BASIS | PRIME | LINEAR)
+        matches!(row, PATHS | BASIS | PRIME | LINEAR | DATA)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS, PRIME, LINEAR] {
+        for row in [PATHS, BASIS, PRIME, LINEAR, DATA] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -121,6 +122,22 @@ impl Group<'_> {
     }
     fn answer(&self, row: MeasureId, out: &mut Answers<'_>, place: Place) -> Result<(), Reason> {
         match row {
+            DATA if self.values.len() == 6 => {
+                let name = place.name.as_deref().ok_or(Reason::UnknownForm)?;
+                let results = [
+                    ("definitions", self.share("writes", "all-writes")?),
+                    ("definition-use pairs", self.share("pairs", "all-pairs")?),
+                    ("routes to reads", self.share("routes", "all-routes")?),
+                ];
+                for (title, value) in results {
+                    out.value(
+                        row,
+                        place.clone().named(&format!("{name} {title}")),
+                        value,
+                        Rests::OnPlace,
+                    );
+                }
+            }
             PRIME if self.values.len() == 4 => {
                 let name = place.name.as_deref().ok_or(Reason::UnknownForm)?;
                 let paths = self.share("prime", "paths")?;

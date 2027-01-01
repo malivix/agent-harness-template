@@ -397,3 +397,26 @@ skips to the return. The second runs from the return to exit.
 The same recording gives the share of those combinations that ran.
 A change in how the source is laid out can affect the count. If the
 runner cannot put the blocks in order, the share is unknown.
+
+## Which values reached a read?
+
+A test can run an assignment without using the value it wrote. For
+example, if two decisions both set the result, the second assignment
+can replace the first before the function returns. Try an input that
+takes just the first decision.
+
+The recording gives three fractions for local variables and parameters.
+
+- **Definitions** counts writes that supplied a read out of all writes
+  that can reach a read. A write that always gets replaced has no use.
+- **Definition-use pairs** counts each write together with each read
+  it can reach without another assignment to the same variable.
+- **Routes to reads** counts the different ways to reach those reads
+  from the write without a reassignment. A route can revisit its first
+  block at the end. No other block can repeat.
+
+A run round a loop can cover a pair even if it repeats too many steps
+to count as a simple route. Each call starts fresh. The totals can
+include routes that no input takes. The check does not follow aliases
+or shared storage. Captured or skippable reads, uncertain writes,
+a missing source for a value or no pairs to count leave the answer open.

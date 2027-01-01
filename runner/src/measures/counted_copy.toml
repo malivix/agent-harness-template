@@ -215,9 +215,9 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["def-use", "evidence", "runs"]
+facts = ["def-use", "flow", "evidence", "runs", "change"]
 trust = "approximate: locals only, no aliasing, captured or shared state"
-computes = "Bit-vector reaching definitions give def-use pairs for locals; the edge trace marks pairs with a def-clear run; O(N x D / 64) static, trace linear."
+computes = "Count writes, reaching pairs and simple routes to reads. Follow each recorded call up to reassignment. Bound route enumeration in loops by the work limit."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: new pair across functions never run: show)"
 unknown_when = "copy does not build; part of the file unread"
 fault = "x set in one branch and used after it, never run together"

@@ -117,6 +117,7 @@ flowchart LR
 | [Check database isolation](database-isolation.md) | Check whether a transaction history fits the declared isolation level. |
 | [Check database recovery](database-recovery.md) | Time the last replica and test a backup against its saved contents. |
 | [Measure service load](service-load.md) | Include queueing in latency and count valid replies that finish inside the window. |
+| [Check recovery after a surge](service-overload.md) | See which replies stayed timely, how long recovery took and where work waited. |
 | [Read service traces](service-traces.md) | Find overlapping calls, missing trace parents and undeclared service links. |
 | [Check API replies](service-replies.md) | Compare replies with OpenAPI and see which changed operations tests missed. |
 | [Check overlapping reads and writes](register.md) | Find recorded values that no valid order of operations explains. |

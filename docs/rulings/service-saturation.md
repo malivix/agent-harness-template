@@ -1,0 +1,1 @@
+- service-saturation: **Proposed.** Show each resource's highest busy percentage over the four windows, normalized by its current capacity. Include the queue peak and cumulative waiting time. Apply the declared maximum, or show use above 70% or any waiting when there is no target.

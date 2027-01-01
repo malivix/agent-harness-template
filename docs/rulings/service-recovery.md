@@ -1,0 +1,1 @@
+- service-recovery: **Proposed.** Compare timely valid answers under double demand and the length of sustained recovery separately. Use two ordinary windows after demand falls. Each recovered window must match the initial count or better through the end. Any restart loses all recovery credit. Record failure even when it also happened before.

@@ -21,7 +21,7 @@ class Workload:
     minimum_per_s: int | None = None
 
 
-def _run(spec, answer, pair, steady):
+def serve_arrivals(spec, answer, arrivals):
     # Independently integrate admitted work, including time in the worker queue.
     lock = Lock()
     area = active = previous = 0
@@ -47,8 +47,7 @@ def _run(spec, answer, pair, steady):
         pool.submit(lambda: None).result()
         origin = monotonic_ns()
         jobs = []
-        for i in range(spec.count):
-            due = i * spec.period_us
+        for i, due in enumerate(arrivals):
             if i:
                 while monotonic_ns() - origin < due * 1000:
                     sched_yield()
@@ -57,6 +56,12 @@ def _run(spec, answer, pair, steady):
                 raise ValueError("the load generator stalled")
             jobs.append(pool.submit(serve, i, due, entered))
         events = [job.result() for job in jobs]
+    return events, active, previous, area
+
+
+def _run(spec, answer, pair, steady):
+    arrivals = range(0, spec.count * spec.period_us, spec.period_us)
+    events, active, previous, area = serve_arrivals(spec, answer, arrivals)
     run = dict(pair=pair, complete=True, events=events)
     if steady:
         if active or previous >= spec.window_us:

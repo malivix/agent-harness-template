@@ -36,6 +36,7 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
             "run.replies.json"
         }
+        "goodput-under-overload" | "resource-saturation" => "run.overload.json",
         "cross-service-rule" => "run.totals.json",
         "dependency-fault-coverage" | "optional-became-critical" | "fault-visibility" => {
             "run.dependencies.json"

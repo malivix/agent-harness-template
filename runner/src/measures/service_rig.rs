@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 
 const NAME: UnitName = UnitName("service_rig");
 mod dependencies;
+mod overload;
 mod register;
 mod replies;
 mod spans;
@@ -24,6 +25,7 @@ impl Unit for Service {
     }
     fn builds(&self, row: MeasureId) -> bool {
         dependencies::ROWS.contains(&row)
+            || overload::ROWS.contains(&row)
             || row == totals::ROW
             || row == register::ROW
             || LOAD.contains(&row)
@@ -35,6 +37,9 @@ impl Unit for Service {
         out.answer_due(&[totals::ROW], |rows| totals::answer(view, rows));
         for &row in dependencies::ROWS {
             out.answer_due(&[row], |rows| dependencies::answer(view, rows, row));
+        }
+        for &row in overload::ROWS {
+            out.answer_due(&[row], |rows| overload::answer(view, rows, row));
         }
         for &row in LOAD {
             out.answer_due(&[row], |rows| answer(view, rows, row));

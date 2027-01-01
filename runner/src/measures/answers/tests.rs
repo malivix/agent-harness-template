@@ -126,6 +126,18 @@ fn a_fact_that_is_missing_touches_only_the_rows_that_declare_it() {
 }
 
 #[test]
+fn repeating_the_default_overload_comparison_keeps_mandatory_recovery() {
+    let catalog = Catalog::load().unwrap();
+    let mut row = catalog.find("goodput-under-overload").unwrap().clone();
+    row.text.has_own_limit = true;
+    let mut answers = Answers::new(&[&row]);
+    let place = Place::project().named("shop recovered us");
+    answers.minimum(row.id, &place, 1.0);
+    let reports = answers.finish(Ok(()), &work());
+    assert_eq!(reports[0].minimums.get(&place), Some(&1.0));
+}
+
+#[test]
 fn explicitly_declared_availability_still_uses_each_entry_goal() {
     let catalog = Catalog::load().unwrap();
     let mut row = catalog.find("availability-bound").unwrap().clone();

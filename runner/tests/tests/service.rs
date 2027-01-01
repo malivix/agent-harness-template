@@ -2,6 +2,7 @@ use super::{GATES, Scratch, commit, git, profile_of, project, write};
 use serde_json::{Value, json};
 
 mod dependencies;
+mod overload;
 mod register;
 mod replies;
 mod spans;

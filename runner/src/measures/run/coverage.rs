@@ -55,25 +55,8 @@ impl<'a> Scopes<'a> {
             return own.map_or_else(
                 || nothing(Reason::ToolAbsent),
                 |own| {
-                    if matches!(
-                        row.id.0,
-                        "constraint-coverage"
-                            | "queries-off-schema"
-                            | "old-release-new-schema"
-                            | "calls-per-item"
-                            | "pages-per-row"
-                            | "business-rule-under-parallel"
-                            | "isolation-anomalies"
-                            | "fan-out-tail"
-                            | "broken-traces"
-                            | "dependency-fault-coverage"
-                            | "optional-became-critical"
-                            | "cross-service-rule"
-                            | "operation-coverage"
-                            | "answers-off-contract"
-                            | "wrong-success-answers"
-                            | "undeclared-service-links"
-                    ) && let Ok(bases) = &self.parts.reading.sources.change.bases
+                    if compares_reports(row)
+                        && let Ok(bases) = &self.parts.reading.sources.change.bases
                         && !bases.is_empty()
                     {
                         own.comparison_coverage(row, Ok(bases.len()))
@@ -317,4 +300,27 @@ impl<'a> Scopes<'a> {
         let facts = FactSet::of(&[FactGroup::Imports, FactGroup::Links]);
         Work::new(0, self.limits.deadline, facts)
     }
+}
+
+fn compares_reports(row: &Row) -> bool {
+    matches!(
+        row.id.0,
+        "constraint-coverage"
+            | "queries-off-schema"
+            | "old-release-new-schema"
+            | "calls-per-item"
+            | "pages-per-row"
+            | "business-rule-under-parallel"
+            | "isolation-anomalies"
+            | "fan-out-tail"
+            | "broken-traces"
+            | "goodput-under-overload"
+            | "dependency-fault-coverage"
+            | "optional-became-critical"
+            | "cross-service-rule"
+            | "operation-coverage"
+            | "answers-off-contract"
+            | "wrong-success-answers"
+            | "undeclared-service-links"
+    )
 }

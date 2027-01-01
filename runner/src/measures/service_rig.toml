@@ -200,7 +200,7 @@ level = "weak"
 limit = { kind = "declared" }
 run = "schedule"
 languages = ["any"]
-facts = ["evidence"]
+facts = ["evidence","declared"]
 trust = "approximate: sampling hides bursts"
 computes = "Read busy time and wait length of each resource and pool during the load run; O(samples)."
 threshold = "declared target for the scarcest resource; without one, use above 70 % or any waiting is shown (Gregg)"

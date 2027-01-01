@@ -96,6 +96,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "henry-kafura",
         "half-finished-move",
         "ball-larus-paths",
+        "knots",
         "dep-degree",
         "oviedo-data-flow",
         "live-variables-span",

@@ -72,3 +72,18 @@ these weights. The report shows the number of parameters in each used
 category. A mark needs an increase above the 95th percentile of the sample.
 The estimate follows local uses. It cannot see what another function does
 with an argument.
+
+## Where do jumps cross?
+
+The knots check counts pairs of jumps whose line ranges cross. A jump
+from line 3 to line 8 crosses one from line 5 to line 11. Moving either
+jump in the opposite direction gives the same count. Nested jumps and
+jumps sharing an endpoint add nothing.
+
+The check follows explicit `goto`, `break` and `continue` statements in
+blocks reachable from the start of the function. It uses their written
+targets, even when cleanup runs on the way. A loop with no such statement
+adds nothing. Putting statements on one line can change the count.
+
+A mark needs an increase above the 95th percentile of the sample. Use
+it to find code that may take extra care to follow.

@@ -1,4 +1,5 @@
 //! Pair the functions kept for flow with their counterparts at each base.
+pub(super) mod ranked;
 use super::View;
 use super::shape::functions::{Old, bases, old};
 use crate::engine::answer::{BaseValue, PairKind, Place, Reason, Value};

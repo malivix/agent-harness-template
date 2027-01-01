@@ -129,3 +129,63 @@ fn a_comment_alone_leaves_the_count_unchanged() {
     let new = format!("# note\n{old}");
     assert_eq!(change(PATHS, "src/a.py", old, &new), ["unchanged"]);
 }
+
+const KNOTS: &str = "knots";
+
+#[test]
+fn the_label_order_distinguishes_crossing_and_nested_jumps() {
+    let source = |first: &str, second: &str| {
+        format!(
+            "package a\nfunc run(x,y bool) {{\n if x {{ goto {first} }}\n if y {{ goto {second} }}\na: send(1)\nb: send(2)\n}}\n"
+        )
+    };
+    assert_eq!(
+        change(KNOTS, "src/a.go", &source("b", "a"), &source("a", "b")),
+        ["run 0 -> 1"]
+    );
+}
+
+#[test]
+fn jumps_on_one_line_do_not_cross_even_if_the_tokens_match_a_crossing() {
+    let head =
+        "fn run(mut i:i32) {\n while i>0 {\n if i>3 { break; }\n i-=1; continue;\n }\n send(i);\n}";
+    let base = head.replace("}\n i-=", "} i-=");
+    assert_eq!(change(KNOTS, "src/a.rs", &base, head), ["run 0 -> 1"]);
+}
+
+#[test]
+fn transfers_in_dead_code_and_ordinary_branches_add_no_crossing() {
+    let base = "def run(x):\n    if x: send(1)\n    else: send(2)\n";
+    let head = "def run(x):\n    while x:\n        break\n        continue\n    return x\n";
+    assert_eq!(change(KNOTS, "src/a.py", base, head), ["run 0 -> 0"]);
+}
+
+#[test]
+fn loop_breaks_with_the_same_target_do_not_cross_each_other() {
+    let base = "function run(x:number) { return x; }";
+    let head = "function run(x:number) {\n while(x>0) {\n if(x>4) break;\n if(x<2) break;\n x--; continue;\n }\n return x;\n}";
+    assert_eq!(change(KNOTS, "src/a.ts", base, head), ["run 0 -> 2"]);
+}
+
+#[test]
+fn go_separators_are_not_break_destinations() {
+    let base = "package a\nfunc run(x bool) { send(x) }";
+    for sep in ["\n", ";\n"] {
+        let head = format!(
+            "package a\nfunc run(x bool) {{\n for {{\n  if x {{ break }}\n  goto done\n }}{sep}done: send(x)\n}}"
+        );
+        assert_eq!(
+            change(KNOTS, "src/a.go", base, &head),
+            ["run 0 -> 0"],
+            "{head}"
+        );
+    }
+}
+
+#[test]
+fn the_end_of_a_python_function_is_after_its_last_statement() {
+    let base = "def run(x):\n    return x\n";
+    let head =
+        "def run(x):\n    while x:\n        if x == 3: break\n        x -= 1\n        continue\n";
+    assert_eq!(change(KNOTS, "src/a.py", base, head), ["run 0 -> 1"]);
+}

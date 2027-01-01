@@ -63,10 +63,10 @@ claim = "value"
 scope = "change"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 200, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["flow", "tree", "base"]
-trust = "approximate: needs source order; structured code has almost none, so the value is nearly always 0"
+trust = "approximate: explicit goto, break and continue targets by source line, excluding unreachable transfers"
 computes = "List jumps as intervals of line numbers and count crossing pairs with a sweep and an ordered tree; O(j log j + knots)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
 unknown_when = "part of the file unread"

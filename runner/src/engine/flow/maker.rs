@@ -26,6 +26,8 @@ pub(in crate::engine) enum Act {
 pub(super) struct Frame {
     /// Its first token. A label stands before it or, in Rust, at it.
     pub(super) token: u32,
+    /// Token following the construct for a break.
+    pub(super) end: u32,
     pub(super) kind: FrameKind,
     /// The block behind it.
     pub(super) after: u32,
@@ -33,8 +35,8 @@ pub(super) struct Frame {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum FrameKind {
-    /// With the block that `continue` goes to.
-    Loop(u32),
+    /// Block and token for a continue.
+    Loop(u32, u32),
     Switch,
     Block,
     /// `async {}` of Rust: `return` and `?` leave only it.
@@ -66,6 +68,8 @@ pub(super) struct Maker {
     edges: Vec<FlowEdge>,
     pieces: Vec<Piece>,
     pub(super) frames: Vec<Frame>,
+    /// Issuing block, jump token and target token.
+    pub(super) jumps: Vec<(u32, u32, u32)>,
     /// How many frames can stop an error.
     guards: u32,
     /// All ways into the current block come from blocks that lead to the same handler. So the
@@ -195,7 +199,7 @@ impl Maker {
         let is_stop = |frame: &Frame| match frame.kind {
             FrameKind::Finally(..) => true,
             FrameKind::Try(_) => exit == Exit::Raise,
-            FrameKind::Loop(_) | FrameKind::Switch | FrameKind::Block | FrameKind::Async => false,
+            FrameKind::Loop(..) | FrameKind::Switch | FrameKind::Block | FrameKind::Async => false,
         };
         let is_live = self.is_live[self.current as usize];
         let stop = self.frames[left..]
@@ -262,7 +266,14 @@ impl Maker {
             Some(Piece { block, ..*piece })
         });
         let pieces = pieces.collect();
+        let jumps = self
+            .jumps
+            .into_iter()
+            .filter(|&(block, ..)| seen.contains(block))
+            .map(|(_, from, to)| (from, to))
+            .collect();
         Ok(FlowGraph {
+            jumps,
             blocks,
             steps: self.steps,
             edges,

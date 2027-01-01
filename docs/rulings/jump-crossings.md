@@ -1,0 +1,1 @@
+- jump-crossings: **Proposed.** Count pairs of explicit jumps inside a function whose source lines alternate strictly. A goto ends at its label, a break just after the construct it leaves and a continue at the loop header, update or trailing test. Exclude transfers from unreachable blocks, implicit branches, returns and exceptions.

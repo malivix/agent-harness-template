@@ -120,9 +120,13 @@ impl Lowering<'_> {
             Some(condition) if !is_after => self.ask(condition, other)?,
             _ => {}
         }
+        let resume = update
+            .or(condition.filter(|_| is_after))
+            .map_or(own.token, |part| self.node(part).token);
         self.make.push(Frame {
             token: own.token,
-            kind: FrameKind::Loop(again),
+            end: self.layout.end(node),
+            kind: FrameKind::Loop(again, resume),
             after,
         });
         self.block(block)?;
@@ -181,6 +185,7 @@ impl Lowering<'_> {
         }
         self.make.push(Frame {
             token: own.token,
+            end: self.layout.end(node),
             kind: FrameKind::Switch,
             after,
         });
@@ -281,7 +286,12 @@ impl Lowering<'_> {
         let depth = self.make.frames.len();
         let done = Exit::To(after, depth, EdgeKind::Next);
         let last = self.child(node, NodeKind::Finally);
-        let frame = |kind| Frame { token, kind, after };
+        let frame = |kind| Frame {
+            token,
+            end: self.layout.end(node),
+            kind,
+            after,
+        };
         let finally = self.make.block();
         if last.is_some() {
             self.make
@@ -336,6 +346,7 @@ impl Lowering<'_> {
         let (after, caught) = (self.make.block(), self.make.block());
         self.make.push(Frame {
             token: self.node(node).token,
+            end: self.layout.end(node),
             kind: FrameKind::Try(caught),
             after,
         });

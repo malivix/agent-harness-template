@@ -1,0 +1,113 @@
+# All 199 peers have no jumps. Only strict crossings count.
+
+[python.fault]
+found = ["src/a.py:1 run = 1"]
+[python.fault.base]
+"src/a.py" = "def run(x):\n    return x\ndef other@001..199@(a,b): return a + b\n"
+[python.fault.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        if x == 3: break\n        x -= 1\n        continue\n    return x\ndef other@001..199@(a,b): return a + b\n"
+
+[python.lookalike]
+found = ["src/a.py:1 run = 0"]
+[python.lookalike.base]
+"src/a.py" = "def run(x):\n    return x\ndef other@001..199@(a,b): return a + b\n"
+[python.lookalike.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        while x > 0:\n            x -= 1\n            if x == 3: break\n        x -= 1\n        if x == 3: break\n    return x\ndef other@001..199@(a,b): return a + b\n"
+
+[python.beyond]
+found = ["src/a.py:1 run = 1"]
+[python.beyond.base]
+"src/a.py" = "def run(x):\n    return x\ndef other@001..199@(a,b): return a + b\n"
+[python.beyond.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        if x == 3: break\n        x -= 1\n        continue\n    return x\ndef other@001..199@(a,b): return a + b\n"
+
+[python.within]
+found = ["src/a.py:1 run = 0"]
+[python.within.base]
+"src/a.py" = "def run(x):\n    return x\ndef other@001..199@(a,b): return a + b\n"
+[python.within.files]
+"src/a.py" = "def run(x):\n    while x > 0:\n        if x == 3: break\n        x -= 1\n    return x\ndef other@001..199@(a,b): return a + b\n"
+
+[go.fault]
+found = ["src/a.go:2 run = 1"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    if x > 5 { goto high }\n    if x < 0 { goto low }\nhigh: x++\nlow: x--\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.lookalike]
+found = ["src/a.go:2 run = 0"]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        for x > 0 {\n            x--\n            if x == 3 { break }\n        }\n        x--\n        if x == 3 { break }\n    }\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.beyond]
+found = ["src/a.go:2 run = 1"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        if x == 3 { break }\n        x--\n        continue\n    }\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[go.within]
+found = ["src/a.go:2 run = 0"]
+[go.within.base]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc run(x int) int {\n    for x > 0 {\n        if x == 3 { break }\n        x--\n    }\n    return x\n}\nfunc other@001..199@(a,b int) int { return a + b }\n"
+
+[rust.fault]
+found = ["src/a.rs:1 run = 1"]
+[rust.fault.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.fault.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        if x == 3 { break; }\n        x-=1;\n        continue;\n    }\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.lookalike]
+found = ["src/a.rs:1 run = 0"]
+[rust.lookalike.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.lookalike.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        while x > 0 {\n            x-=1;\n            if x == 3 { break; }\n        }\n        x-=1;\n        if x == 3 { break; }\n    }\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 1"]
+[rust.beyond.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.beyond.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        if x == 3 { break; }\n        x-=1;\n        continue;\n    }\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[rust.within]
+found = ["src/a.rs:1 run = 0"]
+[rust.within.base]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+[rust.within.files]
+"src/a.rs" = "fn run(mut x:i32) -> i32 {\n    while x > 0 {\n        if x == 3 { break; }\n        x-=1;\n    }\n    x\n}\nfn other@001..199@(a:i32,b:i32) -> i32 { a + b }\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 1"]
+[typescript.fault.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.fault.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        if (x === 3) break;\n        x--;\n        continue;\n    }\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.lookalike]
+found = ["src/a.ts:1 run = 0"]
+[typescript.lookalike.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.lookalike.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        while (x > 0) {\n            x--;\n            if (x === 3) break;\n        }\n        x--;\n        if (x === 3) break;\n    }\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 1"]
+[typescript.beyond.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.beyond.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        if (x === 3) break;\n        x--;\n        continue;\n    }\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+
+[typescript.within]
+found = ["src/a.ts:1 run = 0"]
+[typescript.within.base]
+"src/a.ts" = "function run(x:number) {\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"
+[typescript.within.files]
+"src/a.ts" = "function run(x:number) {\n    while (x > 0) {\n        if (x === 3) break;\n        x--;\n    }\n    return x;\n}\nfunction other@001..199@(a:number,b:number) { return a + b; }\n"

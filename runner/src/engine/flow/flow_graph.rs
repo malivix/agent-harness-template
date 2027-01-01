@@ -14,6 +14,9 @@ pub struct FlowGraph {
     pub steps: Vec<NodeIndex>,
     /// The ways, sorted.
     pub edges: Vec<FlowEdge>,
+    /// Source and destination tokens of reachable explicit jumps within
+    /// the function (break, continue and goto), before any cleanup.
+    pub(crate) jumps: Vec<(u32, u32)>,
     /// The function that it was made of.
     pub(in crate::engine) function: RowRef,
     /// What the blocks do with names. The steps do not say which tokens run in which block.

@@ -31,7 +31,7 @@ const CASES: &[(&str, Rows)] = &[
         "error-paths-tested",
         "function-coverage",
         "line-coverage"),
-    cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q"),
+    cases!("data_flow": "dep-degree", "oviedo-data-flow", "live-variables-span", "chapin-q", "tramp-data"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

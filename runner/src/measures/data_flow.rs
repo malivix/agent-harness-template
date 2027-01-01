@@ -7,6 +7,9 @@ mod roles;
 mod span;
 #[cfg(test)]
 mod tests;
+mod tramp;
+#[cfg(test)]
+mod tramp_tests;
 
 use super::flow_site::ranked::{Metric, answer, function};
 use super::{Answers, MeasureId, Unit, UnitName, View};
@@ -17,6 +20,7 @@ pub(super) const UNIT: DataFlow = DataFlow;
 const PAIRS: MeasureId = MeasureId("dep-degree");
 const OUTSIDE: MeasureId = MeasureId("oviedo-data-flow");
 const LIVE: MeasureId = MeasureId("live-variables-span");
+const TRAMP: MeasureId = MeasureId("tramp-data");
 const Q: MeasureId = MeasureId("chapin-q");
 const ROWS: [MeasureId; 2] = [PAIRS, OUTSIDE];
 
@@ -27,7 +31,14 @@ impl Unit for DataFlow {
         UnitName("data_flow")
     }
     fn builds(&self, row: MeasureId) -> bool {
-        ROWS.contains(&row) || row == LIVE || row == Q
+        ROWS.contains(&row) || row == LIVE || row == Q || row == TRAMP
+    }
+    fn read(
+        &self,
+        file: &crate::engine::facts::FileText<'_>,
+        notes: &mut crate::engine::Notes<'_>,
+    ) -> Result<(), Reason> {
+        tramp::read(file, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&ROWS, |out| {
@@ -38,6 +49,9 @@ impl Unit for DataFlow {
         });
         out.answer_due(&[Q], |out| {
             view.remaining(|local| answer(local, out, [Q], roles::count))
+        });
+        out.answer_due(&[TRAMP], |out| {
+            view.remaining(|local| tramp::answer(local, out))
         });
         Ok(())
     }

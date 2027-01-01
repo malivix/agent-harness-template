@@ -149,3 +149,20 @@ checks loops outside functions in the same file. Removing the step
 from a recognized countdown can raise a new question. A body edit
 that leaves the same unrecognized header in place will usually keep
 the earlier question.
+
+## Where does a parameter pass straight through?
+
+A function may take a value just to pass it to the next function.
+If three or more calls in a row do this, the optional check shows
+the first function and the number of calls. It marks a new chain in
+a changed file. A move alone need not make a chain new.
+
+For example, if `open` passes a setting to `start`, which passes it
+to `load`, which passes it to `read`, the chain has three calls.
+Using the setting in `start`, changing it or passing it twice breaks
+the chain. Calls within a cycle add no length.
+
+The check needs an unambiguous project function and a known argument
+position or keyword at each step. A callback, an expanded argument
+list or an unchanged function outside the sample can leave the result
+open. Forwarding a value can be intentional.

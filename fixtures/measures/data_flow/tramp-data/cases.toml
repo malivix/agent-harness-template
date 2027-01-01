@@ -1,0 +1,105 @@
+# A chain of three calls starts at run. Using a value locally breaks that chain.
+
+[python.fault]
+found = ["src/a.py:1 run = 1"]
+[python.fault.base]
+"src/a.py" = "def run(x): return x\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+[python.fault.files]
+"src/a.py" = "def run(x): return send(x)\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+
+[python.lookalike]
+[python.lookalike.base]
+"src/a.py" = "def run(x): return x\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+[python.lookalike.files]
+"src/a.py" = "def run(x): return send(x)\ndef send(x): return relay(x)+x\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+
+[python.beyond]
+found = ["src/a.py:1 run = 1"]
+[python.beyond.base]
+"src/a.py" = "def run(x): return x\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+[python.beyond.files]
+"src/a.py" = "def run(x): return send(x)\ndef send(x): return relay(x)+1\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+
+[python.within]
+[python.within.base]
+"src/a.py" = "def run(x): return x\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+[python.within.files]
+"src/a.py" = "def run(x): return relay(x)\ndef send(x): return relay(x)\ndef relay(x): return last(x)\ndef last(x): return x+1\n"
+
+[go.fault]
+found = ["src/a.go:2 run = 1"]
+[go.fault.base]
+"src/a.go" = "package demo\nfunc run(x int) int { return x }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+[go.fault.files]
+"src/a.go" = "package demo\nfunc run(x int) int { return send(x) }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+
+[go.lookalike]
+[go.lookalike.base]
+"src/a.go" = "package demo\nfunc run(x int) int { return x }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+[go.lookalike.files]
+"src/a.go" = "package demo\nfunc run(x int) int { return send(x) }\nfunc send(x int) int { return relay(x)+x }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+
+[go.beyond]
+found = ["src/a.go:2 run = 1"]
+[go.beyond.base]
+"src/a.go" = "package demo\nfunc run(x int) int { return x }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+[go.beyond.files]
+"src/a.go" = "package demo\nfunc run(x int) int { return send(x) }\nfunc send(x int) int { return relay(x)+1 }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+
+[go.within]
+[go.within.base]
+"src/a.go" = "package demo\nfunc run(x int) int { return x }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+[go.within.files]
+"src/a.go" = "package demo\nfunc run(x int) int { return relay(x) }\nfunc send(x int) int { return relay(x) }\nfunc relay(x int) int { return last(x) }\nfunc last(x int) int { return x+1 }\n"
+
+[rust.fault]
+found = ["src/a.rs:1 run = 1"]
+[rust.fault.base]
+"src/a.rs" = "fn run(x:i32) -> i32 { x }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+[rust.fault.files]
+"src/a.rs" = "fn run(x:i32) -> i32 { send(x) }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/a.rs" = "fn run(x:i32) -> i32 { x }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+[rust.lookalike.files]
+"src/a.rs" = "fn run(x:i32) -> i32 { send(x) }\nfn send(x:i32) -> i32 { relay(x)+x }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+
+[rust.beyond]
+found = ["src/a.rs:1 run = 1"]
+[rust.beyond.base]
+"src/a.rs" = "fn run(x:i32) -> i32 { x }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+[rust.beyond.files]
+"src/a.rs" = "fn run(x:i32) -> i32 { send(x) }\nfn send(x:i32) -> i32 { relay(x)+1 }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+
+[rust.within]
+[rust.within.base]
+"src/a.rs" = "fn run(x:i32) -> i32 { x }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+[rust.within.files]
+"src/a.rs" = "fn run(x:i32) -> i32 { relay(x) }\nfn send(x:i32) -> i32 { relay(x) }\nfn relay(x:i32) -> i32 { last(x) }\nfn last(x:i32) -> i32 { x+1 }\n"
+
+[typescript.fault]
+found = ["src/a.ts:1 run = 1"]
+[typescript.fault.base]
+"src/a.ts" = "function run(x:number) { return x; }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+[typescript.fault.files]
+"src/a.ts" = "function run(x:number) { return send(x); }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+
+[typescript.lookalike]
+[typescript.lookalike.base]
+"src/a.ts" = "function run(x:number) { return x; }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+[typescript.lookalike.files]
+"src/a.ts" = "function run(x:number) { return send(x); }\nfunction send(x:number) { return relay(x)+x; }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+
+[typescript.beyond]
+found = ["src/a.ts:1 run = 1"]
+[typescript.beyond.base]
+"src/a.ts" = "function run(x:number) { return x; }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+[typescript.beyond.files]
+"src/a.ts" = "function run(x:number) { return send(x); }\nfunction send(x:number) { return relay(x)+1; }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+
+[typescript.within]
+[typescript.within.base]
+"src/a.ts" = "function run(x:number) { return x; }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"
+[typescript.within.files]
+"src/a.ts" = "function run(x:number) { return relay(x); }\nfunction send(x:number) { return relay(x); }\nfunction relay(x:number) { return last(x); }\nfunction last(x:number) { return x+1; }\n"

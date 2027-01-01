@@ -84,7 +84,7 @@ looks_at = "head"
 scope = "change"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["tree", "links", "def-use", "base"]
 trust = "heuristic: without types the called function is found by name and import; methods and interface calls are often doubtful and then make the chain unknown"

@@ -1,0 +1,1 @@
+- forwarded-parameters: **Proposed.** Follow a parameter used exactly once as a whole argument through resolved project calls. Count no hops within a cycle. Report the longest chain from each start in the changed files once, comparing the matched functions and parameter names across revisions.

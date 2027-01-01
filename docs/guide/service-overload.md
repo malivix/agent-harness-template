@@ -7,8 +7,9 @@ shows up in the count of valid, timely replies and in the queue.
 
 ## Record the experiment
 
-Use [the recorder](../../tools/record_overload.py) on a quiet machine,
-in a trusted test with one terminating local callback per revision.
+Keep [the recorder](../../tools/record_overload.py) and
+[its worker](../../tools/record_load.py) together. Use a quiet machine
+and a trusted test with one terminating local callback per revision.
 Choose the same seed, host, build settings and deadlines for every run.
 Use fresh synthetic state. The callback receives the index and seed.
 It returns true only for a valid reply. Give each fixture a function

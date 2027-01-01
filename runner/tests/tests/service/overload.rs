@@ -72,6 +72,12 @@ fn equal_busy_time_can_hide_a_wait_and_missing_meters_do_not_erase_replies() {
     data["head"]["meters"][0]["samples"][1] = json!([10, 4, 2]);
     let busy = read(&data);
     assert_eq!(finding(&busy[USE], key)["value"]["number"], 70.0);
+    assert!(
+        finding(&busy[USE], key)["text"]
+            .as_str()
+            .unwrap()
+            .contains("Slots 1, previously [1].")
+    );
     assert_eq!(finding(&busy[USE], key)["worse"], "only counted");
     data["head"]["meters"] = json!([]);
     let missing = read(&data);

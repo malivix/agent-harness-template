@@ -99,7 +99,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                     },
                 );
                 format!(
-                    "Peak busy percent. {limit}% {rule}. {slots} slots, previously {prior:?}. Each window is {span} us. Busy slot us {busy:?}. Waiting request us {waiting:?}. At most {peak} waiting."
+                    "Peak busy percent. {limit}% {rule}. Slots {slots}, previously {prior:?}. Each window is {span} us. Busy slot us {busy:?}. Waiting request us {waiting:?}. At most {peak} waiting."
                 )
             }
             _ => return Err(Reason::UnknownForm),

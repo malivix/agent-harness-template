@@ -37,12 +37,15 @@ return all queries with stable names. Include queries built at run
 time with `None`. Use the caller's source path and line. Names may
 contain letters, digits and underscores. Use synthetic bindings only.
 
-The recorder compiles statements using SQLite's `EXPLAIN` with the
-statement cache disabled. Pass a tuple or dictionary of bindings as
+The recorder compiles ordinary queries and writes using SQLite's
+`EXPLAIN` with the statement cache disabled. Statements that begin
+with a comment, a setting or an unsupported command stay unresolved.
+Pass a tuple or dictionary of bindings as
 the fourth argument. To check the exact declared result types of a
 simple unbound selection, add `types=("INTEGER", "TEXT")`. This checks
 column order and type names without checking the values in any row.
-An expression with no declared type leaves that comparison open.
+Type checks support a plain list of columns or `*` from one table
+or view. Expressions and compound selections stay unresolved.
 A failed migration aborts the recording. Keep previous reports out
 of the output directory.
 

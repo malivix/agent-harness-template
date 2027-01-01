@@ -77,3 +77,21 @@ class Queries(unittest.TestCase):
             return {"insert": Query("write.sql", 1, "INSERT INTO events VALUES(1)")}
         data = record(HEAD, [BASE], setup)
         self.assertEqual(data["head"]["queries"][0]["result"], "fits")
+
+    def test_preparation_cannot_change_foreign_key_checks_for_later_queries(self):
+        for key in ["a_mode", "z_mode"]:
+            def setup(db, rev):
+                db.execute("CREATE TABLE parent (n INT)")
+                db.execute("CREATE TABLE child (n INT REFERENCES parent(n))")
+                return {key: Query("mode.sql", 1, "/*mode*/PRAGMA foreign_keys=OFF"),
+                        "insert": Query("write.sql", 3, "INSERT INTO child VALUES(1)")}
+            result = record(HEAD, [BASE], setup)
+            self.assertEqual([q["result"] for q in result["head"]["queries"]], ["unknown", "unknown"])
+
+    def test_compound_result_types_are_not_a_single_column_declaration(self):
+        def setup(db, rev):
+            db.execute("CREATE TABLE mixed (a TEXT, b INTEGER)")
+            sql = "SELECT a FROM mixed UNION ALL SELECT b FROM mixed"
+            return {"mixed": Query("mixed.sql", 1, sql, types=("BLOB",))}
+        data = record(HEAD, [BASE], setup)
+        self.assertEqual(data["head"]["queries"][0]["result"], "unknown")

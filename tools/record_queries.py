@@ -4,6 +4,13 @@ from dataclasses import dataclass
 import re
 import sqlite3
 
+_IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_]*"
+_COLUMN = rf"(?:{_IDENTIFIER}\.)?{_IDENTIFIER}"
+_SIMPLE_SELECT = re.compile(
+    rf"\s*SELECT\s+(?:\*|{_COLUMN}(?:\s*,\s*{_COLUMN})*)\s+FROM\s+{_IDENTIFIER}\s*;?\s*",
+    re.IGNORECASE | re.ASCII,
+)
+
 
 @dataclass(frozen=True)
 class Query:
@@ -16,7 +23,9 @@ class Query:
     types: tuple | None = None
 
     def prepare(self, db):
-        if self.sql is None:
+        # Some settings take effect during preparation itself. Accept only
+        # ordinary query and write statements, even on this disposable store.
+        if self.sql is None or not re.match(r"(?ai)^\s*(SELECT|WITH|INSERT|UPDATE|DELETE|REPLACE)\b", self.sql):
             return "unknown"
         try:
             db.execute("EXPLAIN " + self.sql, self.bindings).fetchall()
@@ -31,7 +40,7 @@ class Query:
             return "unknown"
         if self.types is None:
             return "fits"
-        if self.bindings or not self.types or not re.match(r"(?i)^\s*select\b", self.sql):
+        if self.bindings or not self.types or not _SIMPLE_SELECT.fullmatch(self.sql):
             return "unknown"
         # A temporary view exposes declared result types without stepping the query.
         if db.execute("SELECT 1 FROM sqlite_schema WHERE name = ? COLLATE NOCASE",

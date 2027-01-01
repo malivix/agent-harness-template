@@ -57,16 +57,16 @@ fn reserved_schema_names_and_unsupported_media_do_not_decide_a_body() {
     let mut doc: Value = serde_json::from_str(data["head"]["document"].as_str().unwrap()).unwrap();
     doc["components"] = json!({"schemas":{"integer":{"type":"string"}}});
     data["head"]["document"] = json!(doc.to_string());
-    let check = |data: &Value| {
+    let check = |report: &Value| {
         read(
             "answers-off-contract",
-            &data.to_string(),
+            &report.to_string(),
             "run",
             "head",
             &["base".into()],
         )
     };
-    assert!(check(&data).is_err());
+    assert_eq!(check(&data).unwrap_err(), super::Reason::UnknownForm);
     doc.as_object_mut().unwrap().remove("components");
     doc["paths"]["/sample"]["get"]["responses"]["200"]["content"] =
         json!({"application/problem+json":{"schema":{"type":"integer"}}});

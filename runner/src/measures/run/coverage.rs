@@ -152,6 +152,9 @@ impl<'a> Scopes<'a> {
             // A table recording selects one product function by name. Even a
             // suite-only change needs the whole source index to prove uniqueness.
             let is_in_scope = row.text.scope == Scope::Project
+                // The proof inventory covers every declaration, including
+                // those in Rust files that the change left untouched.
+                || row.id.0 == "honest-proof"
                 || (row.id.0 == "state-transition-coverage"
                     && file.class == crate::engine::facts::PathClass::Product)
                 || near.contains(id.0)

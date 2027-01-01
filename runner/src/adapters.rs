@@ -39,6 +39,7 @@ pub(crate) use outside_lists::{
     criticality_stamp, fetch_lists, release_day,
 };
 pub(crate) mod overlay;
+mod proof_files;
 mod runtime_checkers;
 mod service_rig;
 mod test_reports;
@@ -78,6 +79,7 @@ pub const ADAPTERS: &[&dyn Adapter] = &[
     &operations::ADAPTER,
     &outside_lists::ADAPTER,
     &overlay::ADAPTER,
+    &proof_files::ADAPTER,
     &runtime_checkers::ADAPTER,
     &service_rig::ADAPTER,
     &test_reports::ADAPTER,

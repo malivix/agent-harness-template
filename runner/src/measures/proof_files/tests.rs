@@ -140,3 +140,124 @@ fn a_shared_line_counts_once_per_kind_and_methods_are_excluded() {
             .any(|(r, _)| r.sides.head.amount == Amount::Share { part: 1, whole: 2 })
     );
 }
+
+fn compared(base: &str, head: &str, state: &str) -> Outcome {
+    use crate::measures::Catalog;
+    use crate::parsers::facts::{Beside, Case};
+    let mark = serde_json::json!({
+        "row":"honest-proof","item":"inventory","name":"check",
+        "path":"src/lib.rs","line":2,"unit":crate::sha256::hex(head.as_bytes()),
+        "value":u8::from(state!="ignored")
+    });
+    let reports = serde_json::json!({
+        "format":1,"request":"study","request_hash":"","adapter":"proof_files",
+        "tool":"kani","tool_version":"0.69.0","tree":"",
+        "done":{"honest-proof":["inventory"]},"more_items":{},"left_out":[],
+        "facts":[mark],"probe_facts":{},"complete":state!="cut"
+    });
+    let evidence = serde_json::from_value(reports).unwrap();
+    let row = Catalog::load().unwrap();
+    let case = Case {
+        files: [("src/lib.rs".into(), head.into())].into(),
+        base: Some([("src/lib.rs".into(), base.into())].into()),
+        ..Case::default()
+    };
+    case.judge(
+        row.find("honest-proof").unwrap(),
+        &super::UNIT,
+        Beside {
+            evidence: Some(&evidence),
+            ..Beside::NOTHING
+        },
+    )
+    .unwrap()
+    .outcome
+}
+
+const EMPTY: &str = "#[kani::proof]\nfn check() {}\n";
+const LIMITED: &str = "#[kani::proof]\nfn check() { kani::assume(n < 7); }\n";
+
+#[test]
+fn an_assumption_changes_when_its_argument_changes() {
+    let old = LIMITED.replace('7', "9");
+    for base in [EMPTY, &old] {
+        let answer = compared(base, LIMITED, "passed");
+        let Outcome::Found { rows, .. } = &answer else {
+            panic!("{answer:?}")
+        };
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].0.text.contains("assume"));
+        assert!(!rows[0].0.text.contains("n < 7"));
+    }
+}
+
+#[test]
+fn movement_comments_and_quoted_words_are_not_new_admissions() {
+    let head =
+        "#[kani::proof]\nfn check() {\n // admit()\n let s = \"sorry!()\"; kani::assume(n<7); }\n";
+    for (base, source) in [(LIMITED, head), (EMPTY, EMPTY)] {
+        let answer = compared(base, source, "passed");
+        assert!(
+            matches!(answer, Outcome::Clear { .. } | Outcome::NoneNew { .. }),
+            "{answer:?}"
+        );
+    }
+}
+
+#[test]
+fn missing_proof_records_cannot_clear_a_change() {
+    let answer = judged(
+        "honest-proof",
+        &[("src/lib.rs", LIMITED)],
+        Some(&[("src/lib.rs", EMPTY)]),
+    )
+    .outcome;
+    assert!(matches!(answer, Outcome::Unknown { .. }));
+    assert!(matches!(
+        compared(EMPTY, LIMITED, "cut"),
+        Outcome::Unknown { .. }
+    ));
+    assert!(matches!(
+        compared(EMPTY, LIMITED, "ignored"),
+        Outcome::Unknown { .. }
+    ));
+}
+
+#[test]
+fn an_ignored_proof_needs_a_matching_inventory() {
+    let source = "#[kani::proof] #[ignore]\nfn check() {}\n";
+    assert!(matches!(
+        compared(EMPTY, source, "passed"),
+        Outcome::Unknown { .. }
+    ));
+    let answer = compared(EMPTY, source, "ignored");
+    assert!(matches!(answer, Outcome::Found { .. }), "{answer:?}");
+}
+
+#[test]
+fn attributes_on_either_side_of_the_marker_belong_to_the_proof() {
+    for attrs in [
+        "#[kani::proof] #[trusted]",
+        "#[trusted] #[kani::proof]",
+        "#[kani::proof] #[axiom]",
+    ] {
+        let head = format!("{attrs}\nfn check() {{}}\n");
+        let answer = compared(EMPTY, &head, "passed");
+        assert!(matches!(answer, Outcome::Found { .. }), "{answer:?}");
+    }
+}
+
+#[test]
+fn a_proof_with_a_new_macro_or_a_second_identical_call_is_marked() {
+    for code in [
+        "admit!()",
+        "sorry!{}",
+        "axiom()",
+        "trusted()",
+        "kani::assume(n < 7); kani::assume(n < 7)",
+    ] {
+        let head = format!("#[kani::proof]\nfn check() {{ {code}; }}\n");
+        let answer = compared(LIMITED, &head, "passed");
+        assert!(matches!(answer, Outcome::Found { .. }), "{answer:?}");
+    }
+}

@@ -1,22 +1,22 @@
 # The rows of the unit `proof_files`. See `measures/row_text.rs` for the fields.
 
 [honest-proof]
-name = "Honest proof"
+name = "New assumptions and ignored Rust proofs"
 area = "Formal methods"
 claim = "presence"
-looks_at = "head"
+looks_at = "both"
 scope = "change"
 level = "strong"
 limit = { kind = "new" }
 run = "verify"
 languages = ["rust"]
-facts = ["text", "base", "evidence"]
-trust = "exact: for the token list; axioms brought in by libraries need the prover's own list"
-computes = "Token search for assume, axiom, sorry, admit, trusted and ignored proofs at head minus base, comments and strings skipped, joined with the list of proofs that ran if present; O(bytes)."
+facts = ["text", "tree", "base", "evidence"]
+trust = "heuristic: a spelling can refer to an unrelated function. Aliases, expansions and assumptions from libraries can escape this check."
+computes = "Match a complete Kani inventory to explicit top-level Rust proofs. Compare ignore attributes and calls, macros or attributes named assume, axiom, sorry, admit or trusted with every merge base. Match the path, proof name and argument tokens."
 threshold = "D = 0 or an owner entry"
-unknown_when = "no proof files; report absent or cut"
-fault = "New sorry in a lemma"
-lookalike = "The word sorry in a comment"
+unknown_when = "no supported proof or base, an incomplete or stale inventory, or an ambiguous proof"
+fault = "A proof adds an assumption"
+lookalike = "A comment mentions the assumption"
 proof = "planted"
 
 [proof-code-ratio]

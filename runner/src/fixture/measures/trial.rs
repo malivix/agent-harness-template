@@ -92,7 +92,7 @@ impl Trial<'_> {
     }
 
     pub(super) fn judge(&self, case: &Case) -> Result<Judged, String> {
-        let is_answered = self.row.text.scope == Scope::Evidence;
+        let is_answered = self.row.text.scope == Scope::Evidence || self.row.id.0 == "honest-proof";
         let evidence = is_answered.then(|| self.ask(case)).transpose()?;
         let fixtures = case.files.get("fixtures.toml");
         let fixtures = fixtures.map(|text| self.report(text)).transpose()?;

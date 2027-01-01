@@ -1,0 +1,29 @@
+[rust.fault]
+found = ["src/lib.rs:2 check = 1"]
+[rust.fault.base]
+"src/lib.rs" = "#[kani::proof]\nfn check() { assert!(true); }\n"
+[rust.fault.files]
+"src/lib.rs" = "#[kani::proof]\nfn check() { kani::assume(true); assert!(true); }\n"
+"run.proofs.json" = '{"format":1,"tree":"0000000000000000000000000000000000000000","tool":"kani","version":"0.69.0","complete":true,"proofs":[{"path":"src/lib.rs","line":2,"name":"check","state":"passed","source":"fc83e81f5d522b86984f742df00f49737971ce95377deb76c45cb8ce99e7c740"}]}'
+
+[rust.lookalike]
+[rust.lookalike.base]
+"src/lib.rs" = "#[kani::proof]\nfn check() { assert!(true); }\n"
+[rust.lookalike.files]
+"src/lib.rs" = "#[kani::proof]\nfn check() { /* kani::assume(true); */ assert!(true); }\n"
+"run.proofs.json" = '{"format":1,"tree":"0000000000000000000000000000000000000000","tool":"kani","version":"0.69.0","complete":true,"proofs":[{"path":"src/lib.rs","line":2,"name":"check","state":"passed","source":"f8223cf514b7276ae83bf7e36cca429987c0c1fa33eaf9a361befd2889a8aed7"}]}'
+
+[rust.beyond]
+found = ["src/lib.rs:2 check = 1"]
+[rust.beyond.base]
+"src/lib.rs" = "#[kani::proof]\nfn check() { assert!(true); }\n"
+[rust.beyond.files]
+"src/lib.rs" = "#[kani::proof] #[ignore]\nfn check() { assert!(true); }\n"
+"run.proofs.json" = '{"format":1,"tree":"0000000000000000000000000000000000000000","tool":"kani","version":"0.69.0","complete":true,"proofs":[{"path":"src/lib.rs","line":2,"name":"check","state":"ignored","source":"8248a10f05601a2b95f517ceb17cfce472e32f7469c6910d7d7df68f060812c7"}]}'
+
+[rust.within]
+[rust.within.base]
+"src/lib.rs" = "#[kani::proof]\nfn check() { kani::assume(true); assert!(true); }\n"
+[rust.within.files]
+"src/lib.rs" = "#[kani::proof]\nfn check() { kani::assume(true); assert!(true); }\n"
+"run.proofs.json" = '{"format":1,"tree":"0000000000000000000000000000000000000000","tool":"kani","version":"0.69.0","complete":true,"proofs":[{"path":"src/lib.rs","line":2,"name":"check","state":"passed","source":"fc83e81f5d522b86984f742df00f49737971ce95377deb76c45cb8ce99e7c740"}]}'

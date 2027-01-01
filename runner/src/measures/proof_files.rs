@@ -1,5 +1,6 @@
 //! Count written Rust proof functions independently of any prover's result.
 
+mod admissions;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +18,7 @@ pub(super) struct ProofFiles;
 
 const NAME: UnitName = UnitName("proof_files");
 const RATIO: MeasureId = MeasureId("proof-code-ratio");
+const HONEST: MeasureId = MeasureId("honest-proof");
 const PROOF: u16 = 1;
 const PRODUCT: u16 = 2;
 const NAMED: u16 = 3;
@@ -29,7 +31,7 @@ impl Unit for ProofFiles {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        row == RATIO
+        matches!(row, RATIO | HONEST)
     }
 
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
@@ -41,6 +43,7 @@ impl Unit for ProofFiles {
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[RATIO], |out| ratio(view, out));
+        out.answer_due(&[HONEST], |out| admissions::compare(view, out));
         Ok(())
     }
 }
@@ -54,16 +57,28 @@ enum Declaration {
 }
 
 /// Walk backwards over just the attributes of this declaration.
-fn declaration(file: &FileText<'_>, mut first: u32) -> Declaration {
+fn attributes(file: &FileText<'_>, mut first: u32) -> impl Iterator<Item = (u32, u32)> {
+    let text = |i| file.tokens.text(i, file.text);
+    std::iter::from_fn(move || {
+        if first == 0 || text(first - 1) != b"]" {
+            return None;
+        }
+        let open = file.tokens.mate[(first - 1) as usize];
+        if open == 0 || open >= first - 1 || text(open - 1) != b"#" {
+            return None;
+        }
+        let bounds = (open, first);
+        first = open - 1;
+        Some(bounds)
+    })
+}
+
+fn declaration(file: &FileText<'_>, start: u32) -> Declaration {
     let mut proof = false;
     let mut ignored = false;
     let mut conditional = false;
     let text = |i| file.tokens.text(i, file.text);
-    while first > 0 && text(first - 1) == b"]" {
-        let open = file.tokens.mate[(first - 1) as usize];
-        if open == 0 || open >= first - 1 || text(open - 1) != b"#" {
-            break;
-        }
+    for (open, first) in attributes(file, start) {
         let name = text(open + 1);
         if name == b"cfg_attr"
             && (open + 2..first.saturating_sub(3))
@@ -80,7 +95,6 @@ fn declaration(file: &FileText<'_>, mut first: u32) -> Declaration {
         {
             proof = true;
         }
-        first = open - 1;
     }
     match (proof, conditional, ignored) {
         (false, _, _) => Declaration::Ordinary,
@@ -97,6 +111,7 @@ fn count(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     let mut lines = file.tokens.line_reader();
     let mut written = [0_u32; 2];
     let mut previous = [0_u32; 2];
+    let mut first_proof = true;
     let nested: HashMap<_, _> = file
         .tree
         .functions
@@ -113,6 +128,13 @@ fn count(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         let is_proof = attr != Declaration::Ordinary;
         if attr == Declaration::Conditional {
             return notes.add(UNCERTAIN, 1, None, 0);
+        }
+        if is_proof {
+            if first_proof {
+                admissions::source(file, notes)?;
+                first_proof = false;
+            }
+            admissions::read(file, function, attr, notes)?;
         }
         if !is_proof {
             if file.file.class != PathClass::Product || function.flags.has(FunctionFlags::TEST) {

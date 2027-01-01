@@ -9,9 +9,9 @@ level = "weak"
 limit = { kind = "declared" }
 run = "schedule"
 languages = ["python", "rust"]
-facts = ["declared", "evidence"]
+facts = ["evidence"]
 trust = "approximate: only tried inputs; needs a second implementation in high precision"
-computes = "Run declared numeric functions on given inputs in double and in high precision (mpmath, or Python decimal and fractions) and count floats between results; 100 times slower and more."
+computes = "Count representable binary64 steps to independently rounded references on the same inputs. Compare the maximum to the declared allowance or to the previous maximum."
 threshold = "declared error limit; without one, no worse than the merge base on equal inputs"
 unknown_when = "nothing declared"
 fault = "(1e16+1)-1e16 returns 0"

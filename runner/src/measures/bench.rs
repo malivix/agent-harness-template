@@ -1,8 +1,10 @@
 //! Compare only runs with matching workloads and counters.
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
+use crate::adapters::EvidenceFact;
 use crate::engine::answer::{Amount, BaseValue, Reason, Rests, Sides, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
+const NUMBER: MeasureId = MeasureId("numeric-error");
 const PEAK: MeasureId = MeasureId("peak-memory");
 const ALLOC: MeasureId = MeasureId("allocations-per-operation");
 const GROWTH: MeasureId = MeasureId("growth-exponent");
@@ -17,10 +19,10 @@ impl Unit for Bench {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, GROWTH | WORK | PEAK | ALLOC)
+        matches!(row, GROWTH | WORK | PEAK | ALLOC | NUMBER)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [GROWTH, WORK, PEAK, ALLOC] {
+        for row in [GROWTH, WORK, PEAK, ALLOC, NUMBER] {
             out.answer_due(&[row], |out| readings(view, out, row));
         }
         Ok(())
@@ -29,18 +31,20 @@ impl Unit for Bench {
 
 fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let reports = tool_reports::for_grouping(view, out, row, NAME.0)?;
-    let mut names = BTreeSet::new();
+    let mut names = BTreeMap::new();
     for fact in reports
         .into_iter()
         .flat_map(|report| report.facts_of(row.0))
     {
         let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
-        if !names.insert(name) {
-            return Err(Reason::UnclearLink);
-        }
+        names.entry(name).or_insert_with(Vec::new).push(fact);
+    }
+    for (name, group) in names {
+        let (fact, high) = parts(row, &group)?;
         let place = tool_reports::place_of(fact);
         let unit = fact.unit.as_deref().ok_or(Reason::UnknownForm)?;
-        let value = |number: f64| match (row, unit) {
+        let value = |number: f64, upper: Option<f64>| match (row, unit) {
+            (NUMBER, "steps" | "over_budget" | "within_budget") => distance(number, upper),
             (GROWTH, "slope") | (ALLOC, "rate") if number.is_finite() => {
                 Ok(Value::exact(Amount::Number(number)))
             }
@@ -52,8 +56,11 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
             }
             _ => Err(Reason::UnknownForm),
         };
-        let head = value(fact.value)?;
-        let old = value(fact.base.ok_or(Reason::NoBaseReport)?)?;
+        let head = value(fact.value, high.map(|f| f.value))?;
+        let old = value(
+            fact.base.ok_or(Reason::NoBaseReport)?,
+            high.and_then(|f| f.base),
+        )?;
         let base = if unit == "overlap" {
             BaseValue::Unknown(Reason::VariableWork)
         } else {
@@ -67,7 +74,7 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
                 BTreeMap::from([("limit_exceeded", usize::from(unit == "over_budget"))]),
             );
         }
-        if row == PEAK && matches!(unit, "bytes" | "within_budget") {
+        if matches!(unit, "bytes" | "within_budget") {
             out.informational_by_default(row, &place);
         }
         out.explain(row, &place, note);
@@ -82,4 +89,40 @@ fn readings(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<()
         );
     }
     Ok(())
+}
+
+fn parts<'a>(
+    row: MeasureId,
+    group: &[&'a EvidenceFact],
+) -> Result<(&'a EvidenceFact, Option<&'a EvidenceFact>), Reason> {
+    match group {
+        [one] if row != NUMBER => Ok((one, None)),
+        [first, second]
+            if row == NUMBER
+                && first.item == second.item
+                && tool_reports::place_of(first) == tool_reports::place_of(second) =>
+        {
+            let (low, high) = if first.unit.as_deref() == Some("high") {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            if high.unit.as_deref() != Some("high") {
+                return Err(Reason::ReportCut);
+            }
+            Ok((low, Some(high)))
+        }
+        _ => Err(Reason::UnclearLink),
+    }
+}
+
+fn distance(low: f64, high: Option<f64>) -> Result<Value, Reason> {
+    let half = |v| {
+        tool_reports::whole_number(v)
+            .filter(|n| u32::try_from(*n).is_ok())
+            .ok_or(Reason::UnknownForm)
+    };
+    Ok(Value::count(
+        (half(high.ok_or(Reason::ReportCut)?)? << 32) | half(low)?,
+    ))
 }

@@ -1,0 +1,1 @@
+- benchmark-numeric-distance: **Proposed.** Compare maximum binary64 distance in representable steps across matched inputs. Treat both signs of zero as one point and leave nonfinite results open.

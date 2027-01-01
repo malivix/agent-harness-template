@@ -1,0 +1,19 @@
+[any.fault]
+found = ["pieces.rs:4 batch = 4607182418800017408"]
+[any.fault.files]
+'run.numeric.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"precision":"binary64","reference":"rational","inputs":[["case0","3ff0000000000000"]],"limit":null,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","0000000000000000"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000000"]]}]}'''
+
+[any.lookalike]
+found = ["pieces.rs:4 batch = 1"]
+[any.lookalike.files]
+'run.numeric.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"precision":"binary64","reference":"rational","inputs":[["case0","3ff0000000000000"]],"limit":1,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000001"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000000"]]}]}'''
+
+[any.beyond]
+found = ["pieces.rs:4 batch = 2"]
+[any.beyond.files]
+'run.numeric.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"precision":"binary64","reference":"rational","inputs":[["case0","3ff0000000000000"]],"limit":1,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000002"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000000"]]}]}'''
+
+[any.within]
+found = ["pieces.rs:4 batch = 1"]
+[any.within.files]
+'run.numeric.json' = '''{"format":1,"name":"batch","path":"pieces.rs","language":"rust","line":4,"precision":"binary64","reference":"rational","inputs":[["case0","3ff0000000000000"]],"limit":1,"head":{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000001"]]},"bases":[{"complete":true,"revision":"0000000000000000000000000000000000000000","results":[["case0","3ff0000000000000"]]}]}'''

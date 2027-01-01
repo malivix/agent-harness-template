@@ -129,3 +129,37 @@ the change improved memory use. Without
 `limit_bytes`, the runner flags an increase only when all three new
 peaks exceed all three earlier peaks. The report shows the ranges in
 bytes.
+
+## How far was the numerical result from the reference?
+
+Use a `.numeric.json` report for a Rust or Python calculation. Evaluate
+each input independently with exact rational arithmetic or sufficient
+decimal precision. Round the reference once to binary64. Give the
+reference and both results as 16 hexadecimal digits, most significant
+digit first. The runner compares the bit patterns supplied by the
+trusted step. It cannot verify the independence of that calculation.
+
+```json
+{
+  "format": 1, "name": "total", "language": "python", "path": "sum.py",
+  "line": 4, "precision": "binary64", "reference": "rational", "limit": 1,
+  "inputs": [["one","3ff0000000000000"]],
+  "head": {
+    "revision": "HEAD_ID", "complete": true,
+    "results": [["one","3ff0000000000002"]]
+  },
+  "bases": [{
+    "revision": "BASE_ID", "complete": true,
+    "results": [["one","3ff0000000000000"]]
+  }]
+}
+```
+
+Here the new result is two representable steps above 1. The declared
+allowance is one step. The runner counts both signs of zero as one
+point. It compares each revision's largest distance across the input
+list. Without a limit, the previous maximum is the comparison.
+For a declared allowance the profile also shows `limit_exceeded`.
+Keep the same ordered input labels for both runs. Missing inputs,
+infinities and NaNs leave the comparison open. Use `decimal` for a
+decimal reference.

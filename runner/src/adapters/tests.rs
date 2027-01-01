@@ -209,3 +209,12 @@ fn allocation_events_and_process_peaks_are_separate() {
         assert!(!super::can_read(name, "run.work.json"));
     }
 }
+
+#[test]
+fn the_numeric_error_reader_uses_rounded_references() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "numeric-error";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.numeric.json"));
+    assert!(!super::can_read(row, "run.exponent.json"));
+}

@@ -6,30 +6,28 @@ fn history() -> Value {
         "transactions":[{"id":1,"reads":[["b",[]]],"appends":["a"]},{"id":2,"reads":[["a",[]]],"appends":["b"]}],
         "lists":[["a",[1]],["b",[2]]]})
 }
-fn classify(data: &Value) -> Result<&'static str, Reason> {
+fn classify(data: &Value) -> Result<Vec<&'static str>, Reason> {
     let sample: History = serde_json::from_value(data.clone()).unwrap();
-    let classes = Edges::infer(&sample, &sample.shape()?)?.classify(sample.count, sample.level)?;
-    assert_eq!(classes.len(), 1);
-    Ok(classes[0])
+    Edges::infer(&sample, &sample.shape()?)?.classify(sample.count, sample.level)
 }
 
 #[test]
 fn the_weak_level_allows_skew_but_never_circular_reads_or_writes() {
     let mut sample = history();
-    assert_eq!(classify(&sample), Ok("G2"));
+    assert_eq!(classify(&sample), Ok(vec!["G2"]));
     sample["transactions"].as_array_mut().unwrap().reverse();
-    assert_eq!(classify(&sample), Ok("G2"));
+    assert_eq!(classify(&sample), Ok(vec!["G2"]));
     sample["level"] = json!("read_committed");
-    assert_eq!(classify(&sample), Ok("none"));
+    assert_eq!(classify(&sample), Ok(vec!["none"]));
     sample["transactions"][0]["reads"][0][1] = json!([1]);
     sample["transactions"][1]["reads"][0][1] = json!([2]);
-    assert_eq!(classify(&sample), Ok("G1c"));
+    assert_eq!(classify(&sample), Ok(vec!["G1c"]));
     sample["transactions"] =
         json!([{"id":1,"reads":[],"appends":["a","b"]},{"id":2,"reads":[],"appends":["a","b"]}]);
     sample["lists"] = json!([["a", [1, 2]], ["b", [2, 1]]]);
-    assert_eq!(classify(&sample), Ok("G0"));
+    assert_eq!(classify(&sample), Ok(vec!["G0"]));
     sample["lists"][1][1] = json!([1, 2]);
-    assert_eq!(classify(&sample), Ok("none"));
+    assert_eq!(classify(&sample), Ok(vec!["none"]));
 }
 
 #[test]
@@ -71,7 +69,7 @@ fn repairing_a_separate_write_cycle_cannot_make_existing_skew_new() {
 fn a_reader_can_be_the_next_writer_but_cannot_read_its_future_append() {
     let mut sample = history();
     sample["transactions"][0]["reads"] = json!([["a", []]]);
-    assert_eq!(classify(&sample), Ok("none"));
+    assert_eq!(classify(&sample), Ok(vec!["none"]));
     sample["transactions"][0]["reads"] = json!([["a", [1]]]);
     assert_eq!(classify(&sample), Err(Reason::UnclearLink));
 }

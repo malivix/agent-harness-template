@@ -1,6 +1,9 @@
 //! The unit `declared_tables`. Its rows stand in `measures/declared_tables.toml`.
 
 mod decision;
+mod iso;
+#[cfg(test)]
+mod iso_tests;
 mod options;
 #[cfg(test)]
 mod options_tests;
@@ -22,6 +25,7 @@ type Check = (
 const CHECKS: &[Check] = &[
     (&[options::GENERAL, options::PAIRS], options::answer),
     (&[decision::ROW], decision::answer),
+    (&[iso::ROW], iso::answer),
     (&[privacy::ROW], privacy::answer),
     (&[recovery::QUEUE], recovery::queues),
     (&[recovery::QUORUM], recovery::quorums),

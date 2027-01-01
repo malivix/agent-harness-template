@@ -36,6 +36,12 @@ impl<'a> View<'a> {
         Self { parts, work }
     }
 
+    /// The catalog with project settings already applied.
+    pub(super) fn catalog(&self) -> Result<&'a super::Catalog, Reason> {
+        self.work.need(FactGroup::Settings)?;
+        self.work.given(&[FactGroup::Settings], self.parts.catalog)
+    }
+
     /// The steps and the deadline. Every loop over pairs draws from it, and the joins of
     /// [`Project`] take it.
     #[must_use]

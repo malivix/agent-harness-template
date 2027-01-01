@@ -1,0 +1,1 @@
+**Proposed.** Give each product check one primary quality characteristic. Only enabled implementations count. Use the existing exceptions shared by all merge bases, with a reason and an optional expiry date. The result describes the catalog alone.

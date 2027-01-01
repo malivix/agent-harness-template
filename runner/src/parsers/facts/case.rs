@@ -156,7 +156,13 @@ impl Case {
             past: Ok(self.past()),
         };
         let evidence: Vec<Evidence> = beside.evidence.into_iter().cloned().collect();
+        let catalog = if row.id.0 == "iso-25010-cover" {
+            self.project_catalog()
+        } else {
+            Err(Reason::UndeclaredFact)
+        };
         let parts = ViewParts {
+            catalog: catalog.as_ref().map_err(|why| *why),
             reading: &reading,
             bytes: &bytes,
             history: Ok(&history),
@@ -181,6 +187,20 @@ impl Case {
         };
         let judged = run_units(&units, &parts, &rows, &limits)?;
         judged.into_iter().next().ok_or(Reason::NotReported)
+    }
+
+    // Match the checkout: validate the head, apply the merge base.
+    fn project_catalog(&self) -> Result<crate::measures::Catalog, Reason> {
+        use crate::config::measures::{MeasureSettings, parse};
+        let catalog = crate::measures::Catalog::load().map_err(|_fault| Reason::UnknownForm)?;
+        let file = "harness/measures.toml";
+        let settings = |text: Option<&String>| {
+            parse(text.map_or("", String::as_str), Path::new(file), &catalog)
+                .map_err(|_fault| Reason::UnknownForm)
+        };
+        settings(self.files.get(file))?;
+        let rows = settings(self.base.as_ref().and_then(|b| b.get(file)))?;
+        Ok(catalog.of_project(&MeasureSettings { rows }, &[]))
     }
 
     /// The first name of a file, on any side, that does not stay in the folder of the case.

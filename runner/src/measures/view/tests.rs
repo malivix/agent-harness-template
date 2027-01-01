@@ -73,6 +73,7 @@ fn after(ask: impl FnOnce(&View<'_>)) -> Vec<RowReport> {
     let parts = ViewParts {
         reading: &reading,
         bytes: &NoBytes,
+        catalog: Err(none),
         history: Err(none),
         patches: None,
         year: Err(none),

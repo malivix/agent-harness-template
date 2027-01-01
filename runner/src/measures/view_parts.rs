@@ -14,6 +14,8 @@ use crate::measures::Runs;
 /// `Err(Reason::UndeclaredFact)`, and one that could not be had is an error with its reason.
 #[derive(Clone, Copy, Debug)]
 pub struct ViewParts<'a> {
+    /// The effective catalog, including project choices at the merge bases.
+    pub catalog: Result<&'a crate::measures::Catalog, Reason>,
     /// The files, on all sides.
     pub reading: &'a Reading,
     /// The bytes of the files, to compare text once more.

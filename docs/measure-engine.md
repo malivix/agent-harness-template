@@ -872,6 +872,32 @@ in the workflow alone earns no credit. Unsupported expressions,
 contradictory inputs and searches exceeding the work limit leave the
 answer open. The runner relies on the project to report completed tests.
 
+### Which quality areas have no enabled check?
+
+The optional `iso-25010-cover` check lists gaps in the nine areas of the
+[ISO/IEC 25010:2023 product quality model](https://www.iso.org/standard/78176.html).
+The classification is ours. It describes which checks the project has enabled.
+It cannot show whether a check ran successfully, whether the product is safe,
+or whether it meets the standard.
+
+Each implemented check counts once, including checks that need an external
+report. Plans, disabled checks and the model check itself never count.
+For example, color contrast counts toward interaction capability and the size
+of shipped scripts counts toward performance efficiency. A planned check for
+flashing content cannot fill a gap in safety.
+
+A project can explain why an area does not apply in `harness/declared.toml`.
+Use the name shown in the report. The same exception with a nonempty reason
+must already exist at every merge base. An optional `until` date includes its
+last day in UTC.
+
+```toml
+[[allow]]
+row = "iso-25010-cover"
+place = "Safety"
+reason = "Offline text conversion with no control over physical equipment"
+```
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

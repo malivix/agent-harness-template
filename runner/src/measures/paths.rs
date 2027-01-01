@@ -3,6 +3,7 @@
 mod design;
 mod essential;
 mod knots;
+mod live;
 #[cfg(test)]
 mod loop_tests;
 mod loops;

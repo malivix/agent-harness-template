@@ -25,20 +25,12 @@ fn reduce(n: usize, edges: impl Iterator<Item = (usize, usize)>) -> Result<u64, 
         *next[from].entry(to).or_default() += 1;
         *prev[to].entry(from).or_default() += 1;
     }
-    let live = reach(0, &next);
-    let exits = reach(n - 1, &prev);
-    let mut pending = Vec::new();
-    for at in 0..n {
-        if live[at] {
-            if !exits[at] {
-                return Err(Reason::UnknownForm);
-            }
-            pending.push(at);
-            prev[at].retain(|p, _| live[*p]);
-        } else {
-            next[at].clear();
-        }
-    }
+    let mut pending = crate::measures::paths::live::prepare(
+        &mut next,
+        &mut prev,
+        |row, stack| stack.extend(row.keys().copied()),
+        |row, live| row.retain(|p, _| live[*p]),
+    )?;
 
     // Every successful edit removes at least one edge. Only the vertices
     // touching an edited edge can become the next primitive.
@@ -97,20 +89,14 @@ fn loop_edge(at: usize, before: Option<usize>, next: &[Links]) -> Option<usize> 
     (ways.contains_key(&p) && single(&next[p]) == Some(at)).then_some(p)
 }
 
-fn reach(start: usize, links: &[Links]) -> Vec<bool> {
-    let mut seen = vec![false; links.len()];
-    let mut pending = vec![start];
-    while let Some(at) = pending.pop() {
-        if !std::mem::replace(&mut seen[at], true) {
-            pending.extend(links[at].keys().copied());
-        }
-    }
-    seen
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Reason, reduce};
+
+    #[test]
+    fn a_graph_without_an_entry_has_no_measurement() {
+        assert_eq!(reduce(0, std::iter::empty()), Err(Reason::UnknownForm));
+    }
 
     #[test]
     fn nested_loops_do_not_depend_on_block_numbers() {

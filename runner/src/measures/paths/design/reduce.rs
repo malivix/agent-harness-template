@@ -17,20 +17,13 @@ pub(super) fn complexity(graph: &FlowGraph, calls: &[bool], work: &Work) -> Resu
         next[a].insert(b);
         prev[b].insert(a);
     }
-    let live = reach(0, &next);
-    let ends = reach(n - 1, &prev);
-    let mut pending = Vec::new();
-    for at in 0..n {
-        if live[at] {
-            if !ends[at] {
-                return Err(Reason::UnknownForm);
-            }
-            pending.push(at);
-            prev[at].retain(|&p| live[p]);
-        } else {
-            next[at].clear();
-        }
-    }
+    let pending = crate::measures::paths::live::prepare(
+        &mut next,
+        &mut prev,
+        |row, stack| stack.extend(row.iter().copied()),
+        |row, live| row.retain(|&p| live[p]),
+    )?;
+
     if !pending.iter().any(|&v| calls[v]) {
         return Ok(1);
     }
@@ -171,15 +164,4 @@ impl<'a> Search<'a> {
         }
         Ok(false)
     }
-}
-
-fn reach(start: usize, links: &[Links]) -> Vec<bool> {
-    let mut seen = vec![false; links.len()];
-    let mut pending = vec![start];
-    while let Some(at) = pending.pop() {
-        if !std::mem::replace(&mut seen[at], true) {
-            pending.extend(links[at].iter().copied());
-        }
-    }
-    seen
 }

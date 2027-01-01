@@ -53,3 +53,25 @@ class RecordPaths(unittest.TestCase):
         for path in ["link.py", "../subject.py", str(self.root / "subject.py")]:
             with self.assertRaises(ValueError):
                 record(self.root, path, "cases.json", REV)
+
+    def test_comparisons_that_rejoin(self):
+        code = """def compare(value):
+    out = 2
+    if value > 0:
+        out = 2
+    if value < 2:
+        out = 2
+    return out
+"""
+        (self.root / "subject.py").write_text(code)
+        data = self.invoke()
+        self.assertEqual([[edge for _, edge in call["steps"]] for call in data["calls"]],
+                         [[0, 1, 3, 4, 6, 7], [0, 2, 4, 6, 7], [0, 1, 3, 5, 7]])
+        self.assertEqual(data["count"], 16)
+
+    def test_a_missing_marker_does_not_count_as_false(self):
+        from record_paths import exits
+
+        for lines in [["2"], ["p0", "2"], ["p1", "p0", "2"], ["p0", "p1"]]:
+            with self.assertRaises(ValueError):
+                list(exits(lines, 2))

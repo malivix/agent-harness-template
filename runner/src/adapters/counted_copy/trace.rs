@@ -10,6 +10,12 @@ pub(super) struct Record {
     pub(super) path: String,
     pub(super) function: String,
     pub(super) line: u32,
+    pub(super) basis: Result<(u32, u32), Reason>,
+    pub(super) paths: Result<Segments, Reason>,
+}
+
+#[derive(Debug)]
+pub(super) struct Segments {
     pub(super) total: u64,
     pub(super) visited: Vec<u64>,
 }
@@ -163,13 +169,6 @@ impl Record {
         }
         source::verified(root, &data.suite, &inputs.suite)?;
         let code = source::verified(root, &data.path, &inputs.source)?;
-        let (total, visited) = source::observe(&data, code, &walks)?;
-        Ok(Self {
-            path: data.path,
-            function: data.function,
-            line: data.line,
-            total,
-            visited,
-        })
+        source::observe(data, code, &walks)
     }
 }

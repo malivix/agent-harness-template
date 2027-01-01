@@ -25,7 +25,7 @@ const CASES: &[(&str, Rows)] = &[
         "copy-left-behind",
         "near-copies",
         "new-copies"),
-    cases!("counted_copy": "path-coverage"),
+    cases!("counted_copy": "path-coverage", "basis-path-coverage"),
     cases!("coverage":
         "branch-coverage",
         "crap",

@@ -1,4 +1,4 @@
-"""Record both exits of one isolated integer decision in disposable test programs."""
+"""Record isolated integer decisions in disposable test programs."""
 import argparse
 import hashlib
 import json
@@ -61,11 +61,74 @@ def suite_of(data):
     return cases
 
 
-def program(source, lang, cases, match, recording):
-    # These are the only exits. Print at the return, leaving the decision intact.
+HEAD = {
+    "py": rf"def {NAME}\({NAME}\):",
+    "rs": rf"fn {NAME}\({NAME}:\s*i32\)\s*->\s*i32\s*{{",
+    "go": rf"package main\n\s*func {NAME}\({NAME} int\) int\s*{{",
+    "ts": rf"function {NAME}\({NAME}:\s*number\)\s*:\s*number\s*{{",
+}
+INIT = {
+    "py": rf"    {NAME} *= *{NUMBER}",
+    "rs": rf"[ \t]+let mut {NAME}(?:\s*:\s*i32)?\s*=\s*{NUMBER};",
+    "go": rf"[ \t]+(?:var )?{NAME}(?: int)?\s*:?=\s*{NUMBER}",
+    "ts": rf"[ \t]+let {NAME}(?:\s*:\s*number)?\s*=\s*{NUMBER};?",
+}
+
+
+def assignments(source, lang):
+    """Match only straight series of decisions that update one local."""
+    first = re.match(HEAD[lang] + "\n" + INIT[lang] + "\n", source, re.ASCII)
+    if not first or first[2] == first[3]:
+        raise ValueError("expected an integer decision")
+    local = first[3]
+    test = TEST.replace(r"\2", first[2])
+    if lang == "py":
+        step = rf"    if {test}:\n        ({local} *= *{NUMBER})\n"
+        end = rf"    return {local}\s*"
+    else:
+        step = rf"[ \t]+if\s*\(?{test}\)?\s*{{\s*({local}\s*=\s*{NUMBER};?)\s*}}\n"
+        end = rf"[ \t]+return {local};?\s*}}\s*"
+    pattern = re.compile(step, re.ASCII)
+    points = []
+    at = first.end()
+    while part := pattern.match(source, at):
+        points.append((part.start(1), part.end() - 1))
+        at = part.end()
+    if not 1 <= len(points) <= 16 or not re.fullmatch(end, source[at:], re.ASCII):
+        raise ValueError("expected consecutive integer decisions returning one local")
+    return first, points
+
+
+def exits(lines, count):
+    # Require an explicit marker for each decision, in execution order.
+    if not count:
+        yield from lines
+        return
+    if len(lines) % (count + 1):
+        raise ValueError("incomplete decision trace")
+    for start in range(0, len(lines), count + 1):
+        edges = [0]
+        for i in range(count):
+            marker = lines[start + i]
+            if marker not in (f"p{i}", f"f{i}"):
+                raise ValueError("invalid branch marker")
+            pos = 1 + 3 * i
+            edges.extend([pos, pos + 2] if marker == f"p{i}" else [pos + 1])
+        edges.append(1 + 3 * count)
+        yield edges
+        yield lines[start + count]
+
+
+def program(source, lang, cases, match, points, recording):
+    # Insert markers from the end without changing a comparison.
     if recording:
-        for index in (1, 0):
-            pos = match.start(index + 3)
+        targets = points or [(match.start(3), None), (match.start(4), None)]
+        for index in reversed(range(len(targets))):
+            pos, end = targets[index]
+            if end is not None:
+                missed = PRINT[lang].format(f'"f{index}"')
+                other = "\n    else:\n        " + missed if lang == "py" else " else { " + missed + "; }"
+                source = source[:end] + other + source[end:]
             marker = PRINT[lang].format(f'"p{index}"')
             source = source[:pos] + marker + "; " + source[pos:]
     function = match[1]
@@ -109,9 +172,12 @@ def observe(lines, cases, recording):
         if recording:
             # The graph of this shape always has one entry and two return blocks.
             marker = lines[2 * i]
-            if marker not in ("p0", "p1"):
+            if isinstance(marker, list):
+                edges = marker
+            elif marker in ("p0", "p1"):
+                edges = (0, 1, 3) if marker == "p0" else (0, 2, 4)
+            else:
                 raise ValueError("missing exit")
-            edges = (0, 1, 3) if marker == "p0" else (0, 2, 4)
             calls.append(dict(test=key, id=0, steps=list(enumerate(edges)), closed=True))
     return tests, calls
 
@@ -125,8 +191,9 @@ def record(root, path, suite, revision):
     if lang not in SHAPES or not re.fullmatch("[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
         raise ValueError("unknown language or revision")
     match = re.fullmatch(SHAPES[lang] + r"\s*", text, flags=re.ASCII)
+    points = []
     if not match:
-        raise ValueError("expected one integer decision with two literal returns")
+        match, points = assignments(text, lang)
     line = text.count("\n", 0, match.start(1)) + 1
     target = platform.system() + "-" + platform.machine()
     build = digest(Path(__file__).read_bytes() + json.dumps(TOOLS[lang]).encode())
@@ -141,8 +208,9 @@ def record(root, path, suite, revision):
                 copy = folder / "source"
                 copy.write_bytes(data)
                 text = copy.read_bytes().decode("ascii")
-            code = program(text, lang, cases, match, recording)
-            tests, calls = observe(execute(folder, lang, code), cases, recording)
+            code = program(text, lang, cases, match, points, recording)
+            lines = execute(folder, lang, code)
+            tests, calls = observe(list(exits(lines, len(points) if recording else 0)), cases, recording)
             runs[side] = dict(input=identity, tests=tests, exit=0, finished=True)
     if not runs["original"] == runs["copy"] == runs["recorded"]:
         raise ValueError("outcome changed")

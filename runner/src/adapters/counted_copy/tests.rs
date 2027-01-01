@@ -29,6 +29,7 @@ fn one_completed_call_covers_one_path() {
     assert_eq!(result.path, "src/data.py");
     assert_eq!(result.function, "classify");
     assert_eq!(result.line, 1);
+    let result = result.paths.unwrap();
     assert_eq!(result.total, 2);
     assert_eq!(result.visited, [0]);
 }
@@ -89,7 +90,7 @@ fn different_invocations_can_finish_out_of_order_but_never_twice() {
     second["steps"] = json!([[0, 0], [1, 2], [2, 4]]);
     data["calls"] = json!([second, data["calls"][0]]);
     data["count"] = json!(6);
-    assert_eq!(read(&data).unwrap().visited, [0, 1]);
+    assert_eq!(read(&data).unwrap().paths.unwrap().visited, [0, 1]);
     data["calls"][0]["id"] = json!(0);
     assert_eq!(read(&data).unwrap_err(), Reason::UnknownForm);
 }
@@ -233,15 +234,168 @@ fn an_unread_file_may_hold_another_function() {
 
 #[test]
 fn the_fraction_keeps_half_a_percent_and_lists_ranges() {
-    let record = Record {
-        path: "a.py".into(),
-        function: "f".into(),
-        line: 1,
+    let record = super::trace::Segments {
         total: 8,
         visited: vec![0, 3, 7],
     };
     assert_eq!(
         record.summary(),
         "3 of 8 paths taken (37.5%), missing 1–2, 4–6"
+    );
+}
+
+fn rank(n: usize, pairs: &[(u32, u32)], calls: &[&[usize]]) -> Result<(u32, u32), Reason> {
+    use crate::engine::{EdgeKind, FlowEdge, Work, facts::FactSet};
+    let edges: Vec<_> = pairs
+        .iter()
+        .map(|&(from, to)| FlowEdge {
+            from,
+            to,
+            kind: EdgeKind::Next,
+        })
+        .collect();
+    let walks: Vec<_> = calls.iter().map(|c| c.to_vec()).collect();
+    super::basis::of(
+        n,
+        &edges,
+        &walks,
+        &Work::new(1_000_000, None, FactSet::default()),
+    )
+}
+
+#[test]
+fn visiting_every_branch_can_still_leave_a_dimension_out() {
+    let graph = &[
+        (0, 1),
+        (1, 2),
+        (1, 3),
+        (2, 3),
+        (3, 4),
+        (3, 5),
+        (4, 5),
+        (5, 6),
+    ];
+    let yes = &[0, 1, 3, 4, 6, 7][..];
+    let no = &[0, 2, 5, 7][..];
+    assert_eq!(rank(7, graph, &[yes, no, yes]), Ok((2, 3)));
+    assert_eq!(
+        rank(7, graph, &[yes, no, &[0, 1, 3, 5, 7], &[0, 2, 4, 6, 7]]),
+        Ok((3, 3))
+    );
+}
+
+#[test]
+fn the_number_of_loop_trips_matters_but_is_not_a_new_dimension_every_time() {
+    let graph = &[(0, 1), (1, 2), (1, 3), (2, 1)];
+    assert_eq!(
+        rank(4, graph, &[&[0, 1, 3, 2], &[0, 1, 3, 1, 3, 2], &[0, 2]]),
+        Ok((2, 2))
+    );
+    assert_eq!(rank(4, graph, &[&[0, 1, 3]]), Err(Reason::ReportCut));
+    assert_eq!(rank(4, graph, &[&[0, 2, 2]]), Err(Reason::UnknownForm));
+    assert_eq!(
+        rank(4, &[(0, 3), (1, 2)], &[&[0]]),
+        Err(Reason::UnknownForm)
+    );
+    assert_eq!(
+        rank(4, &[(0, 3), (0, 1), (1, 2), (2, 1)], &[&[0]]),
+        Err(Reason::UnknownForm)
+    );
+}
+
+#[test]
+fn rational_rank_keeps_the_fourth_independent_vector() {
+    let edges = &[(0, 1), (0, 1), (1, 2), (1, 2), (2, 3), (2, 3)];
+    assert_eq!(
+        rank(4, edges, &[&[0, 2, 4], &[1, 3, 4], &[1, 2, 5], &[0, 3, 5]]),
+        Ok((4, 4))
+    );
+}
+
+#[test]
+fn basis_does_not_need_an_enumerable_path_count() {
+    let code = format!(
+        "def classify(x):\n    a = 0\n{}    return a\n",
+        "    if x > 0:\n        a = 2\n".repeat(63)
+    );
+    let dir = Fixture::new("many_binary_choices");
+    dir.write("src/data.py", &code);
+    dir.write("tests/test_data.py", SUITE);
+    let mut data = sample();
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+    }
+    let edges = std::iter::once(0)
+        .chain((0..63).flat_map(|i| [1 + i * 3, 3 + i * 3]))
+        .chain([190]);
+    let steps = edges.enumerate().collect::<Vec<_>>();
+    data["calls"][0]["steps"] = json!(steps);
+    data["count"] = json!(steps.len());
+    let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+    assert_eq!(record.basis, Ok((1, 64)));
+    assert_eq!(record.paths.unwrap_err(), Reason::TooLarge);
+}
+
+#[derive(Clone, Copy)]
+enum Defect {
+    OtherLine,
+    CutReport,
+}
+
+fn basis_report(defect: Defect) -> crate::engine::answer::Outcome {
+    use crate::measures::{Catalog, UNITS};
+    use crate::parsers::facts::{Beside, Case};
+    let catalog = Catalog::load().unwrap();
+    let row = catalog.find("basis-path-coverage").unwrap();
+    let unit = UNITS
+        .iter()
+        .find(|e| e.unit.name() == row.unit)
+        .unwrap()
+        .unit;
+    let case = Case {
+        files: std::collections::BTreeMap::from([("src/data.py".into(), SOURCE.into())]),
+        ..Case::default()
+    };
+    let mut report = adapter(&sample());
+    let items = report.done.remove("path-coverage").unwrap();
+    report.done.insert(row.id.0.to_owned(), items);
+    let mut fact = report.facts[0].clone();
+    fact.row = row.id.0.to_owned();
+    fact.unit = Some("rank".into());
+    let mut all = fact.clone();
+    all.unit = Some("all".into());
+    all.value = 2.0;
+    if matches!(defect, Defect::OtherLine) {
+        all.line = Some(5);
+    } else {
+        report.left_out.push(crate::adapters::LeftOut::new(
+            row.id.0,
+            "report:second.counted.json",
+            Reason::ReportCut,
+        ));
+    }
+    report.facts = vec![fact, all];
+    let beside = Beside {
+        evidence: Some(&report),
+        ..Beside::NOTHING
+    };
+    case.judge(row, unit, beside).unwrap().outcome
+}
+
+#[test]
+fn a_denominator_from_another_function_cannot_certify_a_share() {
+    let result = basis_report(Defect::OtherLine);
+    assert!(
+        matches!(result, crate::engine::answer::Outcome::Unknown { .. }),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn one_cut_report_does_not_hide_the_other_measured_share() {
+    let result = basis_report(Defect::CutReport);
+    assert!(
+        matches!(&result,crate::engine::answer::Outcome::Found{rows,open,..} if rows.len()==1 && !open.is_empty()),
+        "{result:?}"
     );
 }

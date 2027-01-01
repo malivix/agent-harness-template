@@ -257,9 +257,9 @@ or fails. Two passing tests could both take the same branch. The path
 report shows which branch ran and lists the numbers of the missing paths.
 Numbers start at zero and belong to this version of the function.
 
-The example recorder in this repository accepts one standalone function
-with a signed integer parameter, one comparison against an integer and two
-explicit literal returns. It supports Python, Rust with `i32`, Go with
+The example recorder accepts a standalone function with one signed integer
+parameter. It handles a comparison against an integer with two explicit
+literal returns, or the series of assignments shown below. It supports Python, Rust with `i32`, Go with
 `package main` and TypeScript with `number`. Other shapes need their own
 recorder. For example, put this in `src/choice.py`.
 
@@ -332,3 +332,35 @@ actual executions. Never take a saved report from an untrusted change.
 With missing evidence, the result stays open. Deletions can also leave it
 open for other functions in that file. Missing numbers appear in up to 64
 ranges. A path through incompatible conditions may never run.
+
+## Did the tests take independent routes?
+
+The same recording also gives basis path coverage. Consider this function.
+
+```python
+def rate(x):
+    result = 0
+    if x < 3:
+        result = 1
+    if x > 6:
+        result = 2
+    return result
+```
+
+With inputs 1 and 7, each comparison has been true and false. Neither
+test sees the original 0 returned. The report shows 2 of 3 independent
+routes. Adding input 4 takes the third route. Repeating test inputs
+cannot raise the fraction.
+
+The recorder accepts a series of up to 16 comparisons of the same integer
+parameter. Each can assign a literal to the same local variable, which
+starts with a literal and is returned at the end. Use one decision per
+line with the assignment on its own line.
+
+For each completed call, count how often each edge ran. The numerator
+is the rank of those vectors. The denominator is the number of edges
+minus the number of blocks plus two. The runner needs a graph in which
+every block is reachable from entry and can reach the exit. It leaves
+the result open on overflow or if the retained matrix needs more than
+a million entries. An impossible route can keep the share below 100%.
+The fraction carries no warning threshold.

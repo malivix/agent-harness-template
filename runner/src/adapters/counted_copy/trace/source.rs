@@ -1,5 +1,5 @@
 //! Reconstruct the function from the verified source, never from reported edges.
-use super::{Reason, Report};
+use super::{Reason, Record, Report};
 use crate::engine::facts::{
     ByteOrigin, Change, ChangeStatus, ChangedFile, FactGroup, FactSet, FileLook, SideSet,
     SourceFile, SourceLanguage, SourceSet,
@@ -86,10 +86,10 @@ fn sources(name: &str, size: u64) -> Result<SourceSet, Reason> {
 }
 
 pub(super) fn observe(
-    report: &Report,
+    report: Report,
     bytes: Vec<u8>,
     walks: &[Vec<usize>],
-) -> Result<(u64, Vec<u64>), Reason> {
+) -> Result<Record, Reason> {
     let set = Arc::new(sources(&report.path, bytes.len() as u64)?);
     let limits = Limits {
         threads: 1,
@@ -124,6 +124,19 @@ pub(super) fn observe(
     if matches.next().is_some() {
         return Err(Reason::UnclearLink);
     }
-    head.flow(function.row, &work)?
+    let graph = head.flow(function.row, &work)?;
+    let paths = graph
         .observed_segments(walks, &work)
+        .map(|(total, visited)| super::Segments { total, visited });
+    let basis = super::super::basis::of(graph.blocks.len(), &graph.edges, walks, &work);
+    if let (Err(why), Err(_)) = (&paths, basis) {
+        return Err(*why);
+    }
+    Ok(Record {
+        path: report.path,
+        function: report.function,
+        line: report.line,
+        paths,
+        basis,
+    })
 }

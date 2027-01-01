@@ -1,4 +1,5 @@
 //! Read recordings from a trusted test step. Never execute a reported command.
+mod basis;
 #[cfg(test)]
 mod tests;
 mod trace;
@@ -30,6 +31,7 @@ impl Adapter for CountedCopy {
             && request.tree.is_empty()
             && request.bases == [FIXTURE];
         let revision = if fixture { FIXTURE } else { &request.tree };
+        let mut loaded = std::collections::BTreeMap::new();
         for row in &request.rows {
             let items = request.items.get(row).map_or(&[][..], Vec::as_slice);
             if items.is_empty() {
@@ -39,14 +41,17 @@ impl Adapter for CountedCopy {
             }
             for item in items {
                 let path = Path::new(item.strip_prefix(REPORT).unwrap_or(item));
-                match read(path, root, revision, row, item) {
+                let record = loaded
+                    .entry(item)
+                    .or_insert_with(|| load(path, root, revision));
+                match facts(record, row, item) {
                     Ok(fact) => {
                         result
                             .done
                             .entry(row.clone())
                             .or_default()
                             .push(item.clone());
-                        result.facts.push(fact);
+                        result.facts.extend(fact);
                     }
                     Err(reason) => result.left_out.push(LeftOut::new(row, item, reason)),
                 }
@@ -55,21 +60,15 @@ impl Adapter for CountedCopy {
         for probe in &request.probes {
             let folder = Path::new(&request.folder).join(&probe.folder);
             let report = folder.join("run.counted.json");
-            if let Ok(fact) = read(&report, &folder, FIXTURE, &probe.row, &probe.id) {
-                result.probe_facts.insert(probe.id.clone(), vec![fact]);
+            if let Ok(fact) = facts(&load(&report, &folder, FIXTURE), &probe.row, &probe.id) {
+                result.probe_facts.insert(probe.id.clone(), fact);
             }
         }
         Ok(result)
     }
 }
 
-fn read(
-    path: &Path,
-    root: &Path,
-    revision: &str,
-    row: &str,
-    item: &str,
-) -> Result<EvidenceFact, Reason> {
+fn load(path: &Path, root: &Path, revision: &str) -> Result<Record, Reason> {
     if revision.is_empty() {
         return Err(Reason::OtherTree);
     }
@@ -77,25 +76,46 @@ fn read(
     if text.len() > 8 << 20 {
         return Err(Reason::TooLarge);
     }
-    let record = Record::read(&text, root, revision)?;
-    let count = u32::try_from(record.total - record.visited.len() as u64)
-        .map_err(|_error| Reason::TooLarge)?;
-    let summary = record.summary();
-    Ok(EvidenceFact {
-        row: row.to_owned(),
-        item: item.to_owned(),
-        path: Some(record.path),
-        line: Some(record.line),
-        name: Some(record.function),
-        text: Some(summary),
-        value: f64::from(count),
-        base: None,
-        unit: None,
-        tries: None,
-    })
+    Record::read(&text, root, revision)
 }
 
-impl Record {
+fn facts(
+    record: &Result<Record, Reason>,
+    row: &str,
+    item: &str,
+) -> Result<Vec<EvidenceFact>, Reason> {
+    let record = record.as_ref().map_err(|why| *why)?;
+    let fact = |count: u32, unit: Option<&str>, text: Option<String>| EvidenceFact {
+        row: row.to_owned(),
+        item: item.to_owned(),
+        path: Some(record.path.clone()),
+        line: Some(record.line),
+        name: Some(record.function.clone()),
+        text,
+        value: f64::from(count),
+        base: None,
+        unit: unit.map(str::to_owned),
+        tries: None,
+    };
+    match row {
+        "basis-path-coverage" => {
+            let (rank, total) = record.basis?;
+            Ok(vec![
+                fact(rank, Some("rank"), None),
+                fact(total, Some("all"), None),
+            ])
+        }
+        "path-coverage" => {
+            let record = record.paths.as_ref().map_err(|why| *why)?;
+            let count = u32::try_from(record.total - record.visited.len() as u64)
+                .map_err(|_error| Reason::TooLarge)?;
+            Ok(vec![fact(count, None, Some(record.summary()))])
+        }
+        _ => Err(Reason::UnknownForm),
+    }
+}
+
+impl trace::Segments {
     // Keep consecutive missing numbers together. The work depends on visits,
     // never on the number of paths that did not run.
     fn summary(&self) -> String {

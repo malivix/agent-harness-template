@@ -1,0 +1,1 @@
+- basis-paths: **Proposed.** Give the rank of the edge counts of completed test calls over the number of edges minus blocks plus two. Use only a graph where every block lies on a walk from entry to exit. Show the fraction without marking a change. Keep the answer unknown on arithmetic or work limits.

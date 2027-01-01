@@ -215,3 +215,43 @@ fn a_fix_without_a_test_is_read_once_and_said_once() {
         done.found
     );
 }
+
+#[test]
+fn scheduled_interface_history_uses_the_matching_projects_value_records() {
+    use crate::ledger::{self, Class, Entry};
+    let fixture = repository("interface_past");
+    fixture.write(
+        "harness/gates.toml",
+        "version = 1\n[repo]\ndefault_branch = \"main\"\n",
+    );
+    fixture.write("openapi.yaml","openapi: 3.0.3\npaths:\n  /items:\n    get:\n      responses:\n        '200': {description: ok}\n  /orders:\n    post:\n      responses:\n        '201': {description: created}\n");
+    let (root, repo) = ledger::location_for(fixture.root(), None);
+    let mut entry = Entry::new("value", "scheduled", Class::Run, 1);
+    entry.repo = repo;
+    entry.values.push((
+        "richardson-level".into(),
+        "openapi.yaml".into(),
+        serde_json::json!({"bound":"exact","number":1.0}),
+    ));
+    for _ in 0..20 {
+        ledger::append(&root, &entry).unwrap();
+    }
+    entry.repo = "other".into();
+    entry.values[0].2["number"] = serde_json::json!(3.0);
+    ledger::append(&root, &entry).unwrap();
+    let cell = ReadingCell::without_rows(fixture.root())
+        .for_report(crate::verify::plan::Tier::Scheduled, fixture.root());
+    let ctx = context(&fixture, Some(&cell));
+    run(&ctx).unwrap();
+    let after = judge_after(&ctx, &[]).unwrap();
+    let row = after
+        .judged
+        .into_iter()
+        .find(|r| r.row.0 == "richardson-level")
+        .unwrap();
+    assert!(
+        matches!(&row.outcome,Outcome::Found{rows,..} if rows[0].0.text.contains("20 earlier levels 1.00")),
+        "{:?}",
+        row.outcome
+    );
+}

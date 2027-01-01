@@ -1,0 +1,17 @@
+[any.fault]
+found = ["src/find.sql:1 stock.code = 1"]
+[any.fault.base]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE stock(id INT PRIMARY KEY, code TEXT);\n"
+[any.fault.files]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE stock(id INT PRIMARY KEY, code TEXT);\n"
+"src/find.sql" = "SELECT id FROM stock WHERE code = ?;\n"
+
+[any.lookalike.base]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE stock(id INT PRIMARY KEY, code TEXT);\n"
+[any.lookalike.files]
+"harness/declared.toml" = "[[database]]\nname='app'\ndialect='postgresql'\nmigrations='db'\n"
+"db/1.sql" = "CREATE TABLE stock(id INT PRIMARY KEY, code TEXT);\n"
+"src/find.sql" = "SELECT code FROM stock WHERE id = ?;\n"

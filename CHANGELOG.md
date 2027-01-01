@@ -2,6 +2,23 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.11.0 (2027-01-01)
+
+Run `harness verify measures` for the optional checks. Ordinary verification leaves them out. Each result has its own level.
+
+- [Check PostgreSQL migrations](docs/guide/project-settings.md#compare-indexes-after-migrations) for overlapping indexes and changes that can make readers or writers wait.
+- Review query patterns, filters and joins that may need an index.
+- See which columns lack a recorded purpose or retention period and which shared rules lack a declared safeguard.
+- [Compare interface changes](docs/guide/project-settings.md#check-whether-existing-clients-can-still-use-an-interface) with earlier client expectations and with replies used in tests.
+- Check stored message formats against the versions a reader must still accept.
+- Compare a public API description with its build record and see where monitoring information is missing.
+- [Review service dependencies](docs/guide/project-settings.md#count-service-neighbors) for cycles, shared tables, single points of failure and conflicting time limits.
+- Estimate service availability, the extra load from retries and the maximum cost of a request from your settings.
+- [Read completed test reports](docs/guide/named-tests.md) for missing cases, contract failures, unfinished work and recovery after failed calls or repeated messages.
+- Compare results on matched visible and hidden tasks and check that released examples still decode.
+
+[Update the runner](docs/guide/README.md#7-upgrade-a-project) locally and in CI before adding new settings. For [named tests](docs/guide/named-tests.md#tell-the-runner-where-to-use-the-reports), declare the expected cases first and run `harness verify named-tests measures` once the test job has supplied its report.
+
 ## 0.10.0 (2026-12-31)
 
 Run [the optional source checks](docs/guide/project-settings.md#check-workflows-build-files-and-text-colors) with `harness verify measures`. Plain `harness verify` leaves them out. Each check has its own level and result.

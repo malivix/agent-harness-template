@@ -1,0 +1,1 @@
+- service-neighbors: **Proposed.** Compare logical neighbors by declared service name in each revision. Count optional calls as dependencies, omit self calls and collapse repeated calls to the same neighbor. Keep the earlier policy independent of the current list of calls.

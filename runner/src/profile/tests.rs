@@ -64,6 +64,7 @@ fn judged(catalog: &Catalog, row: &str, level: Level, outcome: Outcome) -> Judge
         declared_breaks: Vec::new(),
         covered_by_default: Vec::new(),
         startup: None,
+        test_runs: crate::measures::TestRuns::new(),
     }
 }
 

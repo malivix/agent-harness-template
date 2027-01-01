@@ -29,7 +29,8 @@ mod database_rig;
 mod formal;
 mod fuzz;
 mod mutation;
-mod named_tests;
+pub(crate) mod named_tests;
+pub(crate) use named_tests::{Observed, TestRecord};
 mod operations;
 mod outside_lists;
 pub(crate) use outside_lists::{

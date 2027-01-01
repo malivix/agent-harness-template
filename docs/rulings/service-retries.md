@@ -1,0 +1,1 @@
+- service-retries: **Proposed.** Compare total invocations with and without retries separately for each entry and destination. Treat a destination budget as a shared cap on additional attempts there per entry request. Leave reachable cycles and their downstream loads unknown.

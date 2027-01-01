@@ -55,6 +55,7 @@ impl<'a> Schemas<'a> {
         if !is_there {
             let line = self.view.line(node);
             self.types.push(ContractType {
+                requires_object: false,
                 name: name.to_owned(),
                 fields: vec![nameless(written, line)],
                 line,
@@ -132,10 +133,12 @@ impl<'a> Schemas<'a> {
             return Ok(written);
         }
         let line = view.line(node);
+        let written_is_object = written == "object";
         if !matches!(written.as_str(), "any" | "object") {
             fields.push(nameless(written, line));
         }
         self.types.push(ContractType {
+            requires_object: written_is_object,
             name: place.to_owned(),
             fields,
             line,

@@ -1,0 +1,10 @@
+[any.fault]
+base = {}
+found = ["openapi.json:1 action in path = 1"]
+[any.fault.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/createOrder": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'
+
+[any.lookalike]
+base = {}
+[any.lookalike.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/orders/{id}/checkout": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'

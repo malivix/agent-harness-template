@@ -20,6 +20,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("builds": "shipped-size", "script-size", "builds-per-target", "reproducible-build", "undeclared-build-inputs", "setup-idempotence", "destroyed-stateful-parts", "infrastructure-drift"),
     cases!("calls": "error-collapse","banned-types-and-calls","card-glass","kind-of-coupling","connascence","henry-kafura","log-density","metric-label-series","pass-through-and-lone-interface","function-written-again","never-varying-parameter","swapped-arguments","used-share-of-options"),
     cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths","state-event-table"),
+    cases!("contracts": "code-spec-drift","entries-with-signals","stale-fakes","message-schema-compatibility","breaking-contract","rest-design-rules","richardson-level"),
     cases!("copies":
         "copy-left-behind",
         "near-copies",
@@ -81,6 +82,7 @@ const CASES: &[(&str, Rows)] = &[
         "pie-sensitivity",
         "self-witness-share",
         "subsuming-mutation-score"),
+    cases!("named_tests": "full-small-domain","bounded-exhaustive","visible-hidden-gap","unreadable-old-data","contract-violations","leaks-at-test-end","every-failure-point","consumer-bad-delivery"),
     cases!("names":
         "breaking-interface-change",
         "claims-without-change",
@@ -105,8 +107,10 @@ const CASES: &[(&str, Rows)] = &[
         "independent-review",
         "local-wait",
         "unknown-share"),
+    cases!("schema": "redundant-index", "sql-smells", "personal-columns-without-purpose", "coordination-need", "filter-without-index", "blocking-migration"),
     cases!("setup_files": "ci-smells","pinned-actions-images","contrast-ratio"),
     cases!("security": "split-effect", "test-data-leakage"),
+    cases!("services": "service-coupling-indices","service-cycles-foreign-tables","time-budget-inversion","retry-amplification","availability-bound","single-points-of-failure","worst-case-bill"),
     cases!("settings": "stable-error-codes", "half-wired-names","environment-differences","stale-flags","undeclared-config-keys","config-checked-early","broken-watch"),
     cases!("shape":
         "abc-size",

@@ -1,0 +1,1 @@
+- availability-bound: **Proposed.** Use the declared entry share and count each required dependency once. Require an explicit failure model for multiple replicas. Keep each earlier revision's effective target and leave comparisons open when rounding could change the answer.

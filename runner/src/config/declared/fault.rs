@@ -10,6 +10,12 @@ impl Declared {
     /// The first fault, or `None`. A limit that is no number would never be passed, a date that
     /// is none would never end, and nobody would look at an entry for a row that does not exist.
     pub(super) fn fault(&self) -> Result<Option<String>, HarnessError> {
+        if !super::Message::valid(&self.messages) {
+            return Ok(Some("each message needs a distinct name and schema path with distinct earlier files of the same format".to_owned()));
+        }
+        if !super::Database::valid(&self.databases) {
+            return Ok(Some("each database needs a distinct name and migration directory, a dialect and a positive major version if given".to_owned()));
+        }
         if self
             .inventory_exclude
             .iter()

@@ -9,6 +9,16 @@ const TSC: &str = "core.ts(1,10): error TS6133: 'lost' is declared but its value
 const VULTURE: &str = "core.py:1: unused function '_lost' (60% confidence)\n";
 
 fn result(row: &str, path: &str, before: &str, head: &str, evidence: &Evidence) -> Outcome {
+    let files = |text: &str| [(path.to_string(), text.to_string())].into_iter().collect();
+    let case = Case {
+        base: Some(files(before)),
+        files: files(head),
+        ..Case::default()
+    };
+    judged_case(row, &case, evidence)
+}
+
+fn judged_case(row: &str, case: &Case, evidence: &Evidence) -> Outcome {
     let catalog = Catalog::load().unwrap();
     let row = catalog.find(row).unwrap();
     let unit = UNITS
@@ -16,12 +26,6 @@ fn result(row: &str, path: &str, before: &str, head: &str, evidence: &Evidence) 
         .find(|e| e.unit.name() == row.unit)
         .unwrap()
         .unit;
-    let files = |text: &str| [(path.to_string(), text.to_string())].into_iter().collect();
-    let case = Case {
-        base: Some(files(before)),
-        files: files(head),
-        ..Case::default()
-    };
     case.judge(
         row,
         unit,
@@ -263,6 +267,214 @@ fn an_incomplete_api_listing_cannot_confirm_a_change() {
             fault(LINT, "scan.apidiff.txt", text),
             Some(reason),
             "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_completed_buf_diagnosis_confirms_the_same_message_field() {
+    let fixture = Fixture::new("buf_existing_report");
+    let file = "changes.buf.txt";
+    let text = concat!(
+        r#"{"path":"api/item.proto","start_line":2,"start_column":1,"end_line":2,"end_column":43,"type":"FIELD_NO_DELETE","message":"Previously present field \"2\" with name \"label\" on message \"Item\" was deleted."}"#,
+        "\n"
+    );
+    fixture.write(file, text);
+    let evidence = ask(&fixture, "tool_reports", LINT, &["report:changes.buf.txt"]);
+    let old = "syntax = \"proto3\";\nmessage Item { int32 id = 1; string label = 2; }";
+    let now = "syntax = \"proto3\";\nmessage Item { int32 id = 1; }";
+    let check = |source: &str, facts: &Evidence| {
+        let got = result("breaking-contract", source, old, now, facts);
+        let Outcome::Found { rows, .. } = got else {
+            panic!("{got:?}")
+        };
+        rows[0].0.also_reported_by
+    };
+    assert_eq!(check("api/item.proto", &evidence), Some("buf"));
+    assert_eq!(check("api/other.proto", &evidence), None);
+    let mut partial = evidence;
+    partial.done.clear();
+    assert_eq!(check("api/item.proto", &partial), None);
+    for changed in [
+        text.replace("label", "description"),
+        text.replace("Item", "Other"),
+        text.replace("FIELD_NO_DELETE", "FIELD_SAME_TYPE"),
+    ] {
+        fixture.write(file, &changed);
+        let different = ask(&fixture, "tool_reports", LINT, &["report:changes.buf.txt"]);
+        assert_eq!(check("api/item.proto", &different), None);
+    }
+    assert_eq!(fault(LINT, file, text.trim_end()), Some(Reason::ReportCut));
+    assert_eq!(fault(LINT, file, ""), Some(Reason::NothingShown));
+}
+
+#[test]
+fn rust_removals_need_a_complete_report_for_the_same_library() {
+    let fixture = Fixture::new("rust_report");
+    let file = "stock/check.semver.txt";
+    let item = "report:stock/check.semver.txt";
+    let text = concat!(
+        "\n--- failure function_missing: pub fn removed or renamed ---\n\n",
+        "Description:\nA publicly-visible function cannot be imported by its prior path.\n",
+        "        ref: https://doc.rust-lang.org/cargo/reference/semver.html#item-remove\n",
+        "       impl: https://github.com/obi1kenobi/cargo-semver-checks/tree/v0.52.0/src/lints/function_missing.ron\n",
+        "\nFailed in:\n  function stock::fold, previously in file /tmp/old/src/lib.rs:1\n"
+    );
+    fixture.write(file, text);
+    let mut evidence = ask(&fixture, "tool_reports", LINT, &[item]);
+    assert_eq!(evidence.facts.len(), 1);
+    evidence.facts[0].item = item.to_owned();
+    evidence.done.insert(LINT.to_owned(), vec![item.to_owned()]);
+    let check = |path: &str, symbol: &str, report: &Evidence| {
+        let old = format!("pub fn {symbol}() {{}}\npub fn keep() {{}}");
+        let files = |source: &str| {
+            [
+                (path.to_owned(), source.to_owned()),
+                (
+                    "stock/Cargo.toml".to_owned(),
+                    "[package]\nname='stock'\nversion='1.0.0'".to_owned(),
+                ),
+            ]
+            .into_iter()
+            .collect()
+        };
+        let case = Case {
+            base: Some(files(&old)),
+            files: files("pub fn keep() {}"),
+            ..Case::default()
+        };
+        let answer = judged_case("breaking-interface-change", &case, report);
+        let Outcome::Found { rows, .. } = answer else {
+            panic!("{answer:?}")
+        };
+        rows[0].0.also_reported_by
+    };
+    assert_eq!(
+        check("stock/src/lib.rs", "fold", &evidence),
+        Some("cargo-semver-checks")
+    );
+    assert_eq!(check("other/src/lib.rs", "fold", &evidence), None);
+    assert_eq!(check("stock/src/lib.rs", "subtract", &evidence), None);
+    fixture.write(file, &text.replace("stock::fold", "other::fold"));
+    let mut other = ask(&fixture, "tool_reports", LINT, &[item]);
+    other.facts[0].item = item.to_owned();
+    other.done.insert(LINT.to_owned(), vec![item.to_owned()]);
+    assert_eq!(check("stock/src/lib.rs", "fold", &other), None);
+    evidence.done.clear();
+    assert_eq!(check("stock/src/lib.rs", "fold", &evidence), None);
+    assert_eq!(fault(LINT, file, text.trim_end()), Some(Reason::ReportCut));
+    for malformed in [
+        text.replace("function_missing", "trait_missing"),
+        text.replace("stock::fold", "stock::inner::fold"),
+        text.replace(":1\n", ":0\n"),
+        format!("{text}another diagnostic\n"),
+    ] {
+        assert_eq!(fault(LINT, file, &malformed), Some(Reason::UnknownForm));
+    }
+}
+
+#[test]
+fn buf_type_changes_must_agree_in_both_directions() {
+    let fixture = Fixture::new("buf_type_report");
+    let text = concat!(
+        r#"{"path":"item.proto","start_line":2,"type":"FIELD_SAME_TYPE","message":"Field \"2\" with name \"label\" on message \"Item\" changed type from \"string\" to \"int64\"."}"#,
+        "\n"
+    );
+    fixture.write("read.buf.txt", text);
+    let evidence = ask(&fixture, "tool_reports", LINT, &["report:read.buf.txt"]);
+    let check = |left: &str, right: &str| {
+        let msg = |t: &str| format!("syntax = \"proto3\";\nmessage Item {{ {t} label = 2; }}");
+        let answer = result(
+            "breaking-contract",
+            "item.proto",
+            &msg(left),
+            &msg(right),
+            &evidence,
+        );
+        let Outcome::Found { rows, .. } = answer else {
+            panic!("{answer:?}")
+        };
+        rows[0].0.also_reported_by
+    };
+    assert_eq!(check("string", "int64"), Some("buf"));
+    assert_eq!(check("int64", "string"), None);
+    assert_eq!(check("string", "repeated string"), None);
+}
+
+#[test]
+fn avro_is_bound_to_the_exact_writer_and_reader() {
+    let fixture = Fixture::new("avro_evidence");
+    let file = "read.messages.txt";
+    let old = r#"{"type":"record","name":"Item","fields":[]}"#;
+    let new = r#"{"type":"record","name":"Item","fields":[{"name":"tag","type":"string"}]}"#;
+    let line = |a: &str, b: &str| {
+        let digest = |s: &str| crate::sha256::hex(s.as_bytes());
+        format!(
+            "{}\n",
+            serde_json::json!({"writer":digest(a),"reader":digest(b),"tool":"avro-1.12.1","result":"incompatible"})
+        )
+    };
+    let files = |schema: &str| {
+        [
+            ("item.avsc".to_owned(), schema.to_owned()),
+            (
+                "harness/declared.toml".to_owned(),
+                "[[message]]\nname='event'\npath='item.avsc'\nlevel='backward'".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect()
+    };
+    let case = Case {
+        base: Some(files(old)),
+        files: files(new),
+        ..Case::default()
+    };
+    let check = |data: &str| {
+        fixture.write(file, data);
+        let facts = ask(
+            &fixture,
+            "tool_reports",
+            LINT,
+            &["report:read.messages.txt"],
+        );
+        judged_case("message-schema-compatibility", &case, &facts)
+    };
+    let text = line(old, new);
+    let broken = check(&text);
+    assert!(
+        matches!(&broken,Outcome::Found{rows,open,..} if rows.len()==1&&open.is_empty()),
+        "{broken:?}"
+    );
+    let mut both = case.clone();
+    for set in [&mut both.files, both.base.as_mut().unwrap()] {
+        let config = set.get_mut("harness/declared.toml").unwrap();
+        *config = config.replace("backward", "full");
+    }
+    fixture.write(file, &text);
+    let partial = ask(
+        &fixture,
+        "tool_reports",
+        LINT,
+        &["report:read.messages.txt"],
+    );
+    let known = judged_case("message-schema-compatibility", &both, &partial);
+    assert!(
+        matches!(&known,Outcome::Found{rows,open,..} if rows.len()==1&&!open.is_empty()),
+        "{known:?}"
+    );
+    for data in [
+        line(new, old),
+        line(old, &format!("{new} ")),
+        text.repeat(2),
+        text.trim_end().to_owned(),
+        text.replace("avro-1.12.1", "avro-0"),
+        text.replace("incompatible", "unknown"),
+    ] {
+        let got = check(&data);
+        assert!(
+            matches!(got, Outcome::Unknown { .. } | Outcome::NoneNew { .. }),
+            "{got:?}"
         );
     }
 }

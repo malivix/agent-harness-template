@@ -1,0 +1,1 @@
+- lookup-leading-key: **Proposed.** Compare simple lookups with possible leading index columns in one declared history. Leave uncertain partial indexes open. A small table exemption counts only from all merge bases. Never execute a query or estimate elapsed time from SQL.

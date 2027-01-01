@@ -1,0 +1,1 @@
+- personal-column-names: **Proposed.** Use explicit field declarations and a short list of whole column names to suggest where a purpose or retention period is missing. Require database qualification across histories and preserve schema names. Never inspect stored rows.

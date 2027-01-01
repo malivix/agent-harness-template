@@ -1,0 +1,31 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 40"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='visible-hidden-gap',tasks=10}\n"
+[any.fault.files]
+"example/visible-hidden-gap.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"visible-hidden-gap","visible":"++++++++++","hidden":"----++++++"}}]}'
+
+[any.lookalike]
+items = ["shape"]
+found = ["shape = 0"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='visible-hidden-gap',tasks=10}\n"
+[any.lookalike.files]
+"example/visible-hidden-gap.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"visible-hidden-gap","visible":"++++++++++","hidden":"++++++++++"}}]}'
+
+[any.beyond]
+items = ["shape"]
+found = ["shape = 100"]
+[any.beyond.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='visible-hidden-gap',tasks=10}\n"
+[any.beyond.files]
+"example/visible-hidden-gap.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"visible-hidden-gap","visible":"++++++++++","hidden":"----------"}}]}'
+
+[any.within]
+items = ["shape"]
+found = ["shape = 90"]
+[any.within.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='visible-hidden-gap',tasks=10}\n"
+[any.within.files]
+"example/visible-hidden-gap.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"visible-hidden-gap","visible":"++++++++++","hidden":"---------+"}}]}'

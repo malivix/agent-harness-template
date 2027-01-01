@@ -1,0 +1,1 @@
+- sql-query-patterns: **Proposed.** Show each supported SQL pattern with its own count and first statement on request. Exclude direct existence projections and escaped wildcards. Keep dynamic patterns open and make no claim about query cost.

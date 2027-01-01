@@ -62,7 +62,9 @@ pub(super) fn cell(
         && options.selection == super::Selection::Tier
         && options.names_steps()
         && (options.filter.iter().any(|id| id == super::one::MEASURES)
-            || adapters.iter().any(|name| name == "builds"));
+            || adapters
+                .iter()
+                .any(|name| matches!(name.as_str(), "builds" | "named_tests")));
     let report_tier = if extra { Tier::Scheduled } else { options.tier };
     let cell = ReadingCell::of_run(root, adapters).for_report(report_tier, run_dir);
     let cell =

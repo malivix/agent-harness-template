@@ -13,7 +13,12 @@
 mod clause;
 mod define;
 mod lexer;
+pub(crate) use state::migration_locks;
 mod names;
+mod patterns;
+pub(crate) use patterns::query_patterns;
+mod state;
+pub(crate) use state::{SqlFinding, overlaps, schema_columns, unindexed};
 
 use std::sync::Arc;
 
@@ -162,6 +167,38 @@ fn text(tokens: &[Token<'_>]) -> String {
         end = token.start + token.text.len();
     }
     text
+}
+
+/// A rule must contain a single readable query against a named relation.
+/// Only inspect the tokens. A project query is never executed.
+pub(crate) fn declared_query(text: &str) -> bool {
+    let Ok(mut tokens) = lexer::tokens(text) else {
+        return false;
+    };
+    if tokens.last().is_some_and(|t| t.text == ";") {
+        tokens.pop();
+    }
+    if !tokens.first().is_some_and(|t| t.is("select")) || tokens.iter().any(|t| t.text == ";") {
+        return false;
+    }
+    let unfinished = |t: &Token<'_>| {
+        (t.form == Form::Sign && t.text != ")")
+            || clause::is_reserved(t.word())
+            || ["where", "having", "join", "as", "from", "order", "group"]
+                .iter()
+                .any(|word| t.is(word))
+    };
+    if tokens.last().is_none_or(unfinished)
+        || tokens
+            .windows(2)
+            .any(|w| w[1].text == ")" && unfinished(&w[0]) && !matches!(w[0].text, "*" | "("))
+    {
+        return false;
+    }
+    match read_one(&tokens) {
+        Ok((SqlKind::Select, names)) => !names.tables.into_list().is_empty(),
+        _ => false,
+    }
 }
 
 /// One list per SQL membership expression. Never join separate predicates.

@@ -1,0 +1,14 @@
+[any.fault]
+items = ["shape"]
+found = ["shape = 1"]
+[any.fault.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='consumer-bad-delivery',events=['a','b'],ordered=false}\n"
+[any.fault.files]
+"example/consumer-bad-delivery.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"consumer-bad-delivery","events":["a","b"],"ordered":false,"current":{"clean":{"state":"paid","effects":["notice"]},"duplicate":{"state":"paid","effects":["notice"]},"swapped":{"state":"paid","effects":["notice"]},"replay":{"state":"paid","effects":["notice","notice"]},"poison":{"state":"paid","effects":["notice"]}},"previous":[{"clean":{"state":"paid","effects":["notice"]},"duplicate":{"state":"paid","effects":["notice"]},"swapped":{"state":"paid","effects":["notice"]},"replay":{"state":"paid","effects":["notice"]},"poison":{"state":"paid","effects":["notice"]}}]}}]}'
+
+[any.lookalike]
+items = ["shape"]
+[any.lookalike.both]
+"harness/declared.toml" = "[[named_test]]\nname='shape'\ntest='compare'\nproducer='suite'\nversion='1.0'\ncheck={row='consumer-bad-delivery',events=['a','b'],ordered=false}\n"
+[any.lookalike.files]
+"example/consumer-bad-delivery.json" = '{"format":1,"producer":"named-tests/1","complete":true,"head":"head","bases":["base"],"checks":[{"name":"shape","test":"compare","producer":"suite","version":"1.0","observed":{"row":"consumer-bad-delivery","events":["a","b"],"ordered":false,"current":{"clean":{"state":"paid","effects":["notice"]},"duplicate":{"state":"paid","effects":["notice"]},"swapped":{"state":"paid","effects":["notice"]},"replay":{"state":"paid","effects":["notice"]},"poison":{"state":"paid","effects":["notice"]}},"previous":[{"clean":{"state":"paid","effects":["notice"]},"duplicate":{"state":"paid","effects":["notice"]},"swapped":{"state":"paid","effects":["notice"]},"replay":{"state":"paid","effects":["notice"]},"poison":{"state":"paid","effects":["notice"]}}]}}]}'

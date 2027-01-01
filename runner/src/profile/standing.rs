@@ -95,7 +95,9 @@ fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing)
 
 fn bad_side(row: &Row) -> Direction {
     let limit = &row.text.limit;
-    let is_below = limit.under.is_some() || limit.up_to.is_some();
+    let is_below = limit.under.is_some()
+        || limit.up_to.is_some()
+        || (limit.kind == LimitKind::Declared && row.id.0 == "availability-bound");
     let of_edge = if is_below {
         Direction::Below
     } else {
@@ -151,4 +153,28 @@ pub(super) fn at(place: &Place) -> String {
     let line = place.lines.map_or_default(|at| format!(":{}", at.first));
     let name = place.name.as_deref().unwrap_or_default();
     format!("{path}{line} {name}").trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BaseValue, Crossing, Finding, Newness, Place, Standing, standing};
+    use crate::engine::answer::{Amount, Sides, Value};
+    use crate::measures::Catalog;
+
+    #[test]
+    fn lower_availability_is_worse_when_the_goal_is_missed() {
+        let catalog = Catalog::load().unwrap();
+        let row = catalog.find("availability-bound").unwrap();
+        let mut hit = Finding::new(Place::project(), "");
+        for (prior, expected) in [(0.99, Standing::Worse), (0.80, Standing::Fine)] {
+            hit.sides = Sides::head(Value::exact(Amount::Number(0.90)));
+            hit.sides
+                .bases
+                .push(BaseValue::same(Value::exact(Amount::Number(prior))));
+            assert_eq!(
+                standing(row, &hit, &Newness::NotAsked, Crossing::Beyond),
+                expected
+            );
+        }
+    }
 }

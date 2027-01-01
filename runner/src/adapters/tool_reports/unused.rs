@@ -16,6 +16,9 @@ pub(super) fn tool(path: &Path) -> Option<&'static str> {
         .rsplit('.')
         .next()?
     {
+        "messages" => Some("messages"),
+        "semver" => Some("semver"),
+        "buf" => Some("buf"),
         "apidiff" => Some("apidiff"),
         "vulture" => Some("vulture"),
         "deadcode" => Some("deadcode"),
@@ -25,19 +28,24 @@ pub(super) fn tool(path: &Path) -> Option<&'static str> {
 }
 
 pub(super) fn read(tool: Option<&str>, text: &str) -> Result<Seen, Reason> {
-    let parse = match tool {
-        Some("apidiff") => apidiff,
-        Some("vulture") => vulture,
-        Some("tsc") => typescript,
-        Some("deadcode") => go,
-        _ => return Err(Reason::UnknownForm),
-    };
     if text.trim().is_empty() {
         return Err(Reason::NothingShown);
     }
     if !text.ends_with('\n') {
         return Err(Reason::ReportCut);
     }
+    if tool == Some("semver") {
+        return semver(text);
+    }
+    let parse = match tool {
+        Some("messages") => message,
+        Some("buf") => buf,
+        Some("apidiff") => apidiff,
+        Some("vulture") => vulture,
+        Some("tsc") => typescript,
+        Some("deadcode") => go,
+        _ => return Err(Reason::UnknownForm),
+    };
     let facts = text
         .lines()
         .filter(|line| !line.is_empty())
@@ -154,6 +162,156 @@ fn apidiff(line: &str) -> Result<Fact, Reason> {
     Ok(Fact {
         name: format!("apidiff:{change}:{name}"),
         words: "apidiff reports an incompatible declaration".to_owned(),
+        value: 1.0,
+        ..Fact::default()
+    })
+}
+
+/// Buf emits a line of JSON per file diagnostic. Discard arbitrary message text.
+fn buf(line: &str) -> Result<Fact, Reason> {
+    #[derive(serde::Deserialize)]
+    struct Diagnostic {
+        path: String,
+        start_line: u32,
+        #[serde(rename = "type")]
+        rule: String,
+        message: String,
+    }
+    let bad = Reason::UnknownForm;
+    let Ok(d) = serde_json::from_str::<Diagnostic>(line) else {
+        return Err(bad);
+    };
+    let valid = |s: &str| {
+        s.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+            && s.bytes().all(|c| c == b'_' || c.is_ascii_alphanumeric())
+    };
+    let parts: Vec<_> = d.message.splitn(12, '"').collect();
+    let (kind, id, name, owner) = match (d.rule.as_str(), parts.as_slice()) {
+        (
+            "FIELD_NO_DELETE",
+            [
+                "Previously present field ",
+                id,
+                " with name ",
+                name,
+                " on message ",
+                owner,
+                " was deleted.",
+            ],
+        ) => ("removed".to_owned(), *id, *name, *owner),
+        (
+            "FIELD_SAME_TYPE",
+            [
+                "Field ",
+                id,
+                " with name ",
+                name,
+                " on message ",
+                owner,
+                " changed type from ",
+                a,
+                " to ",
+                b,
+                ".",
+            ],
+        ) if a != b && valid(a) && valid(b) => (format!("changed:{a}:{b}"), *id, *name, *owner),
+        _ => return Err(bad),
+    };
+    if Path::new(&d.path).extension().and_then(|e| e.to_str()) != Some("proto")
+        || !valid(owner)
+        || !valid(name)
+    {
+        return Err(bad);
+    }
+    let mut entry = fact(&d.path, &d.start_line.to_string(), "buf", name)?;
+    entry.name = format!("buf:{kind}:{owner}:{}:{name}", number(id)?);
+    "Buf reports an incompatible message field".clone_into(&mut entry.words);
+    Ok(entry)
+}
+
+/// Only complete function removal blocks for the crate root can be matched.
+/// Keep the symbol and previous line. A build path never leaves the reader.
+fn semver(text: &str) -> Result<Seen, Reason> {
+    let mut lines = text.lines().filter(|s| !s.is_empty());
+    let bad = Reason::UnknownForm;
+    if lines.next() != Some("--- failure function_missing: pub fn removed or renamed ---")
+        || lines.next() != Some("Description:")
+        || !lines.next().is_some_and(|s| {
+            s.starts_with("A publicly-visible function cannot be imported by its prior path.")
+        })
+        || lines.next()
+            != Some(
+                "        ref: https://doc.rust-lang.org/cargo/reference/semver.html#item-remove",
+            )
+        || !lines.next().is_some_and(|s| {
+            s.starts_with("       impl: https://github.com/obi1kenobi/cargo-semver-checks/tree/")
+                && s.ends_with("/src/lints/function_missing.ron")
+        })
+        || lines.next() != Some("Failed in:")
+    {
+        return Err(bad);
+    }
+    let mut facts = Vec::new();
+    for line in lines {
+        let (function, location) = line
+            .strip_prefix("  function ")
+            .and_then(|s| s.split_once(", previously in file "))
+            .ok_or(bad)?;
+        let (package, name) = function.split_once("::").ok_or(bad)?;
+        let valid = |s: &str| !s.is_empty() && s.chars().all(|c| c == '_' || c.is_alphanumeric());
+        let (file, row) = location.rsplit_once(':').ok_or(bad)?;
+        if !valid(package) || !valid(name) || !Path::new(file).ends_with("src/lib.rs") {
+            return Err(bad);
+        }
+        facts.push(Fact {
+            name: format!("semver:{}:{package}:{name}", number(row)?),
+            words: "cargo-semver-checks reports a removed public function".to_owned(),
+            value: 1.0,
+            ..Fact::default()
+        });
+    }
+    if facts.is_empty() {
+        return Err(Reason::NothingShown);
+    }
+    Ok(Seen {
+        facts,
+        ..Seen::default()
+    })
+}
+
+/// A result belongs to one ordered pair of exact schema versions.
+fn message(line: &str) -> Result<Fact, Reason> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Record {
+        tool: String,
+        writer: String,
+        reader: String,
+        result: String,
+    }
+    let Ok(data) = serde_json::from_str::<Record>(line) else {
+        return Err(Reason::UnknownForm);
+    };
+    let digest = |s: &str| {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    };
+    if !digest(&data.reader)
+        || !digest(&data.writer)
+        || !matches!(
+            (data.tool.as_str(), data.result.as_str()),
+            ("avro-1.12.1", "compatible" | "incompatible") | ("jsonschema-4.25.1", "incompatible")
+        )
+    {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(Fact {
+        name: format!(
+            "{}:{}:{}:{}",
+            data.tool, data.writer, data.reader, data.result
+        ),
+        unit: Some("schema-pair"),
         value: 1.0,
         ..Fact::default()
     })

@@ -8,12 +8,15 @@ mod build_target;
 mod contrast;
 mod critical_function;
 mod data_rule;
+mod database;
 mod decision_table;
 mod declared_limit;
 mod environment;
 mod error_codes;
 mod fault;
 mod layers;
+mod message;
+mod named_test;
 mod partner;
 mod personal_data;
 mod project_option;
@@ -29,16 +32,19 @@ pub use build_target::BuildTarget;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
 pub use data_rule::DataRule;
+pub use database::{Database, SmallTable};
 pub use decision_table::DecisionTable;
 pub use declared_limit::DeclaredLimit;
 pub use environment::Environment;
 pub use error_codes::ErrorCodes;
 pub use layers::Layers;
+pub use message::{Compatibility, Message};
+pub use named_test::{NamedTest, TestCheck};
 pub use partner::{Partner, PartnerKind, PartnerSide};
 pub use personal_data::PersonalData;
 pub use project_option::ProjectOption;
-pub use service::Service;
-pub use service_call::ServiceCall;
+pub use service::{Service, ServicePrice, ServiceRole};
+pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
 pub use test_system::TestSystem;
 
@@ -106,6 +112,15 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Schemas that need to remain compatible with released messages.
+    #[serde(rename = "message")]
+    pub messages: Vec<Message>,
+    /// Ordered SQL histories. The runner reads statements without executing them.
+    #[serde(rename = "database")]
+    pub databases: Vec<Database>,
+    /// Small tables for which a scan is acceptable at every merge base.
+    #[serde(rename = "small_table")]
+    pub small_tables: Vec<SmallTable>,
     /// Identifier pattern and public list of released errors.
     pub error_codes: Option<ErrorCodes>,
     /// Only exclusions present at every merge base count.
@@ -121,6 +136,9 @@ pub struct Declared {
     /// Settings and flags.
     #[serde(rename = "option")]
     pub options: Vec<ProjectOption>,
+    /// Completed test results requested at every merge base.
+    #[serde(rename = "named_test")]
+    pub named_tests: Vec<NamedTest>,
     /// Project files read by a named build step.
     #[serde(rename = "build_input")]
     pub build_inputs: Vec<BuildInput>,

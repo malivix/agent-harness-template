@@ -4,15 +4,15 @@
 name = "Retry amplification"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
-limit = { kind = "declared" }
-run = "verify"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "literals", "links", "declared"]
-trust = "heuristic: links and retry defaults come from name tables; unseen layers such as a proxy lower it"
-computes = "Extract links with attempts=retries+1 from a client table and config, condense cycles, multiply loads in topological order; O(V+E)."
-threshold = "no worse than merge base; ask when RA>3 without a retry budget (our start value)"
+facts = ["declared", "base"]
+trust = "heuristic: counts all declared calls including optional ones and cannot see retries outside this model"
+computes = "For each entry, divide calls to each destination with retries by calls without retries. Sum all incoming paths and cap direct retries using the destination budget."
+threshold = "no worse than the merge base. Ask about more than three times the load without a destination budget"
 unknown_when = "nothing declared; doubtful links"
 fault = "Three layers with 3 retries each: 64"
 lookalike = "retries=0, or a retry budget"
@@ -39,17 +39,17 @@ lookalike = "requests.get(url, timeout=5), httpx.get(url) with its default of 5 
 proof = "judged"
 
 [time-budget-inversion]
-name = "Time budget inversion **(variant)**"
+name = "Time left after attempts and waits in milliseconds"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
-limit = { kind = "new", over = 0 }
-run = "verify"
+limit = { kind = "new", under = 0 }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "literals", "links", "declared", "base"]
-trust = "heuristic: values set at deploy time are unknown, and a link with an unknown part is not judged"
-computes = "For each link with known caller limit, callee limit, attempts and waits compute the slack and print negatives; O(E)."
+facts = ["declared", "base"]
+trust = "heuristic: assumes the declared attempts, timeouts and waits apply at runtime"
+computes = "Subtract all attempt timeouts and waits from the caller allowance for each declared synchronous call. A shared deadline caps the total. Compare the same named pair at each revision."
 threshold = "0 new inverted links"
 unknown_when = "nothing declared; doubtful links"
 fault = "Caller 5 s, callee 3 s with 3 attempts: slack -4"
@@ -60,14 +60,14 @@ proof = "smoke"
 name = "Availability bound from hard dependencies"
 area = "Services and API"
 claim = "value"
-scope = "users"
-level = "medium"
+scope = "project"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["declared", "formats", "links"]
-trust = "approximate: assumes independence and declared numbers; hard or optional must be declared"
-computes = "Union of distinct hard dependencies reachable from an entry, product of declared availabilities with replicas; O(V+E)."
+facts = ["declared", "base"]
+trust = "approximate: assumes independent services and declared availability. Multiple replicas require a failure model"
+computes = "Multiply the entry availability by that of each distinct required dependency, allowing for replicas. Compare with the declared target."
 threshold = "A_max >= SLO; otherwise ask when a new hard dependency appears"
 unknown_when = "nothing declared; doubtful links"
 fault = "SLO 99.9 % with two hard services at 99.9 %: 99.8 %"
@@ -80,14 +80,14 @@ name = "Synchronous service cycles and foreign tables"
 area = "Services and API"
 claim = "presence"
 looks_at = "head"
-scope = "users"
-level = "medium"
+scope = "project"
+level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "formats", "declared", "base"]
-trust = "approximate: dynamic URLs and ORM-built SQL are missed"
-computes = "Tarjan over synchronous service links; hash join of table names in SQL with the owner that creates them; compare member sets with the base; O(V+E)."
+facts = ["formats", "declared", "base"]
+trust = "approximate: declared calls and selected unquoted relations in service SQL directories only"
+computes = "Find mutually reachable services on synchronous links. Match SQL reads and writes to the declared service that creates the table. Compare members and pairs with each merge base."
 threshold = "no new member, no new pair"
 unknown_when = "nothing declared; doubtful links"
 fault = "Service a reads table orders created by service b"
@@ -95,17 +95,17 @@ lookalike = "A table of the same name in another schema; an asynchronous event b
 proof = "planted"
 
 [service-coupling-indices]
-name = "Service coupling indices AIS, ADS, SIY"
+name = "Incoming, outgoing and mutual service neighbors"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["links", "formats", "declared", "base"]
-trust = "approximate: as complete as the links"
-computes = "In-degree, out-degree and mutual pairs of the service graph; O(E)."
+facts = ["declared", "base"]
+trust = "approximate: counts distinct neighbors in the declared model, including optional calls"
+computes = "Count incoming, outgoing and mutual neighbors for each service. Repeated links and self calls add nothing."
 threshold = "worse than at the merge base; mark only (list: show the change)"
 unknown_when = "nothing declared; doubtful links"
 fault = "A new link raises ADS of a from 2 to 3"
@@ -118,14 +118,14 @@ name = "Single points of failure"
 area = "Resilience, observability and operations"
 claim = "presence"
 looks_at = "head"
-scope = "users"
-level = "medium"
+scope = "project"
+level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "links", "declared", "base"]
-trust = "approximate: replicas set outside the files are unseen; a compose file for development is not production"
-computes = "Low-link articulation points of the undirected service graph plus stateful parts with replicas below 2; O(V+E)."
+facts = ["declared", "base"]
+trust = "approximate: only declared critical paths, state and replica settings are known"
+computes = "Find services whose removal disconnects the required graph and stateful services with one replica or one declared zone. Ignore optional paths and development services."
 threshold = "no new one on a critical path"
 unknown_when = "nothing declared; doubtful links"
 fault = "One database container without replica on the checkout path"
@@ -136,14 +136,14 @@ proof = "planted"
 name = "Static worst-case bill per request"
 area = "Services and API"
 claim = "value"
-scope = "users"
+scope = "project"
 level = "weak"
-limit = { kind = "new" }
-run = "verify"
+limit = { kind = "worse", bad = "above" }
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["links", "tree", "declared", "base"]
-trust = "heuristic: bounds in data are not seen, so infinite often means unknown"
-computes = "For calls in a declared price list multiply constant enclosing loop bounds and attempts along the name-based call path, infinite if any bound is absent; O(V+E)."
+facts = ["declared", "base"]
+trust = "heuristic: only declared per-call prices, invocation bounds and attempts are included"
+computes = "Sum declared charges by entry and currency in millionths, including upstream retries. Show an unbounded loop separately from a missing limit."
 threshold = "no new infinite value; no worse than merge base"
 unknown_when = "nothing declared; doubtful links"
 fault = "while true { model.call() } without a limit"

@@ -13,13 +13,15 @@
 //!   the status, then the kind of media, `header` or `link`.
 //!
 //! Left out on purpose, because no row asks for it: texts for people, examples, defaults,
-//! servers, security, `discriminator`, reserved numbers and options. A part that is not
+//! servers, security, `discriminator` and options. A part that is not
 //! understood is a gap at its lines, and the rest still counts.
 
 mod graphql;
 mod idl;
 mod open_api;
 mod proto;
+pub(crate) use graphql::graphql_roles;
+pub(crate) use proto::{proto3, reservations};
 mod schema;
 mod view;
 

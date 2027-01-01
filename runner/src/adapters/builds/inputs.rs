@@ -237,7 +237,7 @@ fn read(
         |checks| compare(unit, head, bases, checks),
     )
 }
-pub(super) fn encode<T: AsRef<str>>(
+pub(in crate::adapters) fn encode<T: AsRef<str>>(
     row: &str,
     item: &str,
     name: &str,
@@ -257,7 +257,8 @@ pub(super) fn encode<T: AsRef<str>>(
                 "setup-idempotence" => "setup",
                 "destroyed-stateful-parts" => "plans",
                 "infrastructure-drift" => "drift",
-                _ => "inputs",
+                "undeclared-build-inputs" => "inputs",
+                _ => "named",
             }
             .into(),
         ),

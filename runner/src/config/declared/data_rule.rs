@@ -12,4 +12,10 @@ pub struct DataRule {
     pub store: String,
     /// The query. Each row that it gives breaks the rule.
     pub query: String,
+    /// What property the writers must preserve.
+    pub kind: Option<String>,
+    /// How writers coordinate, or an explicit absence of coordination.
+    pub guard: Option<String>,
+    /// Local name of the declared constraint, lock or writer.
+    pub evidence: Option<String>,
 }

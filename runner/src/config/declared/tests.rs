@@ -270,3 +270,48 @@ fn a_new_outside_partner_waits_for_the_base() {
         toml::from_str::<Declared>(partner).unwrap()
     );
 }
+
+#[test]
+fn database_history_keeps_the_existing_migration_directory() {
+    let read =
+        |file: &str| super::Declared::parse(Some(file), std::path::Path::new("declared.toml"));
+    let original =
+        "[[database]]\nname='app'\ndialect='postgresql'\nversion=16\nmigrations='db/changes'\n";
+    let moved = original.replace("db/changes", "new");
+    let base = read(original).unwrap();
+    let head = read(&moved).unwrap().beside(std::slice::from_ref(&base));
+    assert_eq!(head.databases, base.databases);
+    assert_eq!(head.databases[0].version, Some(16));
+    read(&original.replace("version=16\n", "")).unwrap();
+    for invalid in ["", "../db", "/schema", "db//files", "db/.", "a\\b"] {
+        read(&original.replace("db/changes", invalid)).unwrap_err();
+    }
+    read(&format!("{original}{original}")).unwrap_err();
+    read(&format!("{original}{}", original.replace("app", "copy"))).unwrap_err();
+    read(&original.replace("version=16", "version=0")).unwrap_err();
+}
+
+#[test]
+fn a_declared_message_has_a_distinct_local_history() {
+    let config = "[[message]]\nname='item'\npath='item.avsc'\nlevel='full-transitive'\nretained=['v1.avsc']\nstored=true\n";
+    let good: Declared = toml::from_str(config).unwrap();
+    assert_eq!(good.fault().unwrap(), None);
+    for bad in [
+        config.repeat(2),
+        config.replace("v1.avsc", "../item.avsc"),
+        config.replace("v1.avsc", "item.avsc"),
+        config.replace("item.avsc", "item.txt"),
+        config.replace("v1.avsc", "v1.proto"),
+        config.replace("full-transitive", "sometimes"),
+    ] {
+        assert!(
+            toml::from_str::<Declared>(&bad).is_err()
+                || toml::from_str::<Declared>(&bad)
+                    .unwrap()
+                    .fault()
+                    .unwrap()
+                    .is_some(),
+            "{bad}"
+        );
+    }
+}

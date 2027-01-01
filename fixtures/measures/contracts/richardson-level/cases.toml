@@ -1,0 +1,20 @@
+[any.fault]
+found = ["openapi.json = 0"]
+[any.fault.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/api": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'
+
+[any.lookalike]
+found = ["openapi.json = 2"]
+[any.lookalike.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/orders": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}, "/items": {"get": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'
+
+# Values without alarms before the trend is calibrated.
+[any.beyond]
+found = ["openapi.json = 1"]
+[any.beyond.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/orders": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}, "/items": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'
+
+[any.within]
+found = ["openapi.json = 2"]
+[any.within.files]
+"openapi.json" = '{"openapi": "3.0.3", "info": {"title": "Example", "version": "1"}, "paths": {"/orders": {"post": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}, "/items": {"get": {"responses": {"200": {"description": "ok"}, "404": {"description": "missing"}}}}}}'

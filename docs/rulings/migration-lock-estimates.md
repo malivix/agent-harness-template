@@ -1,0 +1,1 @@
+- migration-lock-estimates: **Proposed.** Estimate locks for supported statements appended to a declared PostgreSQL history. Warn about a scan or rewrite even when the lock wait is bounded. Ignore tables created by the change and leave ambiguous history or unsupported syntax open.

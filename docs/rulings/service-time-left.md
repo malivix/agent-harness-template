@@ -1,0 +1,1 @@
+- service-time-left: **Proposed.** Show signed milliseconds left for each named synchronous pair. Subtract every timeout and the total delay, respecting an explicit shared deadline. Keep the zero threshold and mark only new negative values.

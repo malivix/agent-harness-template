@@ -43,7 +43,7 @@ pub(super) fn is_question(step: &Step) -> bool {
 // A build is valid only on a clean checkout of this exact commit.
 // Other adapters can answer for the working copy.
 fn requested_tree(adapter: &str, set: &SourceSet) -> String {
-    if adapter == "builds" {
+    if matches!(adapter, "builds" | "named_tests") {
         set.change.head.clone().unwrap_or_default()
     } else {
         tree_of(set)
@@ -83,7 +83,9 @@ fn requested_rows(
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
         let declares = |d: &crate::config::declared::Declared| {
-            if matches!(id, "cvss" | "epss") {
+            if adapter == "named_tests" {
+                d.named_tests.iter().any(|test| test.check.row() == id)
+            } else if matches!(id, "cvss" | "epss") {
                 d.maintenance_reports.iter().any(|entry| entry.row() == id)
             } else if id == "slsa-level" {
                 !d.release_artifacts.is_empty()
@@ -116,9 +118,11 @@ fn requested_rows(
     let is_asked = |row: &&Row| {
         row.unit.0 == adapter
             && run::is_due(row, when)
-            && (!(specific || matches!(row.id.0, "slsa-level" | "cvss" | "epss"))
+            && (!(adapter == "named_tests"
+                || specific
+                || matches!(row.id.0, "slsa-level" | "cvss" | "epss"))
                 || selected(row.id.0))
-            && (!matches!(adapter, "outside_lists" | "builds") || row.is_built())
+            && (!matches!(adapter, "outside_lists" | "builds" | "named_tests") || row.is_built())
     };
     rows.filter(is_asked).map(|row| row.id).collect()
 }
@@ -155,6 +159,10 @@ pub(super) fn ask<'a>(
         None
     };
     let items = |row: &MeasureId| {
+        if adapter == "named_tests" {
+            let bases = project.base_declared.as_deref().unwrap_or_default();
+            return (row.0.to_owned(), crate::measures::named_items(bases, *row));
+        }
         if adapter == "builds" {
             let bases = project.base_declared.as_deref().unwrap_or_default();
             let keys = build_items(bases, *row);

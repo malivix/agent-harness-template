@@ -2,7 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use super::Declared;
+use super::{CriticalFunction, Declared};
+
+fn functions(
+    head: Vec<CriticalFunction>,
+    bases: &[Declared],
+    get: fn(&Declared) -> &Vec<CriticalFunction>,
+) -> Vec<CriticalFunction> {
+    counted(head, bases, get, |one| [&one.path, &one.function])
+}
 
 impl Declared {
     /// `self` as it counts beside the files at the merge bases. An entry of a base stays as it is
@@ -12,30 +20,18 @@ impl Declared {
     pub(crate) fn beside(self, bases: &[Self]) -> Self {
         let all = |get: fn(&Self) -> bool| bases.iter().find(|base| get(base));
         let layers = all(|base| !base.layers.order.is_empty()).map(|base| base.layers.clone());
+        let codes = bases.iter().find_map(|b| b.error_codes.clone());
         Self {
             layers: layers.unwrap_or(self.layers),
-            error_codes: bases
-                .iter()
-                .find_map(|b| b.error_codes.clone())
-                .or(self.error_codes),
-            criticals: counted(
-                self.criticals,
-                bases,
-                |of| &of.criticals,
-                |one| [&one.path, &one.function],
-            ),
+            error_codes: codes.or(self.error_codes),
+            criticals: functions(self.criticals, bases, |of| &of.criticals),
             bans: counted(
                 self.bans,
                 bases,
                 |of| &of.bans,
                 |one| [&one.path, one.kind.word()],
             ),
-            log_wrappers: counted(
-                self.log_wrappers,
-                bases,
-                |of| &of.log_wrappers,
-                |one| [&one.path, &one.function],
-            ),
+            log_wrappers: functions(self.log_wrappers, bases, |of| &of.log_wrappers),
             services: counted(
                 self.services,
                 bases,
@@ -43,6 +39,9 @@ impl Declared {
                 |one| [&one.name, ""],
             ),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
+            messages: counted(self.messages, bases, |d| &d.messages, |m| [&m.name, ""]),
+            databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
+            small_tables: shared_entries(bases, |d| &d.small_tables),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
             personal: counted(
                 self.personal,
@@ -66,6 +65,7 @@ impl Declared {
             drift: shared_entries(bases, |d| &d.drift),
             plans: shared_entries(bases, |d| &d.plans),
             setups: shared_entries(bases, |d| &d.setups),
+            named_tests: shared_entries(bases, |d| &d.named_tests),
             build_inputs: shared_entries(bases, |d| &d.build_inputs),
             build_targets: targets(self.build_targets, bases),
             reproducible: shared_entries(bases, |d| &d.reproducible),

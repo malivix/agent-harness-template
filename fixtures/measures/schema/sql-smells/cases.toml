@@ -1,0 +1,8 @@
+[any.fault]
+found = ["src/query.sql:1 leading wildcard = 1"]
+[any.fault.files]
+"src/query.sql" = "SELECT code FROM stock WHERE code LIKE '%box';\n"
+
+[any.lookalike]
+[any.lookalike.files]
+"src/query.sql" = "SELECT EXISTS (SELECT * FROM stock WHERE code LIKE 'box%');\n"

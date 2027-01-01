@@ -1,0 +1,1 @@
+- critical-paths: **Proposed.** Start at declared critical services and follow required calls outside development. Compare logical cut vertices and stateful services with a single replica or zone by name. Preserve gaps when critical roots or known zone counts disappear.

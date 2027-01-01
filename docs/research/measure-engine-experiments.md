@@ -18,7 +18,7 @@ These experiments decide what of the [measure engine](../measure-engine.md) is k
 
 Each row has one path, fixed before it is written. A row whose path cannot be walked is weak now, not later.
 
-**One exception**, written down on 2026-12-27: a row that replaces an older check keeps the level of that check without a trial. What the older check did not cover is weak until its trial. So Go has a row of its own for the package `unsafe`, and each row that a new report adapter feeds is weak. The seven built rows with this exception stand in the [design](../measure-engine.md#6-the-contract-of-a-measure). In the first two X4 trials no other row rose above weak. Six checks later earned medium under X6. See [the results for unfinished changes](unfinished-changes.md).
+**One exception**, written down on 2026-12-27: a row that replaces an older check keeps the level of that check without a trial. What the older check did not cover is weak until its trial. So Go has a row of its own for the package `unsafe`, and each row that a new report adapter feeds is weak. The [design](../measure-engine.md#6-the-contract-of-a-measure) lists the checks that keep a level above weak. In the first two X4 trials no other row rose above weak. See the later results for [unfinished changes](unfinished-changes.md), [release checks](release-checks.md) and [interfaces and data](parts-fit.md).
 
 | Path | Rows | Weak | Medium | Strong |
 | --- | --- | --- | --- | --- |

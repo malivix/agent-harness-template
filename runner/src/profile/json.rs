@@ -101,6 +101,9 @@ fn of_row(row: &Row, judged: &Judged) -> Json {
 }
 
 fn details(all: &mut Json, judged: &Judged) {
+    if !judged.test_runs.is_empty() {
+        all["test_runs"] = json!(&judged.test_runs);
+    }
     if let Some((part, whole)) = judged.startup {
         join(
             all,

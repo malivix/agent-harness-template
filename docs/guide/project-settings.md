@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.10.0"           # another version gives one warning
+# runner_version = "0.11.0"           # another version gives one warning
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 
@@ -235,6 +235,95 @@ E042 = "Unknown item"
 ```
 
 With these declarations in place, a change that calls `os.getcwd()`, replaces a number with a string in one example and removes `E042` from the program and the table produces three separate findings. Fix each cause and rerun the same command.
+
+## Compare indexes after migrations
+
+Add a database to `harness/declared.toml` and run `harness verify measures`.
+
+```toml
+[[database]]
+name = "app"
+dialect = "postgresql"
+version = 16
+migrations = "db/changes"
+```
+
+Give each database a distinct name and directory. The major version is optional for index comparisons. Put the SQL files directly in the directory. Use names such as `1.sql`, `2-add.sql` and `10_index.sql`. The runner reads them in numeric order without connecting to a database. Keep the same name and directory across a change so it can compare the two histories.
+
+The profile points out overlapping nonunique indexes. For example, an index on `(team)` shares its leading column with one on `(team, day)`. It compares the table, method, predicate text, included columns, direction and null placement. Check the actual query plans and index sizes before deciding what to keep.
+
+The reader supports simple PostgreSQL table definitions, column and table renames, adding and removing columns, named B-tree and hash indexes, and dropping tables and indexes. A repeated file number, conflicting settings, an unreadable file or unsupported SQL such as an expression index leaves the result unknown.
+
+## Check whether a migration can delay other requests
+
+Declare the PostgreSQL major version with the database and append numbered migrations to the existing history. Run `harness verify measures`. The check compares the new statements with all merge bases and leaves edited history open. It supports a subset of PostgreSQL 12 through 18. It reads no database statistics.
+
+An ordinary index build on an existing table can make writers wait. The check distinguishes a concurrent build and a table first created in the change. It also reports selected `ALTER TABLE` statements that can make readers and writers wait, with an estimate of whether they require a scan or rewrite. It cannot say how long an operation will take. See [PostgreSQL table locks](https://www.postgresql.org/docs/16/explicit-locking.html) and [changes to tables](https://www.postgresql.org/docs/16/sql-altertable.html).
+
+The check starts each file without assuming a timeout. It recognizes simple positive `lock_timeout` values and clears a transaction-local value at commit. A limit can bound the wait for a lock. A scan or rewrite can still take time after the lock is acquired. See [PostgreSQL timeouts](https://www.postgresql.org/docs/16/runtime-config-client.html) and [transaction settings](https://www.postgresql.org/docs/16/sql-set.html).
+
+Use the standard `public` schema for unqualified names. The check tracks integer width changes, [serial column types](https://www.postgresql.org/docs/16/datatype-numeric.html), common defaults and simple constraints. It treats an immediate check differently from one added with `NOT VALID`. It can overestimate a scan when an existing check already proves the column has no nulls. Unsupported operations and unrecognized column types in additions leave the comparison open.
+
+If a completed lint report includes `require-concurrent-index-creation` for the same file and line, the profile credits it beside the finding. The runner does not start a linter for this check.
+
+## Check filters, joins and foreign keys
+
+With one declared PostgreSQL database, `harness verify measures` compares simple `SELECT` queries in other SQL files with the final state of the migrations. It checks each side of an inner join, direct equality and range filters, and the child column of an inline `REFERENCES` clause.
+
+An index on `(team, day)` can answer a filter on `team`. A filter on `day` alone has no matching leading column. The check recognizes a primary or unique key and considers a hash index only for equality. It leaves unsupported expressions and uncertain partial indexes open. Only a query plan can show which index the database will use.
+
+For a small lookup table where scans are acceptable, add an entry to `harness/declared.toml` in advance. It must already be present at every merge base.
+
+```toml
+[[small_table]]
+database = "app"
+table = "public.regions"
+```
+
+Use the same schema qualification as the migration. A change adding this entry cannot exempt its own query.
+
+## Describe why a column holds personal data
+
+The same migration history lets `harness verify measures` check for fields that need a purpose and a retention period. It reads names from the schema without opening a database or reading stored rows.
+
+Add an entry to `harness/declared.toml` for each personal field. This example records why a project keeps an email address and how long it keeps it.
+
+```toml
+[[data]]
+field = "accounts.email"
+purpose = "Send requested updates"
+keep_days = 30
+```
+
+Include the schema if the table has one. With more than one database, prefix the field with the database name and a colon, as in `app:public.accounts.email`. A declaration for a different table cannot cover this column.
+
+The check looks for explicitly listed fields and these exact column names, ignoring letter case. It recognizes `email`, `email_address`, `phone`, `phone_number`, `birth_date`, `date_of_birth`, `full_name`, `home_address` and `ip_address`. A name alone can be misleading. The check cannot tell whether a project deletes old rows on time.
+
+## Describe how writers protect a data rule
+
+Use `harness verify measures` to review an explicit promise about writers. Give each rule a distinct name within its store. The runner reads the query as text and never executes it.
+
+```toml
+[[rule]]
+store = "ledger"
+name = "nonnegative"
+query = "SELECT id FROM balance WHERE total < 0"
+kind = "nonnegative-sum"
+guard = "transaction-lock"
+evidence = "post_balance"
+```
+
+For `unique`, `nonnegative-sum` and `foreign-key-with-delete`, record a `constraint`, `transaction-lock` or `single-writer` and name it in `evidence`. If writers can update independently, state `guard = "none"` and omit the evidence. That combination draws attention to a rule that concurrent writes could break.
+
+The `growing-set` kind covers adding elements to a set that never removes any. It can omit a guard. A missing kind, a guard without its name, or an unreadable query leaves the result unknown. The runner cannot confirm that a declared lock is held at runtime.
+
+An existing rule keeps the settings from the merge base for this comparison. If you change the guard on a rule, later changes will see it once the update has merged.
+
+## Check query patterns
+
+Run `harness verify measures` to see separate counts for wildcard projections such as `SELECT t.*`, a leading `%` or `_` in a literal `LIKE` or `ILIKE` pattern, and `ORDER BY random()`. The profile points to the first matching statement for each pattern in SQL files. No database settings are needed.
+
+The check skips multiplication, `count(*)`, projections directly inside `EXISTS`, and escaped leading wildcards. The check ignores `GRANT` and `REVOKE` statements. A pattern supplied at runtime leaves only the leading wildcard count incomplete. If the reader skips a statement, the profile marks all reported counts incomplete. These are clues for reviewing queries. They say nothing about table size or elapsed time.
 
 ## Check workflows, build files and text colors
 
@@ -773,6 +862,10 @@ Write `sizes.json` in the same folder after staging the files. Publish that mani
 
 The runner checks each file's size against the manifest and compares the recorded settings. It trusts the build to report the settings accurately, identify the files and strip the executable. It cannot detect a replacement of the same size or prove how a package was built. A missing file, mismatched build or changed checkout leaves a comparison open.
 
+### Compare completed tests
+
+The [named test guide](named-tests.md) shows how to compare every input of a small function and check the largest structure size a test finished. Both require a separate test report.
+
 ### Run the size check
 
 Add the following scheduled step to `harness/gates.toml`. Choose an unused measure ID and use it in both entries.
@@ -1092,3 +1185,186 @@ An `Inventory` is an authenticated comparison from the same observation. It must
 Supply an empty tuple of tickets unless a separate service authenticates a current ticket. Each `Ticket` names the revision, step, `source_digest(sample)` and the exact change string from `observe(sample)`. Never treat an annotation in the proposed configuration as a ticket. The runner reports one finding per unticketed resource. Use `identity` from the saved plan helper in the trusted service to locate it.
 
 See [the local trial and its limits](../research/refresh.md).
+
+## Review an OpenAPI document
+
+Run `harness verify measures` to check an OpenAPI 3 document such as `openapi.yaml`. The runner reads the file locally. It makes no requests to the described service.
+
+For a new operation, the report points out a GET with a request body, a missing 4xx response, or a path segment that starts with a familiar action such as `createOrder`. A status such as `404` or the range `4XX` documents a client error. The word list can miss a verb or mistake a noun for a verb. The check compares methods and paths with the earlier document. Renaming a parameter from `{code}` to `{id}` leaves the operation unchanged.
+
+A separate level describes each document. One path starts at 0. More than one path gives level 1. More than one of GET, POST, PUT, PATCH and DELETE gives level 2 when the preceding condition holds. A GET with a body does not count towards this step. Adding a declared response link gives level 3. This checklist cannot establish whether the methods or links do what a client expects.
+
+The level carries no pass or fail mark. With twenty earlier recorded levels for the same file, the report shows the difference from their mean. Only full scheduled runs save readings to this history. A missing earlier document or an unread reference can leave a comparison open.
+
+The reader treats ambiguous link targets as unknown. Even quoted IDs such as `"7"` or `"true"` may be indistinguishable from numbers or Boolean values after parsing.
+
+## Check whether existing clients can still use an interface
+
+Run `harness verify measures` and look for breaking contract changes in the profile. The runner compares OpenAPI 3, GraphQL and Protocol Buffers files against the common history of the change. It reads local files only.
+
+- For OpenAPI, the check compares methods and paths as written. Earlier requests should still fit. For example, adding a required request field can break a caller. On the way back, a new response should still fit the earlier client. A removed field, even an optional one, can matter to code that reads it. Simple limits, lists, allowed values and local schema references are supported.
+- For GraphQL, the check compares named types, fields, arguments and their list and null rules. A new required argument with a default can still be omitted.
+- For Protocol Buffers, it checks for removed names, changed field numbers and types, reused reserved message numbers and changed methods. A generated client can lose a name even if the data can still be decoded.
+
+These are estimates. The check cannot establish what clients actually send or use. External references, alternative schemas such as `oneOf`, changed GraphQL roots, incomplete documents and missing history can leave the result open. Each finding points to a line in the current file. A short identifier keeps decisions about different fields separate without copying their contents.
+
+A current [tool report](#bring-a-report-into-the-measures) can confirm a finding. For Buf, supply a file such as `changes.buf.txt` with the JSON lines from `buf breaking --error-format json`. The reader recognizes field deletions and simple type changes. For Rust, place `changes.semver.txt` beside the crate manifest. The separate public interface check reads the plain standard output of cargo-semver-checks 0.52 for removed public functions in `src/lib.rs`. A Go listing such as `changes.apidiff.txt` belongs beside the Go files for its package. The runner does not launch these tools.
+
+## Keep stored messages readable
+
+Use `harness verify measures` to check a declared message family. For example, a consumer that reads saved events needs to handle every older format.
+
+```toml
+[[message]]
+name = "events"
+path = "events.avsc"
+level = "backward-transitive"
+retained = ["releases/v1.avsc"]
+stored = true
+```
+
+The previous version is the copy of `path` at the merge base. List additional earlier files in `retained`, oldest first. The runner reads those files from the merge base too. Here version 1 is the retained file, version 2 is the previous version and version 3 is the proposed change. Missing history can leave the result open. An earlier declaration of the same name takes priority over a change to it.
+
+- `backward` checks that new readers accept older messages.
+- `forward` checks that older readers accept new messages.
+- `full` checks both directions.
+- Add `-transitive` to any level to compare every pair of retained versions. Setting `stored = true` also applies that rule. Otherwise the check compares only the previous and proposed versions.
+
+For self-contained `.proto` messages, the check compares field numbers, declared types and cardinality. It follows local message types, maps and open enums. Unresolved imports and `oneof` groups leave the check open. A field that disappears can still be skipped when reading the data. A number change under the same name is a failure. The separate client check also covers callers that still use a removed name.
+
+For `.schema.json`, the runner compares simple object properties, required fields, arrays, scalar types, bounds and choices. It cannot determine compatibility for all JSON Schemas. Use a valid synthetic example to demonstrate a break the structural check cannot decide.
+
+For Avro records (`.avsc`), use [the report helper](../../tools/message_checks.py) with Apache Avro 1.12.1 in a trusted step. It takes exact file bytes for the writer and reader, in that order. Write one line for each distinct ordered pair. For example, a backward check between two versions uses `avro(previous, current)`. A full comparison also needs `avro(current, previous)`.
+
+```python
+from message_checks import avro
+
+with open("changes.messages.txt", "w", encoding="utf-8") as report:
+    report.write(avro(previous, current))
+```
+
+The same helper offers `rejected(writer, reader, example)` with jsonschema 4.25.1 for a JSON Schema 2020-12 counterexample. It produces a line only if the writer permits the example and the reader rejects it. Only use synthetic data. Reports contain version identifiers, input hashes and outcomes. Supply the completed `.messages.txt` file through [tool reports](#bring-a-report-into-the-measures) in the same verification run. Missing, duplicate or unmatched Avro evidence cannot confirm a passing comparison.
+
+### Check test responses against a local API description
+
+Run `harness verify measures` with an OpenAPI 3 document and test files in the project. A change to a required field can leave a test returning the old field even when the test file stays the same. The report points to the test call. It leaves out the response body and address.
+
+The check reads selected JSON replies in Python (responses, requests_mock and respx), TypeScript (nock and MSW) and Go (gock and httpmock). It matches the method and path, then chooses the exact response status before a status class or default. A documented error response uses its own schema. Hosts, server prefixes and query strings do not decide which operation to use.
+
+Use this as a prompt to review the test. The reader recognizes specific call spellings and simple types, required fields, string choices, closed objects, integer bounds and array lengths. It cannot verify runtime bindings. Aliases and wrappers can go unnoticed. An ambiguous operation or an expression in a recognized reply leaves a gap. The check runs no test code and makes no service requests.
+
+### Compare two public API descriptions
+
+A trusted build can write a tracked `*.operations.json` file for each public interface. Regenerate it with each relevant change. Use a project-relative path to an OpenAPI 3 document from the same revision. The language can be `rust`, `python`, `typescript` or `go`.
+
+```json
+{
+  "language": "python",
+  "contract": "openapi.json",
+  "prefix": "/v1",
+  "common": {"metrics": true, "logs": true},
+  "operations": [
+    {"method": "GET", "path": "/books/:id", "signals": {"traces": true}}
+  ]
+}
+```
+
+With `harness verify measures` the first check compares the list with the document in both directions. The example matches a declared GET on `/v1/books/{number}`. The prefix applies once to each listed path. Literal segments, method and trailing slash matter. Duplicate normalized paths for the same method leave a gap.
+
+The second check uses the same public operations. A true value under `common` covers the whole application. Otherwise record each signal on the operation. Use false for a known omission. Leave out an uncertain value so it stays unknown. The example covers all three signals.
+
+Use one list per language and contract. Keep its file name stable across revisions. Removing a list, changing the paired document or changing the language leaves a gap in the comparison. Use whole path segments for parameters. A segment such as `:id.json` needs a manual comparison.
+
+These comparisons describe only the supplied files. The runner cannot tell if a build regenerated the list, which operations the running program serves or whether monitoring events arrive. It does not start the build or contact a service.
+
+### Count service neighbors
+
+Describe logical services and their calls in `harness/declared.toml`. Use a unique short name for each service. Name every destination in its own service entry.
+
+```toml
+[[service]]
+name = "orders"
+calls = [{ to = "stock" }, { to = "catalog", optional = true }]
+
+[[service]]
+name = "stock"
+calls = [{ to = "orders" }]
+
+[[service]]
+name = "catalog"
+```
+
+With `harness verify measures` the profile shows three counts per service. Here orders receives calls from one neighbor, calls two and exchanges calls with one. Optional calls count. Repeated calls and calls within one service add nothing. The comparison uses the service name at each revision. A renamed service has no earlier count under its new name.
+
+The model covers only declared calls. A missing destination or a duplicate service name leaves the counts unknown.
+
+### Waiting calls and SQL ownership
+
+A call waits for a response unless it sets `asynchronous = true`. In the example above, orders and stock can wait on each other. If stock sends a message and continues, write `calls = [{ to = "orders", asynchronous = true }]` instead. Both services still count as neighbors. An optional call that waits can still take part in a cycle.
+
+To check table ownership, add `sql_root` to each service that creates or uses tables. Give each a separate directory relative to the project root, such as `sql_root = "db/stock"`. Include both the table definitions and queries in the indexed files. A simple `CREATE TABLE stock.items` in that directory identifies the owner. A query in another service's directory that reads or writes `stock.items` appears at its first use. The check compares unquoted names including the schema. It does not resolve a database search path.
+
+The check reads static `.sql` files. Overlapping directories, missing files, unsupported definitions, uncertain owners and changes to existing directory assignments leave a gap in the report. With no SQL directories on either side, only waiting calls are checked. Neither check connects to a service.
+
+### Time left after retries
+
+The optional report shows the time left in milliseconds for each declared call that waits. Set `deadline_ms` on the calling service. A call such as `{ to = "stock", timeout_ms = 3000, tries = 3, wait_ms = 200 }` allows three attempts including the first and 200 milliseconds of total delay. A caller with 5,000 milliseconds has 4,200 milliseconds too little. The report marks a new call with a shortfall or an existing call whose time left went from zero or positive to negative. If all calls send messages without waiting, this check does not apply.
+
+Use `shared_deadline = true` only if the caller's deadline stops all attempts and delays. The time left then bottoms out at zero. For one attempt the wait defaults to zero. Missing waits for repeated attempts, duplicate synchronous calls to the same destination and unknown destinations leave the comparison open. These values describe settings. They do not measure actual response times.
+
+### How retries multiply calls
+
+Add `entry = true` to each service that can start a request. The optional report compares each starting service and destination separately. For example, on a chain of three calls, `retries = 3` on each link allows four attempts per call. The last service can receive 64 calls for each one it would receive without retries.
+
+Use `tries` for the total attempts or `retries` for additional attempts. If both appear they must agree. Set `multiplicity` for repeated invocations before retries. It defaults to one. The deadline check also accepts `retries`. It leaves repeated invocations open because their order is unknown.
+
+A destination may set `retry_budget` to cap additional attempts across all its callers for one starting request. This cap leaves the first attempt for every invocation intact, including invocations caused by earlier retries. When several paths reach one service, the report adds their calls before dividing by the total without retries. It compares the ratio with the same pair at each earlier revision.
+
+The calculation assumes every listed call happens, including optional calls and messages. A reachable cycle, unknown attempt count or excessive product leaves that part of the result open. The numbers describe a possible load under the declared settings. They do not measure traffic.
+
+### Availability of a request
+
+Set `entry = true` on a starting service. Its `availability` is the promised share of requests it answers on its own. Set `availability` on each required dependency too, using a fraction strictly between zero and one. For a service with more than one replica, declare `replicas` and set `independent_replicas` to true for independent failures or false for shared failures. The entry share already covers the entry's replicas.
+
+To give the starting service a target, add a limit to `harness/declared.toml`.
+
+```toml
+[[limit]]
+row = "availability-bound"
+place = "orders"
+unit = "share"
+value = 0.999
+```
+
+The optional report multiplies the entry share by the share for every distinct required dependency, assuming services fail independently. Two services at 99.9% each give about 99.8% together. Multiple paths to the same database count once. An optional path adds nothing. With independent replicas, the dependency works if at least one replica works.
+
+A named target takes precedence over `*` in the same revision. The comparison keeps earlier requirements. A removed entry with a target leaves a gap. Rounding near the target can leave a comparison undecided. Without a target, a newly required dependency prompts a question. The estimate describes the model and does not measure uptime.
+
+### Critical paths
+
+Use `role = "critical"` to start a critical path. The optional report follows required calls from these starting services. It leaves out optional links, services marked `role = "development"` and callers outside those paths.
+
+The report names a service if removing it would split the remaining graph, ignoring the direction of calls. Replicas of the same logical service do not add another path. A service marked `stateful = true` also appears if it has one replica or if its replicas occupy one declared zone. A missing replica count means one. Set `zones` to the number of zones its replicas occupy. With multiple replicas and no zone count, only the replica count is checked. Removing a known zone count leaves the comparison open.
+
+These are properties of a declared model. They do not prove that the deployed system would fail.
+
+### Costs per request
+
+Use `entry = true` for the starting service. Set a price on each service that charges per call, including the entry if appropriate. This example uses a fictional currency.
+
+```toml
+[[service]]
+name = "orders"
+entry = true
+calls = [{ to = "quote", multiplicity = 3, tries = 2 }]
+
+[[service]]
+name = "quote"
+price = { currency = "XYZ", unit = "call", micros = 7 }
+```
+
+The optional report gives a maximum of 42 millionths of XYZ per request. Each of three invocations can make two attempts at seven millionths each. The same retry budgets apply as above. The calculation counts every listed path, including optional calls. It includes a priced entry once.
+
+Use three uppercase letters for a currency. Each entry and currency gets its own total. A new finite total has no earlier amount to compare. Set `multiplicity = "unbounded"` only for an explicitly unlimited loop. The report shows `unbounded` as one where such a loop reaches a positive price and zero for a finite total. A new unbounded charge is flagged even on a newly declared path.
+
+Specify a positive `multiplicity` and an attempt count on every paid path. A missing bound, a cycle with uncertain cost, an unknown unit or overflow can leave a total open. A removed price on a reachable service also leaves a gap unless another path already proves the total unbounded. The report uses only the supplied model. It neither looks up prices nor makes calls.

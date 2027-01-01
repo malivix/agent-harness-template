@@ -2,6 +2,8 @@
 //! Terraform and style sheets. Each reader gives rows or a gap, and never a guess.
 
 mod contract;
+pub(crate) use contract::graphql_roles;
+pub(crate) use contract::{proto3, reservations};
 mod document;
 mod format_file;
 mod format_kind;
@@ -17,7 +19,10 @@ mod rows;
 mod settings;
 mod side;
 mod sql;
-pub(crate) use sql::membership;
+pub(crate) use sql::migration_locks;
+pub(crate) use sql::{
+    SqlFinding, declared_query, membership, overlaps, query_patterns, schema_columns, unindexed,
+};
 mod style;
 pub(crate) use settings::{SettingType, published_texts, setting_types};
 mod yaml;

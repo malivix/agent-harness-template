@@ -8,7 +8,7 @@ use crate::engine::Work;
 use crate::engine::answer::Reason;
 use crate::engine::facts::FactSet;
 
-fn formats(text: &str) -> Formats {
+pub(super) fn formats(text: &str) -> Formats {
     let path: Arc<Path> = Arc::from(Path::new("db/1.sql"));
     let mut formats = Formats::default();
     let work = Work::new(1_000_000, None, FactSet::ALL);

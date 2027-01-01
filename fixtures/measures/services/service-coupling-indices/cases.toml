@@ -1,0 +1,27 @@
+[any.fault]
+found = ["harness/declared.toml:1 a incoming = 1", "harness/declared.toml:1 a outgoing = 1", "harness/declared.toml:1 a mutual = 1", "harness/declared.toml:4 b incoming = 1", "harness/declared.toml:4 b outgoing = 1", "harness/declared.toml:4 b mutual = 1"]
+[any.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[any.lookalike]
+found = ["harness/declared.toml:1 a incoming = 0", "harness/declared.toml:1 a outgoing = 1", "harness/declared.toml:1 a mutual = 0", "harness/declared.toml:4 b incoming = 1", "harness/declared.toml:4 b outgoing = 0", "harness/declared.toml:4 b mutual = 0"]
+[any.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'},{to='b'}]\n[[service]]\nname='b'\n"
+
+[any.beyond]
+found = ["harness/declared.toml:1 a incoming = 1", "harness/declared.toml:1 a outgoing = 1", "harness/declared.toml:1 a mutual = 1", "harness/declared.toml:4 b incoming = 1", "harness/declared.toml:4 b outgoing = 1", "harness/declared.toml:4 b mutual = 1"]
+[any.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\ncalls=[{to='a'}]\n"
+
+[any.within]
+found = ["harness/declared.toml:1 a incoming = 0", "harness/declared.toml:1 a outgoing = 1", "harness/declared.toml:1 a mutual = 0", "harness/declared.toml:4 b incoming = 1", "harness/declared.toml:4 b outgoing = 0", "harness/declared.toml:4 b mutual = 0"]
+[any.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'}]\n[[service]]\nname='b'\n"
+[any.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\ncalls=[{to='b'},{to='b'}]\n[[service]]\nname='b'\n"

@@ -47,6 +47,19 @@ pub(super) fn read(
     let (mut runs, damaged) = ledger::recent(&ledger_root, "run", BYTES).map_err(unreadable)?;
     // The repositories of a workspace share one ledger.
     runs.retain(|run| run.repo == repo);
+    let values = if cell.includes_scheduled {
+        ledger::recent(&ledger_root, "value", BYTES)
+            .map_err(unreadable)
+            .and_then(|(mut values, broken)| {
+                if broken != 0 {
+                    return Err(Reason::PartUnread);
+                }
+                values.retain(|v| v.repo == repo && v.kind == "value" && v.check == "scheduled");
+                Ok(values)
+            })
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
     let head = git::tree_id(root, "HEAD");
     let open = cell.tree().and_then(git::FilesTree::at_start);
     let open = open.filter(|open| head.as_deref() != Some(open));
@@ -73,6 +86,7 @@ pub(super) fn read(
     let mutants = cell.run_dir().ok_or(Reason::ToolAbsent);
     Ok(PastRuns {
         runs,
+        values,
         damaged,
         states: states.collect(),
         reviews: reviews.collect(),

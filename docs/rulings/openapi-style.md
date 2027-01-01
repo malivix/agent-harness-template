@@ -1,0 +1,1 @@
+- openapi-style: **Proposed.** Compare a new operation by document, method and path, ignoring changes in the names of whole path parameters. Keep the path, verb and response-link checklist per document. Show its change against twenty earlier readings without assigning an alarm.

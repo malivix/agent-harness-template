@@ -1,0 +1,1 @@
+- service-prices: **Proposed.** Compare per-request charges in declared millionths per entry and currency. Count new unbounded charges separately and leave incomplete totals open.

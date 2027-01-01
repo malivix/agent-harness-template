@@ -13,6 +13,8 @@ fn ready(root: &Path, marker: &str) -> Result<(), Reason> {
 }
 
 mod answer;
+pub(super) use answer::respond;
+pub(super) use inputs::encode;
 mod inputs;
 pub(crate) use inputs::Observation;
 mod repeat;
@@ -189,7 +191,7 @@ struct CheckReport<T> {
     checks: Vec<T>,
 }
 
-fn checked<'a, T: serde::de::DeserializeOwned>(
+pub(super) fn checked<'a, T: serde::de::DeserializeOwned>(
     root: &Path,
     stem: &str,
     producer: &str,

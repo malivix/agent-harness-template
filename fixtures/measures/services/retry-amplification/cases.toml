@@ -1,0 +1,111 @@
+[rust.fault]
+found = ["harness/declared.toml:5 a->b retries = 4", "harness/declared.toml:8 a->c retries = 16", "harness/declared.toml:11 a->d retries = 64"]
+[rust.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[rust.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=3}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=3}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=3}]\n[[service]]\nname='d'\n"
+
+[rust.lookalike]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[rust.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[rust.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[rust.beyond]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 2"]
+[rust.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[rust.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=1}]\n[[service]]\nname='d'\n"
+
+[rust.within]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[rust.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[rust.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[python.fault]
+found = ["harness/declared.toml:5 a->b retries = 4", "harness/declared.toml:8 a->c retries = 16", "harness/declared.toml:11 a->d retries = 64"]
+[python.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[python.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=3}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=3}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=3}]\n[[service]]\nname='d'\n"
+
+[python.lookalike]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[python.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[python.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[python.beyond]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 2"]
+[python.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[python.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=1}]\n[[service]]\nname='d'\n"
+
+[python.within]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[python.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[python.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[go.fault]
+found = ["harness/declared.toml:5 a->b retries = 4", "harness/declared.toml:8 a->c retries = 16", "harness/declared.toml:11 a->d retries = 64"]
+[go.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[go.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=3}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=3}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=3}]\n[[service]]\nname='d'\n"
+
+[go.lookalike]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[go.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[go.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[go.beyond]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 2"]
+[go.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[go.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=1}]\n[[service]]\nname='d'\n"
+
+[go.within]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[go.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[go.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[typescript.fault]
+found = ["harness/declared.toml:5 a->b retries = 4", "harness/declared.toml:8 a->c retries = 16", "harness/declared.toml:11 a->d retries = 64"]
+[typescript.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[typescript.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=3}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=3}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=3}]\n[[service]]\nname='d'\n"
+
+[typescript.lookalike]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[typescript.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[typescript.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+
+[typescript.beyond]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 2"]
+[typescript.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[typescript.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=1}]\n[[service]]\nname='d'\n"
+
+[typescript.within]
+found = ["harness/declared.toml:5 a->b retries = 1", "harness/declared.toml:8 a->c retries = 1", "harness/declared.toml:11 a->d retries = 1"]
+[typescript.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"
+[typescript.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\ncalls=[{to='b',retries=0}]\n[[service]]\nname='b'\ncalls=[{to='c',retries=0}]\n[[service]]\nname='c'\ncalls=[{to='d',retries=0}]\n[[service]]\nname='d'\n"

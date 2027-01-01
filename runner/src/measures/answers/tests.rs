@@ -124,3 +124,18 @@ fn a_fact_that_is_missing_touches_only_the_rows_that_declare_it() {
     assert_eq!((base[0].gaps.len(), base[1].gaps.len()), (0, 0));
     assert_eq!(base[1].base_fault, Some(Reason::ShallowHistory));
 }
+
+#[test]
+fn explicitly_declared_availability_still_uses_each_entry_goal() {
+    let catalog = Catalog::load().unwrap();
+    let mut row = catalog.find("availability-bound").unwrap().clone();
+    row.text.has_own_limit = true;
+    let mut answers = Answers::new(&[&row]);
+    let place = Place::project().named("a");
+    let other = Place::project().named("b");
+    answers.minimum(row.id, &place, 0.9);
+    answers.informational_by_default(row.id, &other);
+    let reports = answers.finish(Ok(()), &work());
+    assert_eq!(reports[0].minimums.get(&place), Some(&0.9));
+    assert!(reports[0].informational.contains(&other));
+}

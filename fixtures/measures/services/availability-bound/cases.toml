@@ -1,0 +1,27 @@
+[any.fault]
+found = ["harness/declared.toml:1 a availability = 0.81"]
+[any.fault.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+[any.fault.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=false}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+
+[any.lookalike]
+found = ["harness/declared.toml:1 a availability = 0.9"]
+[any.lookalike.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+[any.lookalike.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+
+[any.beyond]
+found = ["harness/declared.toml:1 a availability = 0.81"]
+[any.beyond.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+[any.beyond.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=false}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+
+[any.within]
+found = ["harness/declared.toml:1 a availability = 0.9"]
+[any.within.base]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"
+[any.within.files]
+"harness/declared.toml" = "[[service]]\nname='a'\nentry=true\navailability=0.9\ncalls=[{to='b',optional=true}]\n[[service]]\nname='b'\navailability=0.9\n[[limit]]\nrow='availability-bound'\nplace='a'\nunit='share'\nvalue=0.9\n"

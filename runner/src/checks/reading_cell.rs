@@ -223,20 +223,28 @@ impl ReadingCell {
     /// The fault in words.
     pub fn for_run(&self, when: RunWhen) -> Result<&SharedReading, String> {
         let rows = self.project(when)?.catalog.rows().iter();
-        let has_answer = |row: &&Row| {
-            // Source comparisons can use an existing report without requiring an adapter.
-            let waits = row.facts.has(FactGroup::Evidence)
-                && !row.facts.has(FactGroup::Fixtures)
-                && !matches!(
-                    row.id.0,
-                    "unused-code"
-                        | "orphans-of-change"
-                        | "repair-by-removal"
-                        | "breaking-interface-change"
-                );
-            is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
-        };
-        self.for_rows(&rows.filter(has_answer).collect::<Vec<_>>())
+        self.for_rows(
+            &rows
+                .filter(|row| self.has_answer(row, when))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    fn has_answer(&self, row: &Row, when: RunWhen) -> bool {
+        // Source comparisons can use an existing report without requiring an adapter.
+        let waits = row.facts.has(FactGroup::Evidence)
+            && !row.facts.has(FactGroup::Fixtures)
+            && !matches!(
+                row.id.0,
+                "unused-code"
+                    | "orphans-of-change"
+                    | "repair-by-removal"
+                    | "breaking-interface-change"
+                    | "breaking-contract"
+                    | "message-schema-compatibility"
+                    | "blocking-migration"
+            );
+        is_due(row, when) && (!waits || self.adapters.iter().any(|name| *name == row.unit.0))
     }
 
     /// The reading with what `rows` need. The first caller makes it.
@@ -383,5 +391,24 @@ mod tests {
         let second = std::ptr::from_ref(cell.read());
         cell.renew();
         assert_eq!(std::ptr::from_ref(cell.read()), second, "once in a run");
+    }
+
+    #[test]
+    fn comparison_needs_the_source_even_when_no_tool_runs() {
+        let cell = ReadingCell::new("not-used".into(), None, FactSet::ALL, Vec::new());
+        let catalog = crate::measures::Catalog::load().unwrap();
+        for row in [
+            "breaking-contract",
+            "blocking-migration",
+            "message-schema-compatibility",
+        ] {
+            let measure = catalog.find(row).unwrap();
+            assert!(cell.has_answer(measure, RunWhen::Schedule), "{row}");
+            assert!(!cell.has_answer(measure, RunWhen::Verify));
+        }
+        assert!(!cell.has_answer(
+            catalog.find("type-and-lint-findings").unwrap(),
+            RunWhen::Schedule
+        ));
     }
 }

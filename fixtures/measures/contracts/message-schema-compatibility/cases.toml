@@ -1,0 +1,31 @@
+[any.fault]
+found = ["item.proto:1 = 1"]
+[any.fault.base]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; }"
+[any.fault.files]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=3; }"
+
+[any.lookalike.base]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; }"
+[any.lookalike.files]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; string tag=2; }"
+
+[any.beyond]
+found = ["item.proto:1 = 1"]
+[any.beyond.base]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; }"
+[any.beyond.files]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=2; }"
+
+[any.within.base]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; }"
+[any.within.files]
+"harness/declared.toml" = "[[message]]\nname='item'\npath='item.proto'\nlevel='backward'\n"
+"item.proto" = "syntax = \"proto3\"; message Item { int32 id=1; }"

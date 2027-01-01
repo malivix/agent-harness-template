@@ -1,0 +1,1 @@
+- declared-writer-guarantees: **Proposed.** Compare an explicit rule kind with a named guarantee for that rule in that store. Report a declared lack of coordination separately from incomplete evidence. Never execute a rule query or infer runtime behavior from a declaration.

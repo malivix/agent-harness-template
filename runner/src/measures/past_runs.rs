@@ -13,6 +13,8 @@ use crate::mutants::MutantReport;
 pub struct PastRuns {
     /// The runs, oldest first. A field that a record does not have is not known for that run.
     pub runs: Vec<Entry>,
+    /// Separate scheduled readings, available only for the extended report.
+    pub values: Result<Vec<Entry>, Reason>,
     /// Lines of the ledger that do not parse, such as one that a full disk cut.
     pub damaged: usize,
     /// The states of the project that somebody can hand over, `HEAD` first and then the open files

@@ -145,7 +145,7 @@ impl<'a> Answers<'a> {
     /// A limit set by the project still applies.
     pub(super) fn informational_by_default(&mut self, row: MeasureId, place: &Place) {
         if let Some((due, report)) = self.find(row)
-            && !due.text.has_own_limit
+            && (!due.text.has_own_limit || due.text.limit.kind == super::LimitKind::Declared)
         {
             report.informational.insert(place.clone());
         }
@@ -154,7 +154,7 @@ impl<'a> Answers<'a> {
     /// An existing criterion with different lower limits by item category.
     pub(super) fn minimum(&mut self, row: MeasureId, place: &Place, minimum: f64) {
         if let Some((due, report)) = self.find(row)
-            && !due.text.has_own_limit
+            && (!due.text.has_own_limit || due.text.limit.kind == super::LimitKind::Declared)
         {
             report.minimums.insert(place.clone(), minimum);
         }
@@ -164,6 +164,18 @@ impl<'a> Answers<'a> {
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {
             report.item_gaps.push(gap);
+        }
+    }
+
+    /// Record counts only after validating the complete comparison.
+    pub(super) fn completed_test(
+        &mut self,
+        row: MeasureId,
+        name: &str,
+        counts: std::collections::BTreeMap<&'static str, usize>,
+    ) {
+        if let Some((_, report)) = self.find(row) {
+            report.test_runs.insert(name.to_owned(), counts);
         }
     }
 

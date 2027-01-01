@@ -2,6 +2,7 @@
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Finding, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
+const COUNTERS: MeasureId = MeasureId("data-races");
 const NEST: MeasureId = MeasureId("lock-order-cycles");
 const HAND: MeasureId = MeasureId("sync-pair-coverage");
 const WAITS: MeasureId = MeasureId("lock-contention");
@@ -18,9 +19,13 @@ impl Unit for Runtime {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, MONITOR | STEPS | ORDERS | HAND | WAITS | NEST)
+        matches!(
+            row,
+            MONITOR | STEPS | ORDERS | HAND | WAITS | NEST | COUNTERS
+        )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        tool_reports::findings(view, out, COUNTERS, NAME.0);
         tool_reports::findings(view, out, NEST, NAME.0);
         tool_reports::findings(view, out, MONITOR, NAME.0);
         tool_reports::shares(view, out, WAITS, NAME.0, "wait");

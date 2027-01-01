@@ -193,3 +193,34 @@ just one worker or inside a common outer lock. Interleaved workers,
 reentrant locks, missing events and unmatched releases leave the order
 open. A run can have up to 32 locks per visit and 262,144 ordered pairs
 before duplicates are removed.
+
+## Which Go counter test results are new?
+
+Use a trusted step to summarize completed Go counter tests in a
+`.counters.json` report. The runner compares the supplied results.
+Give functions stable labels across revisions, even if a file moves.
+List every changed function in the test scope. Use the same test list
+on each side and give the report a location in the changed code.
+
+```json
+{
+  "format": 1, "name": "batch", "language": "go", "path": "batch.go",
+  "line": 4, "tool": "go-test-race", "tests": ["count"],
+  "functions": ["left","right"], "changed": ["left"],
+  "head": {
+    "revision": "HEAD_ID", "ran": ["count"], "complete": true,
+    "status": "reported", "count": 1, "pairs": [["left","right"]]
+  },
+  "bases": [{
+    "revision": "BASE_ID", "ran": ["count"], "complete": true,
+    "status": "passed", "count": 0, "pairs": []
+  }]
+}
+```
+
+Replace the revision labels with full commit IDs. Count all pairs
+before removing repeats. Use `reported` for a completed run with recorded
+pairs and `passed` for a completed run without any. An unrelated failure
+or skipped test leaves the comparison open. A pair counts once in either
+order, and at least one function must have changed. A clear result
+covers only the tests and worker orders that ran.

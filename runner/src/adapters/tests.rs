@@ -169,3 +169,12 @@ fn the_nested_order_reader_requires_its_own_stream() {
     assert!(super::can_read(row, "run.nesting.json"));
     assert!(!super::can_read(row, "run.handoffs.json"));
 }
+
+#[test]
+fn recorded_go_test_results_have_their_own_input() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "data-races";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.counters.json"));
+    assert!(!super::can_read(row, "run.nesting.json"));
+}

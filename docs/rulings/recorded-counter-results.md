@@ -1,0 +1,1 @@
+- recorded-counter-results: **Proposed.** Compare completed Go counter test reports by unordered pairs of stable access labels. Keep pairs involving a changed function. A skipped test leaves the comparison open.

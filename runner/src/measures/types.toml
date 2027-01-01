@@ -101,9 +101,9 @@ claim = "value"
 scope = "users"
 level = "weak"
 limit = { kind = "percentile", bad = "above", at = 95, least = 30, grown = true }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "imports", "base"]
+facts = ["types", "imports", "links", "base"]
 trust = "approximate: a base class outside the project is depth unknown and is printed so; Rust and Go have no class inheritance"
 computes = "Resolve written base names by import, longest path to a root, count direct subclasses; O(V+E)."
 threshold = "above the project's own 95th percentile and grown by the change; mark only"
@@ -178,9 +178,9 @@ looks_at = "head"
 scope = "users"
 level = "medium"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["python", "typescript"]
-facts = ["types", "tree", "base"]
+facts = ["types", "tree", "links", "imports", "base"]
 trust = "approximate: only when the parent is in the project; Rust and Go have traits and embedding, where the rule is a guess"
 computes = "For each override whose body is empty or only throws, look up the parent method and require a real body; new against base; O(methods)."
 threshold = "0 new"

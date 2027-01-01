@@ -2,6 +2,9 @@
 
 mod cohesion;
 mod connections;
+mod family;
+#[cfg(test)]
+mod family_tests;
 mod members;
 #[cfg(test)]
 mod method_tests;
@@ -24,6 +27,7 @@ use crate::engine::facts::{FileRecord, SourceLanguage, TypeDecl, TypeForm};
 pub(super) const UNIT: Types = Types;
 const NAME: UnitName = UnitName("types");
 const ROWS: &[RowAnswer] = &[
+    (&[family::SIZE, family::REFUSED], family::answer),
     (
         &[relations::CBO, relations::BOTH, relations::H],
         relations::answer,
@@ -49,7 +53,9 @@ impl Unit for Types {
         is_answered(ROWS, row)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-        members::visibility(file, notes)
+        let code = super::marks::code::Code::new(file);
+        members::visibility(&code, notes)?;
+        family::notes(&code, notes)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         answer_all(ROWS, view, out);

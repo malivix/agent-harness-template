@@ -583,6 +583,25 @@ open. A type's references to itself do not count as links to other types.
   Each count has its own comparison with the earlier code and its own
   range across the project.
 
+### How does class inheritance change?
+
+For Python and TypeScript, the inheritance checks in
+`harness verify measures` answer three questions.
+
+- Depth (DIT) counts steps on the longest path to a root class, starting
+  at zero. A missing parent, an external base or a cycle leaves the depth
+  unknown for that branch.
+- Children (NOC) counts direct subclasses in the project. Grandchildren
+  count only for their own parents. Implementing a TypeScript interface
+  adds no class parent. Depth and child count each have their own range.
+- An override that becomes empty or only throws raises a question when
+  the inherited method had an implementation. An abstract declaration
+  or a parent that already throws provides no such evidence. A subclass
+  may deliberately reject an operation, so the question needs review.
+
+The runner follows names through imports. When several parents supply a
+method and the target is uncertain, it leaves the comparison open.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

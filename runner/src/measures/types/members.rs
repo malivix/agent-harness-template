@@ -2,8 +2,8 @@
 use super::NAME;
 use crate::engine::answer::{Place, Reason};
 use crate::engine::facts::{
-    FileRecord, FileText, FunctionFlags, ItemKind, MemberKind, NameId, ParameterKind, RowRef,
-    SourceLanguage, TypeForm, Visibility,
+    FileRecord, FunctionFlags, ItemKind, MemberKind, NameId, ParameterKind, RowRef, SourceLanguage,
+    TypeForm, Visibility,
 };
 use crate::engine::{Notes, Project, Work};
 use crate::measures::marks::code::Code;
@@ -14,8 +14,8 @@ const PRIVATE: u16 = 1;
 
 /// Keep the declaration tokens while the reader still knows the difference
 /// between a private field and one that clients are free to read.
-pub(super) fn visibility(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-    let code = Code::new(file);
+pub(super) fn visibility(code: &Code<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+    let file = code.file;
     for ty in &file.tree.types {
         for field in ty.members.of(&file.tree.members) {
             if field.kind != MemberKind::Field {

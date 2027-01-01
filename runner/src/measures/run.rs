@@ -202,7 +202,7 @@ fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
 
 // A type can report two independent quantities at the same place.
 fn quantity(row: super::MeasureId, name: &str) -> &str {
-    if row.0 == "mpc-dac" {
+    if matches!(row.0, "mpc-dac" | "dit-noc") {
         name.rsplit_once(' ').map_or(name, |(_, kind)| kind)
     } else {
         name

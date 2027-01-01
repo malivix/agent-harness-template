@@ -1,0 +1,1 @@
+Proposed. A measurement that reviews links on every side can declare that review for the whole scope. Keep a value at a merge base only after all its files were read. The cycle estimate uses this for names whose actual call sites have known targets. Other comparisons keep their existing coverage rules.

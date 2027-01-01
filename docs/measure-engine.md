@@ -366,6 +366,25 @@ run time. An unresolved import, an empty graph or a missing merge base leaves
 the comparison open. A larger value can help explain why a small change affects
 many files. It does not stop a change.
 
+### Breaking import cycles
+
+Run `harness verify measures` to see which imports you could change to
+break all the cycles in the static graph. For example, if A calls B twenty
+times, B calls C twenty times and C calls A once, start with the link from C
+to A. Moving the shared part into a separate module may break that cycle.
+
+The estimate counts call sites. It counts other uses of an item once per
+function, with top-level code as one more user. A use in a function that
+also calls the item contributes only the calls. Each link costs at least
+the number of imports it represents. A Go package counts as one module.
+
+The report names the links, gives their individual weights and compares
+the total with each merge base. The first location is one of the proposed
+imports. A greedy order can miss a cheaper solution. It does not show
+whether removing an import would preserve behavior. The estimate stays
+open if a target is missing or a doubtful reference can affect the cost.
+No cycle means no suggestion.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

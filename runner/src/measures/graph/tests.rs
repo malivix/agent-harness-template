@@ -1,5 +1,7 @@
 //! The rows about the import graph against their plain definitions, on many small made projects.
 
+mod cut;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 

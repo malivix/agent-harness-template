@@ -2,6 +2,7 @@
 //! `measures/graph.toml`; those that are not in [`ROWS`] have no honest answer yet.
 
 mod average;
+mod cut;
 mod cycles;
 mod fan_out;
 mod forbidden;
@@ -34,6 +35,7 @@ const ROWS: &[RowAnswer] = &[
     (&[reach::ROW], reach::answer),
     (&[fan_out::ROW], fan_out::answer),
     (&[average::ROW], average::answer),
+    (&[cut::ROW], cut::answer),
 ];
 
 impl Unit for GraphRows {

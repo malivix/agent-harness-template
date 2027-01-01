@@ -1,0 +1,166 @@
+# A triangle with twenty references along each forward link.
+# Only the return link has fewer. The control adds a shortcut instead.
+
+[rust.fault]
+found = ["src/node2.rs:1 src/node2.rs -> src/node0.rs (1) = 1"]
+[rust.fault.both]
+"Cargo.toml" = "[package]\nname=\"nodes\"\nversion=\"0.1.0\"\nedition=\"2024\"\n"
+"src/lib.rs" = "pub mod node0;\npub mod node1;\npub mod node2;\n"
+"src/node0.rs" = "use crate::node1;\npub fn link0() {}\npub fn run() {\n    node1::link1(); // @1..20@\n}\n"
+"src/node1.rs" = "use crate::node2;\npub fn link1() {}\npub fn run() {\n    node2::link2(); // @1..20@\n}\n"
+"src/node2.rs" = "pub fn link2() {}\npub fn run() {\n}\n"
+[rust.fault.files]
+"src/node2.rs" = "use crate::node0;\npub fn link2() {}\npub fn run() {\n    node0::link0();\n}\n"
+
+[rust.lookalike]
+found = []
+[rust.lookalike.both]
+"Cargo.toml" = "[package]\nname=\"nodes\"\nversion=\"0.1.0\"\nedition=\"2024\"\n"
+"src/lib.rs" = "pub mod node0;\npub mod node1;\npub mod node2;\n"
+"src/node0.rs" = "use crate::node1;\npub fn link0() {}\npub fn run() {\n    node1::link1(); // @1..20@\n}\n"
+"src/node1.rs" = "use crate::node2;\npub fn link1() {}\npub fn run() {\n    node2::link2(); // @1..20@\n}\n"
+"src/node2.rs" = "pub fn link2() {}\npub fn run() {\n}\n"
+[rust.lookalike.files]
+"src/node0.rs" = "use crate::node1;\nuse crate::node2;\npub fn link0() {}\npub fn run() {\n    node1::link1(); // @1..20@\n    node2::link2();\n}\n"
+
+[rust.beyond]
+found = ["src/node2.rs:1 src/node2.rs -> src/node0.rs (10) = 10"]
+[rust.beyond.both]
+"Cargo.toml" = "[package]\nname=\"nodes\"\nversion=\"0.1.0\"\nedition=\"2024\"\n"
+"src/lib.rs" = "pub mod node0;\npub mod node1;\npub mod node2;\n"
+"src/node0.rs" = "use crate::node1;\npub fn link0() {}\npub fn run() {\n    node1::link1(); // @1..20@\n}\n"
+"src/node1.rs" = "use crate::node2;\npub fn link1() {}\npub fn run() {\n    node2::link2(); // @1..20@\n}\n"
+"src/node2.rs" = "use crate::node0;\npub fn link2() {}\npub fn run() {\n    node0::link0(); // @1..9@\n}\n"
+[rust.beyond.files]
+"src/node2.rs" = "use crate::node0;\npub fn link2() {}\npub fn run() {\n    node0::link0(); // @1..10@\n}\n"
+
+[rust.within]
+found = ["src/node2.rs:1 src/node2.rs -> src/node0.rs (9) = 9"]
+[rust.within.both]
+"Cargo.toml" = "[package]\nname=\"nodes\"\nversion=\"0.1.0\"\nedition=\"2024\"\n"
+"src/lib.rs" = "pub mod node0;\npub mod node1;\npub mod node2;\n"
+"src/node0.rs" = "use crate::node1;\npub fn link0() {}\npub fn run() {\n    node1::link1(); // @1..20@\n}\n"
+"src/node1.rs" = "use crate::node2;\npub fn link1() {}\npub fn run() {\n    node2::link2(); // @1..20@\n}\n"
+"src/node2.rs" = "use crate::node0;\npub fn link2() {}\npub fn run() {\n    node0::link0(); // @1..10@\n}\n"
+[rust.within.files]
+"src/node2.rs" = "use crate::node0;\npub fn link2() {}\npub fn run() {\n    node0::link0(); // @1..9@\n}\n"
+
+[go.fault]
+found = ["node2/node.go:3 node2 -> node0 (1) = 1"]
+[go.fault.both]
+"go.mod" = "module example.org/nodes\n\ngo 1.24\n"
+"node0/node.go" = "package node0\n\nimport \"example.org/nodes/node1\"\nfunc Link0() {}\nfunc Run() {\n    node1.Link1() // @1..20@\n}\n"
+"node1/node.go" = "package node1\n\nimport \"example.org/nodes/node2\"\nfunc Link1() {}\nfunc Run() {\n    node2.Link2() // @1..20@\n}\n"
+"node2/node.go" = "package node2\n\nfunc Link2() {}\nfunc Run() {\n}\n"
+[go.fault.files]
+"node2/node.go" = "package node2\n\nimport \"example.org/nodes/node0\"\nfunc Link2() {}\nfunc Run() {\n    node0.Link0()\n}\n"
+
+[go.lookalike]
+found = []
+[go.lookalike.both]
+"go.mod" = "module example.org/nodes\n\ngo 1.24\n"
+"node0/node.go" = "package node0\n\nimport \"example.org/nodes/node1\"\nfunc Link0() {}\nfunc Run() {\n    node1.Link1() // @1..20@\n}\n"
+"node1/node.go" = "package node1\n\nimport \"example.org/nodes/node2\"\nfunc Link1() {}\nfunc Run() {\n    node2.Link2() // @1..20@\n}\n"
+"node2/node.go" = "package node2\n\nfunc Link2() {}\nfunc Run() {\n}\n"
+[go.lookalike.files]
+"node0/node.go" = "package node0\n\nimport \"example.org/nodes/node1\"\nimport \"example.org/nodes/node2\"\nfunc Link0() {}\nfunc Run() {\n    node1.Link1() // @1..20@\n    node2.Link2()\n}\n"
+
+[go.beyond]
+found = ["node2/node.go:3 node2 -> node0 (10) = 10"]
+[go.beyond.both]
+"go.mod" = "module example.org/nodes\n\ngo 1.24\n"
+"node0/node.go" = "package node0\n\nimport \"example.org/nodes/node1\"\nfunc Link0() {}\nfunc Run() {\n    node1.Link1() // @1..20@\n}\n"
+"node1/node.go" = "package node1\n\nimport \"example.org/nodes/node2\"\nfunc Link1() {}\nfunc Run() {\n    node2.Link2() // @1..20@\n}\n"
+"node2/node.go" = "package node2\n\nimport \"example.org/nodes/node0\"\nfunc Link2() {}\nfunc Run() {\n    node0.Link0() // @1..9@\n}\n"
+[go.beyond.files]
+"node2/node.go" = "package node2\n\nimport \"example.org/nodes/node0\"\nfunc Link2() {}\nfunc Run() {\n    node0.Link0() // @1..10@\n}\n"
+
+[go.within]
+found = ["node2/node.go:3 node2 -> node0 (9) = 9"]
+[go.within.both]
+"go.mod" = "module example.org/nodes\n\ngo 1.24\n"
+"node0/node.go" = "package node0\n\nimport \"example.org/nodes/node1\"\nfunc Link0() {}\nfunc Run() {\n    node1.Link1() // @1..20@\n}\n"
+"node1/node.go" = "package node1\n\nimport \"example.org/nodes/node2\"\nfunc Link1() {}\nfunc Run() {\n    node2.Link2() // @1..20@\n}\n"
+"node2/node.go" = "package node2\n\nimport \"example.org/nodes/node0\"\nfunc Link2() {}\nfunc Run() {\n    node0.Link0() // @1..10@\n}\n"
+[go.within.files]
+"node2/node.go" = "package node2\n\nimport \"example.org/nodes/node0\"\nfunc Link2() {}\nfunc Run() {\n    node0.Link0() // @1..9@\n}\n"
+
+[python.fault]
+found = ["nodes/node2.py:1 nodes/node2.py -> nodes/node0.py (1) = 1"]
+[python.fault.both]
+"nodes/__init__.py" = ""
+"nodes/node0.py" = "import nodes.node1 as node1\ndef link0():\n    pass\n\ndef run():\n    node1.link1() # @1..20@\n"
+"nodes/node1.py" = "import nodes.node2 as node2\ndef link1():\n    pass\n\ndef run():\n    node2.link2() # @1..20@\n"
+"nodes/node2.py" = "def link2():\n    pass\n\ndef run():\n    pass\n"
+[python.fault.files]
+"nodes/node2.py" = "import nodes.node0 as node0\ndef link2():\n    pass\n\ndef run():\n    node0.link0()\n"
+
+[python.lookalike]
+found = []
+[python.lookalike.both]
+"nodes/__init__.py" = ""
+"nodes/node0.py" = "import nodes.node1 as node1\ndef link0():\n    pass\n\ndef run():\n    node1.link1() # @1..20@\n"
+"nodes/node1.py" = "import nodes.node2 as node2\ndef link1():\n    pass\n\ndef run():\n    node2.link2() # @1..20@\n"
+"nodes/node2.py" = "def link2():\n    pass\n\ndef run():\n    pass\n"
+[python.lookalike.files]
+"nodes/node0.py" = "import nodes.node1 as node1\nimport nodes.node2 as node2\ndef link0():\n    pass\n\ndef run():\n    node1.link1() # @1..20@\n    node2.link2()\n"
+
+[python.beyond]
+found = ["nodes/node2.py:1 nodes/node2.py -> nodes/node0.py (10) = 10"]
+[python.beyond.both]
+"nodes/__init__.py" = ""
+"nodes/node0.py" = "import nodes.node1 as node1\ndef link0():\n    pass\n\ndef run():\n    node1.link1() # @1..20@\n"
+"nodes/node1.py" = "import nodes.node2 as node2\ndef link1():\n    pass\n\ndef run():\n    node2.link2() # @1..20@\n"
+"nodes/node2.py" = "import nodes.node0 as node0\ndef link2():\n    pass\n\ndef run():\n    node0.link0() # @1..9@\n"
+[python.beyond.files]
+"nodes/node2.py" = "import nodes.node0 as node0\ndef link2():\n    pass\n\ndef run():\n    node0.link0() # @1..10@\n"
+
+[python.within]
+found = ["nodes/node2.py:1 nodes/node2.py -> nodes/node0.py (9) = 9"]
+[python.within.both]
+"nodes/__init__.py" = ""
+"nodes/node0.py" = "import nodes.node1 as node1\ndef link0():\n    pass\n\ndef run():\n    node1.link1() # @1..20@\n"
+"nodes/node1.py" = "import nodes.node2 as node2\ndef link1():\n    pass\n\ndef run():\n    node2.link2() # @1..20@\n"
+"nodes/node2.py" = "import nodes.node0 as node0\ndef link2():\n    pass\n\ndef run():\n    node0.link0() # @1..10@\n"
+[python.within.files]
+"nodes/node2.py" = "import nodes.node0 as node0\ndef link2():\n    pass\n\ndef run():\n    node0.link0() # @1..9@\n"
+
+[typescript.fault]
+found = ["node2.ts:1 node2.ts -> node0.ts (1) = 1"]
+[typescript.fault.both]
+"node0.ts" = "import * as node1 from \"./node1\";\nexport function link0() {}\nexport function run() {\n    node1.link1(); // @1..20@\n}\n"
+"node1.ts" = "import * as node2 from \"./node2\";\nexport function link1() {}\nexport function run() {\n    node2.link2(); // @1..20@\n}\n"
+"node2.ts" = "export function link2() {}\nexport function run() {\n}\n"
+"tsconfig.json" = "{\"compilerOptions\": {\"noEmit\": true, \"strict\": true, \"target\": \"ES2022\", \"module\": \"ESNext\", \"moduleResolution\": \"bundler\"}}\n"
+[typescript.fault.files]
+"node2.ts" = "import * as node0 from \"./node0\";\nexport function link2() {}\nexport function run() {\n    node0.link0();\n}\n"
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.both]
+"node0.ts" = "import * as node1 from \"./node1\";\nexport function link0() {}\nexport function run() {\n    node1.link1(); // @1..20@\n}\n"
+"node1.ts" = "import * as node2 from \"./node2\";\nexport function link1() {}\nexport function run() {\n    node2.link2(); // @1..20@\n}\n"
+"node2.ts" = "export function link2() {}\nexport function run() {\n}\n"
+"tsconfig.json" = "{\"compilerOptions\": {\"noEmit\": true, \"strict\": true, \"target\": \"ES2022\", \"module\": \"ESNext\", \"moduleResolution\": \"bundler\"}}\n"
+[typescript.lookalike.files]
+"node0.ts" = "import * as node1 from \"./node1\";\nimport * as node2 from \"./node2\";\nexport function link0() {}\nexport function run() {\n    node1.link1(); // @1..20@\n    node2.link2();\n}\n"
+
+[typescript.beyond]
+found = ["node2.ts:1 node2.ts -> node0.ts (10) = 10"]
+[typescript.beyond.both]
+"node0.ts" = "import * as node1 from \"./node1\";\nexport function link0() {}\nexport function run() {\n    node1.link1(); // @1..20@\n}\n"
+"node1.ts" = "import * as node2 from \"./node2\";\nexport function link1() {}\nexport function run() {\n    node2.link2(); // @1..20@\n}\n"
+"node2.ts" = "import * as node0 from \"./node0\";\nexport function link2() {}\nexport function run() {\n    node0.link0(); // @1..9@\n}\n"
+"tsconfig.json" = "{\"compilerOptions\": {\"noEmit\": true, \"strict\": true, \"target\": \"ES2022\", \"module\": \"ESNext\", \"moduleResolution\": \"bundler\"}}\n"
+[typescript.beyond.files]
+"node2.ts" = "import * as node0 from \"./node0\";\nexport function link2() {}\nexport function run() {\n    node0.link0(); // @1..10@\n}\n"
+
+[typescript.within]
+found = ["node2.ts:1 node2.ts -> node0.ts (9) = 9"]
+[typescript.within.both]
+"node0.ts" = "import * as node1 from \"./node1\";\nexport function link0() {}\nexport function run() {\n    node1.link1(); // @1..20@\n}\n"
+"node1.ts" = "import * as node2 from \"./node2\";\nexport function link1() {}\nexport function run() {\n    node2.link2(); // @1..20@\n}\n"
+"node2.ts" = "import * as node0 from \"./node0\";\nexport function link2() {}\nexport function run() {\n    node0.link0(); // @1..10@\n}\n"
+"tsconfig.json" = "{\"compilerOptions\": {\"noEmit\": true, \"strict\": true, \"target\": \"ES2022\", \"module\": \"ESNext\", \"moduleResolution\": \"bundler\"}}\n"
+[typescript.within.files]
+"node2.ts" = "import * as node0 from \"./node0\";\nexport function link2() {}\nexport function run() {\n    node0.link0(); // @1..9@\n}\n"

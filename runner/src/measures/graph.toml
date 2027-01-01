@@ -99,16 +99,16 @@ proof = "smoke"
 limit_test = "30 made modules with known values: one just beyond the limit and grown (marked), one just inside it (silent), and 29 modules (value only)"
 
 [cheapest-cycle-cut]
-name = "Cheapest cut of a cycle"
+name = "Estimated work to break dependency cycles"
 area = "Architecture, graphs and modularity"
 claim = "value"
 scope = "project"
 level = "weak"
 limit = { kind = "worse", bad = "above" }
-run = "verify"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
 facts = ["imports", "links", "base"]
-trust = "heuristic: greedy, not the smallest set, and the weight is a count of references"
+trust = "heuristic: greedy order by references. Count calls by site and other item uses once per function, with at least one per import."
 computes = "Eades-Lin-Smyth order inside the component, cut = edges against the order with their reference counts; O(V+E)."
 threshold = "worse than at the merge base; mark only"
 unknown_when = "doubtful links; unresolved imports"

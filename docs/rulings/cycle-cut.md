@@ -1,0 +1,1 @@
+Proposed. On request, estimate the cost of breaking all import cycles. Use a weighted greedy order inside each cyclic group. Each link costs the larger of its import count and its recorded references. Count calls by site and other uses by function and item. Show the selected links and compare the total with each base. Leave a doubtful weight open.

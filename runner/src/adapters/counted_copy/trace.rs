@@ -1,4 +1,5 @@
 //! Validate an owner's recording before crediting a single path.
+mod comparisons;
 mod source;
 use crate::engine::answer::Reason;
 use serde::Deserialize;
@@ -10,6 +11,7 @@ pub(super) struct Record {
     pub(super) path: String,
     pub(super) function: String,
     pub(super) line: u32,
+    pub(super) comparisons: Result<Vec<comparisons::Observation>, Reason>,
     pub(super) loops: Result<Vec<super::loops::Trips>, Reason>,
     pub(super) data: Result<[(u32, u32); 3], Reason>,
     pub(super) linear: Result<(u32, u32), Reason>,
@@ -27,6 +29,7 @@ pub(super) struct Segments {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Report {
+    comparison_suite: Option<String>,
     format: u32,
     path: String,
     suite: String,
@@ -171,8 +174,8 @@ impl Record {
         if data.suite == data.path {
             return Err(Reason::UnknownForm);
         }
-        source::verified(root, &data.suite, &inputs.suite)?;
+        let suite = source::verified(root, &data.suite, &inputs.suite)?;
         let code = source::verified(root, &data.path, &inputs.source)?;
-        source::observe(data, code, &walks)
+        source::observe(data, code, &walks, &suite)
     }
 }

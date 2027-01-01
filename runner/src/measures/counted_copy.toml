@@ -232,11 +232,11 @@ claim = "absence"
 scope = "evidence"
 level = "medium"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "tree"]
-trust = "exact: for integer comparisons run; floats have no step 1"
-computes = "Record for each integer comparison three bits (e=c-1, e=c, e=c+1) in an instrumented copy and list changed comparisons without e=c; O(1) for each run."
+facts = ["evidence", "tree", "flow", "change", "runs"]
+trust = "exact for a single integer comparison with two literal returns and matching recorded tests. Other forms stay open."
+computes = "Use the signed integer examples from a matching suite. Check the observed branch and result. Keep three bits for the exact value and its neighbors. Report changed comparisons missing the exact value."
 threshold = "changed comparison without a run at e = c: ask"
 unknown_when = "tool absent; copy does not build"
 fault = "if age >= 18 with tests 5 and 40 only: 18 is missing"

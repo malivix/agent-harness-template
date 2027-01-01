@@ -84,3 +84,10 @@ level = "medium"
 experiment = "X6"
 shown = "10 of 10 faults found, 0 of 20 false"
 date = "2026-12-31"
+
+# One comparison with signed integer inputs. See docs/guide/paths.md.
+[boundary-coverage]
+level = "medium"
+experiment = "X17"
+shown = "5 of 5 faults found in every repetition, 0 of 60 false across 12 controls per system"
+date = "2027-01-01"

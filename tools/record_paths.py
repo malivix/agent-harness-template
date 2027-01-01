@@ -12,7 +12,8 @@ from pathlib import Path
 
 NAME = r"([a-zA-Z_][a-zA-Z_0-9]*)"
 NUMBER = r"-?(?:0|[1-9][0-9]{0,9})"
-TEST = rf"\2[ \t]*(?:<=|>=|===?|!==?|<|>)[ \t]*{NUMBER}"
+OP = r"[ \t]*(?:<=|>=|===?|!==?|<|>)[ \t]*"
+TEST = rf"(?:\2{OP}{NUMBER}|{NUMBER}{OP}\2)"
 RET = rf"(return[ \t]+{NUMBER};?)"
 BODY = rf"\s*{{\s*if\s*\(?{TEST}\)?\s*{{\s*{RET}\s*}}\s*{RET}\s*}}"
 SHAPES = {
@@ -253,8 +254,11 @@ def record(root, path, suite, revision):
         raise ValueError("outcome changed")
     if local(root, path) != data or local(root, suite) != inputs:
         raise ValueError("inputs changed")
-    return dict(format=1, path=path, suite=suite, function=match[1], line=line,
-                **runs, complete=True, count=sum(len(c["steps"]) for c in calls), calls=calls)
+    report = dict(format=1, path=path, suite=suite, function=match[1], line=line,
+                  **runs, complete=True, count=sum(len(c["steps"]) for c in calls), calls=calls)
+    if not points:
+        report["comparison_suite"] = "integer-pairs-v1"
+    return report
 
 
 def main():

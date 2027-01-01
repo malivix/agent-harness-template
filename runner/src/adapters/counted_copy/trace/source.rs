@@ -89,6 +89,7 @@ pub(super) fn observe(
     report: Report,
     bytes: Vec<u8>,
     walks: &[Vec<usize>],
+    suite: &[u8],
 ) -> Result<Record, Reason> {
     let set = Arc::new(sources(&report.path, bytes.len() as u64)?);
     let limits = Limits {
@@ -146,7 +147,9 @@ pub(super) fn observe(
     let linear = super::super::linear::coverage(function, graph, walks, &work.part(allowance));
     let data = super::super::data::coverage(function, graph, walks, &work.part(allowance));
     let loops = super::super::loops::coverage(function, graph, walks, &work.part(allowance));
+    let comparisons = super::comparisons::read(&report, function, suite, walks);
     Ok(Record {
+        comparisons,
         loops,
         data,
         linear,

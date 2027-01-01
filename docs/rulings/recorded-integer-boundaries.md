@@ -1,0 +1,1 @@
+- recorded-integer-boundaries: **Proposed.** Limit the question to one signed integer comparison with two literal returns. Verify the input and result from each test against its recorded branch. Only a missing exact hit prompts a question. Calculate neighbor offsets in a wider integer type.

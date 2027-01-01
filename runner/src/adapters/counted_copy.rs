@@ -102,6 +102,13 @@ fn facts(
         tries: None,
     };
     match row {
+        "boundary-coverage" => {
+            let observations = record.comparisons.as_ref().map_err(|why| *why)?;
+            Ok(observations
+                .iter()
+                .map(|obs| fact(u32::from(obs.seen), Some(&obs.line.to_string()), None))
+                .collect())
+        }
         "loop-coverage" => {
             let loops = record.loops.as_ref().map_err(|why| *why)?;
             let n = u32::try_from(loops.len()).map_err(|_error| Reason::TooLarge)?;

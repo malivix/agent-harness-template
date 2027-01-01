@@ -115,6 +115,7 @@ fn document_comparison_adds_no_work_to_default_verification() {
         "lcsaj-coverage",
         "data-flow-coverage",
         "loop-coverage",
+        "boundary-coverage",
     ] {
         let row = catalog.find(id).unwrap();
         assert!(row.is_built());

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const BOUNDARY: MeasureId = MeasureId("boundary-coverage");
 const LOOPS: MeasureId = MeasureId("loop-coverage");
 const DATA: MeasureId = MeasureId("data-flow-coverage");
 const LINEAR: MeasureId = MeasureId("lcsaj-coverage");
@@ -21,10 +22,13 @@ impl Unit for CountedCopy {
         UnitName(NAME)
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS)
+        matches!(
+            row,
+            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY
+        )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS] {
+        for row in [PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -37,7 +41,7 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
-    if matches!(row, PATHS | LOOPS) && evidence.left_out_of(row.0).next().is_some() {
+    if matches!(row, PATHS | LOOPS | BOUNDARY) && evidence.left_out_of(row.0).next().is_some() {
         return Ok(());
     }
     let mut seen = BTreeMap::new();
@@ -79,7 +83,7 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             }
             let line = function.lines.first;
             let name = head.name(function.name);
-            let span = if row == LOOPS {
+            let span = if matches!(row, LOOPS | BOUNDARY) {
                 function.lines
             } else {
                 LineRange::one(line)
@@ -98,7 +102,9 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
                 out.unknown(row, place.gap(Reason::UnclearLink));
                 continue;
             }
-            if row == LOOPS {
+            if row == BOUNDARY {
+                group.boundaries(change, &place, out)?;
+            } else if row == LOOPS {
                 group.loops(change, &place, function.counts.loops, out)?;
             } else {
                 group.answer(row, out, place)?;
@@ -132,6 +138,43 @@ impl Group<'_> {
             return Err(Reason::Undefined);
         }
         Ok(Sides::head(Value::exact(amount)))
+    }
+    fn boundaries(
+        &self,
+        change: &crate::engine::facts::ChangedFile,
+        place: &Place,
+        out: &mut Answers<'_>,
+    ) -> Result<(), Reason> {
+        let bounds = place.lines.ok_or(Reason::UnknownForm)?;
+        for &unit in self.values.keys() {
+            let line = unit.parse::<u32>().map_err(|_error| Reason::UnknownForm)?;
+            let seen = self.count(unit)?;
+            if seen > 7 || !(bounds.first..=bounds.last).contains(&line) {
+                return Err(Reason::UnknownForm);
+            }
+            let mut site = place.clone();
+            let lines = LineRange::one(line);
+            site.lines = Some(lines);
+            if !change.touches(lines) {
+                if !change.removed.is_empty() {
+                    out.unknown(BOUNDARY, site.gap(Reason::UnclearLink));
+                }
+            } else if seen & 2 == 0 {
+                let neighbors = match seen {
+                    1 => "Only the value just below ran.",
+                    4 => "Only the value just above ran.",
+                    5 => "Both neighboring values ran.",
+                    _ => "Neither neighboring value ran.",
+                };
+                let mut hit = Finding::new(
+                    site,
+                    format!("No test used the exact boundary. {neighbors}"),
+                );
+                hit.sides = Sides::head(Value::count(1));
+                out.finding(BOUNDARY, hit);
+            }
+        }
+        Ok(())
     }
     fn loops(
         &self,

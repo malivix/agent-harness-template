@@ -97,3 +97,10 @@ class RecordPaths(unittest.TestCase):
         for lines in [["p1", "0"], ["p0", "0"], ["p0", "p1"], ["p0", "p1", "0", "p1"]]:
             with self.assertRaises(ValueError):
                 list(loop_exits(lines, [1]))
+
+    def test_literal_before_the_parameter_records_the_same_integer_cases(self):
+        (self.root / "subject.py").write_text(SOURCE.replace("value > 0", "0 < value"))
+        data = self.invoke()
+        self.assertEqual(data["comparison_suite"], "integer-pairs-v1")
+        self.assertEqual([x["steps"][1][1] for x in data["calls"]], [1, 2, 1])
+        self.assertNotIn("comparison_suite", data["original"])

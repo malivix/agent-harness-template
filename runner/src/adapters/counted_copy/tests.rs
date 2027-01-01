@@ -96,12 +96,15 @@ fn different_invocations_can_finish_out_of_order_but_never_twice() {
 }
 
 fn adapter(data: &Value) -> crate::adapters::Evidence {
+    report_for(data, "path-coverage", SUITE)
+}
+
+fn report_for(data: &Value, row: &str, suite: &str) -> crate::adapters::Evidence {
     use crate::adapters::{ADAPTERS, ChangedLines, Request, Room};
     let project = Fixture::new(std::thread::current().name().unwrap());
     project.write("src/data.py", SOURCE);
-    project.write("tests/test_data.py", SUITE);
+    project.write("tests/test_data.py", suite);
     project.write("run.counted.json", &data.to_string());
-    let row = "path-coverage";
     let req = Request {
         format: 1,
         id: "test".into(),
@@ -624,6 +627,105 @@ fn the_iteration_binding_is_not_a_second_decision() {
         assert_eq!(
             record.loops.map(|l| l[0].seen),
             seen.ok_or(Reason::UnclearLink)
+        );
+    }
+}
+
+#[test]
+fn the_unchanged_input_at_a_comparison_counts_even_in_reverse_order() {
+    let dir = Fixture::new("recorded_integers");
+    let suite = "[[0,3]]";
+    let code = SOURCE.replace("x > 0", "0 < x");
+    dir.write("src/data.py", &code);
+    dir.write("tests/data.json", suite);
+    let mut data = sample();
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("integer-pairs-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 2], [2, 4]]);
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+        data[side]["tests"][0]["observed"] = json!(hex(b"3"));
+    }
+    let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+    let comparisons = record.comparisons.unwrap();
+    assert_eq!(comparisons.len(), 1);
+    assert_eq!(comparisons[0].line, 2);
+    assert_eq!(comparisons[0].seen, 2);
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 3]]);
+    assert_eq!(
+        Record::read(&data.to_string(), dir.root(), REV)
+            .unwrap()
+            .comparisons
+            .unwrap_err(),
+        Reason::ToolFailed
+    );
+}
+
+#[test]
+fn report_the_changed_comparison_after_a_line_break() {
+    let dir = Fixture::new("integer_line");
+    let suite = "[[17,0]]";
+    let code =
+        "fn classify(x: i32) -> i32 {\n    if\n        x > 18 { return 1; }\n    return 0;\n}\n";
+    dir.write("src/data.rs", code);
+    dir.write("tests/data.json", suite);
+    let mut data = sample();
+    data["path"] = json!("src/data.rs");
+    data["suite"] = json!("tests/data.json");
+    data["comparison_suite"] = json!("integer-pairs-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    data["calls"][0]["steps"] = json!([[0, 0], [1, 2], [2, 4]]);
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["source"] = json!(hex(code.as_bytes()));
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+        data[side]["tests"][0]["observed"] = json!(hex(b"0"));
+    }
+    let record = Record::read(&data.to_string(), dir.root(), REV).unwrap();
+    let comparisons = record.comparisons.unwrap();
+    assert_eq!(comparisons[0].line, 3);
+    assert_eq!(comparisons[0].seen, 1);
+}
+
+#[test]
+fn no_credit_for_a_damaged_integer_report() {
+    let suite = "[[2,2]]";
+    let check = |data: &Value| report_for(data, "boundary-coverage", suite);
+    let mut data = sample();
+    data["comparison_suite"] = json!("integer-pairs-v1");
+    data["calls"][0]["test"] = json!("case-0");
+    for side in ["original", "copy", "recorded"] {
+        data[side]["input"]["suite"] = json!(hex(suite.as_bytes()));
+        data[side]["tests"][0]["id"] = json!("case-0");
+    }
+    let valid = check(&data);
+    assert_eq!(valid.facts.len(), 1, "{valid:?}");
+    assert!(valid.left_out.is_empty(), "{valid:?}");
+    for (field, wrong) in [
+        ("/calls/0/steps/1/0", json!(0)),
+        ("/calls/0/steps", json!([[0, 0], [1, 2], [2, 4]])),
+        ("/calls/0/test", json!("case-1")),
+        ("/calls/0/closed", json!(false)),
+        ("/recorded/input/source", json!(hex(b"other"))),
+        ("/copy/input/revision", json!("a".repeat(40))),
+        ("/original/input/suite", json!(hex(b"other"))),
+        ("/original/tests/0/passed", json!(false)),
+        ("/recorded/tests/0/calls", json!(2)),
+        ("/original/finished", json!(false)),
+        ("/count", json!(4)),
+        ("/comparison_suite", json!("unknown")),
+    ] {
+        let mut bad = data.clone();
+        *bad.pointer_mut(field).unwrap() = wrong;
+        let got = check(&bad);
+        assert!(
+            got.facts.is_empty()
+                && got.done.values().all(Vec::is_empty)
+                && !got.left_out.is_empty(),
+            "{field}: {got:?}"
         );
     }
 }

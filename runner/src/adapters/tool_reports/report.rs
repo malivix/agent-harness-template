@@ -61,7 +61,8 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         | "prime-path-coverage"
         | "lcsaj-coverage"
         | "data-flow-coverage"
-        | "loop-coverage" => {
+        | "loop-coverage"
+        | "boundary-coverage" => {
             return path.ends_with(".counted.json");
         }
         "type-coverage"

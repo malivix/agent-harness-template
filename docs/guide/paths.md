@@ -451,3 +451,29 @@ new count. The check needs a single decision before each pass. More
 complex conditions, fixed collection literals and loops that test
 after the body can leave the result open. A missing case can be
 impossible for the inputs this function accepts.
+
+## Did a test use the exact boundary?
+
+Suppose a function returns one number below 18 and another at 18 or
+above. Tests at 17 and 19 visit both branches. They would miss a
+change from `<` to `<=`. A test at 18 can catch that mistake.
+
+With one comparison and two literal returns, the example recorder
+identifies the suite as pairs of signed 32-bit integers. The runner
+checks each input against the branch that ran and the result recorded
+for that test. It checks which inputs were exactly at the boundary or
+one unit to either side. The literal can be on either side of the
+comparison. The recording contains no copy of the input values.
+
+The check asks about a changed comparison when no test used its exact
+boundary. Loop conditions do not count. A floating-point comparison,
+more than one decision or a recording without the matching suite
+leaves this question open.
+
+In an independent trial on Linux and Apple silicon, the check caught
+all five missing boundaries in each of five repetitions. All twelve
+controls stayed silent every time. The examples covered all four
+languages, both operand orders and the signed integer endpoints.
+Twelve damaged reports earned no credit. The trial used small
+standalone functions. We had no recordings from the public changes
+in the [study](../research/paths-and-values.md).

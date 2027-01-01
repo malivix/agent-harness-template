@@ -1,4 +1,6 @@
 //! Match each changed function against a complete recording.
+mod comparisons;
+
 use super::changed::change_of;
 use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Amount, Finding, Gap, LineRange, Place, Reason, Rests, Sides, Value};
@@ -7,6 +9,8 @@ use std::collections::BTreeMap;
 
 pub(super) const UNIT: CountedCopy = CountedCopy;
 const NAME: &str = "counted_copy";
+const CELLS: MeasureId = MeasureId("cell-table");
+const DISTANCE: MeasureId = MeasureId("branch-distance");
 const BOUNDARY: MeasureId = MeasureId("boundary-coverage");
 const LOOPS: MeasureId = MeasureId("loop-coverage");
 const DATA: MeasureId = MeasureId("data-flow-coverage");
@@ -24,11 +28,13 @@ impl Unit for CountedCopy {
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,
-            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY
+            PATHS | BASIS | PRIME | LINEAR | DATA | LOOPS | BOUNDARY | CELLS | DISTANCE
         )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-        for row in [PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY] {
+        for row in [
+            PATHS, BASIS, PRIME, LINEAR, DATA, LOOPS, BOUNDARY, CELLS, DISTANCE,
+        ] {
             if let Err(why) = report(view, out, row) {
                 out.unknown(row, Gap::whole(why));
             }
@@ -41,27 +47,13 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
     let Some(evidence) = tool_reports::evidence(view, out, row, NAME) else {
         return Ok(());
     };
-    if matches!(row, PATHS | LOOPS | BOUNDARY) && evidence.left_out_of(row.0).next().is_some() {
+    if matches!(row, PATHS | LOOPS | BOUNDARY | CELLS | DISTANCE)
+        && evidence.left_out_of(row.0).next().is_some()
+    {
         return Ok(());
     }
-    let mut seen = BTreeMap::new();
-    let done: std::collections::BTreeSet<_> =
-        evidence.done.get(row.0).into_iter().flatten().collect();
-    for fact in evidence.facts_of(row.0).filter(|f| done.contains(&f.item)) {
-        let (Some(path), Some(line), Some(name)) = (&fact.path, fact.line, &fact.name) else {
-            return Err(Reason::UnknownForm);
-        };
-        let group = seen
-            .entry((path.as_str(), line, name.as_str()))
-            .or_insert_with(|| Group {
-                item: &fact.item,
-                values: BTreeMap::new(),
-            });
-        let key = fact.unit.as_deref().unwrap_or_default();
-        if group.item != fact.item || group.values.insert(key, fact).is_some() {
-            return Err(Reason::UnclearLink);
-        }
-    }
+    let mut seen = grouped(evidence, row)?;
+    let mut distances = Vec::new();
     let head = view.head();
     for record in head.records() {
         let file = view.sources().file(record.file).ok_or(Reason::PartUnread)?;
@@ -83,7 +75,7 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             }
             let line = function.lines.first;
             let name = head.name(function.name);
-            let span = if matches!(row, LOOPS | BOUNDARY) {
+            let span = if matches!(row, LOOPS | BOUNDARY | CELLS | DISTANCE) {
                 function.lines
             } else {
                 LineRange::one(line)
@@ -102,8 +94,8 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
                 out.unknown(row, place.gap(Reason::UnclearLink));
                 continue;
             }
-            if row == BOUNDARY {
-                group.boundaries(change, &place, out)?;
+            if matches!(row, BOUNDARY | CELLS | DISTANCE) {
+                distances.extend(group.comparisons(row, change, &place, out)?);
             } else if row == LOOPS {
                 group.loops(change, &place, function.counts.loops, out)?;
             } else {
@@ -111,10 +103,38 @@ fn report(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
             }
         }
     }
+    distances.sort_by_key(|(steps, _)| *steps);
+    for (_, hit) in distances {
+        out.finding(DISTANCE, hit);
+    }
     if !seen.is_empty() {
         out.unknown(row, Gap::whole(Reason::OtherTree));
     }
     Ok(())
+}
+
+type Observed<'a> = BTreeMap<(&'a str, u32, &'a str), Group<'a>>;
+
+fn grouped(evidence: &crate::adapters::Evidence, row: MeasureId) -> Result<Observed<'_>, Reason> {
+    let mut seen = BTreeMap::new();
+    let done: std::collections::BTreeSet<_> =
+        evidence.done.get(row.0).into_iter().flatten().collect();
+    for fact in evidence.facts_of(row.0).filter(|f| done.contains(&f.item)) {
+        let (Some(path), Some(line), Some(name)) = (&fact.path, fact.line, &fact.name) else {
+            return Err(Reason::UnknownForm);
+        };
+        let group = seen
+            .entry((path.as_str(), line, name.as_str()))
+            .or_insert_with(|| Group {
+                item: &fact.item,
+                values: BTreeMap::new(),
+            });
+        let key = fact.unit.as_deref().unwrap_or_default();
+        if group.item != fact.item || group.values.insert(key, fact).is_some() {
+            return Err(Reason::UnclearLink);
+        }
+    }
+    Ok(seen)
 }
 
 struct Group<'a> {
@@ -138,43 +158,6 @@ impl Group<'_> {
             return Err(Reason::Undefined);
         }
         Ok(Sides::head(Value::exact(amount)))
-    }
-    fn boundaries(
-        &self,
-        change: &crate::engine::facts::ChangedFile,
-        place: &Place,
-        out: &mut Answers<'_>,
-    ) -> Result<(), Reason> {
-        let bounds = place.lines.ok_or(Reason::UnknownForm)?;
-        for &unit in self.values.keys() {
-            let line = unit.parse::<u32>().map_err(|_error| Reason::UnknownForm)?;
-            let seen = self.count(unit)?;
-            if seen > 7 || !(bounds.first..=bounds.last).contains(&line) {
-                return Err(Reason::UnknownForm);
-            }
-            let mut site = place.clone();
-            let lines = LineRange::one(line);
-            site.lines = Some(lines);
-            if !change.touches(lines) {
-                if !change.removed.is_empty() {
-                    out.unknown(BOUNDARY, site.gap(Reason::UnclearLink));
-                }
-            } else if seen & 2 == 0 {
-                let neighbors = match seen {
-                    1 => "Only the value just below ran.",
-                    4 => "Only the value just above ran.",
-                    5 => "Both neighboring values ran.",
-                    _ => "Neither neighboring value ran.",
-                };
-                let mut hit = Finding::new(
-                    site,
-                    format!("No test used the exact boundary. {neighbors}"),
-                );
-                hit.sides = Sides::head(Value::count(1));
-                out.finding(BOUNDARY, hit);
-            }
-        }
-        Ok(())
     }
     fn loops(
         &self,

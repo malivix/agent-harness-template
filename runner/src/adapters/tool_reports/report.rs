@@ -62,7 +62,9 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         | "lcsaj-coverage"
         | "data-flow-coverage"
         | "loop-coverage"
-        | "boundary-coverage" => {
+        | "boundary-coverage"
+        | "cell-table"
+        | "branch-distance" => {
             return path.ends_with(".counted.json");
         }
         "type-coverage"

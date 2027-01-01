@@ -1,0 +1,1 @@
+- recorded-integer-ranges: **Proposed.** Use the same signed integer examples to ask which nonempty ranges lack tests and to measure distance for an untaken outcome. Treat distance as a finding about absence so a fully exercised comparison needs no warning. Give the exact fraction with each question. Leave an impossible alternative unknown.

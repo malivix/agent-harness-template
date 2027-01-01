@@ -102,12 +102,15 @@ fn facts(
         tries: None,
     };
     match row {
-        "boundary-coverage" => {
+        "boundary-coverage" | "cell-table" | "branch-distance" => {
             let observations = record.comparisons.as_ref().map_err(|why| *why)?;
-            Ok(observations
+            observations
                 .iter()
-                .map(|obs| fact(u32::from(obs.seen), Some(&obs.line.to_string()), None))
-                .collect())
+                .map(|obs| {
+                    let (number, outcome) = obs.result(row)?;
+                    Ok(fact(number, Some(&obs.line.to_string()), outcome))
+                })
+                .collect()
         }
         "loop-coverage" => {
             let loops = record.loops.as_ref().map_err(|why| *why)?;

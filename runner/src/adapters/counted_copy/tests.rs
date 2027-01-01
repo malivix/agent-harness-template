@@ -654,6 +654,8 @@ fn the_unchanged_input_at_a_comparison_counts_even_in_reverse_order() {
     assert_eq!(comparisons.len(), 1);
     assert_eq!(comparisons[0].line, 2);
     assert_eq!(comparisons[0].seen, 2);
+    assert_eq!(comparisons[0].missing, 5);
+    assert_eq!(comparisons[0].distance, Ok(Some((true, 1))));
     data["calls"][0]["steps"] = json!([[0, 0], [1, 1], [2, 3]]);
     assert_eq!(
         Record::read(&data.to_string(), dir.root(), REV)
@@ -688,6 +690,8 @@ fn report_the_changed_comparison_after_a_line_break() {
     let comparisons = record.comparisons.unwrap();
     assert_eq!(comparisons[0].line, 3);
     assert_eq!(comparisons[0].seen, 1);
+    assert_eq!(comparisons[0].missing, 6);
+    assert_eq!(comparisons[0].distance, Ok(Some((true, 2))));
 }
 
 #[test]

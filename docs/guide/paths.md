@@ -477,3 +477,26 @@ languages, both operand orders and the signed integer endpoints.
 Twelve damaged reports earned no credit. The trial used small
 standalone functions. We had no recordings from the public changes
 in the [study](../research/paths-and-values.md).
+
+## Untested ranges and outcomes
+
+The same integer examples answer two more questions.
+
+* `cell-table` checks a changed function, even when only a return value changed.
+  It lists the ranges below, at or above the limit that no test
+  reached. A value far below counts here even when the immediate neighbor
+  did not run. An empty range beyond either signed 32-bit endpoint does
+  not need a test.
+* `branch-distance` lists missing outcomes of changed comparisons, nearest
+  first, and gives each distance as a fraction.
+  With `x > 4` and only `x = 3` recorded, the true outcome is two integer
+  steps away. Its distance is 2/3. In general the distance is the nearest
+  number of steps divided by one more than that number. The comparison
+  ran directly, so no enclosing decision adds a step. Both outcomes
+  observed means no question. An outcome outside the integer domain
+  leaves the distance unknown.
+
+These are weak signals for a single comparison with two literal returns.
+They do not cover nested decisions, multiple limits or combinations of
+parameters. A close result cannot show that the program can actually
+receive such an input.

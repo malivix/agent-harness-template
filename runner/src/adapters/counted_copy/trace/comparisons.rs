@@ -1,5 +1,8 @@
 //! An integer suite names one actual argument per completed test.
 //! Check the relation against the observed branch without replaying code.
+#[cfg(test)]
+mod tests;
+
 use super::{Reason, Report};
 use crate::engine::facts::{KeptFunction, NodeKind, TokenKind};
 
@@ -7,6 +10,25 @@ use crate::engine::facts::{KeptFunction, NodeKind, TokenKind};
 pub(in crate::adapters::counted_copy) struct Observation {
     pub line: u32,
     pub seen: u8,
+    pub missing: u8,
+    pub distance: Result<Option<(bool, u32)>, Reason>,
+}
+
+impl Observation {
+    pub(in crate::adapters::counted_copy) fn result(
+        &self,
+        row: &str,
+    ) -> Result<(u32, Option<String>), Reason> {
+        Ok(match row {
+            "boundary-coverage" => (u32::from(self.seen), None),
+            "cell-table" => (u32::from(self.missing), None),
+            "branch-distance" => match self.distance? {
+                Some((side, steps)) => (steps, Some(side.to_string())),
+                None => (0, None),
+            },
+            _ => return Err(Reason::UnknownForm),
+        })
+    }
 }
 
 struct Test<'a> {
@@ -87,6 +109,27 @@ fn single(function: &KeptFunction) -> Result<Test<'_>, Reason> {
 }
 
 impl Test<'_> {
+    fn cells(&self) -> u8 {
+        2 | u8::from(self.value > i32::MIN) | (u8::from(self.value < i32::MAX) << 2)
+    }
+
+    // Truth is constant within each open interval. Only its endpoint
+    // adjacent to the literal can be closest to the opposite outcome.
+    fn steps(&self, x: i32) -> Result<Option<u32>, Reason> {
+        let taken = self.takes(x)?;
+        let c = self.value;
+        let mut nearest = None;
+        for y in [c.checked_sub(1), Some(c), c.checked_add(1)]
+            .into_iter()
+            .flatten()
+        {
+            if self.takes(y)? != taken {
+                nearest = Some(x.abs_diff(y).min(nearest.unwrap_or(u32::MAX)));
+            }
+        }
+        Ok(nearest)
+    }
+
     fn takes(&self, x: i32) -> Result<bool, Reason> {
         let (a, b) = if self.reversed {
             (self.value, x)
@@ -124,6 +167,9 @@ pub(super) fn read(
     }
     let test = single(function)?;
     let mut seen = 0;
+    let mut missing = test.cells();
+    let mut outcomes = 0u8;
+    let mut nearest = None;
     for (i, ([x, expected], actual)) in cases.into_iter().zip(&report.original.tests).enumerate() {
         if actual.id != format!("case-{i}")
             || actual.calls != 1
@@ -141,6 +187,15 @@ pub(super) fn read(
         if walks[call] != path || test.returns[usize::from(!taken)] != expected {
             return Err(Reason::ToolFailed);
         }
+        missing &= !match x.cmp(&test.value) {
+            std::cmp::Ordering::Less => 1,
+            std::cmp::Ordering::Equal => 2,
+            std::cmp::Ordering::Greater => 4,
+        };
+        outcomes |= 1 << u8::from(taken);
+        if let Some(steps) = test.steps(x)? {
+            nearest = Some(steps.min(nearest.unwrap_or(u32::MAX)));
+        }
         seen |= match i64::from(x) - i64::from(test.value) {
             -1 => 1,
             0 => 2,
@@ -151,5 +206,13 @@ pub(super) fn read(
     Ok(vec![Observation {
         line: test.line,
         seen,
+        missing,
+        distance: match outcomes {
+            3 => Ok(None),
+            1 | 2 => nearest
+                .map(|d| Some((outcomes == 1, d)))
+                .ok_or(Reason::Undefined),
+            _ => Err(Reason::NotReported),
+        },
     }])
 }

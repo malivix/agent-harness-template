@@ -1,0 +1,1 @@
+**Proposed.** Check the effective declared table on request. Count a wildcard across the full column domain. Report a verified gap and an overlapping pair separately, even if the pair gives the same answer.

@@ -4,14 +4,14 @@
 name = "Decision table completeness"
 area = "Exhaustiveness: is every path clear?"
 claim = "absence"
-scope = "project"
-level = "strong"
+scope = "run"
+level = "weak"
 limit = { kind = "declared" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
 facts = ["declared"]
 trust = "exact for a table in the declared form; there is no table unless the project writes one"
-computes = "Parse the declared table; each pair of rules must differ in one stated condition; sum of 2^dashes = 2^n; name one missing row by splitting on a condition; O(r^2 x n)."
+computes = "Check each pair of rules for overlap and compare disjoint sizes with the domain product. Split on conditions to verify a missing input. With overlaps the search can be exponential and is bounded by the work budget."
 threshold = "missing = 0, overlap = 0 for a declared table"
 unknown_when = "nothing declared"
 fault = "Three conditions with 7 of 8 mixes covered: prints the eighth."

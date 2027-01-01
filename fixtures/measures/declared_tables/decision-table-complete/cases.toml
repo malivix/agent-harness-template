@@ -1,0 +1,65 @@
+# A wildcard covers every value in one column. Check holes and collisions separately.
+
+[any.fault]
+found = ["post missing = 1"]
+[any.fault.files]
+"harness/declared.toml" = '''
+[[table]]
+name = 'post'
+columns = { a = [false,true], b = [false,true], c = [false,true] }
+rows = [
+  {a=false, b=false, c=false, then='ok'},
+  {a=false, b=false, c=true, then='ok'},
+  {a=false, b=true, c=false, then='ok'},
+  {a=false, b=true, c=true, then='ok'},
+  {a=true, b=false, c=false, then='ok'},
+  {a=true, b=false, c=true, then='ok'},
+  {a=true, b=true, c=false, then='ok'},
+]
+'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+"harness/declared.toml" = '''
+[[table]]
+name = 'post'
+columns = { a = [false,true], b = [false,true], c = [false,true] }
+rows = [
+  {a=false, b=false, c=false, then='ok'},
+  {a=false, b=false, c=true, then='ok'},
+  {a=false, b=true, c=false, then='ok'},
+  {a=false, b=true, c=true, then='ok'},
+  {a=true, b=false, c=false, then='ok'},
+  {a=true, b=false, c=true, then='ok'},
+  {a=true, b=true, c=false, then='ok'},
+  {a=true, b=true, c=true, then='ok'},
+]
+'''
+
+[any.beyond]
+found = ["post overlap = 1"]
+[any.beyond.files]
+"harness/declared.toml" = '''
+[[table]]
+name = 'post'
+columns = { a = [false,true], b = [false,true], c = [false,true] }
+rows = [
+  {a=true,b='*',c='*',then='x'},
+  {a=false,b='*',c='*',then='y'},
+  {a=false, b=false, c=false, then='ok'},
+]
+'''
+
+[any.within]
+found = []
+[any.within.files]
+"harness/declared.toml" = '''
+[[table]]
+name = 'post'
+columns = { a = [false,true], b = [false,true], c = [false,true] }
+rows = [
+  {a=true,b='*',c='*',then='x'},
+  {a=false,b='*',c='*',then='y'},
+]
+'''

@@ -703,6 +703,32 @@ the answer open. Factories, later assignments and users outside the
 project can add combinations the reader misses. An unseen combination
 may be valid.
 
+### Does every input have one answer?
+
+The optional `decision-table-complete` check reads `[[table]]` entries
+in `harness/declared.toml`. As with other declarations, a table at a merge
+base takes precedence over changes to the same name.
+
+```toml
+[[table]]
+name = "delivery"
+columns = { local = [true, false], express = [true, false] }
+rows = [
+  { local = true, express = "*", then = "courier" },
+  { local = false, express = true, then = "air" }
+]
+```
+
+No rule covers `local=false, express=false`. A third rule with both
+conditions set to `false` closes the gap. If it used `"*"` for
+`express` instead, it would overlap the second rule.
+
+Give each condition a list of distinct Booleans, integers or strings of
+one kind. Write every condition and a `then` value in each rule.
+`"*"` matches any value in a column. The runner reports one overlapping
+pair and one verified missing input when both exist. It leaves unsupported
+or oversized tables open. It cannot tell whether an answer is correct.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

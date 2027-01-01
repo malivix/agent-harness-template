@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -29,6 +29,10 @@ struct NotBuiltText {
     reason: String,
 }
 
+// The embedded files cannot change during a run. Concurrent first readers
+// share one parse, including any error in the built-in text.
+static READ: OnceLock<Result<Catalog, HarnessError>> = OnceLock::new();
+
 impl Catalog {
     /// Reads the catalog.
     ///
@@ -36,13 +40,30 @@ impl Catalog {
     ///
     /// When a file of it is wrong. A test reads all of them, so this cannot happen in a release.
     pub fn load() -> Result<Self, HarnessError> {
-        // The embedded files cannot change during a run. Concurrent first
-        // readers share one parse, including any error in the built-in text.
-        static READ: LazyLock<Result<Catalog, HarnessError>> = LazyLock::new(|| {
+        READ.get_or_init(|| {
             let threads = std::thread::available_parallelism().map_or(1, usize::from);
             Catalog::read(UNITS, threads.min(4))
-        });
-        READ.clone()
+        })
+        .clone()
+    }
+
+    /// Decode the embedded tables while the caller lists files. The worker
+    /// needs no project state and never waits on the caller's file list.
+    pub(crate) fn alongside<T>(list: impl FnOnce() -> T) -> (T, Result<Self, HarnessError>) {
+        if let Some(catalog) = READ.get() {
+            return (list(), catalog.clone());
+        }
+        std::thread::scope(|scope| {
+            let worker = std::thread::Builder::new().spawn_scoped(scope, Self::load);
+            let files = list();
+            let catalog = match worker {
+                Ok(reader) => reader
+                    .join()
+                    .unwrap_or_else(|cause| std::panic::resume_unwind(cause)),
+                Err(_) => Self::load(),
+            };
+            (files, catalog)
+        })
     }
 
     fn read(entries: &[UnitEntry], threads: usize) -> Result<Self, HarnessError> {

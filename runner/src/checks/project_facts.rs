@@ -32,17 +32,13 @@ pub struct ProjectFacts {
 
 impl ProjectFacts {
     /// Reads them for the rows that are due in the run `when`.
-    ///
-    /// # Errors
-    ///
-    /// When the catalog in the runner is broken. All other faults are reasons of the rows.
-    pub(super) fn read(set: &SourceSet, when: RunWhen) -> Result<Self, HarnessError> {
+    pub(super) fn read(set: &SourceSet, when: RunWhen, catalog: Catalog) -> Self {
         let root = &set.root;
         let bases: Vec<String> = match &set.change.bases {
             Ok(bases) => bases.iter().map(ToString::to_string).collect(),
             Err(_) => Vec::new(),
         };
-        let (own, fault) = match settings::load(root, &bases) {
+        let (own, fault) = match settings::with_catalog(root, &bases, &catalog) {
             Ok(own) => (own, None),
             Err(error) => (
                 settings::MeasureSettings::default(),
@@ -55,7 +51,7 @@ impl ProjectFacts {
             verdicts::read(&ledger::root_for(root)).map_err(|_error| Reason::Unreadable)
         };
         let known = marks.as_deref().unwrap_or_default();
-        let catalog = Catalog::load()?.of_project(&own, known);
+        let catalog = catalog.of_project(&own, known);
         let is_needed = |group| {
             let mut rows = catalog.rows().iter();
             rows.any(|row| is_due(row, when) && row.facts.has(group))
@@ -81,14 +77,14 @@ impl ProjectFacts {
         } else {
             Err(Reason::UndeclaredFact)
         };
-        Ok(Self {
+        Self {
             catalog,
             fault,
             marks,
             declared,
             base_declared,
             task,
-        })
+        }
     }
 }
 

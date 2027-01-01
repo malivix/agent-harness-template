@@ -12,6 +12,20 @@ fn catalog() -> Catalog {
 }
 
 #[test]
+fn a_first_read_can_share_the_catalog_with_the_caller() {
+    let runs = std::cell::Cell::new(0);
+    let (own, other) = Catalog::alongside(|| {
+        runs.set(runs.get() + 1);
+        Catalog::load().unwrap()
+    });
+    assert_eq!(runs.get(), 1);
+    assert!(std::ptr::eq(own.rows(), other.unwrap().rows()));
+    let (value, cached) = Catalog::alongside(|| "source error");
+    assert_eq!(value, "source error");
+    assert!(std::ptr::eq(own.rows(), cached.unwrap().rows()));
+}
+
+#[test]
 fn reading_units_together_preserves_row_order_and_proofs() {
     let serial = Catalog::read(UNITS, 1).unwrap();
     assert_eq!(serial, Catalog::read(UNITS, 4).unwrap());

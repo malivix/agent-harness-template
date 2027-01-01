@@ -50,15 +50,22 @@ struct OldRule {
 ///
 /// For an unknown row or key, or a level above the one of the catalog.
 pub fn load(root: &Path, bases: &[String]) -> Result<MeasureSettings, HarnessError> {
-    let catalog = Catalog::load()?;
+    with_catalog(root, bases, &Catalog::load()?)
+}
+
+pub(crate) fn with_catalog(
+    root: &Path,
+    bases: &[String],
+    catalog: &Catalog,
+) -> Result<MeasureSettings, HarnessError> {
     let path = root.join(FILE);
     let text = super::present(&path, std::fs::read_to_string(&path))?;
-    parse(&text.unwrap_or_default(), &path, &catalog)?;
+    parse(&text.unwrap_or_default(), &path, catalog)?;
     let mut counted: Option<BTreeMap<String, RowSetting>> = None;
     for base in bases {
         let old = git::show(root, base, FILE)?.unwrap_or_default();
         let at_base = Path::new("harness/measures.toml (at the merge base)");
-        let own = parse(&old, at_base, &catalog)?;
+        let own = parse(&old, at_base, catalog)?;
         counted = Some(match counted {
             None => own,
             Some(mut both) => {

@@ -2,6 +2,23 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.15.0 (2027-01-02)
+
+These optional checks read local test results. Run the trusted test, the report step and `measures` together. Ordinary verification starts no experiments.
+
+- Try new [database constraints](docs/guide/database-checks.md) with valid and invalid records.
+- Find [queries that break after a migration](docs/guide/prepared-queries.md), including queries from the previous release.
+- See when a list makes an extra [call per item](docs/guide/calls-per-item.md).
+- Compare query plans, reads and execution time.
+- Check concurrent writes, lock order and transaction isolation.
+- Verify [restored contents and replica delays](docs/guide/database-recovery.md).
+- Measure [response time and throughput](docs/guide/service-load.md), including time spent waiting.
+- Check [recovery after a surge](docs/guide/service-overload.md) and see where requests queue.
+- Find broken traces, unexpected replies and operations that tests missed.
+- Compare totals across stores and look for impossible histories of reads and writes.
+- Check [dependency failures](docs/guide/dependency-failures.md), fallbacks and local alerts.
+- Find copies left after [deleting a fictitious record](docs/guide/record-deletion.md).
+
 ## 0.14.0 (2027-01-01)
 
 Run `harness verify measures` for the optional [structure checks](docs/measure-engine.md#which-parts-of-the-structure-changed). Each result has its own level. Ordinary verification leaves these checks out.

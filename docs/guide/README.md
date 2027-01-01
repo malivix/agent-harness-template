@@ -235,7 +235,9 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.14.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. An existing scheduled `measures` step picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can also run `harness verify measures` to see them on demand.
+For 0.15.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
+
+An existing scheduled `measures` step also picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can run `harness verify measures` to see them on demand.
 
 For [proofs](proofs.md), [test events](test-events.md) and [benchmarks](benchmarks.md), run the trusted recorder, the report step and `measures` together. The runner reads the reports without installing or starting the tools that produced them.
 

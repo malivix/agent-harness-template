@@ -56,6 +56,7 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
         return true;
     }
     let wanted: &[Form] = match row {
+        "runtime-monitor" => return path.ends_with(".events.json"),
         "honest-proof" => return path.ends_with(".proofs.json"),
         "spec-mutant-coverage" => return path.ends_with(".spec.json"),
         "contract-weakened" => return path.ends_with(".contract.json"),

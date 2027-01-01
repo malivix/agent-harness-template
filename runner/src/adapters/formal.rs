@@ -10,7 +10,7 @@ use super::tool_reports::text_of;
 use super::{Adapter, Evidence, EvidenceFact, Request, Room};
 use crate::engine::answer::Reason;
 use crate::exit::HarnessError;
-use std::path::{Component, Path};
+use std::path::Path;
 
 pub(super) const ADAPTER: Formal = Formal;
 
@@ -44,16 +44,7 @@ impl Adapter for Formal {
     }
 }
 
-fn valid_target(name: &str, path: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 128
-        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        && !path.is_empty()
-        && !path.chars().any(char::is_control)
-        && Path::new(path)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
-}
+use super::records::valid_target;
 
 fn read(
     row: &str,

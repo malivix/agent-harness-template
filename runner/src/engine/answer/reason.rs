@@ -99,6 +99,8 @@ pub enum Reason {
     EquivalentEdits,
     /// There was no usable edit and at least one failed to compile.
     InvalidEdit,
+    /// A stream still has an outstanding event.
+    PendingEvent,
 }
 
 impl Reason {
@@ -170,6 +172,7 @@ impl Reason {
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
             Self::EquivalentEdits => "every edit had the same effect as the original",
+            Self::PendingEvent => "a stream did not reach its closing event",
             Self::InvalidEdit => "no usable edit remained after a build failure",
             Self::IncompleteLoop => "the loop did not finish within the checked bound",
         }

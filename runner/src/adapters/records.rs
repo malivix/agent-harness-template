@@ -3,7 +3,7 @@
 use super::tool_reports::REPORT;
 use super::{Evidence, EvidenceFact, LeftOut, Request, project_root};
 use crate::engine::answer::Reason;
-use std::path::Path;
+use std::path::{Component, Path};
 
 pub(super) const FIXTURE: &str = "0000000000000000000000000000000000000000";
 
@@ -71,4 +71,18 @@ pub(super) fn collect(
         }
     }
     answer
+}
+
+pub(super) fn label(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+pub(super) fn valid_target(name: &str, path: &str) -> bool {
+    label(name)
+        && !path.is_empty()
+        && !path.chars().any(char::is_control)
+        && Path::new(path)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
 }

@@ -141,9 +141,9 @@ level = "medium"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["evidence", "declared"]
+facts = ["evidence"]
 trust = "exact: given the log and the rule"
-computes = "Compile each declared rule to a small state machine, feed it logged test events, print broken, fulfilled or not yet known; O(events x rules)."
+computes = "Read each declared start, work and close sequence by stream. Compare broken sequences with the merge base. Keep unfinished streams open."
 threshold = "broken = 0; not yet known is printed"
 unknown_when = "nothing declared"
 fault = "Event send after close"

@@ -1,5 +1,5 @@
 //! Driver counters from paired, independently reset copies of one read.
-use super::{EvidenceFact, Reason, records};
+use super::{EvidenceFact, Reason};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -68,13 +68,7 @@ impl Snapshot {
         }
         let mut map = BTreeMap::new();
         for entry in &self.entries {
-            if entry.line == 0
-                || entry.path.len() > 4096
-                || !records::valid_target(&entry.name, &entry.path)
-                || map.insert(entry.name.as_str(), entry).is_some()
-            {
-                return Err(Reason::UnclearLink);
-            }
+            super::index_entry(&mut map, entry, &entry.name, &entry.path, entry.line)?;
             if entry.runs[0].size == 0 || entry.runs[0].size >= entry.runs[1].size {
                 return Err(Reason::Undefined);
             }

@@ -14,18 +14,12 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let Some(report) = tool_reports::for_grouping(view, out, ROW, NAME.0)? else {
         return Ok(());
     };
-    let expected = view
-        .sources()
-        .change
-        .bases
-        .as_ref()
-        .map_or(1, |b| b.len().max(1));
+    let expected = super::expected_bases(view);
     for fact in report.facts_of(ROW.0) {
         let place = tool_reports::place_of(fact);
         let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
         let unit = fact.unit.as_deref().ok_or(Reason::UnknownForm)?;
-        let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
-        view.work().draw(text.len() as u64)?;
+        let text = super::payload(view, fact)?;
         let data: DriverCounts =
             serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
         if data.previous.len() != expected {

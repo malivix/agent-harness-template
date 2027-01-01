@@ -170,13 +170,7 @@ impl Snapshot {
         }
         let mut map = BTreeMap::new();
         for entry in &self.entries {
-            if entry.line == 0
-                || entry.path.len() > 4096
-                || !records::valid_target(&entry.name, &entry.path)
-                || map.insert(entry.name.as_str(), entry).is_some()
-            {
-                return Err(Reason::UnclearLink);
-            }
+            super::index_entry(&mut map, entry, &entry.name, &entry.path, entry.line)?;
             if !(1..=2).contains(&entry.samples.len()) {
                 return Err(Reason::ReportCut);
             }

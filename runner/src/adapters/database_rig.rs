@@ -94,6 +94,23 @@ fn validate(
     Ok(())
 }
 
+fn index_entry<'a, T>(
+    entries: &mut BTreeMap<&'a str, &'a T>,
+    entry: &'a T,
+    name: &'a str,
+    path: &str,
+    line: u32,
+) -> Result<(), Reason> {
+    if line == 0
+        || path.len() > 4096
+        || !records::valid_target(name, path)
+        || entries.insert(name, entry).is_some()
+    {
+        return Err(Reason::UnclearLink);
+    }
+    Ok(())
+}
+
 fn check_bases(count: usize, bases: &[String]) -> Result<(), Reason> {
     if bases.is_empty() || bases.len() != count {
         return Err(Reason::NoBaseReport);

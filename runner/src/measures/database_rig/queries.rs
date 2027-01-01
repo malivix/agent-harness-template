@@ -15,19 +15,13 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         out.unknown(ROW, Gap::whole(Reason::QueryNotChecked));
         return schema::query_names(view, out, ROW);
     };
-    let expected = view
-        .sources()
-        .change
-        .bases
-        .as_ref()
-        .map_or(1, |b| b.len().max(1));
+    let expected = super::expected_bases(view);
     let mut total = 0;
     let mut readable = 0;
     let mut issues = 0;
     for fact in report.facts_of(ROW.0) {
         let place = tool_reports::place_of(fact);
-        let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
-        view.work().draw(text.len() as u64)?;
+        let text = super::payload(view, fact)?;
         let (head, prior): (Preparation, Vec<Option<Preparation>>) =
             serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
         if prior.len() != expected {

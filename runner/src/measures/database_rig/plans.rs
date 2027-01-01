@@ -26,20 +26,13 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             out.unresolved_item(row, place.gap(reason));
             continue;
         }
-        let text = fact.text.as_deref().ok_or(Reason::ReportCut)?;
-        view.work().draw(text.len() as u64)?;
+        let text = super::payload(view, fact)?;
         let mut bases = Vec::new();
         let explanation = match row {
             PAGES => {
                 let data: PageGrowth =
                     serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
-                let expected = view
-                    .sources()
-                    .change
-                    .bases
-                    .as_ref()
-                    .map_or(1, |b| b.len().max(1));
-                if data.previous.len() != expected {
+                if data.previous.len() != super::expected_bases(view) {
                     return Err(Reason::NoBaseReport);
                 }
                 bases.extend(data.previous.into_iter().map(|n| BaseValue::same(value(n))));

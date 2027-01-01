@@ -124,6 +124,45 @@ fn paired_driver_counts_reach_the_profile_and_a_full_page_does_not() {
 }
 
 #[test]
+fn opposite_lock_orders_are_separate_from_observed_deadlocks() {
+    let file = "run.lock-order.json";
+    let (root, head, _base) = configured(file);
+    let run = |d: &Value| read_row(&root, file, "db-lock-order-cycles", d);
+    let tx = |id: u32, keys: &[&str]| {
+        json!({"id":id,"operation":"reserve","path":"orders.sql","line":id,
+        "locks":keys,"outcome":"committed"})
+    };
+    let mut report = json!({"format":1,"producer":"driver","version":"1","revision":head,"complete":true,
+        "store":"stock","granularity":"row","count":2,"transactions":[tx(1,&["a","b"]),tx(2,&["b","a"])],
+        "production":{"transactions":400,"deadlocks":1}});
+    let row = run(&report);
+    assert_eq!(row["found"].as_array().map(Vec::len), Some(1), "{row}");
+    assert_eq!(row["test_runs"]["stock"]["cycles"], 1, "{row}");
+    assert_eq!(row["test_runs"]["stock"]["deadlocks"], 0);
+    assert_eq!(
+        row["test_runs"]["stock"]["production_deadlocks_per_million"],
+        2500
+    );
+    report["transactions"][1] = tx(2, &["a", "b", "a"]);
+    assert_eq!(run(&report)["outcome"], "clear");
+    report["transactions"][0]["outcome"] = json!("deadlock");
+    let missing = run(&report);
+    assert_eq!(missing["test_runs"]["stock"]["unretried"], 1, "{missing}");
+    assert!(
+        missing["found"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("retry")
+    );
+    report["transactions"][1]["retry_of"] = json!(1);
+    let retried = run(&report);
+    assert_eq!(retried["outcome"], "clear", "{retried}");
+    assert_eq!(retried["test_runs"]["stock"]["deadlocks"], 1);
+    report["production"]["transactions"] = json!(0);
+    assert_eq!(run(&report)["outcome"], "unknown");
+}
+
+#[test]
 fn a_rule_needs_a_matching_query_and_a_successful_parallel_control() {
     let file = "run.parallel.json";
     let (root, _, base) = configured(file);

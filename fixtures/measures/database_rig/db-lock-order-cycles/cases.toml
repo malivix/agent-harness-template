@@ -1,0 +1,9 @@
+[any.fault]
+found = ["orders.sql:1 stock / a+b = 1"]
+[any.fault.files]
+'run.lock-order.json' = '''{"format":1,"producer":"driver","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","granularity":"row","count":2,"transactions":[{"id":1,"operation":"reserve","path":"orders.sql","line":1,"locks":["a","b"],"outcome":"committed"},{"id":2,"operation":"reserve","path":"orders.sql","line":2,"locks":["b","a"],"outcome":"committed"}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.lock-order.json' = '''{"format":1,"producer":"driver","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","granularity":"row","count":2,"transactions":[{"id":1,"operation":"reserve","path":"orders.sql","line":1,"locks":["a","b"],"outcome":"committed"},{"id":2,"operation":"reserve","path":"orders.sql","line":2,"locks":["a","b","a"],"outcome":"committed"}]}'''

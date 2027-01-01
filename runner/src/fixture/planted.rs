@@ -60,7 +60,8 @@ const CASES: &[(&str, Rows)] = &[
         "new-dependency-cycle",
         "potential-links",
         "reach-acd",
-        "reach-of-change"),
+        "reach-of-change",
+        "unstable-interface-crossing"),
     cases!("handlers":
         "lost-cause",
         "overbroad-handler",

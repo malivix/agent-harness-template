@@ -3,6 +3,7 @@
 
 mod average;
 mod centrality;
+mod cochange;
 mod cut;
 mod cycles;
 mod fan_out;
@@ -75,6 +76,7 @@ const ROWS: &[RowAnswer] = &[
     (&[folders::ROW], folders::answer),
     (&[instability::ROW], instability::answer),
     (&[centrality::ROW], centrality::answer),
+    (&[cochange::ROW], cochange::answer),
 ];
 
 impl Unit for GraphRows {

@@ -464,6 +464,29 @@ module. Above that size it estimates betweenness from 128 distinct
 starting modules chosen with seed 20270101. The report identifies the
 estimate. Exhausting the work allowance leaves the calculation open.
 
+### Which modules change together?
+
+Run `harness verify measures` to see which direct dependencies repeatedly
+change in the same commit. The runner looks back one year from the latest
+commit. Each module gets one edit per commit, even if several files in a
+Go package change. It follows recorded renames. A move without a text
+change adds no edit.
+
+An import counts when both modules changed together in at least three
+commits. A user imports the module. A dependency is something the module
+imports. The report shows two counts for each module.
+
+- Unstable interface counts these users. Review starts at eleven.
+- Crossing takes the smaller of the user and dependency counts. Review
+  starts at five on both sides.
+
+Each count also has to exceed its own 95th percentile in a project of
+at least 30 modules for a default mark. A smaller project still gets
+the counts. Fewer than 50 non-merge commits, incomplete history or
+unresolved imports leave the answer open. The counts describe the
+current project. A joint edit can be incidental, and the counts alone
+cannot show that a change made the situation worse.
+
 ## 9. Speed budget
 
 8 threads, 35 MB of source per million lines, 20 changed files, files in memory. Milliseconds, all [E].

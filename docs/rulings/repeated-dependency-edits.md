@@ -1,0 +1,1 @@
+**Proposed.** Count an import once when both modules changed in at least three of the same non-merge commits in the past year. Compare the number of such users and the smaller of the user and dependency counts with separate project percentiles. Follow renames, ignore pure moves and leave incomplete histories open.

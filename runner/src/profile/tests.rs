@@ -975,3 +975,33 @@ fn a_default_only_key_is_counted_separately_from_a_required_key() {
         );
     }
 }
+
+#[test]
+fn the_loop_bound_and_its_outcome_fit_on_the_page() {
+    let catalog = Catalog::load().unwrap();
+    let fixture = Fixture::new("loop_bounds");
+    let mut row = judged(
+        &catalog,
+        "bounded-proof",
+        Level::Weak,
+        unknown(&[Reason::IncompleteLoop], Vec::new()),
+    );
+    for (name, result) in [("a", "incomplete"), ("b", "completed"), ("c", "refuted")] {
+        row.test_runs.insert(name.into(), [(result, 7)].into());
+    }
+    for i in 0..220 {
+        row.test_runs
+            .insert(format!("z{i}"), [("completed", 8)].into());
+    }
+    let done = finish(Some(results(&[row], &catalog)), fixture.root(), Some(&[]));
+    assert_eq!(done.profile, Some(fixture.root().join("profile.md")));
+    let page = std::fs::read_to_string(fixture.root().join("profile.md")).unwrap();
+    for phrase in [
+        "a at bound 7, loop unfinished",
+        "b at bound 7, check completed",
+        "c at bound 7, assertion failed",
+    ] {
+        assert!(page.contains(phrase), "{phrase}");
+    }
+    assert!(page.lines().count() <= 200);
+}

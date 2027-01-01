@@ -149,3 +149,39 @@ passes among these repetitions. It carries no trend mark.
 The trusted step must keep the workload, tool version and settings
 consistent across runs. A summary of passed proofs alone cannot supply
 the list of solver questions.
+
+## Did the proof check the intended result?
+
+A trusted project step can record one functional check per report. Feed
+the reports to the `formal` adapter. Use a unique target name for each
+loop check. The step must select the same function and property, with the
+same settings, at the checked revision and its one merge base.
+
+| Report ending | Question | What the step runs |
+| --- | --- | --- |
+| `.symbolic.json` | Did a concrete input repeat the failure? | A single Python PEP 316 condition with CrossHair 0.0.119 or a Rust assertion with Kani 0.69.0 |
+| `.bounds.json` | Did the loop finish within the chosen bound? | Kani with unwinding checks enabled |
+| `.premise.json` | Could any input reach the assertion? | Kani with one `kani::cover!(true, "input reached")` just before the assertion, after all assumptions |
+
+Write a JSON object with these fields.
+
+- Set `format` to 1. Give the target `name`, project-relative `path`,
+  `language` (`rust` or `python`), `tool` (`kani` or `crosshair`), exact
+  `version` and a 64-digit hexadecimal digest of the common `settings`.
+- For a loop give a positive integer `bound` and set
+  `unwinding_assertions` to true. For the other reports leave out
+  `bound` and set the flag to false.
+- Give one run in `head` and one in the `bases` array. Each run has the
+  full commit ID in `revision`, the assertion or cover `line` starting
+  at 1, the exit `code` and unedited standard output in `output`.
+  Use Kani standalone with concrete playback printed, or CrossHair with
+  `--report_all`. Set `finished` only for a complete run. Set `replayed`
+  only if the step separately ran the concrete input and reproduced the
+  failed assertion.
+
+The runner checks the output and trusts the step for the selected inputs,
+settings and replay. It never runs code from a report. A missing replay,
+an unresolved condition or an incomplete loop leaves the answer open.
+The profile keeps the requested loop bound beside the result. A completed
+check applies within that bound and the tool's model. An unreachable
+premise counts only when the assertion was unreachable too.

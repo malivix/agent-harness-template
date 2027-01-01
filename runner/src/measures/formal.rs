@@ -8,6 +8,9 @@ const STATES: MeasureId = MeasureId("model-states-explored");
 const DEAD: MeasureId = MeasureId("dead-model-actions");
 const QUERIES: MeasureId = MeasureId("solver-timeout-share");
 const REPEATS: MeasureId = MeasureId("proof-stability");
+const SYMBOLIC: MeasureId = MeasureId("symbolic-paths-closed");
+const BOUNDED: MeasureId = MeasureId("bounded-proof");
+const VACUOUS: MeasureId = MeasureId("vacuous-passes");
 pub(super) const UNIT: Formal = Formal;
 
 #[derive(Debug)]
@@ -17,15 +20,51 @@ impl Unit for Formal {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, STATES | DEAD | QUERIES | REPEATS)
+        matches!(
+            row,
+            STATES | DEAD | QUERIES | REPEATS | SYMBOLIC | BOUNDED | VACUOUS
+        )
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[STATES], |out| states(view, out));
-        tool_reports::findings(view, out, DEAD, NAME.0);
+        for id in [DEAD, SYMBOLIC, BOUNDED, VACUOUS] {
+            tool_reports::findings(view, out, id, NAME.0);
+        }
+        out.answer_due(&[BOUNDED], |out| bounds(view, out));
         tool_reports::shares(view, out, QUERIES, NAME.0, "unanswered");
         tool_reports::shares(view, out, REPEATS, NAME.0, "passed");
         Ok(())
     }
+}
+
+fn bounds(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let report = view.evidence(NAME.0)?;
+    view.work().draw(report.facts.len() as u64)?;
+    let mut names = std::collections::BTreeSet::new();
+    for fact in report.facts_of(BOUNDED.0) {
+        let Some(unit) = fact.unit.as_deref() else {
+            continue;
+        };
+        let key = match unit {
+            "completed" => "completed",
+            "incomplete" => "incomplete",
+            "refuted" => "refuted",
+            _ => return Err(Reason::UnknownForm),
+        };
+        let n = tool_reports::whole_number(fact.value)
+            .and_then(|v| usize::try_from(v).ok())
+            .ok_or(Reason::UnknownForm)?;
+        let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
+        if !names.insert(name) {
+            return Err(Reason::UnclearLink);
+        }
+        out.completed_test(BOUNDED, name, BTreeMap::from([(key, n)]));
+        if key == "incomplete" {
+            let path = fact.path.as_deref().ok_or(Reason::UnknownForm)?;
+            out.unknown(BOUNDED, tool_reports::gap(path, Reason::IncompleteLoop));
+        }
+    }
+    Ok(())
 }
 
 fn states(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {

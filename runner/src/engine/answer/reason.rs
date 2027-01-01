@@ -93,6 +93,8 @@ pub enum Reason {
     NotRecorded,
     /// Training and evaluation samples have not been compared for duplicate rows.
     NoSamples,
+    /// The prover stopped before the loop finished.
+    IncompleteLoop,
 }
 
 impl Reason {
@@ -163,6 +165,7 @@ impl Reason {
             Self::NoBuildStep => "no step only builds",
             Self::NotRecorded => "no run on record says it",
             Self::NoSamples => "the training and test rows have not been checked for duplicates",
+            Self::IncompleteLoop => "the loop did not finish within the checked bound",
         }
     }
 }

@@ -1,0 +1,1 @@
+- proof-premise: **Proposed.** Count an empty proof only when a dedicated reachability check and its assertion are both unreachable. A missing reachability check leaves the answer open.

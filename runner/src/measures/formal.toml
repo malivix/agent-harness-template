@@ -9,9 +9,9 @@ level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["python", "rust"]
-facts = ["declared", "evidence"]
+facts = ["evidence"]
 trust = "exact: a counterexample is replayed; closed holds only within the tool's model"
-computes = "Run CrossHair or Kani on declared functions with limits, map output to closed, open or counterexample; exponential in branches."
+computes = "Check CrossHair or Kani output for a declared target at both revisions. Require a recorded concrete replay before counting a counterexample."
 threshold = "counterexample = 0; open is unknown, not pass"
 unknown_when = "nothing declared; tool absent"
 fault = "abs() of the smallest i32 overflows"
@@ -45,10 +45,10 @@ scope = "evidence"
 level = "strong"
 limit = { kind = "new" }
 run = "ci"
-languages = ["rust", "go"]
-facts = ["declared", "text"]
+languages = ["rust"]
+facts = ["evidence"]
 trust = "exact: within the tool's model and declared bound"
-computes = "Run Kani harnesses with unwinding assertions, map to complete, proven to k, failed or unknown; SAT exponential at worst."
+computes = "Read Kani reports with unwinding checks enabled. Keep the requested bound, incomplete loops and replayed failures separate."
 threshold = "failed = 0; proven to k is printed with k, never as proven"
 unknown_when = "nothing declared; no proof files"
 fault = "Index i+1 on a slice of length n fails with a trace"
@@ -83,9 +83,9 @@ level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust"]
-facts = ["text", "formats"]
+facts = ["evidence"]
 trust = "exact: for unreachable preconditions; other vacuity only as far as mutated"
-computes = "For each rule add a cover check of its precondition, or replace a part by false, and rerun the prover; one extra check for each rule."
+computes = "Check a dedicated Kani cover of the premise in two completed runs. Only an explicit unreachable result counts."
 threshold = "0"
 unknown_when = "no proof files; no model"
 fault = "assume(x>5 and x<3) before the assertion"

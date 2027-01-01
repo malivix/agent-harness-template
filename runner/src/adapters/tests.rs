@@ -70,3 +70,17 @@ fn the_solver_share_and_proof_repeats_read_different_reports() {
         assert!(!super::can_read(name, "run.model.json"));
     }
 }
+
+#[test]
+fn the_functional_reports_belong_to_their_own_question() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for (name, suffix) in [
+        ("symbolic-paths-closed", "symbolic"),
+        ("bounded-proof", "bounds"),
+        ("vacuous-passes", "premise"),
+    ] {
+        assert!(catalog.find(name).unwrap().is_built(), "{name}");
+        assert!(super::can_read(name, &format!("run.{suffix}.json")));
+        assert!(!super::can_read(name, "run.model.json"));
+    }
+}

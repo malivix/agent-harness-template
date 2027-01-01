@@ -1,4 +1,5 @@
 //! Read completed, revision-bound records from a trusted proof step.
+mod functional;
 mod model;
 mod outcomes;
 
@@ -55,6 +56,9 @@ impl Adapter for Formal {
                 Path::new(&request.folder)
                     .join(&probe.folder)
                     .join(match probe.row.as_str() {
+                        "symbolic-paths-closed" => "run.symbolic.json",
+                        "bounded-proof" => "run.bounds.json",
+                        "vacuous-passes" => "run.premise.json",
                         "solver-timeout-share" => "run.queries.json",
                         "proof-stability" => "run.repeats.json",
                         _ => "run.model.json",
@@ -82,6 +86,9 @@ fn read(
         return Err(Reason::OtherTree);
     }
     match row {
+        "symbolic-paths-closed" | "bounded-proof" | "vacuous-passes" => {
+            functional::read(row, &text, item, tree, bases)
+        }
         "solver-timeout-share" | "proof-stability" => outcomes::read(row, &text, item, tree, bases),
         "model-states-explored" | "dead-model-actions" => {
             model::read(row, &text, item, tree, bases)

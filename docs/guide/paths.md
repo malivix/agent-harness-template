@@ -238,7 +238,8 @@ the report points to one warning, preferring a changed line. A new
 warning can replace an old one without changing the count.
 
 Use the [report steps](project-settings.md#bring-a-report-into-the-measures)
-in the `scheduled` group and run `harness verify scheduled`. Supply
+in the `scheduled` group. If `lint` writes the reports and `lint-report`
+reads them, run `harness verify lint lint-report measures`. Supply
 the Clippy SARIF report and its merge base report in the same run.
 The reader needs a successful Clippy invocation, project-relative
 Rust paths such as `src/lib.rs`, and a line for each warning. A clean

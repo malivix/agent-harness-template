@@ -49,7 +49,9 @@ Setup ends before counting begins. The read must return the actual
 number of items it processed. An interrupted or short read, the same
 size twice, or either size reaching the page limit gives no comparison.
 
-For `sql`, the trace callback counts statements during the read.
+For `sql`, each `execute` on the supplied connection or its cursor
+counts once. SQLite's internal statements stay out of the count.
+Use scripts and bulk operations only in setup.
 For `service`, pass every local test-double call through
 `request(double, *args)`. The wrapper counts each invocation including
 retries. Do not call a live service. Use two names to measure both

@@ -5,6 +5,44 @@ import re
 import sqlite3
 
 
+class _Cursor(sqlite3.Cursor):
+    def execute(self, sql, parameters=(), /):
+        if self.connection.measuring:
+            self.connection.calls += 1
+        return super().execute(sql, parameters)
+
+    def executemany(self, sql, parameters, /):
+        if self.connection.measuring:
+            raise ValueError("use individual reads during the measurement")
+        return super().executemany(sql, parameters)
+
+    def executescript(self, script, /):
+        if self.connection.measuring:
+            raise ValueError("prepare scripts during setup")
+        return super().executescript(script)
+
+
+class _Connection(sqlite3.Connection):
+    # Count the application boundary once, including cursor reuse. Tracing
+    # the backend would also count SQLite's own virtual-table statements.
+    measuring = False
+    calls = 0
+
+    def cursor(self, factory=_Cursor):
+        if factory is not _Cursor:
+            raise ValueError("use the supplied cursor for measured reads")
+        return super().cursor(factory)
+
+    def execute(self, sql, parameters=(), /):
+        return self.cursor().execute(sql, parameters)
+
+    def executemany(self, sql, parameters, /):
+        return self.cursor().executemany(sql, parameters)
+
+    def executescript(self, script, /):
+        return self.cursor().executescript(script)
+
+
 @dataclass(frozen=True)
 class Entry:
     path: str
@@ -20,30 +58,25 @@ class Entry:
             raise ValueError("use a known channel and stay below the page limit")
         calls = 0
 
-        def statement(_):
-            nonlocal calls
-            calls += 1
-
         def request(local_double, *args, **kwargs):
             nonlocal calls
             if self.channel == "service":
                 calls += 1
             return local_double(*args, **kwargs)
 
-        with closing(sqlite3.connect(":memory:", cached_statements=0)) as db:
+        with closing(sqlite3.connect(":memory:", cached_statements=0, factory=_Connection)) as db:
             self.setup(db, revision, size, seed)
             if db.in_transaction:
                 raise ValueError("finish setup before measuring the read")
             db.execute("PRAGMA query_only=ON")
-            if self.channel == "sql":
-                db.set_trace_callback(statement)
+            db.measuring = self.channel == "sql"
             try:
                 returned = self.read(db, revision, size, request)
             finally:
-                db.set_trace_callback(None)
+                db.measuring = False
             if type(returned) is not int or returned != size:
                 raise ValueError("read every requested record")
-            return dict(size=size, returned=returned, calls=calls, complete=True)
+            return dict(size=size, returned=returned, calls=db.calls + calls, complete=True)
 
 
 def record(head, bases, inventory, *, sizes, seed):

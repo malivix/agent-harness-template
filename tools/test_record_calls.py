@@ -55,6 +55,40 @@ class Calls(unittest.TestCase):
         report = self.run_pair(read, "service")
         self.assertEqual([r["calls"] for r in report["head"]["entries"][0]["runs"]], [4, 12])
 
+    def test_driver_calls_exclude_sqlite_internal_full_text_queries(self):
+        def setup(db, rev, size, seed):
+            db.execute("CREATE VIRTUAL TABLE docs USING fts5(title)" if rev == HEAD
+                       else "CREATE TABLE docs (title TEXT)")
+            db.executemany("INSERT INTO docs VALUES (?)", [("example",)] * size)
+            db.commit()
+
+        def read(db, rev, size, request):
+            where = "docs MATCH 'example'" if rev == HEAD else "title = 'example'"
+            return len(db.execute("SELECT title FROM docs WHERE " + where).fetchall())
+
+        def inventory(rev):
+            return {"search": Entry("src/find.py", 2, "sql", 8, True, setup, read)}
+
+        data = record(HEAD, [BASE], inventory, sizes=(2, 6), seed=17)
+        for side in [data["head"], data["bases"][0]]:
+            self.assertEqual([r["calls"] for r in side["entries"][0]["runs"]], [1, 1])
+
+    def test_cursor_and_connection_each_count_once_even_with_leading_comments(self):
+        def read(db, rev, size, request):
+            cursor = db.cursor()
+            cursor.execute("-- test\nSELECT 1").fetchone()
+            db.execute("/* example */ SELECT 1").fetchone()
+            return len(cursor.execute("SELECT id FROM orders").fetchall())
+        report = self.run_pair(read)
+        self.assertEqual([r["calls"] for r in report["head"]["entries"][0]["runs"]], [3, 3])
+
+    def test_scripts_cannot_collapse_several_statements_into_one_count(self):
+        def read(db, rev, size, request):
+            db.executescript("SELECT 1; SELECT 2;")
+            return size
+        with self.assertRaises(ValueError):
+            self.run_pair(read)
+
     def test_stopped_or_truncated_operation_never_gives_a_complete_report(self):
         def interrupted(db, rev, size, request):
             raise RuntimeError("interrupted")

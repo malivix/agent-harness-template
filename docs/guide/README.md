@@ -271,7 +271,10 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-In 0.18.0, a finding can span several lines. If your scripts read the old text, use the exit code for success or failure. For each check’s findings, read `quality/<check>.json` in the verification run folder under `.artifacts/verify/`. A required check you name that gives no result now returns 1. If only tools are missing, the command returns 4.
+In 0.18.0, a finding can span several lines. If your scripts read the old text, use the exit code for success or failure. In an ordinary local run, a required check you name that gives no result now returns 1. If only tools are missing, the command returns 4.
+
+- For ordinary local verification, read `quality/<check>.json` in the run folder under `.artifacts/verify/`.
+- For `--report-only`, read `<scratch>/quality-report/<check>.json`. The run folder can still contain results from an earlier ordinary run. Find `scratch` under `[paths]` in `harness/project.toml`. When omitted, it defaults to `target` if the project root has a `Cargo.toml`, otherwise `.harness/out`.
 
 Update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [work records](work-records.md), [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
 

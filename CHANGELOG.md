@@ -14,7 +14,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 **Before you upgrade**
 
-If a script reads the old one-line findings, use the exit code for success or failure. For individual findings, read `quality/<check>.json` in the verification run folder. The new display puts the path on a separate line.
+The new display puts the path on a separate line. If a script reads the old one-line findings, use the exit code for success or failure. For ordinary local verification, read `quality/<check>.json` in the run folder. For `--report-only`, read `<scratch>/quality-report/<check>.json`. The [upgrade guide](docs/guide/README.md#7-upgrade-a-project) explains where to find the scratch folder.
 
 ## 0.17.0 (2027-01-02)
 

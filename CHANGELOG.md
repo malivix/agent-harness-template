@@ -10,6 +10,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - Read direct check results in the same form as verification. Related protected files share one explanation. A missing tool comes with the command to install it.
 - See progress during long checks and read failures before the run ends. Use `harness verify --color never` for a plain terminal display.
 - Find failing lines in GitHub Actions and read the verification result in the job summary.
+- See a failed Vitest test once when both the progress line and summary name it. The reason and source location stay with it.
 
 **Before you upgrade**
 

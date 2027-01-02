@@ -26,7 +26,7 @@ The project owns the text outside `<!-- harness:managed:start -->` and `<!-- har
 | Before handover | `harness verify` | The last line: the result and each failed check. `error[<check>]` gives place, reason and what to do. |
 | Single steps, also from a CI failure | `harness verify <step>...` | For `lint@api`, select `lint`. |
 | The spec looks wrong | `harness blocked "<reason>"` | Last line: the report path |
-| Setup looks off | `harness doctor` | Each `BLOCKER` line names one problem. |
+| Setup looks off | `harness doctor` | Each `error[doctor]` names a problem and tells you what to do. |
 | A tool is missing | `harness tools install` | `--skip-scheduled` leaves out tools for scheduled steps. |
 
 To give each tool another limit than 1800 s, end the install command with `--timeout-s <1 to 3600>`.

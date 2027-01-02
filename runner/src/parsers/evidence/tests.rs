@@ -245,6 +245,27 @@ fn the_limit_of_go_itself_puts_the_endless_test_first() {
 }
 
 #[test]
+fn vitest_keeps_the_progress_reason_when_a_summary_stops_at_the_name() {
+    let text = " ❯ sum.test.ts (1 test | 1 failed) 4ms\n   × adds 3ms\n   → expected 5 to be 6\n\n FAIL  sum.test.ts > adds\n";
+    let output = sample::output(1, text.as_bytes(), b"");
+    let seen = read(&output, &sample::context(Path::new("/nonexistent")));
+    assert_eq!(seen.failed.len(), 1);
+    assert_eq!(seen.failed[0].cause.reason, "expected 5 to be 6");
+}
+
+#[test]
+fn vitest_matches_each_summary_only_to_its_own_workspace_project() {
+    let text = " ❯ |ui| sum.test.ts (1 test | 1 failed) 4ms\n   × adds 3ms\n   → ui error\n\
+                ❯ |api| sum.test.ts (1 test | 1 failed) 4ms\n   × adds 2ms\n   → api error\n\n FAIL  |api| sum.test.ts > adds\nAssertionError: api detail\n";
+    let output = sample::output(1, text.as_bytes(), b"");
+    let seen = read(&output, &sample::context(Path::new("/nonexistent")));
+    assert_eq!(seen.failed.len(), 2, "{seen:?}");
+    assert_eq!(seen.failed[0].cause.reason, "api detail");
+    assert_eq!(seen.failed[1].cause.reason, "ui error");
+    assert_ne!(seen.failed[0].name, seen.failed[1].name);
+}
+
+#[test]
 fn vitest_gives_tests_with_one_error_the_same_reason() {
     assert_eq!(
         failed("vitest.txt"),

@@ -1,0 +1,10 @@
+error[runner-test]: stopped at its time limit of 230 s
+  = note: compiling took 174 s of that time
+  = note: the output does not name the test that still ran
+  = note: no test had failed; 1,655 had passed
+  = note: full log: .artifacts/verify/20261227T121522.288Z/runner-test.log
+  = help: find the slow part in the log, or give the run more time: `run_limit_s` under `[repo]` in harness/project.toml
+
+help: run only this check again: `harness verify runner-test`
+error: verify failed: runner-test (time limit); 2 checks passed in 232.1 s
+exit code: 1

@@ -125,10 +125,8 @@ pub fn exit_code(
     if let Some((mut parsed, seen)) = evidence::findings(output, context, &qm) {
         if context.spec.pattern.is_some() {
             // Another program of the step can have failed beside the tests.
-            let of_test =
-                |one: &Finding| seen.read_lines.iter().any(|it| it.contains(&one.message));
-            let others = matches(output, context, &qm)?;
-            for other in others.into_iter().filter(|other| !of_test(other)) {
+            let others = matches(output, context, &qm, &seen.read_lines)?;
+            for other in others {
                 if !parsed.findings.contains(&other) {
                     parsed.findings.push(other);
                 }
@@ -345,7 +343,7 @@ pub fn lines(
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
     let qm = measure(context)?;
-    let mut findings = matches(output, context, &qm)?;
+    let mut findings = matches(output, context, &qm, &[])?;
     if findings.is_empty()
         && let Some(extra) = exit_line_finding(output, &qm)
     {
@@ -366,6 +364,7 @@ fn matches(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
     qm: &str,
+    test_lines: &[String],
 ) -> Result<Vec<Finding>, HarnessError> {
     let pattern = context
         .spec
@@ -374,12 +373,18 @@ fn matches(
         .ok_or_else(|| config(context, "the step has no `pattern`"))?;
     let regex = Regex::new(pattern)
         .map_err(|error| config(context, &format!("`pattern` does not compile: {error}")))?;
+    let read: std::collections::BTreeSet<_> = test_lines.iter().map(String::as_str).collect();
     let mut findings = Vec::new();
     for stream in [&output.stdout, &output.stderr] {
         for line in String::from_utf8_lossy(stream).lines() {
             let Some(found) = regex.captures(line) else {
                 continue;
             };
+            // A word in a test reason can also be the entire message of another program.
+            if !read.is_empty() && read.contains(super::test_output::without_colour(line).as_ref())
+            {
+                continue;
+            }
             let message = found.name("msg").map_or_else(
                 || line.trim().to_owned(),
                 |text| text.as_str().trim().to_owned(),

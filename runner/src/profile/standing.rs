@@ -179,6 +179,9 @@ pub(super) fn what(row: &Row, finding: &Finding) -> String {
     if row.id.0 == "reach-acd" {
         return reach_change(finding).unwrap_or_else(|| "change in modules unknown".to_owned());
     }
+    if row.id.0 == "cache-false-reuse" && finding.place.name.as_deref() == Some("false reuse") {
+        return format!("{} · {}", finding.sides.head, finding.text);
+    }
     if row.text.claim != Claim::Value {
         return finding.text.clone();
     }

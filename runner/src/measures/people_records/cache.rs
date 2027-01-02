@@ -122,6 +122,9 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             counts.hits += u32::from(*hit);
         }
         if counts.hits == before {
+            if !group.fresh.is_empty() {
+                return Err(Reason::NotRecorded);
+            }
             continue;
         }
         for run in &group.fresh {

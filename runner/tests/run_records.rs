@@ -305,6 +305,26 @@ report_only = true
     }
 
     #[test]
+    fn known_reuse_survives_missing_fresh_results() {
+        let root = project("true");
+        let probe = serde_json::json!({"repo":root.file_name().unwrap().to_str().unwrap(),
+            "group":"g","seed":32,"tree":"aa","tool":"test","inputs":"fixture",
+            "steps":[["lint",true],["other",false]],"fresh":[]});
+        write(
+            &root,
+            ".harness/ledger/cache-probes.jsonl",
+            &probe.to_string(),
+        );
+        let report = scheduled_row(&root, "cache-false-reuse");
+        assert_eq!(report["outcome"], "unknown", "{report}");
+        let page = page_of(&root);
+        assert!(
+            page.contains("Reused 1 of 2 steps. No comparable pair"),
+            "{page}"
+        );
+    }
+
+    #[test]
     fn actual_cached_results_are_compared_with_two_fresh_runs() {
         for code in [0, 1] {
             let root = project("test ! -f .harness/broken");
@@ -327,6 +347,16 @@ report_only = true
                 &group.to_string(),
             );
             let report = scheduled_row(&root, "cache-false-reuse");
+            let page = page_of(&root);
+            assert!(
+                page.contains(&format!("Reused 1 of {} steps", steps.len())),
+                "{page}"
+            );
+            assert!(
+                page.contains(&format!("Both fresh runs failed in {code} of 1 samples")),
+                "{page}"
+            );
+            assert!(page.contains("95% Wilson upper limit"), "{page}");
             assert_eq!(
                 report["test_runs"]["cache"],
                 serde_json::json!({

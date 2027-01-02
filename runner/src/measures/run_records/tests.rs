@@ -231,6 +231,11 @@ fresh = [
         .replace("g1", "g2")
         .replace("r1", "r3")
         .replace("r2", "r4");
+    let invalid = second.replace("true", "false");
+    assert_eq!(
+        check(&format!("{sample}\n{invalid}")),
+        why(Reason::NotRecorded)
+    );
     let pair = format!("{sample}\n{}", second.replace("fail", "clean"));
     assert_eq!(check(&pair), ["false reuse = 0.5", "reuse share = 0.5"]);
     for (from, to) in [

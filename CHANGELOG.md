@@ -8,6 +8,8 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - Use `harness help verify` for examples and `harness verify --list` to see which checks apply before running them. Mistyped names now suggest the closest command or check.
 - Find a broken link or a linter error by the marked text on the line. A staged check shows the line you are about to commit.
 - Read direct check results in the same form as verification. Related protected files share one explanation. A missing tool comes with the command to install it.
+- See progress during long checks and read failures before the run ends. Use `harness verify --color never` for a plain terminal display.
+- Find failing lines in GitHub Actions and read the verification result in the job summary.
 
 **Before you upgrade**
 

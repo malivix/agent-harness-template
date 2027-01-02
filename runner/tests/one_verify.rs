@@ -215,6 +215,150 @@ timeout_s = 30
     }
 
     #[test]
+    fn terminal_color_options_keep_a_pipe_plain() {
+        let root = project();
+        for color in ["auto", "always", "never"] {
+            let (code, text, _) = verify(&root, &["lint", "--color", color]);
+            assert_eq!(code, Some(0), "{text}");
+            assert!(text.contains("verify passed"), "{text}");
+            assert!(!text.contains('\x1b'), "{text}");
+        }
+        let (code, text, _) = verify(&root, &["--color", "blue"]);
+        assert_eq!(code, Some(2));
+        assert!(text.contains("auto, always or never"), "{text}");
+    }
+
+    #[test]
+    fn actions_get_locations_and_one_summary_without_terminal_commands() {
+        let gates = GATES
+            .replacen(
+                "echo lint >> .harness/runs",
+                "echo 'src/a.txt:1:2: unknown %25, name'; exit 1",
+                1,
+            )
+            .replacen(
+                "parser = \"exit-code\"",
+                r#"parser = "lines"
+pattern = "^(?P<path>[^:]+):(?P<line>[0-9]+):[0-9]+: (?P<msg>.+)$""#,
+                1,
+            );
+        let root = project_of(&gates, |quality| quality);
+        name_the_default_branch(&root);
+        let file = root.join(".harness/summary");
+        std::fs::write(&file, "existing\n").unwrap();
+        let vars = [
+            ("GITHUB_EVENT_NAME", "workflow_dispatch"),
+            ("GITHUB_ACTIONS", "true"),
+            ("GITHUB_STEP_SUMMARY", file.to_str().unwrap()),
+        ];
+        let (code, text, _) = verify_with(&root, &["fast", "--ci"], &vars);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(
+            text.contains("::error file=src/a.txt,line=1,col=2,title=lint::unknown %2525, name"),
+            "{text}"
+        );
+        assert!(
+            text.lines()
+                .last()
+                .unwrap()
+                .starts_with("error: verify failed"),
+            "{text}"
+        );
+        let summary = std::fs::read_to_string(&file).unwrap();
+        assert!(summary.starts_with("existing\n"), "{summary}");
+        assert_eq!(summary.matches("verify failed").count(), 1, "{summary}");
+        assert!(summary.contains("src/a.txt:1:2"), "{summary}");
+        assert!(!summary.contains("::error") && !summary.contains('\x1b'));
+    }
+
+    #[test]
+    fn actions_escape_command_text_and_limit_locations_to_ten() {
+        let gates = GATES
+            .replacen("echo lint >> .harness/runs",
+                "for i in 1 2 3 4 5 6 7 8 9 10 11; do echo a,b.txt:$i: '##[error] ::error::été'; done; exit 1", 1)
+            .replacen("parser = \"exit-code\"",
+                r#"parser = "lines"
+pattern = "^(?P<path>[^:]+):(?P<line>[0-9]+): (?P<msg>.+)$""#, 1);
+        let root = project_of(&gates, |quality| quality);
+        name_the_default_branch(&root);
+        write(&root, "a,b.txt", "a\n");
+        let (code, text, _) = verify_with(
+            &root,
+            &["fast", "--ci"],
+            &[
+                ("GITHUB_EVENT_NAME", "workflow_dispatch"),
+                ("GITHUB_ACTIONS", "true"),
+            ],
+        );
+        assert_eq!(code, Some(1), "{text}");
+        let commands = text.lines().filter(|line| line.starts_with("::error "));
+        assert_eq!(commands.clone().count(), 10, "{text}");
+        assert!(
+            commands
+                .into_iter()
+                .all(|line| line.contains("file=a%2Cb.txt,") && line.contains("été"))
+        );
+        assert!(!text.contains("##[error]"), "{text}");
+    }
+
+    #[test]
+    fn an_error_is_visible_before_the_next_check_and_printed_once() {
+        let gates = GATES
+            .replace("echo lint >> .harness/runs", "echo broken >&2; exit 1")
+            .replace(
+                "echo other >> .harness/runs",
+                "grep -F 'error[lint]' .harness/output > .harness/early",
+            )
+            .replace("when_changed = [\"other/**\"]", "");
+        let root = project_of(&gates, |quality| quality);
+        let file = root.join(".harness/output");
+        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .current_dir(&root)
+            .args(["verify", "lint", "other-files"])
+            .env_remove("CI")
+            .env_remove("GITHUB_ACTIONS")
+            .stdout(std::fs::File::create(&file).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let text = std::fs::read_to_string(file).unwrap();
+        let early = std::fs::read_to_string(root.join(".harness/early")).unwrap();
+        assert!(early.contains("error[lint]"), "{text}");
+        assert_eq!(text.matches("error[lint]").count(), 1);
+        assert!(
+            text.lines()
+                .last()
+                .unwrap()
+                .starts_with("error: verify failed: lint")
+        );
+        let parent = root.parent().unwrap();
+        write(
+            parent,
+            "harness/workspace.toml",
+            "version=1\n[[repo]]\npath=\"app\"\n",
+        );
+        let out = root.join(".harness/output");
+        let both = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .current_dir(parent)
+            .args(["verify", "lint", "other-files", "--all-repos", "--rerun"])
+            .env_remove("CI")
+            .env_remove("GITHUB_ACTIONS")
+            .stdout(std::fs::File::create(&out).unwrap())
+            .output()
+            .unwrap();
+        let result = std::fs::read_to_string(out).unwrap();
+        assert_eq!(both.status.code(), Some(1), "{both:?}");
+        assert_eq!(result.matches("== repo app ==").count(), 1, "{result}");
+        assert_eq!(result.matches("error[lint]").count(), 1, "{result}");
+        assert!(!result.contains("error[other-files]"), "{result}");
+        assert!(
+            std::fs::read_to_string(root.join(".harness/early"))
+                .unwrap()
+                .contains("error[lint]")
+        );
+    }
+
+    #[test]
     fn a_failed_run_names_the_check_last() {
         let root = project();
         let gates = GATES.replace("echo lint", "echo oops; exit 3; echo lint");

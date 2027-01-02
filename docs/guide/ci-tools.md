@@ -45,6 +45,8 @@ Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later o
 
 The last line of the log names each failed check. A pull request has one last line for both passes. A problem that the checks of the default branch found has the note `found by the checks of <branch>`. All that those checks printed is in `<scratch>/merge-base.log`. The state of every check is in `gate.json` of the run folder, and its time in `timing.json`.
 
+In GitHub Actions, `harness verify --ci` adds the result to the job summary and marks up to ten errors with locations. Open the run folder for the full list. A check with no location still appears in the log.
+
 A passing `protected-diff` can still list files for review (R-286). The log shows at most ten. Without the gate log, review the entire diff.
 
 ## Set the time limit of a run

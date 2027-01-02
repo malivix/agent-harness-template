@@ -69,6 +69,8 @@ The [design](../docs/measure-engine.md) has the reasons; the types say who owns 
 
 Write the command in a message as `cargo xtask`. The output module replaces it with `[project] runner`, which is `harness` by default.
 
+Use the check result to build annotations. Never parse rendered text for a position or a status. Only the top-level CLI owns the live display. The child wait loop updates elapsed times. Keep the final result complete when a failure was already printed.
+
 ## Files that tests compare
 
 | You change | Then check |

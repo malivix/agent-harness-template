@@ -25,6 +25,26 @@ pub struct Block {
 }
 
 impl Block {
+    /// Leave space for the result, rerun help and at least one cause per remaining check.
+    pub(crate) fn early(&self, prefix: &[String], remaining: usize) -> Option<Vec<String>> {
+        let rows = prefix.len() + 4 + remaining.saturating_mul(2);
+        let bytes = prefix.iter().map(|line| line.len() + 1).sum::<usize>()
+            + 350
+            + remaining.saturating_mul(160);
+        for shape in Shape::ALL {
+            let mut lines = Vec::new();
+            if !prefix.is_empty() && shape < Shape::Bare {
+                lines.push(String::new());
+            }
+            lines.extend(self.lines(shape));
+            let text = crate::checks::secrets::hidden(&lines.join("\n"));
+            if rows + lines.len() <= super::RUN_LINES && bytes + text.len() < super::RUN_BYTES {
+                return Some(text.lines().map(str::to_owned).collect());
+            }
+        }
+        None
+    }
+
     /// A block of `problems` that fail the run.
     #[must_use]
     pub fn error(problems: Vec<Problem>) -> Self {

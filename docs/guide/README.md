@@ -74,6 +74,12 @@ Run `harness --help` for the command list. Both `harness help verify` and `harne
 
 Run `harness verify --list` in a project to see what the current change selects, what waits for CI and which checks need a matching file. At a workspace root the list covers each registered repository. This preview runs no checks and saves no result. It shows the plan before testing installed tool versions or looking for earlier passes. Use `harness doctor` to check the tools.
 
+### Follow a run
+
+On a terminal, `harness verify` shows the active checks and how long they have run. It prints failures as checks finish when there is room. Read the last line for the result of the entire run. Progress goes to stderr. A redirected log gets one notice when a running check passes a minute.
+
+Use `harness verify --color never` for plain output. The default `auto` respects `NO_COLOR`. Use `--color always` to override that setting in a terminal. Redirected output stays plain in every mode.
+
 ### Read a marked line
 
 The numbers after a path give the line and, when available, the column. A caret points to the reported text. With `--staged`, read the line as it will appear in the commit. It may differ from the one in your editor.

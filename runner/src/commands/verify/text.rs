@@ -120,6 +120,29 @@ fn skip_reason<'a>(row: &'a Row, options: &Options) -> &'a str {
     why
 }
 
+/// A report or a branch copy of a base check cannot announce a failure.
+pub(super) fn early(
+    source: (&super::RunInput<'_>, &super::Inputs, std::time::SystemTime),
+    options: &Options,
+    row: &Row,
+) {
+    if !crate::output::live::enabled()
+        || !matches!(row.kind, RowKind::Fail | RowKind::Unknown)
+        || options.rows == Rows::ReportOnly
+        || options.core_reports.contains(&row.id)
+    {
+        return;
+    }
+    let text = of_run(source, options, std::slice::from_ref(row), &[]);
+    for block in text
+        .blocks
+        .iter()
+        .filter(|block| block.level == Level::Error)
+    {
+        crate::output::live::failed(block);
+    }
+}
+
 /// Attach source while the checkout that supplied the result is still available.
 pub(super) fn of_run(
     (run, inputs, before_checks): (&super::RunInput<'_>, &super::Inputs, std::time::SystemTime),

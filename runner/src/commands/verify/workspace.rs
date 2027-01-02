@@ -27,6 +27,7 @@ use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::exit::{ExitCode, HarnessError};
 use crate::message::{self, Ending, RunText, count, named_list, plain};
+use crate::output::live;
 use crate::verify::plan::Tier;
 use crate::workspace::{RepoAt, Workspace};
 use crate::{git, snapshot};
@@ -86,6 +87,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
         )));
     }
     let workspace = Workspace::load(root)?;
+    live::enable();
     for name in &selection.names {
         if workspace.repo(name).is_none() {
             let known: Vec<String> = workspace
@@ -224,6 +226,7 @@ fn changed(repo: &RepoAt, tier: Tier) -> Result<bool, HarnessError> {
 
 /// Runs one repo's verify in process; an error becomes that repo's section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
+    live::heading(&repo.name);
     // Load and validate the project only after the lock is held.
     let result = crate::own_paths::check(&repo.dir)
         .and_then(|()| run_lock::acquire(&repo.dir))
@@ -242,6 +245,7 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
     for help in text.helps.iter_mut().chain(&mut text.after) {
         *help = format!("{help} (in {})", repo.dir.display());
     }
+    live::section(&text);
     Section {
         text: Some(text),
         code,
@@ -269,9 +273,11 @@ fn render(sections: &[(String, Section)], options: &Options, workspace: &Workspa
             unchanged.push(name.as_str());
             continue;
         };
-        lines.push(format!("== repo {name} =="));
-        lines.extend(text.lines());
-        lines.push(String::new());
+        if !live::enabled() {
+            lines.push(format!("== repo {name} =="));
+            lines.extend(text.lines());
+            lines.push(String::new());
+        }
         let verdict = &text.verdict;
         match &verdict.ending {
             Ending::DidNotRun(why) | Ending::DidNotFinish(why) => {
@@ -324,7 +330,11 @@ fn render(sections: &[(String, Section)], options: &Options, workspace: &Workspa
     };
     lines.push(plain(&last));
     Report {
-        messages: vec![crate::message::Message::Run(lines)],
+        messages: vec![crate::message::Message::Run {
+            lines,
+            sent: 0,
+            annotations: Vec::new(),
+        }],
         code,
     }
 }

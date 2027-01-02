@@ -35,9 +35,13 @@ impl RunText {
     /// failed check may disappear.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
+        self.with_prefix(&[])
+    }
+
+    pub(crate) fn with_prefix(&self, prefix: &[String]) -> Vec<String> {
         let mut last = Vec::new();
         for shape in Shape::ALL {
-            last = self.in_shape(shape);
+            last = self.in_shape(shape, prefix);
             if Shape::fits(&last) {
                 break;
             }
@@ -47,7 +51,7 @@ impl RunText {
         text.lines().map(str::to_owned).collect()
     }
 
-    fn in_shape(&self, shape: Shape) -> Vec<String> {
+    fn in_shape(&self, shape: Shape, prefix: &[String]) -> Vec<String> {
         // After a failure the warnings are one line, so the failure is seen.
         let has_failed = !self.verdict.failed.is_empty();
         let least = if !has_failed && shape < Shape::NoWarnings {
@@ -56,7 +60,7 @@ impl RunText {
             Level::Error
         };
         let is_shown = |block: &&Block| block.level == Level::Error || block.level == least;
-        let mut lines: Vec<String> = Vec::new();
+        let mut lines = prefix.to_vec();
         for block in self.blocks.iter().filter(is_shown) {
             if !lines.is_empty() && shape < Shape::Bare {
                 lines.push(String::new());

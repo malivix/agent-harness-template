@@ -4,9 +4,10 @@ from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+from queue import SimpleQueue
 import sqlite3
 from tempfile import TemporaryDirectory
-from threading import Barrier
+from threading import Barrier, BrokenBarrierError
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class Rule:
 def _round(rule, seed, workers, planted):
     start = Barrier(workers)
     read = Barrier(workers)
+    failures = SimpleQueue()
     with TemporaryDirectory() as folder:
         path = Path(folder) / "fixture.sqlite"
 
@@ -51,7 +53,10 @@ def _round(rule, seed, workers, planted):
                         rule.operation(db, index)
                     if db.in_transaction:
                         raise ValueError("the worker did not finish its transaction")
-            except BaseException:
+            except BaseException as error:
+                # Publish the cause before waking peers. map yields in submission
+                # order, so a waiter may otherwise report a broken barrier first.
+                failures.put(error)
                 start.abort()
                 read.abort()
                 raise
@@ -63,11 +68,13 @@ def _round(rule, seed, workers, planted):
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 try:
                     list(pool.map(worker, range(workers)))
-                except BaseException:
+                except BaseException as error:
                     # A failed submission leaves earlier workers at the barrier.
                     # Release them before the executor waits for their return.
                     start.abort()
                     read.abort()
+                    if isinstance(error, BrokenBarrierError) and not failures.empty():
+                        raise failures.get_nowait() from None
                     raise
             violation = int(db.execute(rule.query).fetchone() is not None)
     return [workers, violation]

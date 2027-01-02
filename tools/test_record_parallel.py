@@ -1,6 +1,5 @@
 """Exercise the concurrent fixture on a real disposable store."""
 from dataclasses import replace
-from threading import BrokenBarrierError
 import hashlib
 import unittest
 from unittest.mock import Mock, patch
@@ -64,7 +63,16 @@ class Recording(unittest.TestCase):
                 raise RuntimeError("interrupted")
             sync()
 
-        with self.assertRaises((BrokenBarrierError, RuntimeError)):
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            self.run_pair(replace(RULE, control=interrupted))
+
+    def test_waiter_does_not_hide_the_failure_of_a_later_worker(self):
+        def interrupted(db, worker, sync):
+            if worker == 1:
+                raise ValueError("could not read stock")
+            sync()
+
+        with self.assertRaisesRegex(ValueError, "could not read stock"):
             self.run_pair(replace(RULE, control=interrupted))
 
     def test_uncommitted_work_is_incomplete(self):
@@ -79,7 +87,7 @@ class Recording(unittest.TestCase):
             if worker:
                 sync()
 
-        with self.assertRaises((BrokenBarrierError, ValueError)):
+        with self.assertRaisesRegex(ValueError, "must synchronize after reading"):
             self.run_pair(replace(RULE, control=not_all))
 
     def test_initially_broken_rule_cannot_demonstrate_a_concurrency_failure(self):

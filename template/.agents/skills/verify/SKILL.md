@@ -5,7 +5,7 @@ description: Diagnose a failed, missing or inconclusive check or test.
 
 # Verify a change
 
-While editing, run the smallest relevant test or `harness verify <step>`. Find names with `harness verify --list`. Read the last line first.
+Run the smallest relevant test or check. Use `harness verify` with `--list` to find checks. For Rust try `harness verify test clippy`. Read the last line first.
 
 - `error[<check>]` blocks. Read the location, reason and fix below it.
 - A `warning` leaves the run unblocked.

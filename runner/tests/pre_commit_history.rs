@@ -184,19 +184,22 @@ mod tests {
         for (step, _) in steps {
             let check = harness(&root, &["check", step]);
             let shown = String::from_utf8_lossy(&check.stdout).into_owned();
-            // `check` writes `place: step: fact; fix`, and `verify` has a line for each part.
-            let name = format!(": {step}: ");
-            let found: Vec<_> = shown
-                .lines()
-                .filter_map(|line| line.split_once(&name))
-                .collect();
-            assert!(!found.is_empty(), "{check:?}");
+            // Both commands display the same facts, locations and actions.
+            let name = format!("error[{step}]: ");
+            assert!(
+                shown.lines().any(|line| line.starts_with(&name)),
+                "{check:?}"
+            );
             let done = harness(&root, &["verify", step]);
             let text = String::from_utf8_lossy(&done.stdout);
-            for (place, said) in found {
-                for part in said.split("; ").chain([place]) {
-                    assert!(text.contains(part), "{step}: {part}\n{text}");
-                }
+            for line in shown
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with("harness: "))
+            {
+                assert!(
+                    text.lines().any(|other| other == line),
+                    "{step}: {line}\n{text}"
+                );
             }
             assert_eq!(done.status.code(), check.status.code(), "{shown}\n{text}");
         }

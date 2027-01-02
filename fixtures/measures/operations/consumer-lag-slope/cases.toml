@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / slope = 0.1","tasks / end lag = 2000"]
+[any.fault.files]
+'run.lag.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":20000,"reset":false,"count":3,"samples":[[0,0],[10000,1000],[20000,2000]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":20000,"reset":false,"count":3,"samples":[[0,0],[10000,0],[20000,0]]}]}'''
+
+[any.lookalike]
+found = ["tasks / slope = 0","tasks / end lag = 0"]
+[any.lookalike.files]
+'run.lag.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":20,"reset":false,"count":3,"samples":[[0,0],[10,100],[20,0]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":20,"reset":false,"count":3,"samples":[[0,0],[10,0],[20,0]]}]}'''
+
+[any.beyond]
+found = ["tasks / slope = 0.001","tasks / end lag = 1"]
+[any.beyond.files]
+'run.lag.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":1000,"reset":false,"count":2,"samples":[[0,0],[1000,1]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":1000,"reset":false,"count":2,"samples":[[0,0],[1000,0]]}]}'''
+
+[any.within]
+found = ["tasks / slope = 0","tasks / end lag = 1"]
+[any.within.files]
+'run.lag.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":1000,"reset":false,"count":2,"samples":[[0,1],[1000,1]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"queue":"tasks","unit":"ms","window":1000,"reset":false,"count":2,"samples":[[0,0],[1000,0]]}]}'''

@@ -48,14 +48,6 @@ impl Unit for Data {
     }
 }
 
-fn series(current: f64, old: Vec<f64>) -> Sides {
-    let exact = |x| Value::exact(Amount::Number(x));
-    Sides {
-        head: exact(current),
-        bases: old.into_iter().map(|x| BaseValue::same(exact(x))).collect(),
-    }
-}
-
 type History = (Option<String>, Vec<Option<[u32; 2]>>);
 fn ratio([part, total]: [u32; 2]) -> Value {
     Value::exact(Amount::Number(f64::from(part) / f64::from(total)))

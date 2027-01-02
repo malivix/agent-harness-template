@@ -198,6 +198,7 @@ tool = "harness"
 
     mod constraints;
     mod data_rows;
+    mod operations;
     mod queries;
     mod service;
 

@@ -68,7 +68,12 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             &place,
             format!("Reference size {n}, current size {m}. {detail}"),
         );
-        out.value(row, place, super::series(fact.value, old), Rests::OnPlace);
+        out.value(
+            row,
+            place,
+            tool_reports::series(fact.value, old),
+            Rests::OnPlace,
+        );
     }
     Ok(())
 }

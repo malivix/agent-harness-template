@@ -21,6 +21,7 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 /// One name identifies both a planted example and its report suffix.
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
+        "consumer-lag-slope" => "run.lag.json",
         "data-freshness" => "run.freshness.json",
         "training-serving-skew" => "run.skew.json",
         "calibration-error" => "run.calibration.json",
@@ -98,6 +99,28 @@ pub(super) fn revision(request: &Request) -> &str {
 pub(super) enum Layout {
     Inventory,
     Separate,
+}
+
+/// A complete inventory has exactly one report per requested question.
+#[derive(Debug)]
+pub(super) struct InventoryReader {
+    pub(super) name: &'static str,
+    pub(super) read: Reader,
+}
+impl super::Adapter for InventoryReader {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn reads_reports(&self) -> bool {
+        true
+    }
+    fn run(
+        &self,
+        request: &Request,
+        _room: &super::Room,
+    ) -> Result<Evidence, crate::exit::HarnessError> {
+        Ok(collect(request, Layout::Inventory, self.read, example))
+    }
 }
 
 type Reader = fn(&str, &Path, &str, &str, &[String]) -> Result<Vec<EvidenceFact>, Reason>;

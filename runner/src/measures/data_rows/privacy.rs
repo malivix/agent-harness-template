@@ -46,7 +46,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         out.value(
             ROW,
             place,
-            super::series(fact.value, old),
+            tool_reports::series(fact.value, old),
             super::Rests::OnPlace,
         );
     }

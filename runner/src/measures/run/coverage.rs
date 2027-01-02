@@ -316,6 +316,7 @@ fn compares_reports(row: &Row) -> bool {
         row.id.0,
         "constraint-coverage"
             | "broken-data-rules"
+            | "consumer-lag-slope"
             | "data-freshness"
             | "training-serving-skew"
             | "calibration-error"

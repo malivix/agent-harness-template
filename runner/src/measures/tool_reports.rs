@@ -7,6 +7,16 @@ mod joined;
 
 pub(super) use joined::{evidence, findings, for_grouping, gap, place_of, shares, whole_number};
 
+/// Preserve ordered base readings for a complete numeric observation.
+pub(super) fn series(current: f64, old: Vec<f64>) -> crate::engine::answer::Sides {
+    use crate::engine::answer::{Amount, BaseValue, Value};
+    let exact = |x| Value::exact(Amount::Number(x));
+    crate::engine::answer::Sides {
+        head: exact(current),
+        bases: old.into_iter().map(|x| BaseValue::same(exact(x))).collect(),
+    }
+}
+
 /// Visit individual observations after accounting for missing reports and read cost.
 pub(super) fn observations<'a>(
     view: &View<'a>,

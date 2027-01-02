@@ -1,0 +1,1 @@
+- queue-lag: **Proposed.** Compare complete windows of equal length on the same queue. Use integer milliseconds, rank pairwise slopes before rounding and average the two middle slopes for an even count. Keep the final lag separate. Reject resets and limit each window to 512 observations to bound the number of pairs.

@@ -1,7 +1,6 @@
 //! Read aggregate counts from a trusted snapshot producer. Never open the data export.
-use super::{Adapter, Evidence, EvidenceFact, Request, Room, records};
+use super::{EvidenceFact, records};
 use crate::engine::answer::Reason;
-use crate::exit::HarnessError;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -34,25 +33,10 @@ fn inventory<'a, T>(
     Ok(map)
 }
 
-pub(super) const ADAPTER: Data = Data;
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Data;
-impl Adapter for Data {
-    fn name(&self) -> &'static str {
-        "data_rows"
-    }
-    fn reads_reports(&self) -> bool {
-        true
-    }
-    fn run(&self, request: &Request, _room: &Room) -> Result<Evidence, HarnessError> {
-        Ok(records::collect(
-            request,
-            records::Layout::Inventory,
-            read,
-            records::example,
-        ))
-    }
-}
+pub(super) const ADAPTER: records::InventoryReader = records::InventoryReader {
+    name: "data_rows",
+    read,
+};
 
 #[derive(Deserialize, Eq, PartialEq, Ord, PartialOrd)]
 #[serde(rename_all = "snake_case")]

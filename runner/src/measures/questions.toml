@@ -4,12 +4,13 @@
 name = "Design questions for the reviewer"
 area = "Architecture, graphs and modularity"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["change", "imports", "links", "items"]
+facts = ["change", "imports", "links", "items", "types", "base", "tree", "sessions"]
 trust = "heuristic: a judgment; findings 66 and 74 show that a model misses most faults and must not stop a change"
 computes = "The skill review-change asks at most 3 yes or no questions per change, only where the engine has evidence for one; no extra call. An answer without file and line counts as cannot tell."
 threshold = "each 'no' with evidence needs a repair or a reason"

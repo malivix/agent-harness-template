@@ -182,6 +182,13 @@ pub(super) fn what(row: &Row, finding: &Finding) -> String {
     if row.id.0 == "cache-false-reuse" && finding.place.name.as_deref() == Some("false reuse") {
         return format!("{} · {}", finding.sides.head, finding.text);
     }
+    if let Some(review) = &finding.question {
+        let line = format!("{} · {}", finding.text, review.status);
+        if review.remaining > 0 {
+            return format!("{line} · {} more outside this review", review.remaining);
+        }
+        return line;
+    }
     if row.text.claim != Claim::Value {
         return finding.text.clone();
     }

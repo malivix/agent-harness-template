@@ -1,6 +1,88 @@
-//! The unit `questions`. Its rows stand in `measures/questions.toml`.
+//! A small selection for an already requested review.
+use super::{Answers, MeasureId, Unit, UnitName, View, calls::forward};
+use crate::engine::Notes;
+use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
+use crate::engine::facts::FileText;
+use std::collections::BTreeMap;
 
-use super::{NotBuiltUnit, UnitName};
+mod evidence;
+#[cfg(test)]
+mod tests;
 
-/// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("questions"));
+pub(super) const UNIT: Questions = Questions;
+const NAME: UnitName = UnitName("questions");
+const DESIGN: MeasureId = MeasureId("design-questions");
+const LIMIT: usize = 3;
+
+#[derive(Debug)]
+pub(super) struct Questions;
+
+impl Unit for Questions {
+    fn name(&self) -> UnitName {
+        NAME
+    }
+    fn builds(&self, row: MeasureId) -> bool {
+        row == DESIGN
+    }
+    fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+        forward::note(file, notes)
+    }
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        let mut prompts = Prompts::default();
+        out.answer_due(&[DESIGN], |rows| {
+            if view.bases()?.len() != 1 {
+                return Err(Reason::NoMergeBase);
+            }
+            forward::compare(view, rows, NAME, DESIGN, &mut |answers, hit| match hit
+                .at_base
+                .as_slice()
+            {
+                [BaseMatch::NotThere] => prompts.add(DESIGN, hit),
+                [BaseMatch::NotKnown(gap)] => answers.unknown(DESIGN, gap.clone()),
+                _ => {}
+            })
+        });
+        prompts.show(view, out);
+        Ok(())
+    }
+}
+
+/// Take one location from each row before asking again about the same topic.
+#[derive(Default)]
+struct Prompts(BTreeMap<MeasureId, BTreeMap<Place, Finding>>);
+
+impl Prompts {
+    fn add(&mut self, row: MeasureId, hit: Finding) {
+        self.0
+            .entry(row)
+            .or_default()
+            .entry(hit.place.clone())
+            .or_insert(hit);
+    }
+    fn show(mut self, view: &View<'_>, out: &mut Answers<'_>) {
+        let mut selected = Vec::new();
+        for _ in 0..LIMIT {
+            for (&row, items) in &mut self.0 {
+                if selected.len() == LIMIT {
+                    break;
+                }
+                if let Some((_, hit)) = items.pop_first() {
+                    selected.push((row, hit));
+                }
+            }
+        }
+        let left: usize = self.0.values().map(BTreeMap::len).sum();
+        for (row, items) in self.0 {
+            if !items.is_empty() && !selected.iter().any(|(id, _)| *id == row) {
+                out.unknown(row, crate::engine::answer::Gap::whole(Reason::NoReview));
+            }
+        }
+        for (i, (row, mut hit)) in selected.into_iter().enumerate() {
+            match evidence::status(view, row, &hit, if i == 0 { left } else { 0 }) {
+                Ok(status) => hit.question = Some(Box::new(status)),
+                Err(why) => out.unknown(row, hit.place.gap(why)),
+            }
+            out.finding(row, hit);
+        }
+    }
+}

@@ -159,6 +159,40 @@ report_only = true
     }
 
     #[test]
+    fn design_answer_in_the_profile_keeps_the_original_finding_identity() {
+        let root = project("true");
+        write(
+            &root,
+            "src/a.py",
+            "def one():\n    return 2\ndef call():\n    return one()\n",
+        );
+        git(&root, &["commit", "-qam", "feat: wrap one"]);
+        let row = || scheduled_row(&root, "design-questions")["found"][0].clone();
+        let original = row();
+        let key = original["question"]["key"]
+            .as_str()
+            .expect("a question key");
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let data = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "review":{"tree":tree,"answers":[[key,"reviewer",true,"src/a.py",3]]}
+        });
+        write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+        let answered = row();
+        assert_eq!(original["question"]["status"], "Open");
+        assert_eq!(answered["question"]["status"], "Yes (src/a.py:3)");
+        assert_eq!(answered["question"]["key"], key);
+        assert_eq!(original["key"], answered["key"]);
+        assert_eq!(original["text"], answered["text"]);
+        write(
+            &root,
+            "src/a.py",
+            "def one():\n    return 3\ndef call():\n    return one()\n",
+        );
+        assert_eq!(row()["question"]["status"], "Open");
+    }
+
+    #[test]
     fn session_context_follows_a_changed_export_and_the_task() {
         let root = project("true");
         write(

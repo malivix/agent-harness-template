@@ -19,6 +19,18 @@ pub struct Report {
     pub release: Option<Release>,
     /// Independent reviews of a single state.
     pub reviews: Option<Reviews>,
+    /// Answers from an existing review of this change.
+    pub review: Option<Review>,
+}
+
+/// Evidence for the questions in the extended report.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Review {
+    /// Reviewed Git tree.
+    pub tree: String,
+    /// Question key, role, yes or no, project path and supporting line.
+    pub answers: Vec<(String, String, bool, String, u32)>,
 }
 
 /// Attempt counts for each task in a paired comparison.

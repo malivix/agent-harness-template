@@ -146,6 +146,18 @@ Include every changed public function that remains in the final tree, even when 
 
 If both b and c call the changed function, the report asks about c. The first read of c came after the edit. A search that showed b beforehand counts as a read. Use the actual Git tree ID in place of `aa`. Only the first recorded edit to a function matters. A question identifies a file to check. It cannot say what someone knew.
 
+## What should the reviewer look at?
+
+If a review is already planned, look in the current `profile.json` from `harness verify measures`. The report selects up to three questions for the same reviewer. It never requests a review. Give the reviewer the question, its location and the key in `question.key`. A question about a new function that forwards every argument asks what the extra layer hides. For a new interface with at most one known implementation, ask what the interface lets its callers do.
+
+The answer belongs in the same private `work.jsonl` object as other work records. In this example the reviewer answered no and pointed to the third line of a file. Replace the short tree ID with the result of `git rev-parse HEAD^{tree}` and the sample key with the full question key.
+
+```json
+{"repo":"demo","review":{"tree":"aa","answers":[["key","reviewer",false,"src/a.py",3]]}}
+```
+
+Run the report again on the same clean tree. Each answer needs a unique question key, the role `reviewer` or `owner`, a boolean, a project path and a one-based line. The runner checks that the line exists. It trusts the recorder about who answered and leaves the substance to the reader. A missing, conflicting or stale answer stays open. Check the explanation for a no and repair the change or say why it should stand. Answers grant no approval.
+
 ## Did the change stay within the task?
 
 Include the task digest and a `scope` in the same complete session. Copy agreed project-relative path patterns into `paths`. A star matches within one part of a path. A double star matches across folders. A question mark matches one character. A leading exclamation mark excludes a path even if another pattern includes it.

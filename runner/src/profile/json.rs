@@ -166,6 +166,16 @@ fn finding(row: &Row, (found, newness, standing): (&Finding, &Newness, Standing)
             Newness::NotAsked => "not asked",
         },
     });
+    if let Some(question) = &found.question {
+        join(
+            &mut all,
+            json!({"question":{
+                "key":question.key,
+                "status":question.status,
+                "remaining":question.remaining
+            }}),
+        );
+    }
     if let Some(rule) = found.also_reported_by {
         join(&mut all, json!({"also_reported_by": rule}));
     }

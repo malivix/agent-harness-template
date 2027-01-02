@@ -591,7 +591,7 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
         };
         let now = if row.id.0 == "reach-acd" {
             cell(&format!("{} ({})", finding.sides.head, what(row, finding)))
-        } else if row.id.0 == "cache-false-reuse" {
+        } else if row.id.0 == "cache-false-reuse" || finding.question.is_some() {
             cell(&what(row, finding))
         } else if matches!(row.id.0, "missed-by-fast-check" | "false-stops") {
             cell(&format!("{} · {}", finding.sides.head, finding.text))

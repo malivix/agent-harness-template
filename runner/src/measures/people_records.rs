@@ -85,7 +85,7 @@ impl Unit for PeopleRecords {
     }
 }
 
-fn report<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Report, Reason> {
+pub(super) fn report<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Report, Reason> {
     view.runs()?
         .past
         .as_ref()
@@ -105,7 +105,7 @@ fn session<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Session, Reas
     Ok(session)
 }
 
-fn checked(view: &View<'_>, tree: &str) -> Result<(), Reason> {
+pub(super) fn checked(view: &View<'_>, tree: &str) -> Result<(), Reason> {
     let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
     if tree.trim().is_empty()
         || !past

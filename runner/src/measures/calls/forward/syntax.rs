@@ -104,10 +104,7 @@ fn fields(code: &Code<'_>, f: &FunctionMark, notes: &mut Notes<'_>) -> Result<()
     Ok(())
 }
 
-pub(in crate::measures::calls) fn note(
-    file: &FileText<'_>,
-    notes: &mut Notes<'_>,
-) -> Result<(), Reason> {
+pub(in crate::measures) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
     let code = Code::new(file);
     let functions = &file.tree.functions;
     let mut single = vec![None; functions.len()];

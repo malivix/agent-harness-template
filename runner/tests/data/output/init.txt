@@ -1,7 +1,7 @@
 init: kept the project's README.md
 init: .claude/settings.json: agents may now use WebSearch, WebFetch, Edit, Write, Bash without asking, except what the ask and deny rules name
 init: .claude/settings.json: shell commands now run in Claude Code's sandbox; to turn it off, set sandbox.enabled to false there
-init: .claude/settings.json: added rules: 5 allow, 173 deny
+init: .claude/settings.json: added rules: 5 allow, 637 deny
 init: sync wrote 6 generated files
 init: 21 files installed; packs python, core; layout folder; vcs none
 init: To start with fewer tools, run harness tools install --tier fast.

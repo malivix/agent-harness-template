@@ -29,6 +29,31 @@ fn rates(passes: u32, n: u32, k: u32) -> Result<[f64; 2], Reason> {
 
 type Pair = [[f64; 2]; 2];
 
+/// Keep summation error small even when many task rates differ in magnitude.
+fn mean(values: impl Iterator<Item = f64>, count: u32) -> f64 {
+    let mut sum = 0.0;
+    let mut correction = 0.0;
+    for value in values {
+        let adjusted = value - correction;
+        let updated = sum + adjusted;
+        correction = (updated - sum) - adjusted;
+        sum = updated;
+    }
+    sum / f64::from(count)
+}
+
+fn averages(tasks: &[Pair], count: u32, k: u32, column: usize) -> (f64, f64) {
+    let average = |side: usize| mean(tasks.iter().map(|task| task[side][column]), count);
+    let (now, old) = (average(0), average(1));
+    // At most a few rounding operations per draw, plus the paired means.
+    let error = (4.0 * f64::from(k) + 4.0) * f64::EPSILON * now.max(old);
+    if (now - old).abs() <= error {
+        (old, old)
+    } else {
+        (now, old)
+    }
+}
+
 fn paired(view: &View<'_>, k: u32, tasks: &[Pair]) -> Result<[(f64, f64); 2], Reason> {
     let n = u32::try_from(tasks.len()).map_err(|_size| Reason::TooLarge)?;
     let mut draws = [Vec::new(), Vec::new()];
@@ -96,8 +121,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     }
     out.looked(ROW, u64::from(count));
     for (i, name) in ["any pass", "all pass"].into_iter().enumerate() {
-        let mean = |side: usize| tasks.iter().map(|t| t[side][i]).sum::<f64>() / f64::from(count);
-        let (current, earlier) = (mean(0), mean(1));
+        let (current, earlier) = averages(&tasks, count, k, i);
         let (low, high) = limits[i];
         let value = |x| Value::exact(Amount::Number(x));
         let place = Place::project().named(name);
@@ -118,7 +142,13 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
 
 #[cfg(test)]
 mod tests {
-    use super::rates;
+    use super::{averages, rates};
+    #[test]
+    fn a_real_difference_of_one_pass_in_a_billion_still_counts() {
+        let pair = [rates(999_999_999, 1_000_000_000, 1).unwrap(), [1.0; 2]];
+        let (now, old) = averages(&[pair], 1, 1, 0);
+        assert!(now < old);
+    }
     #[test]
     fn one_of_four_subsets_is_entirely_successful() {
         let [_, all] = rates(3, 4, 3).unwrap();

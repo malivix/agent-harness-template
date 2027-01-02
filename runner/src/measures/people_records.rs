@@ -62,11 +62,14 @@ impl Unit for PeopleRecords {
             episodes::answer(view, rows)
         });
         out.answer_due(&[loops::ROW], |rows| loops::answer(view, rows));
-        out.answer_due(&[trials::ROW], |rows| trials::answer(view, rows));
         out.answer_due(&[calibration::ROW], |rows| calibration::answer(view, rows));
         out.answer_due(&[discoveries::LEFT], |rows| discoveries::left(view, rows));
         out.answer_due(&[discoveries::BEFORE], |rows| {
             discoveries::before(view, rows)
+        });
+        // The bootstrap may use all remaining work. Keep other observations intact.
+        out.answer_due(&[trials::ROW], |rows| {
+            view.remaining(|local| trials::answer(local, rows))
         });
         Ok(())
     }

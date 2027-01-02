@@ -159,6 +159,35 @@ report_only = true
     }
 
     #[test]
+    fn trial_budget_and_rounding_do_not_create_other_problems() {
+        let root = project("true");
+        let mut record = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "trials":{"complete":true,"k":1,"setups":["current","old"],
+                "tasks":[["a",3,10,1,10],["b",2,10,2,10],["c",1,10,3,10]]},
+            "release":{"complete":true,"id":"v","start":1,"shipped":5,"end":10,
+                "through":10,"faults":[["x","v",2,"test"],["y","v",7,"lint"]]}
+        });
+        let file = ".harness/ledger/work.jsonl";
+        write(&root, file, &record.to_string());
+        let result = scheduled_row(&root, "pass-at-k");
+        let changes: Vec<_> = result["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["worse"].as_str().unwrap())
+            .collect();
+        record["trials"]["k"] = Value::from(1_000_000);
+        record["trials"]["tasks"] = serde_json::json!([["one", 0, 1_000_000, 1, 1_000_000]]);
+        write(&root, file, &record.to_string());
+        let other = scheduled_row(&root, "defect-removal-efficiency");
+        assert_eq!(
+            (changes, other["outcome"].as_str()),
+            (vec!["no", "no"], Some("found"))
+        );
+    }
+
+    #[test]
     fn paired_results_use_only_complete_local_records() {
         let root = project("true");
         let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);

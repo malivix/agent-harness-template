@@ -1,0 +1,115 @@
+[python.fault]
+found = ["infra = 6", "data = at least 0", "model = at least 0", "monitor = at least 0"]
+[python.fault.both]
+"proof.py" = "def check_step_1(): return True\ndef check_step_2(): return True\ndef check_step_3(): return True\ndef check_step_4(): return True\ndef check_step_5(): return True\ndef check_step_6(): return True\ndef check_step_7(): return True\n"
+[python.fault.base]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="auto", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+[python.fault.files]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="no", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+
+[python.lookalike]
+found = ["infra = 6", "data = at least 0", "model = at least 0", "monitor = at least 0"]
+[python.lookalike.both]
+"proof.py" = "def check_step_1(): return True\ndef check_step_2(): return True\ndef check_step_3(): return True\ndef check_step_4(): return True\ndef check_step_5(): return True\ndef check_step_6(): return True\ndef check_step_7(): return True\n"
+[python.lookalike.base]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="na", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+[python.lookalike.files]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="na", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+
+[python.beyond]
+found = ["infra = 6.5", "data = at least 0", "model = at least 0", "monitor = at least 0"]
+[python.beyond.both]
+"proof.py" = "def check_step_1(): return True\ndef check_step_2(): return True\ndef check_step_3(): return True\ndef check_step_4(): return True\ndef check_step_5(): return True\ndef check_step_6(): return True\ndef check_step_7(): return True\n"
+[python.beyond.base]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="auto", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+[python.beyond.files]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="manual", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+
+[python.within]
+found = ["infra = 7", "data = at least 0", "model = at least 0", "monitor = at least 0"]
+[python.within.both]
+"proof.py" = "def check_step_1(): return True\ndef check_step_2(): return True\ndef check_step_3(): return True\ndef check_step_4(): return True\ndef check_step_5(): return True\ndef check_step_6(): return True\ndef check_step_7(): return True\n"
+[python.within.base]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="auto", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''
+[python.within.files]
+"harness/declared.toml" = '''
+ml_check = [
+  {item="infra-1", answer="auto", file="proof.py", line=1, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-2", answer="auto", file="proof.py", line=2, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-3", answer="auto", file="proof.py", line=3, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-4", answer="auto", file="proof.py", line=4, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-5", answer="auto", file="proof.py", line=5, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-6", answer="auto", file="proof.py", line=6, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+  {item="infra-7", answer="auto", file="proof.py", line=7, sha256="1e558a921a11e2961827164fde5a4f92982fd8ab0f00d92b5ff939b6129c6372"},
+]
+'''

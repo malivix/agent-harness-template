@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 mod decision_tests;
 mod decisions;
 mod evidence;
+mod ml;
+#[cfg(test)]
+mod ml_tests;
 mod normal;
 #[cfg(test)]
 mod normal_tests;
@@ -26,6 +29,7 @@ const STATE: MeasureId = MeasureId("hidden-state");
 const SURFACE: MeasureId = MeasureId("unasked-surface");
 const DECISIONS: MeasureId = MeasureId("unasked-decisions");
 const NORMAL: MeasureId = MeasureId("normal-form");
+const ML: MeasureId = MeasureId("ml-test-score");
 const LIMIT: usize = 3;
 
 #[derive(Debug)]
@@ -36,7 +40,7 @@ impl Unit for Questions {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, DESIGN | STATE | SURFACE | DECISIONS | NORMAL)
+        matches!(row, DESIGN | STATE | SURFACE | DECISIONS | NORMAL | ML)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         forward::note(file, notes)?;
@@ -75,6 +79,9 @@ impl Unit for Questions {
             })
         });
         prompts.show(view, out);
+        out.answer_due(&[ML], |rows| {
+            view.remaining(|local| ml::answer(local, rows))
+        });
         Ok(())
     }
 }

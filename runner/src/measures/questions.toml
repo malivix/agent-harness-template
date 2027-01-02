@@ -144,9 +144,9 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["python"]
-facts = ["declared", "base"]
+facts = ["declared", "base", "text"]
 trust = "heuristic: self-assessment"
-computes = "28 yes or no questions with evidence, points for each section, print sections and missing items; O(28)."
+computes = "Show each of four sections with its seven answers. Count one point for an automatic check and half for a documented manual check. Compare complete sections with the same applicable items."
 threshold = "no section worse than before"
 unknown_when = "nothing declared"
 fault = "No test that the model can be rolled back"

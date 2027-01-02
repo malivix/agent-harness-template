@@ -82,6 +82,22 @@ use crate::git;
 /// Its place.
 const FILE: &str = "harness/declared.toml";
 
+/// One evidenced item in the project's machine learning checklist.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MlCheck {
+    /// Section and number in the checklist.
+    pub item: String,
+    /// Automatic, manual, negative or not applicable.
+    pub answer: String,
+    /// Project-relative evidence file.
+    pub file: String,
+    /// First line is one.
+    pub line: u32,
+    /// Digest of the whole evidence file.
+    pub sha256: String,
+}
+
 /// An external library and the job it does in one language.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +194,9 @@ pub struct Declared {
     /// Selected fields and functional dependencies to discuss during review.
     #[serde(rename = "column_rule")]
     pub column_rules: Vec<ColumnRule>,
+    /// The checklist completed for this revision.
+    #[serde(rename = "ml_check")]
+    pub ml_checks: Vec<MlCheck>,
     /// Small tables for which a scan is acceptable at every merge base.
     #[serde(rename = "small_table")]
     pub small_tables: Vec<SmallTable>,

@@ -164,6 +164,36 @@ When a new public name, command, route, setting, table or dependency appears, ch
 
 Read the relevant sentence with the reviewer and cite the change or supporting rule in the answer. A different task invalidates the answer. The report uses declarations, known calls with literal names and supported file formats. It does not infer which features the owner authorized.
 
+### Machine learning checks
+
+For a Python project, use `harness verify measures` to see which production checks have evidence. The report follows the four sections in [The ML Test Score](https://storage.googleapis.com/gweb-research2023-media/pubtools/4156.pdf). It keeps the sections separate and lists unanswered items. There is no overall grade.
+
+Add an entry per item to `harness/declared.toml`. For example, after a documented rollback rehearsal, set the path and line to the supporting record. Replace the sample digest with the first field from `shasum -a 256 checks/rollback.md`.
+
+```toml
+[[ml_check]]
+item = "infra-7"
+answer = "manual"
+file = "checks/rollback.md"
+line = 4
+sha256 = "replace with the SHA-256 digest of the evidence file"
+```
+
+Use `auto` for a recurring automated check (one point), `manual` for a documented check by hand (half a point), `no` for a documented gap (zero), or `na` for an item that does not apply. Cite the reason for an exclusion. The runner checks the file, line and digest. The project is responsible for what the evidence says. The report never copies the evidence or runs a command from it.
+
+| Item | Data | Model | Infrastructure | Monitoring |
+| --- | --- | --- | --- | --- |
+| Prefix | `data-` | `model-` | `infra-` | `monitor-` |
+| 1 | Input schema | Reviewed specifications | Repeatable training | Dependency alerts |
+| 2 | Feature benefit | Proxy accuracy | Specification tests | Data constraints |
+| 3 | Feature expense | Tuning | Pipeline tests | Feature parity |
+| 4 | Feature policies | Aging effects | Deployment checks | Model age |
+| 5 | Data privacy | Simpler alternatives | Example tracing | Numerical stability |
+| 6 | Adding features | Quality by segment | Canary deployment | Speed and resource use |
+| 7 | Feature tests | Inclusion | Rollback | Live prediction quality |
+
+Use the prefix and number together. A missing file, changed digest or blank line leaves the item open. The points shown for an incomplete section are a lower bound. A decrease is reported only when both versions cover the same applicable items with complete evidence.
+
 ### Is this fact already stored elsewhere?
 
 For a PostgreSQL history in `harness/declared.toml`, add a `column_rule` for the table under review. This example compares a new city field on an order with the current city on a customer record.

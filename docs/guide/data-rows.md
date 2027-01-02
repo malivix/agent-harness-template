@@ -210,3 +210,43 @@ of the smaller sample size and the bin count must fit within five
 million. The trusted test records aggregate counts for the observed
 and selected simulated splits. The runner checks the totals and
 reconstructs both scores. It relies on the test for the random draws.
+
+## Do the probabilities match the outcomes?
+
+Use the [calibration recorder](../../tools/record_calibration.py) on
+saved predictions for a binary outcome. Each row has a probability
+as decimal text between zero and one and an observed integer zero or
+one. Use a fixed model label and the same column names across revisions.
+
+```python
+from tools.record_calibration import calibration
+
+def observe(revision):
+    text, count = predictions_for(revision)
+    return calibration(revision, "items", "rank", "p", "y", "csv",
+                       text, count, bins=10, seed=7, draws=200, percentile=95)
+
+result = report(observe(head), *(observe(rev) for rev in bases))
+Path("out/items.calibration.json").write_text(json.dumps(result))
+```
+
+Add `out/items.calibration.json` to the report step. The recorder sorts
+probabilities into groups of roughly equal size. It assigns ties to
+the bin containing their middle rank so that sorting by outcome cannot
+change the result. Some bins can stay empty. Choose at most 128 bins
+and no more bins than predictions. The draw count times the number of
+predictions must fit within five million.
+
+- Expected calibration error (ECE) averages each bin's absolute gap
+  between mean prediction and observed frequency, weighted by bin size.
+  Predicting 90% every time and observing 60% gives an error of 0.30.
+- The Brier score averages the squared error of each prediction.
+- The simulated mean ECE shows how much error to expect by chance.
+  The recorder draws independent binary outcomes using the original
+  probabilities, retaining the bin assignments and sample size.
+
+Only the observed ECE is compared with the selected simulation
+percentile by default. A tie stays within the limit. The comparison
+depends on the binning choice and assumes independent outcomes.
+The [aggregate report](../../fixtures/measures/data_rows/calibration-error/cases.toml)
+uses summed errors in billionths to compare the values before rounding.

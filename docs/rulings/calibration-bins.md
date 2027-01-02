@@ -1,0 +1,1 @@
+- calibration-bins: **Proposed.** Keep identical forecasts together at their middle rank in approximately equal-sized bins. Compare the weighted absolute calibration error with a supplied percentile of simulated independent outcomes at the same probabilities. Show the Brier score and the simulated mean calibration error separately.

@@ -3,6 +3,7 @@ use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Amount, BaseMatch, BaseValue, Finding, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
 
+mod calibration;
 mod freshness;
 mod samples;
 mod skew;
@@ -22,6 +23,7 @@ impl Unit for Data {
     }
     fn builds(&self, row: MeasureId) -> bool {
         SNAPSHOT.contains(&row)
+            || row == calibration::ROW
             || samples::ROWS.contains(&row)
             || row == freshness::ROW
             || row == skew::ROW
@@ -31,11 +33,20 @@ impl Unit for Data {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }
         out.answer_due(&[freshness::ROW], |rows| freshness::answer(view, rows));
+        out.answer_due(&[calibration::ROW], |rows| calibration::answer(view, rows));
         out.answer_due(&[skew::ROW], |rows| skew::answer(view, rows));
         for &row in samples::ROWS {
             out.answer_due(&[row], |rows| samples::answer(view, rows, row));
         }
         Ok(())
+    }
+}
+
+fn series(current: f64, old: Vec<f64>) -> Sides {
+    let exact = |x| Value::exact(Amount::Number(x));
+    Sides {
+        head: exact(current),
+        bases: old.into_iter().map(|x| BaseValue::same(exact(x))).collect(),
     }
 }
 

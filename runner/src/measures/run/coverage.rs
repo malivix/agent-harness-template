@@ -309,6 +309,7 @@ fn compares_reports(row: &Row) -> bool {
             | "broken-data-rules"
             | "data-freshness"
             | "training-serving-skew"
+            | "calibration-error"
             | "distribution-distance"
             | "population-stability-index"
             | "iso-25012-data-quality"

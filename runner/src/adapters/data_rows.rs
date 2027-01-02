@@ -6,6 +6,7 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod calibration;
 mod freshness;
 mod samples;
 mod skew;
@@ -200,6 +201,9 @@ fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
+    if row == "calibration-error" {
+        return calibration::read(&text, item, tree, bases);
+    }
     if matches!(row, "distribution-distance" | "population-stability-index") {
         return samples::read(row, &text, item, tree, bases);
     }

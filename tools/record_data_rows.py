@@ -194,6 +194,13 @@ def freshness(revision, dataset, fields, partition, event, windows, clock, form,
                 event=event, partition=partition, clock_s=now, count=len(entries), entries=entries)
 
 
+def _simulation(seed, draws, percentile):
+    if (type(seed) is not int or not 0 <= seed < 2**32
+            or type(draws) is not int or not 1 <= draws <= 10000
+            or type(percentile) is not int or not 1 <= percentile <= 99):
+        raise ValueError("provide a seed, number of draws and comparison percentile")
+
+
 def _nano(text):
     # Keep subtraction and abs exact within SQLite's signed 64-bit range.
     if not isinstance(text, str) or not re.fullmatch(r"-?[0-9]{1,10}(?:\.[0-9]{1,9})?", text):

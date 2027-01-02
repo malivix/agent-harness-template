@@ -1,8 +1,5 @@
 //! Report two sample distances separately and compare stability with a matched simulation.
-use super::{
-    Amount, Answers, BTreeMap, BaseValue, MeasureId, NAME, Reason, Rests, Sides, Value, View,
-    tool_reports,
-};
+use super::{Answers, BTreeMap, MeasureId, NAME, Reason, Rests, View, tool_reports};
 use crate::measures::{Crossing, trends};
 
 #[cfg(test)]
@@ -71,16 +68,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             &place,
             format!("Reference size {n}, current size {m}. {detail}"),
         );
-        let exact = |x| Value::exact(Amount::Number(x));
-        out.value(
-            row,
-            place,
-            Sides {
-                head: exact(fact.value),
-                bases: old.into_iter().map(|x| BaseValue::same(exact(x))).collect(),
-            },
-            Rests::OnPlace,
-        );
+        out.value(row, place, super::series(fact.value, old), Rests::OnPlace);
     }
     Ok(())
 }

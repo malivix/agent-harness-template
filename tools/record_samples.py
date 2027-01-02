@@ -4,7 +4,7 @@ import hashlib
 import math
 import random
 
-from tools.record_data_rows import _label, _memory, _nano, _records, _schema
+from tools.record_data_rows import _label, _memory, _nano, _records, _schema, _simulation
 
 
 def _index(a, b):
@@ -38,10 +38,7 @@ def _boundary(a, b, seed, draws, percentile):
 
 
 def _bins(edges, a, b, seed, draws, percentile):
-    if (type(seed) is not int or not 0 <= seed < 2**32
-            or type(draws) is not int or not 1 <= draws <= 10000
-            or type(percentile) is not int or not 1 <= percentile <= 99):
-        raise ValueError("provide a seed, number of draws and comparison percentile")
+    _simulation(seed, draws, percentile)
     return dict(scheme=hashlib.sha256(str(edges).encode()).hexdigest(),
                 reference=a, current=b, seed=seed, draws=draws, percentile=percentile,
                 boundary=_boundary(a, b, seed, draws, percentile))

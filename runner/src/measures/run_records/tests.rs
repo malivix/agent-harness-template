@@ -62,12 +62,28 @@ fn only_distinct_full_runs_repeating_one_test_count_as_a_fast_miss() {
 }
 
 #[test]
+fn timing_alone_cannot_prove_that_a_stopped_check_judged_the_change() {
+    let runs = r#"
+        runs = [
+          {tree="a", wall_ms=2, steps=[["unit","fail"]]},
+          {tree="b", wall_ms=2, steps=[["unit","fail"]], step_ms=[["unit",2]]},
+          {tree="c", wall_ms=1, steps=[["unit","clean"]]}
+        ]
+        judgments = [
+          {repo="demo", by="owner", tree="a", check="unit", right=true},
+          {repo="demo", by="owner", tree="b", check="unit", right=true},
+          {repo="demo", by="owner", tree="c", check="unit", right=true}
+        ]"#;
+    assert_eq!(said("false-stops", runs), ["unit = 0"]);
+}
+
+#[test]
 fn false_stops_need_owner_judgment_of_the_same_step_and_files() {
     let result = |by: &str, check: &str, tree: &str, right: bool| {
         let text = format!(
             r#"
         runs = [
-          {{tree="a", wall_ms=2, times=2, steps=[["unit","fail"]]}},
+          {{tree="a", wall_ms=2, times=2, steps=[["unit","fail"]], completed_stops=["unit"]}},
           {{tree="b", wall_ms=1, steps=[["unit","clean"]]}}
         ]
         judgments = [

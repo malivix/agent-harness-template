@@ -138,6 +138,7 @@ report_only = true
         assert_eq!(failed, Some(1), "{diagnostic}");
         let run = last(&root);
         let file = ".harness/ledger/check-judgments.jsonl";
+        assert_eq!(run["completed_stops"], serde_json::json!(["lint"]));
         let right = |repo: &Value| {
             serde_json::json!({
                 "repo":repo, "tree":run["tree"], "check":"lint", "by":"owner", "right":true

@@ -25,3 +25,5 @@ Use `right` only for an explicit decision about the files as checked. True means
 Run `harness verify measures`. Each check counts a tree once. A stop still counts if the check passed on another attempt. The denominator includes changes the owner judged right that the check actually examined. The report shows a 95% Wilson interval. Without a denominator the rate stays unknown. Conflicting or missing owner decisions leave a stop unresolved. See `test_runs` in the profile JSON for the counts, including repairs and unresolved stops.
 
 The snapshot must fit in 1 MiB. A malformed line leaves the comparison unknown. Keep it private and out of version control.
+
+The runner counts a stop only when the step finished and examined its inputs. A failure from an older runner without completion evidence cannot establish a stop. A timeout or a missing tool does not count.

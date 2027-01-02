@@ -1,6 +1,6 @@
 [any.fault]
 runs = [
-  {tree="a", wall_ms=2, steps=[["unit","fail"]]},
+  {tree="a", wall_ms=2, steps=[["unit","fail"]], completed_stops=["unit"]},
   {tree="b", wall_ms=1, steps=[["unit","clean"]]}
 ]
 judgments = [
@@ -11,7 +11,7 @@ found = ["unit = 0.5"]
 
 [any.lookalike]
 runs = [
-  {tree="a", wall_ms=2, steps=[["unit","fail"]]},
+  {tree="a", wall_ms=2, steps=[["unit","fail"]], completed_stops=["unit"]},
   {tree="b", wall_ms=1, steps=[["unit","clean"]]}
 ]
 judgments = [

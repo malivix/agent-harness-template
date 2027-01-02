@@ -92,6 +92,10 @@ pub struct Entry {
     /// Named tests that failed during a completed full run, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failures: Option<TestFailures>,
+    /// Failed checks that finished and examined their inputs. A failure
+    /// alone can also mean the step never ran or did not finish.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub completed_stops: Vec<String>,
     /// Whether a build folder came into being during the run. `None` when the runner knows none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cold: Option<bool>,
@@ -125,6 +129,7 @@ impl Entry {
             tree: None,
             step_ms: Vec::new(),
             failures: None,
+            completed_stops: Vec::new(),
             cold: None,
             tool: None,
             values: Vec::new(),

@@ -168,6 +168,7 @@ pub(super) fn record(
     };
     let mut steps = Vec::new();
     let mut tests = Vec::new();
+    let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     for row in rows {
         let end = match row.kind {
             RowKind::Pass => pass_outcome(&facts.paths.gate, &row.id),
@@ -185,7 +186,7 @@ pub(super) fn record(
         };
         steps.push((row.id.clone(), end.to_owned()));
         let entry = if row.kind.fails() {
-            Some(failure(facts, row, &mut tests))
+            Some(failure(facts, row, &mut tests, &mut run.completed_stops))
         } else if end == "clean" {
             flaky(earlier.get(&row.id), head.as_deref(), row, facts.now)
         } else {
@@ -196,7 +197,6 @@ pub(super) fn record(
             let _ignored = append(&ledger_root, &stamp(entry), facts.started).is_ok();
         }
     }
-    let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     run.steps = steps;
     run.wall_ms = facts
         .wall
@@ -393,9 +393,6 @@ fn completed_failures(
 
 /// Keep one digest per test, without copying arguments or diagnostic text.
 fn named_tests(record: &StepRecord, tests: &mut Vec<(String, String)>) {
-    if record.state != StepState::Fail || record.examined == 0 || !record.unread.is_empty() {
-        return;
-    }
     let names = record.findings.iter().map(|one| one.test_id.as_ref());
     let Some(names) = names.collect::<Option<BTreeSet<_>>>() else {
         return;
@@ -408,7 +405,12 @@ fn named_tests(record: &StepRecord, tests: &mut Vec<(String, String)>) {
 }
 
 /// The record of a failing or unknown row.
-fn failure(facts: &RunFacts<'_>, row: &Row, tests: &mut Vec<(String, String)>) -> Entry {
+fn failure(
+    facts: &RunFacts<'_>,
+    row: &Row,
+    tests: &mut Vec<(String, String)>,
+    completed: &mut Vec<String>,
+) -> Entry {
     let step = facts
         .run
         .planned
@@ -428,15 +430,20 @@ fn failure(facts: &RunFacts<'_>, row: &Row, tests: &mut Vec<(String, String)>) -
     });
     let mut entry = Entry::new("verify", &row.id, class, facts.now);
     let record = read_record(&facts.paths.gate, &row.id);
-    if facts.tier == Tier::Full.name()
-        && facts.wall.is_some()
+    if facts.wall.is_some()
         && row.kind == RowKind::Fail
         && !row.did_not_finish
-        && step.is_some_and(super::lost_tests::runs_tests)
         && let Some(result) = &record
         && result.step == row.id
+        && result.state == StepState::Fail
+        && result.examined > 0
+        && result.expected.is_none_or(|n| result.examined >= n)
+        && result.unread.is_empty()
     {
-        named_tests(result, tests);
+        completed.push(row.id.clone());
+        if facts.tier == Tier::Full.name() && step.is_some_and(super::lost_tests::runs_tests) {
+            named_tests(result, tests);
+        }
     }
     let mut rules: BTreeSet<String> = record
         .iter()

@@ -61,15 +61,19 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
     let mut stopped = HashSet::new();
     let mut checks = BTreeMap::<&str, Counts>::new();
     for run in &past.runs {
-        view.work().draw(1 + run.steps.len() as u64)?;
+        view.work()
+            .draw(1 + run.steps.len() as u64 + run.completed_stops.len() as u64)?;
         let Some(tree) = run.tree.as_ref().filter(|id| !id.trim().is_empty()) else {
             continue;
         };
         if run.kind != "run" || run.class != Class::Run || run.wall_ms.is_none() {
             continue;
         }
+        let completed: HashSet<_> = run.completed_stops.iter().collect();
         for (step, end) in &run.steps {
-            if step.trim().is_empty() || !matches!(end.as_str(), "clean" | "findings" | "fail") {
+            let judged = matches!(end.as_str(), "clean" | "findings")
+                || (end == "fail" && completed.contains(step));
+            if step.trim().is_empty() || !judged {
                 continue;
             }
             let key = (step, tree);

@@ -12,6 +12,9 @@ pub struct CaseRun {
     pub tier: Option<String>,
     /// The failing tests known to a full run.
     pub failures: Option<crate::ledger::TestFailures>,
+    /// Failed steps that finished their checks.
+    #[serde(default)]
+    pub completed_stops: Vec<String>,
     /// How many.
     #[serde(default = "one")]
     pub times: usize,
@@ -49,6 +52,7 @@ impl CaseRun {
         };
         entry.values.clone_from(&self.values);
         entry.failures.clone_from(&self.failures);
+        entry.completed_stops.clone_from(&self.completed_stops);
         entry.wall_ms = self.wall_ms;
         entry.steps.clone_from(&self.steps);
         entry.step_ms.clone_from(&self.step_ms);

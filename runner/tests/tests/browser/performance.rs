@@ -70,7 +70,7 @@ fn repeated_shifts_exactly_on_the_good_boundary_are_not_over_it() {
 fn mixed_shifts_tie_at_one_tenth_but_a_real_increase_is_visible() {
     let file = "run.vitals.json";
     let (root, mut d) = reports(file, visits(1000), visits(1000));
-    for (end, expected) in [(0.007, 0.1), (0.007001, 0.100001)] {
+    for (end, expected) in [(0.007, 0.1), (0.007_001, 0.100_001)] {
         for v in d["head"]["states"][0]["observation"]["views"]
             .as_array_mut()
             .unwrap()
@@ -125,7 +125,7 @@ fn check_history(count: usize) {
                 .collect(),
         );
     }
-    let run = |d: &Value| super::results(&root, file, d, &["scheduled", "--rerun"]);
+    let run = |reports: &Value| super::results(&root, file, reports, &["scheduled", "--rerun"]);
     let first = run(&d);
     assert_eq!(
         first[LIGHTHOUSE]["found"].as_array().map(Vec::len),

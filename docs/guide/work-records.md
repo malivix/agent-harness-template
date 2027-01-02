@@ -67,3 +67,27 @@ Use a disposable project with checks you trust and can repeat. The extended repo
 ```
 
 The example shortens the IDs. Use complete identities in real samples. Run `harness verify measures`. Look for **Cache hits and false reuse**. The report counts reused steps separately from pairs of comparable reruns. If both reruns failed, the sample counts as a disagreement. A disagreement can have other causes, including unstable tests. The report shows a 95% Wilson upper limit. With no comparable pair the rate stays unknown.
+
+## How much work went into each merge?
+
+A recorder can supply one current JSON object per repository in `.harness/ledger/work.jsonl`. Keep the snapshot private and within 1 MiB. Run `harness verify measures` to read it. The runner trusts the recorder's account of earlier events. It does not collect conversations.
+
+```json
+{"repo":"demo","period":{"start":100,"end":200,"complete":true,"slices":[["s1",110,4,300]],"merged":[["m1",150],["m2",190]]}}
+```
+
+Use seconds since the Unix epoch. Include the start and exclude the end. Give each work entry a unique opaque key, its second, messages typed by the owner and output tokens. Give each confirmed merge its own key and second, including squash merges. The example gives two messages and 150 output tokens per merge. These averages describe the period. They cannot tell you how much time a particular change took.
+
+Mark the period complete only if the recorder saw both work and merges throughout. Identical repeats count once. Missing work, no merges, conflicting entries and incomplete Git history leave the comparison open.
+
+## What happened while editing?
+
+Add a `session` to the same object. It can also stand alone without a period. Use the clean final Git tree, a single merge base and a complete record. Assign positions in event order, even when several events share a second. Use opaque IDs for test cases and stable step names. The example shortens tree IDs and digests for display.
+
+```json
+{"repo":"demo","session":{"complete":true,"tree":"bb","task":"dd","origins":[[1,"ee","output"]],"tests":[{"file":"test_fee.py","line":2,"step":"unit","id":"c1","runs":[[3,"aa","assertion"],[4,"bb","pass"]],"expected":{"at":2,"line":3,"column":21,"length":4,"digest":"ee"}}],"files":[{"file":"fee.py","step":"unit","id":"c2","runs":[[5,"ff","ctx","assertion"],[6,"ab","ctx","pass"],[7,"ff","ctx","assertion"]]}]}}
+```
+
+- **Did a new test ever fail?** Give its declaration line and each attempt's position, Git tree and outcome. Use `assertion`, `build`, `skipped` or `pass`. A final pass on the checked files lets the report distinguish a failed assertion, a build failure alone and no recorded failure. For the last two, try the test against the old code.
+- **Where did the expected value come from?** Supply the SHA-256 digest of the task text and the position, value digest and source of each sighting. Use `task`, `prior-test` or `output`. For one clear expectation give its introduction position, assertion line, byte column, byte length and digest. Lines and columns start at one. Use the unquoted source bytes and lowercase SHA-256 hex. A value first seen in program output calls for an independent reason. The task text can supply that reason.
+- **Did an edit undo a fix?** For a changed file record each position, whole-file SHA-256 digest, identity of all other inputs and the environment, and result for one test. Use `pass` or `assertion`. The report asks about a return to earlier contents when a passing test now fails under the same conditions. A deliberate undo is possible. The runner never restores a file.

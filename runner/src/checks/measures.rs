@@ -324,7 +324,8 @@ pub(crate) fn judge_after<'a>(
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
     let asks_past = |row: &&Row| {
         (row.unit.0 == RUN_RECORDS
-            || (row.unit.0 == "people_records" && row.facts.has(FactGroup::Runs)))
+            || (row.unit.0 == "people_records"
+                && row.facts.has_any(&[FactGroup::Runs, FactGroup::Sessions])))
             && is_due(row, when)
     };
     let past = if rows.iter().any(asks_past) {

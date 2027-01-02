@@ -3,6 +3,8 @@
 //! One pass over the tokens of a file with test code gives the tests, their checks and their skips.
 //! All rows use it. It knows checks by their words and not by their types.
 
+mod added;
+pub(super) use added::{Added, added};
 mod facts;
 mod heirs;
 mod knows;

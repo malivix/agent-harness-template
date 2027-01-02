@@ -2,6 +2,9 @@
 
 mod cache;
 mod claims;
+mod efforts;
+mod episodes;
+mod loops;
 mod misses;
 mod stops;
 
@@ -21,7 +24,17 @@ impl Unit for PeopleRecords {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, misses::ROW | stops::ROW | claims::ROW | cache::ROW)
+        matches!(
+            row,
+            misses::ROW
+                | stops::ROW
+                | claims::ROW
+                | cache::ROW
+                | efforts::ROW
+                | episodes::RED
+                | episodes::ORIGIN
+                | loops::ROW
+        )
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -29,8 +42,42 @@ impl Unit for PeopleRecords {
         out.answer_due(&[stops::ROW], |rows| stops::answer(view, rows));
         out.answer_due(&[claims::ROW], |rows| claims::answer(view, rows));
         out.answer_due(&[cache::ROW], |rows| cache::answer(view, rows));
+        out.answer_due(&[efforts::ROW], |rows| efforts::answer(view, rows));
+        out.answer_due(&[episodes::RED, episodes::ORIGIN], |rows| {
+            episodes::answer(view, rows)
+        });
+        out.answer_due(&[loops::ROW], |rows| loops::answer(view, rows));
         Ok(())
     }
+}
+
+fn report<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Report, Reason> {
+    view.runs()?
+        .past
+        .as_ref()
+        .map_err(|why| *why)?
+        .work_report
+        .as_ref()
+        .map_err(|why| *why)
+}
+
+fn session<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Session, Reason> {
+    let session = report(view)?
+        .session
+        .as_ref()
+        .filter(|s| s.complete)
+        .ok_or(Reason::NotRecorded)?;
+    let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
+    if session.tree.is_empty()
+        || !past
+            .states
+            .iter()
+            .any(|(key, id)| key == "HEAD" && id == &session.tree)
+        || past.states.iter().any(|(key, _)| key == "open files")
+    {
+        return Err(Reason::OtherTree);
+    }
+    Ok(session)
 }
 
 fn history<'a>(
@@ -44,4 +91,20 @@ fn history<'a>(
         return Err(Reason::PartUnread);
     }
     Ok(past)
+}
+
+fn digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// These observations belong to the current session on a change with a single merge base.
+fn current(place: crate::engine::answer::Place, text: &str) -> crate::engine::answer::Finding {
+    let mut finding = crate::engine::answer::Finding::new(place, text);
+    finding
+        .at_base
+        .push(crate::engine::answer::BaseMatch::NotThere);
+    finding
 }

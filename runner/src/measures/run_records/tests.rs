@@ -259,6 +259,126 @@ fresh = [
 }
 
 #[test]
+fn effort_uses_the_same_window_for_work_and_merges() {
+    let report = r#"work = { repo="demo", period={ start=10,end=20,complete=true, slices=[["a",10,2,10],["b",19,4,30],["a",10,2,10],["c",20,42,320]], merged=[["m1",12],["m1",12],["m2",18],["m3",9]] } }"#;
+    let read = |input: &str| said("owner-effort", input);
+    assert_eq!(
+        read(report),
+        ["messages per merge = 3", "output tokens per merge = 20"]
+    );
+    assert_eq!(
+        read(&report.replace("true", "false")),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        read(&report.replace("12", "22").replace("18", "23")),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        read(&report.replacen("2,10", "3,10", 1)),
+        why(Reason::NotRecorded)
+    );
+}
+
+#[test]
+fn earlier_failures_and_expected_values_belong_to_one_new_test() {
+    let program = "def test_total():\n    assert total() == 4213\n";
+    let digest = crate::sha256::hex(b"4213");
+    let task = "return the total";
+    let task_id = crate::sha256::hex(task.as_bytes());
+    let data = format!(
+        r#"files={{ "tests/test_a.py"={program:?} }}
+base={{}}
+states=[["HEAD","aa"]]
+task="{task}"
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+complete=true
+tree="aa"
+task="{task_id}"
+origins=[[3,"{digest}","output"]]
+[[any.fault.work.session.tests]]
+file="tests/test_a.py"
+line=1
+step="unit"
+id="total"
+runs=[[9,"aa","pass"],[1,"bb","pass"]]
+expected={{at=6,line=2,column=23,length=4,digest="{digest}"}}
+"#
+    );
+    let red = |text: &str| said("seen-red", text);
+    let copied = |text: &str| said("copied-oracle", text);
+    assert_eq!(red(&data), ["new test = 1"]);
+    assert_eq!(
+        red(&data.replace("\"bb\",\"pass\"", "\"bb\",\"assertion\"")),
+        ["clear"]
+    );
+    assert_eq!(
+        red(&data.replace("\"bb\",\"pass\"", "\"bb\",\"build\"")),
+        ["build only = 1"]
+    );
+    assert_eq!(copied(&data), ["expected value = 1"]);
+    assert_eq!(copied(&data.replace("output", "prior-test")), ["clear"]);
+    assert_eq!(
+        copied(&data.replace("at=6", "at=2")),
+        why(Reason::NotRecorded)
+    );
+    let moved = data.replace(
+        "base={}",
+        &format!("base={{ \"tests/old.py\"={program:?} }}"),
+    );
+    assert_eq!(red(&moved), why(Reason::NotRecorded));
+    assert_eq!(copied(&moved), why(Reason::NotRecorded));
+    assert_eq!(red(&data.replace("[1,", "[9,")), why(Reason::NotRecorded));
+    assert_eq!(
+        copied(&data.replace("column=23", "column=24")),
+        why(Reason::NotRecorded)
+    );
+    for other in [
+        data.replace("tree=\"aa\"", "tree=\"cc\""),
+        data.replace("complete=true", "complete=false"),
+    ] {
+        assert_ne!(red(&other), ["new test = 1"]);
+        assert_ne!(copied(&other), ["expected value = 1"]);
+    }
+}
+
+#[test]
+fn an_edit_loop_needs_the_same_case_and_context_on_the_checked_file() {
+    let digest = crate::sha256::hex(b"total = 1");
+    let other = crate::sha256::hex(b"total = 2");
+    let data = format!(
+        r#"files={{ "a.py"="total = 1" }}
+base={{"a.py"="total = 0"}}
+states=[["HEAD","aa"]]
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+complete=true
+tree="aa"
+[[any.fault.work.session.files]]
+file="a.py"
+step="unit"
+id="total"
+runs=[[3,"{digest}","env","assertion"],[1,"{digest}","env","assertion"],[2,"{other}","env","pass"]]
+"#
+    );
+    let check = |text: &str| said("right-code-lost", text);
+    assert_eq!(check(&data), ["repeated state = 1"]);
+    assert_eq!(check(&data.replace("assertion", "pass")), ["clear"]);
+    assert_eq!(check(&data.replace(&other, &digest)), ["clear"]);
+    assert_eq!(
+        check(&data.replacen("env", "different", 1)),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        check(&data.replace("total = 1", "total = 3")),
+        why(Reason::NotRecorded)
+    );
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

@@ -112,6 +112,7 @@ pub(super) fn read(
     Ok(PastRuns {
         runs,
         judgments,
+        work_report: work_report(&ledger_root, &repo, root, &enabled),
         probes,
         claim_bases,
         receipts,
@@ -123,6 +124,44 @@ pub(super) fn read(
         evidence: cell.evidence(),
         mutants: mutants.and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE))),
     })
+}
+
+fn work_report(
+    root: &Path,
+    repo: &str,
+    checkout: &Path,
+    enabled: &impl Fn(&'static str) -> bool,
+) -> Result<ledger::work::Report, Reason> {
+    let events = ["copied-oracle", "seen-red", "right-code-lost"]
+        .into_iter()
+        .any(enabled);
+    let effort = enabled("owner-effort");
+    if !events && !effort {
+        return Err(Reason::UndeclaredFact);
+    }
+    let mut reports =
+        ledger::snapshot(root, "work.jsonl", BYTES, |item: &ledger::work::Report| {
+            item.repo == repo
+        })?;
+    let mut report = reports.pop().ok_or(Reason::NotRecorded)?;
+    if !reports.is_empty() {
+        return Err(Reason::PartUnread);
+    }
+    if !events
+        || (report.session.is_some()
+            && !git::head_and_clean(checkout).is_ok_and(|(_, clean)| clean))
+    {
+        report.session = None;
+    }
+    if !effort
+        || (report.period.is_some()
+            && (git::partial::is_partial(checkout).unwrap_or(true)
+                || git::folders(checkout)
+                    .is_none_or(|(_, shared)| shared.join("shallow").try_exists().unwrap_or(true))))
+    {
+        report.period = None;
+    }
+    Ok(report)
 }
 
 fn cache_probes(root: &Path, repo: &str) -> Result<Vec<ledger::CacheProbe>, Reason> {

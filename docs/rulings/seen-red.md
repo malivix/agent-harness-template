@@ -1,0 +1,1 @@
+- seen-red: **Proposed.** Ask about new tests that passed on the checked tree without a recorded assertion failure. Keep build failures distinct. A complete local history must identify the same test across attempts.

@@ -23,6 +23,7 @@ pub use test_failures::TestFailures;
 mod test_receipt;
 pub use test_receipt::TestReceipt;
 pub mod verdicts;
+pub mod work;
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;

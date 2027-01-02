@@ -92,6 +92,11 @@ mod size;
 mod step_way;
 mod test_reports;
 mod tests;
+
+/// Supply the same test notes in an isolated example as in a full reading.
+pub(crate) fn test_reader() -> &'static dyn Unit {
+    &tests::UNIT
+}
 mod tool_reports;
 mod types;
 #[cfg(test)]

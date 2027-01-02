@@ -17,6 +17,8 @@ pub struct PastRuns {
     pub judgments: Result<Vec<crate::ledger::verdicts::CheckJudgment>, Reason>,
     /// Merge-base trees for the clean revision whose commit makes the claims.
     pub claim_bases: Result<Vec<String>, Reason>,
+    /// Optional aggregate period and minimized task observations.
+    pub work_report: Result<crate::ledger::work::Report, Reason>,
     /// Recorded local reuse samples, separate from ordinary runs.
     pub probes: Result<Vec<crate::ledger::CacheProbe>, Reason>,
     /// Explicit results of individual named tests.

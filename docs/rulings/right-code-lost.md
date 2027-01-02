@@ -1,0 +1,1 @@
+- right-code-lost: **Proposed.** Ask about repeated contents of a changed file only with an intervening edit, a previous pass and a current assertion failure for the same test under comparable conditions. Leave recovery to the author.

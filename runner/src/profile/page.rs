@@ -49,7 +49,7 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     if rows.iter().any(|(row, _)| row.id == architecture::ROW) && all.len() + 9 < MOST {
         all.extend(structure(rows));
     }
-    if all.len() + 20 < MOST {
+    if all.len() + 27 < MOST && rows.iter().any(|(row, _)| row.unit.0 == "people_records") {
         all.extend(work_records(rows));
     }
     if all.len() + 20 < MOST {
@@ -97,6 +97,22 @@ fn work_records(rows: &Rows<'_>) -> Vec<String> {
         if let Some(summary) = claim_summary(row, judged) {
             lines.extend(heading("Commit claims"));
             lines.push(summary);
+        }
+        if row.id.0 == "owner-effort"
+            && let Outcome::Found {
+                rows: observations, ..
+            } = &judged.outcome
+        {
+            lines.extend(heading("Work per merged change"));
+            for (finding, _) in observations.iter().take(2) {
+                let item = finding.place.name.as_deref().unwrap_or_default();
+                lines.push(format!(
+                    "- {} {}. {}",
+                    finding.sides.head,
+                    escaped(item),
+                    cell(&finding.text)
+                ));
+            }
         }
         if row.id.0 == "cache-false-reuse"
             && let Some(counts) = judged.test_runs.get("cache")

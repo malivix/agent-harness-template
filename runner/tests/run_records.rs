@@ -136,6 +136,17 @@ report_only = true
     }
 
     fn scheduled_row(root: &Path, id: &str) -> Value {
+        let profile = scheduled_profile(root);
+        profile["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["row"] == id)
+            .unwrap()
+            .clone()
+    }
+
+    fn scheduled_profile(root: &Path) -> Value {
         let (code, text) = verify(root, &["scheduled", "--rerun"]);
         assert_eq!(code, Some(0), "{text}");
         let log = std::fs::read_dir(root.join(".artifacts/verify"))
@@ -144,14 +155,72 @@ report_only = true
             .filter(|file| file.is_file())
             .max()
             .unwrap();
-        let profile: Value = serde_json::from_slice(&std::fs::read(log).unwrap()).unwrap();
-        profile["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|row| row["row"] == id)
-            .unwrap()
-            .clone()
+        serde_json::from_slice(&std::fs::read(log).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn only_supplied_work_on_the_current_files_informs_the_report() {
+        use harness_runner::sha256::hex;
+        let root = project("true");
+        let body = "def test_total():\n    assert total() == 4213\n";
+        let task = "return the total";
+        write(&root, ".harness/task.md", task);
+        write(&root, "tests/test_work.py", body);
+        git(&root, &["add", "tests/test_work.py"]);
+        git(&root, &["commit", "-qm", "test: total"]);
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let digest = hex(b"4213");
+        let state = hex(b"def one():\n    return 2\n");
+        let prior = hex(b"def one():\n    return 3\n");
+        let record = serde_json::json!({
+          "repo":root.file_name().unwrap().to_str().unwrap(),
+          "period":{"start":10,"end":20,"complete":true,"slices":[["s",11,2,20]],"merged":[["m",14]]},
+          "session":{"complete":true,"tree":tree,"task":hex(task.as_bytes()),"origins":[[2,digest,"output"]],
+            "tests":[{"file":"tests/test_work.py","line":1,"id":"private_case_key","step":"unit",
+              "runs":[[4,tree,"pass"]],"expected":{"at":3,"line":2,"column":23,"length":4,"digest":digest}}],
+            "files":[{"file":"src/a.py","step":"unit","id":"private_case_key",
+              "runs":[[1,state,"env","assertion"],[2,prior,"env","pass"],[3,state,"env","assertion"]]}]}
+        });
+        let file = ".harness/ledger/work.jsonl";
+        let keys = [
+            "owner-effort",
+            "seen-red",
+            "copied-oracle",
+            "right-code-lost",
+        ];
+        let rows = |expected: &[&str]| {
+            let report = scheduled_profile(&root);
+            for (name, result) in keys.iter().zip(expected) {
+                let row = report["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["row"] == *name)
+                    .unwrap();
+                assert_eq!(row["outcome"], *result, "{row}");
+                for raw in ["private_case_key", task, "4213", digest.as_str()] {
+                    assert!(!row.to_string().contains(raw), "{row}");
+                }
+            }
+        };
+        write(&root, file, &record.to_string());
+        rows(&["found"; 4]);
+        let page = page_of(&root);
+        assert!(page.contains("2 messages per merge"), "{page}");
+        assert!(page.contains("20 output tokens per merge"), "{page}");
+        write(&root, file, &record.to_string().replace(&tree, "other"));
+        rows(&["found", "unknown", "unknown", "unknown"]);
+        let mut other = record.clone();
+        other["repo"] = Value::from("other");
+        write(&root, file, &other.to_string());
+        rows(&["unknown"; 4]);
+        write(&root, file, &format!("{record}\n{record}"));
+        rows(&["unknown"; 4]);
+        write(&root, file, &record.to_string());
+        write(&root, ".harness/task.md", "another task");
+        rows(&["found", "found", "unknown", "found"]);
+        write(&root, "src/a.py", "# edited\n");
+        rows(&["found", "unknown", "unknown", "unknown"]);
     }
 
     #[test]

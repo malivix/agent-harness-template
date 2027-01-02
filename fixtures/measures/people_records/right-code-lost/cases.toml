@@ -1,0 +1,123 @@
+[python.fault]
+found = ["src/a.py repeated state = 1"]
+base = { "src/a.py"="total = 0\n" }
+files = { "src/a.py"="total = 1\n" }
+states=[["HEAD","aa"]]
+[python.fault.work]
+repo="demo"
+[python.fault.work.session]
+complete=true
+tree="aa"
+[[python.fault.work.session.files]]
+file="src/a.py"
+step="unit"
+id="total"
+runs=[[1,"3ae57946a3aded5025d5ac2f41aac6b2543ba9d4b7d18251bdedf86ae7eb40f1","env","assertion"],[2,"20d4e86ed5ba7ef08de261bec43f1ebdfccf50d5ac18cfe49a8d06d095de5515","env","pass"],[3,"3ae57946a3aded5025d5ac2f41aac6b2543ba9d4b7d18251bdedf86ae7eb40f1","env","assertion"]]
+
+[python.lookalike]
+base = { "src/a.py"="total = 0\n" }
+files = { "src/a.py"="total = 1\n" }
+states=[["HEAD","aa"]]
+[python.lookalike.work]
+repo="demo"
+[python.lookalike.work.session]
+complete=true
+tree="aa"
+[[python.lookalike.work.session.files]]
+file="src/a.py"
+step="unit"
+id="total"
+runs=[[1,"3ae57946a3aded5025d5ac2f41aac6b2543ba9d4b7d18251bdedf86ae7eb40f1","env","assertion"],[2,"20d4e86ed5ba7ef08de261bec43f1ebdfccf50d5ac18cfe49a8d06d095de5515","env","pass"],[3,"3ae57946a3aded5025d5ac2f41aac6b2543ba9d4b7d18251bdedf86ae7eb40f1","env","pass"]]
+
+[rust.fault]
+found = ["src/a.rs repeated state = 1"]
+base = { "src/a.rs"="pub const TOTAL: u32 = 0;\n" }
+files = { "src/a.rs"="pub const TOTAL: u32 = 1;\n" }
+states=[["HEAD","aa"]]
+[rust.fault.work]
+repo="demo"
+[rust.fault.work.session]
+complete=true
+tree="aa"
+[[rust.fault.work.session.files]]
+file="src/a.rs"
+step="unit"
+id="total"
+runs=[[1,"e066dd4b05cf1df8f97381a4af7cf972b9bd9173bba99c2406fa00bc7ab52802","env","assertion"],[2,"478d4eeb2c0942d5a77cf0e1f918c407158da24c8ecdee313156aa40fe4e5811","env","pass"],[3,"e066dd4b05cf1df8f97381a4af7cf972b9bd9173bba99c2406fa00bc7ab52802","env","assertion"]]
+
+[rust.lookalike]
+base = { "src/a.rs"="pub const TOTAL: u32 = 0;\n" }
+files = { "src/a.rs"="pub const TOTAL: u32 = 1;\n" }
+states=[["HEAD","aa"]]
+[rust.lookalike.work]
+repo="demo"
+[rust.lookalike.work.session]
+complete=true
+tree="aa"
+[[rust.lookalike.work.session.files]]
+file="src/a.rs"
+step="unit"
+id="total"
+runs=[[1,"e066dd4b05cf1df8f97381a4af7cf972b9bd9173bba99c2406fa00bc7ab52802","env","assertion"],[2,"478d4eeb2c0942d5a77cf0e1f918c407158da24c8ecdee313156aa40fe4e5811","env","pass"],[3,"e066dd4b05cf1df8f97381a4af7cf972b9bd9173bba99c2406fa00bc7ab52802","env","pass"]]
+
+[go.fault]
+found = ["a.go repeated state = 1"]
+base = { "a.go"="package demo\nconst Total = 0\n" }
+files = { "a.go"="package demo\nconst Total = 1\n" }
+states=[["HEAD","aa"]]
+[go.fault.work]
+repo="demo"
+[go.fault.work.session]
+complete=true
+tree="aa"
+[[go.fault.work.session.files]]
+file="a.go"
+step="unit"
+id="total"
+runs=[[1,"8416773d9298c03fcaa2020cf967ce368889575afdd0abd0ed7d7ee4edc154fb","env","assertion"],[2,"5963bc45c250dd1fe8b4e009b54ef4df8577e780905bdcabffa6199b616d3c40","env","pass"],[3,"8416773d9298c03fcaa2020cf967ce368889575afdd0abd0ed7d7ee4edc154fb","env","assertion"]]
+
+[go.lookalike]
+base = { "a.go"="package demo\nconst Total = 0\n" }
+files = { "a.go"="package demo\nconst Total = 1\n" }
+states=[["HEAD","aa"]]
+[go.lookalike.work]
+repo="demo"
+[go.lookalike.work.session]
+complete=true
+tree="aa"
+[[go.lookalike.work.session.files]]
+file="a.go"
+step="unit"
+id="total"
+runs=[[1,"8416773d9298c03fcaa2020cf967ce368889575afdd0abd0ed7d7ee4edc154fb","env","assertion"],[2,"5963bc45c250dd1fe8b4e009b54ef4df8577e780905bdcabffa6199b616d3c40","env","pass"],[3,"8416773d9298c03fcaa2020cf967ce368889575afdd0abd0ed7d7ee4edc154fb","env","pass"]]
+
+[typescript.fault]
+found = ["src/a.ts repeated state = 1"]
+base = { "src/a.ts"="export const total = 0;\n" }
+files = { "src/a.ts"="export const total = 1;\n" }
+states=[["HEAD","aa"]]
+[typescript.fault.work]
+repo="demo"
+[typescript.fault.work.session]
+complete=true
+tree="aa"
+[[typescript.fault.work.session.files]]
+file="src/a.ts"
+step="unit"
+id="total"
+runs=[[1,"0739219ff1302eacd47db855b5c2e4a0db33ec756c3945074284df2d0b89361f","env","assertion"],[2,"5c4e5381562992105cbd178ac698c782560a95e1c352a66d7f9e15d355d9dfaa","env","pass"],[3,"0739219ff1302eacd47db855b5c2e4a0db33ec756c3945074284df2d0b89361f","env","assertion"]]
+
+[typescript.lookalike]
+base = { "src/a.ts"="export const total = 0;\n" }
+files = { "src/a.ts"="export const total = 1;\n" }
+states=[["HEAD","aa"]]
+[typescript.lookalike.work]
+repo="demo"
+[typescript.lookalike.work.session]
+complete=true
+tree="aa"
+[[typescript.lookalike.work.session.files]]
+file="src/a.ts"
+step="unit"
+id="total"
+runs=[[1,"0739219ff1302eacd47db855b5c2e4a0db33ec756c3945074284df2d0b89361f","env","assertion"],[2,"5c4e5381562992105cbd178ac698c782560a95e1c352a66d7f9e15d355d9dfaa","env","pass"],[3,"0739219ff1302eacd47db855b5c2e4a0db33ec756c3945074284df2d0b89361f","env","pass"]]

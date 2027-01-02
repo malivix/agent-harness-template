@@ -121,7 +121,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("runtime_checkers": "runtime-monitor", "event-loop-slow-steps", "schedules-explored", "sync-pair-coverage", "lock-contention", "lock-order-cycles", "data-races"),
     cases!("formal": "model-states-explored", "dead-model-actions", "solver-timeout-share", "proof-stability", "symbolic-paths-closed", "bounded-proof", "vacuous-passes", "contract-weakened", "spec-mutant-coverage"),
     cases!("proof_files": "honest-proof", "proof-code-ratio"),
-    cases!("people_records": "missed-by-fast-check", "false-stops", "claims-with-proof", "cache-false-reuse"),
+    cases!("people_records": "missed-by-fast-check", "false-stops", "claims-with-proof", "cache-false-reuse", "owner-effort", "copied-oracle", "seen-red", "right-code-lost"),
     cases!("run_records":
         "build-time",
         "check-graph-span",

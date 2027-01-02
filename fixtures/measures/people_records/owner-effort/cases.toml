@@ -1,0 +1,17 @@
+[any.fault]
+found = ["messages per merge = 8", "output tokens per merge = 20"]
+work = {repo="demo", period={start=10, end=20, complete=true, slices=[["s",11,8,20]], merged=[["first",12]] } }
+
+[any.lookalike]
+is_unknown = true
+work = {repo="demo", period={start=10, end=20, complete=true, slices=[["s",11,0,20]], merged=[] } }
+
+[any.beyond]
+found = ["messages per merge = 11", "output tokens per merge = 20"]
+runs = [{times=10, values=[["owner-effort","messages per merge",{bound="exact", number=4}]]},{times=10,values=[["owner-effort","messages per merge",{bound="exact", number=6}]]}]
+work = {repo="demo", period={start=10, end=20, complete=true, slices=[["s",11,11,20]], merged=[["first",12]] } }
+
+[any.within]
+found = ["messages per merge = 10", "output tokens per merge = 20"]
+runs = [{times=10, values=[["owner-effort","messages per merge",{bound="exact", number=4}]]},{times=10,values=[["owner-effort","messages per merge",{bound="exact", number=6}]]}]
+work = {repo="demo", period={start=10, end=20, complete=true, slices=[["s",11,10,20]], merged=[["first",12]] } }

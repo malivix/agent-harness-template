@@ -75,6 +75,10 @@ pub struct Case {
     /// Review decisions about a check and a tree.
     #[serde(default)]
     pub judgments: Vec<crate::ledger::verdicts::CheckJudgment>,
+    /// Explicit work records and synthetic task for this reading.
+    pub work: Option<crate::ledger::work::Report>,
+    /// Synthetic task text.
+    pub task: Option<String>,
     /// Reused passes and fresh controls.
     #[serde(default)]
     pub probes: Vec<crate::ledger::CacheProbe>,
@@ -130,6 +134,9 @@ impl Case {
         if row.id == architecture::ROW {
             architecture::add_sources(&mut rows, &mut units)?;
         }
+        if matches!(row.id.0, "seen-red" | "copied-oracle") {
+            units.push(crate::measures::test_reader());
+        }
         let needs = rows
             .iter()
             .fold(row.facts, |all, source| all.with(source.facts));
@@ -170,6 +177,7 @@ impl Case {
         } else {
             Err(Reason::UndeclaredFact)
         };
+        let task = self.fixture_task();
         let parts = ViewParts {
             catalog: catalog.as_ref().map_err(|why| *why),
             reading: &reading,
@@ -191,7 +199,7 @@ impl Case {
             evidence: &evidence,
             runs: Ok(&runs),
             marks: Err(Reason::NotBuilt),
-            task: Err(Reason::NoTaskText),
+            task: task.as_ref().ok_or(Reason::NoTaskText),
             fixtures: beside.fixtures,
         };
         let judged = run_units(&units, &parts, &rows, &limits)?;
@@ -283,6 +291,13 @@ impl Case {
         }
     }
 
+    fn fixture_task(&self) -> Option<crate::ledger::task::Task> {
+        self.task.as_ref().map(|text| crate::ledger::task::Task {
+            text: text.clone(),
+            source: "fixture".to_owned(),
+        })
+    }
+
     fn past(&self) -> PastRuns {
         let fact = |(name, tries, failed): &(String, u32, u32)| EvidenceFact {
             row: String::new(),
@@ -310,6 +325,7 @@ impl Case {
         PastRuns {
             runs,
             judgments: Ok(self.judgments.clone()),
+            work_report: self.work.clone().ok_or(Reason::NotRecorded),
             probes: Ok(self.probes.clone()),
             receipts: Ok(self.receipts.clone()),
             claim_bases: self.with_base(

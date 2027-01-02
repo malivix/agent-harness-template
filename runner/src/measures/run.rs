@@ -181,6 +181,9 @@ fn judge_items(
             | "answers-off-contract"
             | "wrong-success-answers"
             | "claims-with-proof"
+            | "copied-oracle"
+            | "seen-red"
+            | "right-code-lost"
     ) && !answers.findings.is_empty();
     if answers.values.is_empty() && !independent && !item_gaps.is_empty() {
         answers.gaps.append(&mut item_gaps);

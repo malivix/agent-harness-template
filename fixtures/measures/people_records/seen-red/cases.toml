@@ -1,0 +1,131 @@
+[python.fault]
+found = ["tests/test_a.py:1 new test = 1"]
+base = {}
+files = { "tests/test_a.py"="def test_total():\n    assert total() == 4213\n" }
+states=[["HEAD","aa"]]
+[python.fault.work]
+repo="demo"
+[python.fault.work.session]
+complete=true
+tree="aa"
+[[python.fault.work.session.tests]]
+file="tests/test_a.py"
+line=1
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","pass"]]
+
+[python.lookalike]
+base = {}
+files = { "tests/test_a.py"="def test_total():\n    assert total() == 4213\n" }
+states=[["HEAD","aa"]]
+[python.lookalike.work]
+repo="demo"
+[python.lookalike.work.session]
+complete=true
+tree="aa"
+[[python.lookalike.work.session.tests]]
+file="tests/test_a.py"
+line=1
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","assertion"]]
+
+[rust.fault]
+found = ["tests/a.rs:2 new test = 1"]
+base = {}
+files = { "tests/a.rs"="#[test]\nfn total_is_right() {\n    assert_eq!(total(), 4213);\n}\n" }
+states=[["HEAD","aa"]]
+[rust.fault.work]
+repo="demo"
+[rust.fault.work.session]
+complete=true
+tree="aa"
+[[rust.fault.work.session.tests]]
+file="tests/a.rs"
+line=2
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","pass"]]
+
+[rust.lookalike]
+base = {}
+files = { "tests/a.rs"="#[test]\nfn total_is_right() {\n    assert_eq!(total(), 4213);\n}\n" }
+states=[["HEAD","aa"]]
+[rust.lookalike.work]
+repo="demo"
+[rust.lookalike.work.session]
+complete=true
+tree="aa"
+[[rust.lookalike.work.session.tests]]
+file="tests/a.rs"
+line=2
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","assertion"]]
+
+[go.fault]
+found = ["a_test.go:3 new test = 1"]
+base = {}
+files = { "a_test.go"="package demo\nimport \"testing\"\nfunc TestTotal(t *testing.T) {\n if total() != 4213 { t.Error(\"wrong\") }\n}\n" }
+states=[["HEAD","aa"]]
+[go.fault.work]
+repo="demo"
+[go.fault.work.session]
+complete=true
+tree="aa"
+[[go.fault.work.session.tests]]
+file="a_test.go"
+line=3
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","pass"]]
+
+[go.lookalike]
+base = {}
+files = { "a_test.go"="package demo\nimport \"testing\"\nfunc TestTotal(t *testing.T) {\n if total() != 4213 { t.Error(\"wrong\") }\n}\n" }
+states=[["HEAD","aa"]]
+[go.lookalike.work]
+repo="demo"
+[go.lookalike.work.session]
+complete=true
+tree="aa"
+[[go.lookalike.work.session.tests]]
+file="a_test.go"
+line=3
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","assertion"]]
+
+[typescript.fault]
+found = ["tests/a.test.ts:1 new test = 1"]
+base = {}
+files = { "tests/a.test.ts"="test(\"total\", () => {\n  expect(total()).toBe(4213);\n});\n" }
+states=[["HEAD","aa"]]
+[typescript.fault.work]
+repo="demo"
+[typescript.fault.work.session]
+complete=true
+tree="aa"
+[[typescript.fault.work.session.tests]]
+file="tests/a.test.ts"
+line=1
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","pass"]]
+
+[typescript.lookalike]
+base = {}
+files = { "tests/a.test.ts"="test(\"total\", () => {\n  expect(total()).toBe(4213);\n});\n" }
+states=[["HEAD","aa"]]
+[typescript.lookalike.work]
+repo="demo"
+[typescript.lookalike.work.session]
+complete=true
+tree="aa"
+[[typescript.lookalike.work.session.tests]]
+file="tests/a.test.ts"
+line=1
+step="unit"
+id="total"
+runs=[[8,"aa","pass"],[2,"bb","assertion"]]

@@ -37,6 +37,31 @@ fn why(reason: Reason) -> Vec<String> {
 }
 
 #[test]
+fn only_distinct_full_runs_repeating_one_test_count_as_a_fast_miss() {
+    let row = "missed-by-fast-check";
+    let fast = r#"{tree="aa",wall_ms=1,steps=[["lint","clean"]]}"#;
+    let full = |tree: &str, attempt: &str, test: &str| {
+        format!(
+            r#"
+        {{tier="full",tree="{tree}",wall_ms=2,steps=[["suite","fail"]],failures={{attempt="{attempt}",tests=[["suite","{test}"]]}}}}"#
+        )
+    };
+    let one = full("aa", "one", "test1");
+    let other = full("aa", "two", "test2");
+    let again = full("aa", "two", "test1");
+    let unrelated = full("bb", "three", "test1");
+    let pass = r#"{tier="full",tree="aa",wall_ms=1,steps=[["suite","clean"]]}"#;
+    let check = |items: &[&str]| said(row, &format!("runs = [{}]", items.join(",")));
+    assert_eq!(check(&[fast, &one, &again, &unrelated]), ["miss share = 1"]);
+    assert_eq!(check(&[&again, &one, fast, fast]), ["miss share = 1"]);
+    for next in [&one, &other, &unrelated, pass] {
+        assert_eq!(check(&[fast, &one, next]), ["miss share = 0"]);
+    }
+    assert_eq!(check(&[fast, &unrelated]), why(Reason::NotRecorded));
+    assert_eq!(check(&[&one, &again]), why(Reason::NotRecorded));
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

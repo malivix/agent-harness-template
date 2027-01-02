@@ -167,6 +167,7 @@ pub(super) fn record(
         entry
     };
     let mut steps = Vec::new();
+    let mut tests = Vec::new();
     for row in rows {
         let end = match row.kind {
             RowKind::Pass => pass_outcome(&facts.paths.gate, &row.id),
@@ -174,6 +175,7 @@ pub(super) fn record(
             RowKind::Unknown => "unknown",
             RowKind::Report => "report",
             RowKind::Missing => {
+                steps.push((row.id.clone(), "unknown".to_owned()));
                 let mut entry = Entry::new("verify", &row.id, Class::ToolMissing, facts.now);
                 entry.summary = row.lines.first().cloned().unwrap_or_default();
                 let _ignored = append(&ledger_root, &stamp(entry), facts.started).is_ok();
@@ -183,7 +185,7 @@ pub(super) fn record(
         };
         steps.push((row.id.clone(), end.to_owned()));
         let entry = if row.kind.fails() {
-            Some(failure(facts, row))
+            Some(failure(facts, row, &mut tests))
         } else if end == "clean" {
             flaky(earlier.get(&row.id), head.as_deref(), row, facts.now)
         } else {
@@ -202,6 +204,9 @@ pub(super) fn record(
     run.summary = format!("{} step outcomes", run.steps.len());
     run.tree.clone_from(&facts.tree);
     run.step_ms = step_times(facts.run.run_dir);
+    if !tests.is_empty() {
+        run.failures = completed_failures(facts.run.run_dir, &run, tests);
+    }
     if !run.step_ms.is_empty() {
         (run.cold, run.tool) = build_folders(facts.run);
     }
@@ -372,8 +377,41 @@ fn clean_head(status: Option<git::Started>) -> Option<String> {
     head.filter(|_| clean)
 }
 
+/// A timing record rules out reused results and steps cut short.
+fn completed_failures(
+    folder: &Path,
+    run: &Entry,
+    tests: Vec<(String, String)>,
+) -> Option<ledger::TestFailures> {
+    let finished: BTreeSet<_> = run.step_ms.iter().map(|(id, _)| id).collect();
+    if !tests.iter().all(|(id, _)| finished.contains(id)) {
+        return None;
+    }
+    let attempt = folder.file_name()?.to_str()?.to_owned();
+    Some(ledger::TestFailures { attempt, tests })
+}
+
+/// Keep one digest per test, without copying arguments or diagnostic text.
+fn named_tests(record: &StepRecord, tests: &mut Vec<(String, String)>) {
+    if record.state != StepState::Fail || record.examined == 0 || !record.unread.is_empty() {
+        return;
+    }
+    let names = record
+        .findings
+        .iter()
+        .map(crate::verify::render::failed_test_name);
+    let Some(names) = names.collect::<Option<BTreeSet<_>>>() else {
+        return;
+    };
+    tests.extend(
+        names
+            .into_iter()
+            .map(|name| (record.step.clone(), crate::sha256::hex(name.as_bytes()))),
+    );
+}
+
 /// The record of a failing or unknown row.
-fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
+fn failure(facts: &RunFacts<'_>, row: &Row, tests: &mut Vec<(String, String)>) -> Entry {
     let step = facts
         .run
         .planned
@@ -393,6 +431,16 @@ fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
     });
     let mut entry = Entry::new("verify", &row.id, class, facts.now);
     let record = read_record(&facts.paths.gate, &row.id);
+    if facts.tier == Tier::Full.name()
+        && facts.wall.is_some()
+        && row.kind == RowKind::Fail
+        && !row.did_not_finish
+        && step.is_some_and(super::lost_tests::runs_tests)
+        && let Some(result) = &record
+        && result.step == row.id
+    {
+        named_tests(result, tests);
+    }
     let mut rules: BTreeSet<String> = record
         .iter()
         .flat_map(|record| record.findings.iter().map(|finding| finding.qm.clone()))

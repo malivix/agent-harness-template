@@ -127,6 +127,7 @@ flowchart LR
 | [Check a data export](data-rows.md) | Count broken rules, missing required values and conflicting records. |
 | [Check the latest event](data-rows.md#how-old-is-the-latest-event) | See which partitions are late even after a new import. |
 | [Check a queue](operations.md) | See whether delays keep growing or a temporary backlog drains. |
+| [Compare fast and full checks](work-records.md) | Find tests that fail repeatedly after a fast pass. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |

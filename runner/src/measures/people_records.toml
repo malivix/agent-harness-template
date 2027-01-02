@@ -9,11 +9,11 @@ level = "weak"
 limit = { kind = "trend", values = 20 }
 run = "schedule"
 languages = ["any"]
-facts = ["runs", "marks"]
-trust = "approximate: biased, because only changes that also ran the full check count, and M needs a person or a rerun to tell a real fault from an unstable test"
+facts = ["runs"]
+trust = "Only changes with comparable full checks count. An unstable test can fail twice."
 computes = "Join fast and full run records by commit tree hash; F = fast pass and full finished, M = those where the full run failed and the failure repeats; print M, F, E and the Wilson upper limit; F = 0 gives unknown; O(records)."
 threshold = "value and change against the last 20 values; no mark until X16 has fixed a step for this row (list: print E, U and F)"
-unknown_when = "no review or mark on record"
+unknown_when = "No fast pass has a comparable full check on the same files, or part of the history could not be read."
 fault = "A tree with a fast pass and a full run that fails twice in the same test counts as one miss."
 lookalike = "A full run that failed once and passed on the same tree again is not a miss."
 proof = "smoke"

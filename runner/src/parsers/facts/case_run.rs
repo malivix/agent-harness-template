@@ -8,6 +8,10 @@ use crate::ledger::{Class, Entry};
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaseRun {
+    /// Which tier ran. Older examples use the fast check.
+    pub tier: Option<String>,
+    /// The failing tests known to a full run.
+    pub failures: Option<crate::ledger::TestFailures>,
     /// How many.
     #[serde(default = "one")]
     pub times: usize,
@@ -39,11 +43,12 @@ fn one() -> usize {
 impl CaseRun {
     pub(super) fn entries(&self) -> impl Iterator<Item = Entry> {
         let mut entry = if self.values.is_empty() {
-            Entry::new("run", "fast", Class::Run, 0)
+            Entry::new("run", self.tier.as_deref().unwrap_or("fast"), Class::Run, 0)
         } else {
             Entry::new("value", "scheduled", Class::Run, 0)
         };
         entry.values.clone_from(&self.values);
+        entry.failures.clone_from(&self.failures);
         entry.wall_ms = self.wall_ms;
         entry.steps.clone_from(&self.steps);
         entry.step_ms.clone_from(&self.step_ms);

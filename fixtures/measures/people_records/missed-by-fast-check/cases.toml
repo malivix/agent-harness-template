@@ -1,0 +1,36 @@
+[any.fault]
+found = ["miss share = 1"]
+runs = [
+  {tree="a", wall_ms=2, steps=[["lint","clean"]]},
+  {tree="a", tier="full", wall_ms=4, steps=[["unit","fail"]], failures={attempt="first",tests=[["unit","sum"]]}},
+  {tree="a", tier="full", wall_ms=5, steps=[["unit","fail"]], failures={attempt="again",tests=[["unit","sum"]]}}
+]
+
+[any.lookalike]
+found = ["miss share = 0"]
+runs = [
+  {tree="a", wall_ms=2, steps=[["lint","clean"]]},
+  {tree="a", tier="full", wall_ms=4, steps=[["unit","fail"]], failures={attempt="first",tests=[["unit","sum"]]}},
+  {tree="a", tier="full", wall_ms=5, steps=[["unit","clean"]]}
+]
+
+# A trend starts with twenty comparable readings. Both runs still report the value.
+[any.beyond]
+found = ["miss share = 1"]
+runs = [
+  {times=10, values=[["missed-by-fast-check", "miss share", {bound="exact", number=0.25}]]},
+  {times=10, values=[["missed-by-fast-check", "miss share", {bound="exact", number=0.5}]]},
+  {tree="a", wall_ms=2, steps=[["lint","clean"]]},
+  {tree="a", tier="full", wall_ms=4, steps=[["unit","fail"]], failures={attempt="first",tests=[["unit","sum"]]}},
+  {tree="a", tier="full", wall_ms=5, steps=[["unit","fail"]], failures={attempt="again",tests=[["unit","sum"]]}}
+]
+
+[any.within]
+found = ["miss share = 1"]
+runs = [
+  {times=10, values=[["missed-by-fast-check", "miss share", {bound="exact", number=0.25}]]},
+  {times=9, values=[["missed-by-fast-check", "miss share", {bound="exact", number=0.5}]]},
+  {tree="a", wall_ms=2, steps=[["lint","clean"]]},
+  {tree="a", tier="full", wall_ms=4, steps=[["unit","fail"]], failures={attempt="first",tests=[["unit","sum"]]}},
+  {tree="a", tier="full", wall_ms=5, steps=[["unit","fail"]], failures={attempt="again",tests=[["unit","sum"]]}}
+]

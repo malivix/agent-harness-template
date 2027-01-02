@@ -322,7 +322,9 @@ pub(crate) fn judge_after<'a>(
         (early.is_some() && is_late) || is_offered(row)
     };
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
-    let asks_past = |row: &&Row| row.unit.0 == RUN_RECORDS && is_due(row, when);
+    let asks_past = |row: &&Row| {
+        (row.unit.0 == RUN_RECORDS || row.id.0 == "missed-by-fast-check") && is_due(row, when)
+    };
     let past = if rows.iter().any(asks_past) {
         past_runs::read(ctx, cell, project)
     } else {

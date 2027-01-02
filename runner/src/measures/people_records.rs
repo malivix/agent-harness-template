@@ -1,6 +1,28 @@
 //! The unit `people_records`. Its rows stand in `measures/people_records.toml`.
 
-use super::{NotBuiltUnit, UnitName};
+mod misses;
+
+use super::{Answers, MeasureId, Unit, UnitName, View};
+use crate::engine::answer::Reason;
 
 /// The unit.
-pub(super) const UNIT: NotBuiltUnit = NotBuiltUnit(UnitName("people_records"));
+pub(super) const UNIT: PeopleRecords = PeopleRecords;
+
+/// Observations about work from local records.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PeopleRecords;
+
+impl Unit for PeopleRecords {
+    fn name(&self) -> UnitName {
+        UnitName("people_records")
+    }
+
+    fn builds(&self, row: MeasureId) -> bool {
+        row == misses::ROW
+    }
+
+    fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+        out.answer_due(&[misses::ROW], |rows| misses::answer(view, rows));
+        Ok(())
+    }
+}

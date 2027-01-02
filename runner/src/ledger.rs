@@ -16,6 +16,8 @@
 
 pub mod classify;
 pub mod task;
+mod test_failures;
+pub use test_failures::TestFailures;
 pub mod verdicts;
 
 use std::ffi::OsString;
@@ -87,6 +89,9 @@ pub struct Entry {
     /// has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub step_ms: Vec<(String, u64)>,
+    /// Named tests that failed during a completed full run, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failures: Option<TestFailures>,
     /// Whether a build folder came into being during the run. `None` when the runner knows none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cold: Option<bool>,
@@ -119,6 +124,7 @@ impl Entry {
             wall_ms: None,
             tree: None,
             step_ms: Vec::new(),
+            failures: None,
             cold: None,
             tool: None,
             values: Vec::new(),

@@ -132,6 +132,70 @@ report_only = true
     }
 
     #[test]
+    fn a_full_run_identifies_repeated_test_failures_without_copying_the_message() {
+        let root = project("true");
+        let full = r#"
+[[full]]
+id = "suite"
+program = "sh"
+args = ["write.sh", "{junit}"]
+parser = "junit"
+measure = "QM-02"
+timeout_s = 30
+"#;
+        write(&root, "harness/gates.toml", &(gates("true") + full));
+        let quality = std::fs::read_to_string(root.join("harness/quality.toml")).unwrap();
+        let suite = r#"
+[[row]]
+qm = "QM-02"
+step = "suite"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "sh"
+"#;
+        write(&root, "harness/quality.toml", &(quality + suite));
+        write(
+            &root,
+            "write.sh",
+            r#"echo '<testsuite><testcase classname="calc" name="addition"><failure message="unexpected result"/></testcase></testsuite>' > "$1""#,
+        );
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "test: exercise the sum"]);
+        let (fast_code, fast_text) = verify(&root, &["fast", "--rerun"]);
+        assert_eq!(fast_code, Some(0), "{fast_text}");
+        let fast = last(&root);
+        assert!(fast["failures"].is_null());
+        let attempt = || {
+            let (code, text) = verify(&root, &["full", "--rerun"]);
+            assert_eq!(code, Some(1), "{text}");
+            let run = last(&root);
+            assert!(
+                run["steps"].to_string().contains("[\"suite\",\"fail\"]"),
+                "{text}"
+            );
+            assert_eq!(run["tree"], fast["tree"], "{run}");
+            let ids = &run["failures"];
+            assert_eq!(ids["tests"][0][0], "suite", "{text} {run}");
+            assert_eq!(ids["tests"][0][1].as_str().unwrap().len(), 64);
+            assert!(!ids.to_string().contains("addition"));
+            assert!(!ids.to_string().contains("unexpected"));
+            ids.clone()
+        };
+        let first = attempt();
+        let second = attempt();
+        assert_ne!(first["attempt"], second["attempt"]);
+        assert_eq!(first["tests"], second["tests"]);
+        let (code, text) = verify(&root, &["scheduled", "--rerun"]);
+        assert_eq!(code, Some(0), "{text}");
+        let page = page_of(&root);
+        assert!(page.contains("1 of 1 fast passes"), "{page}");
+        assert!(page.contains("95% Wilson upper limit 1.0000"), "{page}");
+    }
+
+    #[test]
     fn a_record_names_the_files_that_were_checked_and_the_time_of_each_step() {
         let root = project("true");
         assert_eq!(verify(&root, &[]).0, Some(0));

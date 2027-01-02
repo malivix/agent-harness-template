@@ -73,6 +73,7 @@ fn diff_finding(context: &ParseContext<'_>, line: &str) -> Option<Finding> {
     let (path, number) = place.rsplit_once(':')?;
     Some(Finding {
         test_id: None,
+        columns: None,
         qm: QM.to_owned(),
         path: Some(relative(context.root, path)),
         line: number.parse().ok(),

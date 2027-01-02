@@ -90,8 +90,18 @@ pub fn problem_of(id: &str, finding: &Finding) -> Problem {
         fact = format!("test `{name}`{rest}");
     }
     let place = finding.path.as_deref();
-    let place = place.map(|path| Place::new(path, finding.line));
+    let place = place.map(|path| Place {
+        columns: finding.columns,
+        ..Place::new(path, finding.line)
+    });
     let mut problem = Problem::new(id, fact).at(place);
+    if let Some((rule, _)) = problem.fact.split_once(": ")
+        && rule.starts_with("clippy::")
+        && !rule.contains(char::is_whitespace)
+    {
+        problem.notes.push(format!("rule `{rule}`"));
+        problem.fact.replace_range(..rule.len() + 2, "");
+    }
     if finding.fix.is_empty() || GENERIC.contains(&finding.fix.as_str()) {
         return problem;
     }

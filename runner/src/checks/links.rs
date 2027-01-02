@@ -198,7 +198,10 @@ impl Reader<'_> {
         let mut targets = markdown::link_targets(&line.text);
         targets.extend(reference_target(&line.text));
         for target in targets {
-            if let Some(finding) = self.target_finding(line.number, &target)? {
+            if let Some(mut finding) = self.target_finding(line.number, &target)? {
+                if line.text.match_indices(&target).take(2).count() == 1 {
+                    finding.columns = crate::message::columns(&line.text, &target);
+                }
                 findings.push(finding);
             }
         }

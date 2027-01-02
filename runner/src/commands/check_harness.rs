@@ -171,6 +171,7 @@ mod tests {
     fn finding(path: Option<&str>, line: Option<u32>) -> Finding {
         Finding {
             test_id: None,
+            columns: None,
             qm: "QM-96".to_owned(),
             path: path.map(PathBuf::from),
             line,

@@ -15,6 +15,9 @@ pub struct Finding {
     pub path: Option<PathBuf>,
     /// The 1-based line of the problem.
     pub line: Option<u32>,
+    /// The first and last column of the marked text on this line, both inclusive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<(u32, u32)>,
     /// The measured value, when the measure has one.
     pub value: Option<String>,
     /// The limit the value broke.

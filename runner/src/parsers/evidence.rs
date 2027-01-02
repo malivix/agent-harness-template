@@ -114,6 +114,7 @@ pub(super) fn test_id(class: &str, name: &str) -> Option<String> {
 fn finding(test: &FailedTest, qm: &str) -> Finding {
     Finding {
         test_id: test_id("", &test.name),
+        columns: None,
         qm: qm.to_owned(),
         path: test.cause.path.clone(),
         line: test.cause.line,

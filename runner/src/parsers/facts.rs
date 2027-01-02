@@ -285,6 +285,7 @@ fn entry(finding: &Finding, row: &str, measure: &str) -> record::Finding {
     let words = words.into_iter().filter(|word| !word.is_empty());
     record::Finding {
         test_id: None,
+        columns: None,
         qm: measure.to_owned(),
         path: place.path.as_ref().map(|path| path.to_path_buf()),
         line: place.lines.map(|lines| lines.first),

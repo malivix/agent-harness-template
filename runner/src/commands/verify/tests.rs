@@ -1047,6 +1047,7 @@ fn one_finding(qm: &str) -> crate::checks::CheckOutput {
         examined: 1,
         findings: vec![crate::record::Finding {
             test_id: None,
+            columns: None,
             qm: qm.to_owned(),
             path: Some(PathBuf::from("harness/quality.toml")),
             line: None,

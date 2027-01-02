@@ -215,6 +215,7 @@ pub(crate) fn exit_finding(
         })?;
     Some(Finding {
         test_id: None,
+        columns: None,
         qm: qm.to_owned(),
         path: None,
         line: None,
@@ -223,6 +224,24 @@ pub(crate) fn exit_finding(
         message: line,
         fix: fix.to_owned(),
     })
+}
+
+/// A tool's half-open range on one line, as inclusive columns for the terminal.
+/// For a multi-line range point to the first character only.
+fn columns(location: &serde_json::Value, keys: [&str; 4]) -> Option<(u32, u32)> {
+    let [line, last_line, start, end] = keys;
+    let number = |key: &str| u32::try_from(location.get(key)?.as_u64()?).ok();
+    let first = number(start).filter(|column| *column > 0)?;
+    let last = match number(end) {
+        Some(right) if number(last_line).is_none() || number(last_line) == number(line) => {
+            if right < first {
+                return None;
+            }
+            right.saturating_sub(1).max(first)
+        }
+        _ => first,
+    };
+    Some((first, last))
 }
 
 /// `path` relative to `root` when it sits under it, else `path` as the tool printed it.

@@ -74,6 +74,12 @@ Run `harness --help` for the command list. Both `harness help verify` and `harne
 
 Run `harness verify --list` in a project to see what the current change selects, what waits for CI and which checks need a matching file. At a workspace root the list covers each registered repository. This preview runs no checks and saves no result. It shows the plan before testing installed tool versions or looking for earlier passes. Use `harness doctor` to check the tools.
 
+### Read a marked line
+
+The numbers after a path give the line and, when available, the column. A caret points to the reported text. With `--staged`, read the line as it will appear in the commit. It may differ from the one in your editor.
+
+Clippy, link checks and linters can show the source line. A result without a column has no marker. Short summaries omit the source. Checks for secrets never quote the source. If the file cannot be read safely, use the location to open it yourself.
+
 ### A project with its own files
 
 | Existing file | What `init` does | What to check |

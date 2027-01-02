@@ -234,6 +234,7 @@ fn finding(
     };
     Finding {
         test_id: None,
+        columns: None,
         qm: QM.to_owned(),
         path: Some(path.to_path_buf()),
         line,

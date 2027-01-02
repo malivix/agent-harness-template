@@ -56,6 +56,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
                 reported = Some(part.line);
                 output.findings.push(Finding {
                     test_id: None,
+                    columns: None,
                     qm: "QM-33".to_owned(),
                     path: Some(path.clone()),
                     line: Some(part.line),

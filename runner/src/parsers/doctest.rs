@@ -105,6 +105,7 @@ fn taken_out(path: PathBuf) -> CheckOutput {
         examined: 0,
         findings: vec![Finding {
             test_id: None,
+            columns: None,
             qm: QM.to_owned(),
             path: Some(path),
             line: None,
@@ -168,6 +169,7 @@ fn failed(context: &ParseContext<'_>, line: &str) -> Option<Finding> {
         .and_then(|number| number.parse().ok());
     Some(Finding {
         test_id: None,
+        columns: None,
         qm: QM.to_owned(),
         path: Some(relative(context.root, path)),
         line: number,

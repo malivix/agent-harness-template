@@ -120,6 +120,23 @@ fn skip_reason<'a>(row: &'a Row, options: &Options) -> &'a str {
     why
 }
 
+/// Attach source while the checkout that supplied the result is still available.
+pub(super) fn of_run(
+    (run, inputs): (&super::RunInput<'_>, &super::Inputs),
+    options: &Options,
+    rows: &[Row],
+    not_run: &[(String, String)],
+) -> RunText {
+    let mut text = of_rows(
+        run.run_dir,
+        options,
+        rows,
+        (not_run, inputs.first_run.as_deref()),
+    );
+    super::excerpt::attach(&mut text, run, inputs);
+    text
+}
+
 /// The text of a run with `rows`. `not_run` has the steps that somebody asked for and that have no
 /// result, each with the reason, and `first_run` says why there is nothing to compare with.
 pub(super) fn of_rows(

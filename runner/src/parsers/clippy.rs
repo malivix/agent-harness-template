@@ -122,6 +122,12 @@ fn finding(context: &ParseContext<'_>, message: &Value) -> Option<Finding> {
         .map_or(QM_WARNINGS, |(_, qm)| qm);
     Some(Finding {
         test_id: None,
+        columns: primary.and_then(|span| {
+            super::columns(
+                span,
+                ["line_start", "line_end", "column_start", "column_end"],
+            )
+        }),
         qm: qm.to_owned(),
         path: primary
             .and_then(|span| text(span, "file_name"))
@@ -205,6 +211,15 @@ mod tests {
         assert_eq!(lint.qm, "QM-05");
         assert_eq!(lint.path, Some(PathBuf::from("src/lib.rs")));
         assert_eq!(lint.line, Some(5));
+        let problem = crate::verify::render::problem_of("lint", lint);
+        assert_eq!(problem.place.unwrap().columns, Some((5, 16)));
+        assert_eq!(problem.fact, "unneeded `return` statement");
+        assert!(
+            problem
+                .notes
+                .iter()
+                .any(|note| note.contains("clippy::needless_return"))
+        );
         assert_eq!(lint.fix, "remove `return`");
         let size = &parsed.findings[1];
         assert_eq!(size.qm, "QM-11");

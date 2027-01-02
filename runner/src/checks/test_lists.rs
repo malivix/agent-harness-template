@@ -229,6 +229,7 @@ fn list_result(examined: Option<u64>, findings: Vec<Finding>, skips: &[String]) 
 fn not_listed(list: &TestList, message: String) -> Finding {
     Finding {
         test_id: None,
+        columns: None,
         qm: QM.to_owned(),
         path: Some(PathBuf::from(&list.path)),
         line: None,
@@ -320,6 +321,7 @@ fn gone_names(
         for name in before.difference(&now) {
             findings.push(Finding {
                 test_id: None,
+                columns: None,
                 qm: QM.to_owned(),
                 path: Some(PathBuf::from(&list.path)),
                 line: None,

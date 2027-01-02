@@ -19,6 +19,7 @@ mod place;
 mod problem;
 mod run_text;
 mod settings;
+pub(crate) use settings::columns;
 mod shape;
 mod stopped;
 #[cfg(test)]
@@ -37,7 +38,7 @@ pub use stopped::stopped;
 pub use unmet::Unmet;
 pub use verdict::{Ending, Verdict, named_list};
 
-pub(crate) use clean::plain;
+pub(crate) use clean::{fits_source, plain};
 pub(crate) use settings::place_of_key;
 
 /// The name in the last line of findings about the whole change that no check has.

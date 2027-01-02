@@ -103,6 +103,7 @@ pub fn parse(
     {
         parsed.findings.push(Finding {
             test_id: None,
+            columns: None,
             qm: qm.clone(),
             path: None,
             line: None,

@@ -60,6 +60,7 @@ use default_branch::effective_merge_base;
 use default_branch::{DefaultPolicy, config, default_name};
 
 mod event;
+mod excerpt;
 mod pr_inputs;
 mod preview;
 use pr_inputs::PrInputs;
@@ -1049,14 +1050,13 @@ fn execute_plan(
     }
     let status = ledger_rows::start_status(records.root, options);
     write_timing(run.run_dir, options.tier, &result)?;
-    let first_run = inputs.first_run.as_deref();
     if options.rows == Rows::ReportOnly {
         let forgotten = reuse::forget_failed(records.root, &result.rows);
         options.check_pr(records.root)?;
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
         let not_run = one::not_run(options, run.planned, &result.rows);
-        let mut text = text::of_rows(run.run_dir, options, &result.rows, (&not_run, first_run));
+        let mut text = text::of_run((run, inputs), options, &result.rows, &not_run);
         text::add_removed(&mut text, run.planned);
         text.warnings.extend(old_pass_stays(forgotten));
         text.verdict.wall = run.started.elapsed();
@@ -1076,7 +1076,7 @@ fn execute_plan(
     }
     let measured_end = one::measured(run, inputs, options, (&result.records, &mut rows));
     let not_run = one::not_run(options, run.planned, &rows);
-    let mut text = text::of_rows(run.run_dir, options, &rows, (&not_run, first_run));
+    let mut text = text::of_run((run, inputs), options, &rows, &not_run);
     text.verdict.required_unanswered = one::unanswered(inputs, run.planned, &not_run);
     let step = rows.iter().find(|row| row.id == one::MEASURES);
     text::add_measures(&mut text, measured_end, step.map(|row| row.id.as_str()));

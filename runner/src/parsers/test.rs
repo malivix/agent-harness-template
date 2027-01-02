@@ -511,6 +511,7 @@ fn failure(context: &ParseContext<'_>, case: &TestCase<'_>) -> Finding {
     }
     Finding {
         test_id: evidence::test_id(&binary, &name),
+        columns: None,
         qm: QM.to_owned(),
         path: cause.path,
         line: cause.line,

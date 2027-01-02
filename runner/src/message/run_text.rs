@@ -62,13 +62,13 @@ impl RunText {
         let is_shown = |block: &&Block| block.level == Level::Error || block.level == least;
         let mut lines = prefix.to_vec();
         for block in self.blocks.iter().filter(is_shown) {
-            if !lines.is_empty() && shape < Shape::Bare {
+            if !lines.is_empty() && shape < Shape::NoHelp {
                 lines.push(String::new());
             }
             lines.extend(block.lines(shape));
         }
         let end = self.end(shape, least);
-        if !lines.is_empty() && !end.is_empty() && shape < Shape::Bare {
+        if !lines.is_empty() && !end.is_empty() && shape < Shape::NoHelp {
             lines.push(String::new());
         }
         lines.extend(end);
@@ -99,13 +99,13 @@ impl RunText {
             lines.extend(warnings.map(|warning| format!("warning: {}", short(warning))));
             lines.extend(self.warned(least));
         }
-        if shape >= Shape::NoWarnings {
+        if (Shape::NoWarnings..Shape::Bare).contains(&shape) {
             let folder = self.folder.iter();
             lines.extend(folder.map(|at| {
                 format!("note: this text is cut; each check has its log: {at}/<check>.log")
             }));
         }
-        if shape < Shape::Bare {
+        if shape < Shape::NoHelp {
             lines.extend(
                 self.helps
                     .iter()

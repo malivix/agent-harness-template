@@ -27,7 +27,8 @@ pub struct Block {
 impl Block {
     /// Leave space for the result, rerun help and at least one cause per remaining check.
     pub(crate) fn early(&self, prefix: &[String], remaining: usize) -> Option<Vec<String>> {
-        // A compact group still has a heading, the first place and a count.
+        // Leave room for a heading, the first place and a count per group.
+        // When space is tight the verdict still gives each failed check's total.
         // Reserve a full fact, a short location and the log reference too.
         let rows = prefix.len() + 4 + remaining.saturating_mul(3);
         let bytes = prefix.iter().map(|line| line.len() + 1).sum::<usize>()
@@ -35,12 +36,12 @@ impl Block {
             + remaining.saturating_mul(super::clean::FACT_BYTES + 600);
         for shape in Shape::ALL {
             let mut lines = Vec::new();
-            if !prefix.is_empty() && shape < Shape::Bare {
+            if !prefix.is_empty() && shape < Shape::NoHelp {
                 lines.push(String::new());
             }
             lines.extend(self.lines(shape));
             let text = crate::checks::secrets::hidden(&lines.join("\n"));
-            if shape == Shape::Bare
+            if shape == Shape::SharedLog
                 || (rows + lines.len() <= super::RUN_LINES && bytes + text.len() < super::RUN_BYTES)
             {
                 return Some(text.lines().map(str::to_owned).collect());
@@ -154,7 +155,7 @@ impl Block {
             self.singly(shown, shape)
         };
         let more = all - shown.len();
-        if more > 0 {
+        if more > 0 && shape < Shape::SharedLog {
             let more = super::grouped(more);
             let more = match &self.log {
                 Some(log) => format!("  = note: {more} more: {}", short(log)),
@@ -174,7 +175,7 @@ impl Block {
             let notes = self.notes.iter();
             lines.extend(notes.map(|note| format!("{edge}= note: {}", short(note))));
         }
-        if shape < Shape::Bare {
+        if shape < Shape::NoHelp {
             let common = self.common_helps().iter().filter(|_| is_group);
             let helps = common.chain(&self.helps);
             lines.extend(helps.map(|help| format!("{edge}= help: {}", short(help))));
@@ -239,7 +240,7 @@ impl Block {
                 let notes = notes.filter(|note| !later.iter().any(|one| one.notes.contains(note)));
                 lines.extend(notes.map(|note| format!("{edge}= note: {}", short(note))));
             }
-            if shape < Shape::Bare {
+            if shape < Shape::NoHelp {
                 let helps = problem.helps.iter();
                 let helps = helps.filter(|help| !later.iter().any(|one| one.helps.contains(help)));
                 lines.extend(helps.map(|help| format!("{edge}= help: {}", short(help))));

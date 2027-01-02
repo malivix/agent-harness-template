@@ -27,12 +27,16 @@ pub(super) enum Shape {
     NoReasons,
     /// The first problem of each check.
     FirstOnly,
+    /// No blank lines or help. Keep the individual log references.
+    NoHelp,
+    /// One reference to the run folder instead of a line per check.
+    SharedLog,
     /// Only what is never cut: each failed check with its first problem, and the last line.
     Bare,
 }
 
 impl Shape {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Full,
         Self::Tight,
         Self::FewPlaces,
@@ -40,6 +44,8 @@ impl Shape {
         Self::NoNotes,
         Self::NoReasons,
         Self::FirstOnly,
+        Self::NoHelp,
+        Self::SharedLog,
         Self::Bare,
     ];
 

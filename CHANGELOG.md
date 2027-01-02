@@ -9,6 +9,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - Find a broken link or a linter error by the marked text on the line. A staged check shows the line you are about to commit.
 - Read direct check results in the same form as verification. Related protected files share one explanation. A missing tool comes with the command to install it.
 - See progress during long checks and read failures before the run ends. Use `harness verify --color never` for a plain terminal display.
+- When many checks fail, see each first finding and the final result without repeated log paths taking up the screen.
 - Find failing lines in GitHub Actions and read the verification result in the job summary.
 - See a failed Vitest test once when both the progress line and summary name it. The reason and source location stay with it.
 - New projects block lowercase and mixed-case writes after `gh api -X` and `gh api --method`. Upgrades keep your policy and tell you when to copy the `gh-api-write` rule.

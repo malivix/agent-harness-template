@@ -240,12 +240,12 @@ fn streamed_facts_reserve_bytes_for_non_ascii_text() {
 
 #[test]
 fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
-    for size in [4, 380] {
+    for (checks, size) in [(10, 4), (10, 380), (19, 4)] {
         let mut run = RunText {
             folder: Some("runs/1".into()),
             ..RunText::default()
         };
-        for index in 0..10 {
+        for index in 0..checks {
             let id = format!("check-{index}");
             let problem = Problem::new(&id, "x".repeat(size))
                 .at(Some(Place::new(Path::new("one.txt"), Some(1))));
@@ -254,7 +254,7 @@ fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
             run.verdict.failed.push((id, "failed".into()));
         }
         let mut printed = Vec::new();
-        for left in (0..10).rev() {
+        for left in (0..checks).rev() {
             if let Some(lines) = run.blocks[0].early(&printed, left) {
                 printed.extend(lines);
                 drop(run.blocks.drain(..1));
@@ -269,6 +269,15 @@ fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
             lines.len(),
             lines.join("\n").len()
         );
-        assert!(lines.last().unwrap().contains("check-9"));
+        let verdict = lines.last().unwrap();
+        for index in 0..checks {
+            assert!(verdict.contains(&format!("check-{index} (")));
+            let label = format!("error[check-{index}]:");
+            let at = lines
+                .iter()
+                .position(|line| line.starts_with(&label))
+                .unwrap();
+            assert!(lines[at + 1].contains("one.txt:1"));
+        }
     }
 }

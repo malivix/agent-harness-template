@@ -80,6 +80,8 @@ Run `harness verify --list` in a project to see what the current change selects,
 
 On a terminal, `harness verify` shows the active checks and how long they have run. It prints failures as checks finish when there is room. Read the last line for the result of the entire run. Progress goes to stderr. A redirected log gets one notice when a running check passes a minute.
 
+When many checks fail, the report can drop repeated log paths to stay within 40 lines and 6,000 bytes. It keeps the first finding for each failed check and names all failed checks in the last line, even if those details exceed the limit.
+
 Use `harness verify --color never` for plain output. The default `auto` respects `NO_COLOR`. Use `--color always` to override that setting in a terminal. Redirected output stays plain in every mode.
 
 ### Read a marked line

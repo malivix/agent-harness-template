@@ -204,12 +204,24 @@ impl<'a> Answers<'a> {
     ) {
         if let Some((due, report)) = self.find(row)
             && !due.text.has_own_limit
-            && matches!(
-                due.text.limit.kind,
-                super::LimitKind::Fixed | super::LimitKind::Worse
-            )
+            && due.text.limit.kind == super::LimitKind::Fixed
         {
             report.declared_results.insert(place.clone(), result);
+        }
+    }
+
+    /// A comparison still needs separated intervals after a project sets an edge.
+    pub(super) fn overlapping_rates(&mut self, row: MeasureId, place: &Place, sides: &Sides) {
+        if let Some((due, report)) = self.find(row)
+            && matches!(
+                due.text.limit.kind,
+                super::LimitKind::Worse | super::LimitKind::New
+            )
+            && due.text.limit.crossing(sides, &[]) == super::Crossing::Beyond
+        {
+            report
+                .declared_results
+                .insert(place.clone(), super::Crossing::NotComparable);
         }
     }
 

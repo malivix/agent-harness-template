@@ -1,7 +1,7 @@
 //! Keep the denominator and handler version on each side of the comparison.
 use super::{Answers, MeasureId, NAME, Reason, View, tool_reports};
 use crate::engine::answer::Rests;
-use crate::measures::{Crossing, mutation::wilson};
+use crate::measures::mutation::wilson;
 use std::collections::BTreeMap;
 
 pub(super) const ROW: MeasureId = MeasureId("dead-letter-share");
@@ -31,31 +31,33 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         {
             return Err(Reason::NoBaseReport);
         }
-        let (low, _, text) = describe(now);
+        let (low, high, text) = describe(now);
+        let mut overlap = false;
         let mut clear = !prior.is_empty();
         let mut increased = !prior.is_empty();
         let mut earlier = Vec::new();
         let mut rates = Vec::new();
         for old in prior {
-            let (_, high, detail) = describe(old);
-            clear &= low > high;
+            let (left, right, detail) = describe(old);
+            clear &= low > right;
+            overlap |= low <= right && high >= left;
             increased &= u64::from(now.1) * u64::from(old.2) > u64::from(old.1) * u64::from(now.2);
             earlier.push(detail);
             rates.push(f64::from(old.1) / f64::from(old.2));
         }
-        let (result, note) = if prior.is_empty() {
-            (Crossing::NotComparable, "No earlier version.")
+        let note = if prior.is_empty() {
+            "No earlier version."
         } else if clear {
-            (Crossing::Beyond, "Above every earlier interval.")
+            "Above every earlier interval."
         } else if increased {
-            (
-                Crossing::NotComparable,
-                "Overlapping intervals leave the increase uncertain.",
-            )
+            "Overlapping intervals leave the increase uncertain."
         } else {
-            (Crossing::Within, "No increase over every earlier share.")
+            "No increase over every earlier share."
         };
-        out.derived_result(ROW, &place, result);
+        let sides = tool_reports::series(fact.value, rates);
+        if overlap {
+            out.overlapping_rates(ROW, &place, &sides);
+        }
         out.completed_test(
             ROW,
             handler,
@@ -73,12 +75,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                 earlier.join(", ")
             ),
         );
-        out.value(
-            ROW,
-            place,
-            tool_reports::series(fact.value, rates),
-            Rests::OnPlace,
-        );
+        out.value(ROW, place, sides, Rests::OnPlace);
     }
     Ok(())
 }

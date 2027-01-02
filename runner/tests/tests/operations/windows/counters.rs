@@ -33,6 +33,34 @@ fn compare_the_same_handler_across_versions_with_uncertainty() {
 }
 
 #[test]
+fn a_project_comparison_cannot_turn_overlapping_intervals_into_an_alarm() {
+    use super::super::super::{commit, git, write};
+    let (root, mut data) = setup(LETTERS);
+    write(
+        &root,
+        "harness/measures.toml",
+        "[dead-letter-share]\nlimit = {kind='worse',bad='above',over=0.1}\n",
+    );
+    let base = commit(&root, "main", None);
+    git(&root, &["update-ref", "refs/remotes/origin/main", &base]);
+    write(&root, "src/a.txt", "test message rate\n");
+    data["head"]["revision"] = json!(commit(&root, "feat/a", Some(&base)));
+    data["bases"][0]["revision"] = json!(base);
+    let check = |part, total| {
+        let mut sample = data.clone();
+        for (ptr, n) in [("/head/observation", part), ("/bases/0/observation", 0)] {
+            let o = sample.pointer_mut(ptr).unwrap();
+            o["aside"][1] = json!(n);
+            o["received"][1] = json!(total);
+        }
+        item(&read(&root, &sample, LETTERS), "set aside")["worse"].clone()
+    };
+    assert_eq!(check(3, 10), "not known");
+    assert_eq!(check(30, 100), "yes");
+    assert_eq!(check(100, 1000), "no");
+}
+
+#[test]
 fn cold_and_warm_caches_have_separate_histories() {
     let (root, mut data) = setup(CACHE);
     let r = read(&root, &data, CACHE);

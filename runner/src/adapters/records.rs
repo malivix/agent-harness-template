@@ -28,6 +28,10 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "alert-precision-recall" => "run.alerts.json",
         "canary-evidence" => "run.canary.json",
         "bounded-staleness" => "run.replicas-pbs.json",
+        "laplace-trend"
+        | "exponential-growth-models"
+        | "log-power-growth-models"
+        | "forecast-quality" => "run.failures.json",
         "consumer-lag-slope" => "run.lag.json",
         "dead-letter-share" => "run.letters.json",
         "cache-hit-ratio" => "run.cache.json",

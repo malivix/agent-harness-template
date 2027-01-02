@@ -63,16 +63,32 @@ impl Canary {
                 first = seen[0] + seen[1];
             }
         }
-        let (last, high) = (log_b.exp(), peak.exp());
-        if !high.is_finite() || last == 0.0 {
-            return Err(Reason::TooLarge);
-        }
         Ok(Series {
             n: seen,
             first,
-            peak: high,
-            last,
+            peak,
+            last: log_b,
         })
+    }
+}
+/// Use the same scale on every revision. Never lose an earlier crossing to overflow.
+pub(super) fn scale(now: &mut Stats, prior: &mut [Stats]) {
+    let log = std::iter::once(&*now)
+        .chain(prior.iter())
+        .flat_map(|stats| &stats.metrics)
+        .filter_map(|m| m.value)
+        .any(|value| !value.exp().is_normal());
+    for stats in std::iter::once(now).chain(prior.iter_mut()) {
+        for metric in &mut stats.metrics {
+            if log {
+                metric.label = metric.label.replace(" evidence", " log evidence");
+                metric.detail.push_str(
+                    " Natural logarithm shown because a factor exceeds the numeric range.",
+                );
+            } else {
+                metric.value = metric.value.map(f64::exp);
+            }
+        }
     }
 }
 impl Observation for Canary {

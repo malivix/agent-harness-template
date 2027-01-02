@@ -20,6 +20,12 @@ fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
     match row {
+        "laplace-trend"
+        | "forecast-quality"
+        | "exponential-growth-models"
+        | "log-power-growth-models" => {
+            windows::read::<windows::Exposure>(row, &text, item, tree, bases)
+        }
         "bounded-staleness" => windows::read::<windows::Quorum>(row, &text, item, tree, bases),
         "alert-precision-recall" => {
             windows::read::<windows::RuleReplay>(row, &text, item, tree, bases)

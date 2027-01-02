@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / constant rate D / 86400 s = 0.6321"]
+[any.fault.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300,400,500,600,700,800,900,1000,1100,1200]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300]}}]}'''
+
+[any.lookalike]
+found = ["tasks / constant rate D / 86400 s = 0.6321"]
+[any.lookalike.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300]}}]}'''
+
+[any.beyond]
+found = ["tasks / constant rate D / 86400 s = 0.6321"]
+[any.beyond.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300,400,500,600]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300]}}]}'''
+
+[any.within]
+found = ["tasks / constant rate D / 86400 s = 0.6321"]
+[any.within.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300,400,500]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[100,200,300]}}]}'''

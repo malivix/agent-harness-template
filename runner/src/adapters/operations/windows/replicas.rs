@@ -71,6 +71,41 @@ pub(in crate::adapters::operations) struct Quorum {
     repair: bool,
     time: Option<Delays>,
 }
+// A probability exactly on an integer ppm boundary has a reduced denominator
+// no larger than one million. Keep small ratios exact through exponentiation.
+fn version_share(n: u32, r: u32, w: u32, k: u32, goal: u32) -> Result<(f64, bool), Reason> {
+    if r + w > n {
+        return Ok((1.0, false));
+    }
+    let choose = |m: u32| (0..r).fold(1_u128, |v, i| v * u128::from(m - i) / u128::from(i + 1));
+    let (disjoint, all) = (choose(n - w), choose(n));
+    let (mut divisor, mut rest) = (all, disjoint);
+    while rest > 0 {
+        (divisor, rest) = (rest, divisor % rest);
+    }
+    if let Some(total) = u32::try_from(all / divisor)
+        .ok()
+        .and_then(|d| d.checked_pow(k))
+    {
+        let missed = u32::try_from(disjoint / divisor)
+            .map_err(|_error| Reason::TooLarge)?
+            .pow(k);
+        let hits = total - missed;
+        return Ok((
+            f64::from(hits) / f64::from(total),
+            u64::from(hits) * 1_000_000 < u64::from(total) * u64::from(goal),
+        ));
+    }
+    let miss = (0..r)
+        .map(|i| f64::from(n - w - i) / f64::from(n - i))
+        .product::<f64>();
+    let missed = miss.powi(i32::try_from(k).map_err(|_error| Reason::TooLarge)?);
+    Ok((
+        1.0 - missed,
+        goal == 1_000_000 || missed * 1e6 > f64::from(1_000_000 - goal),
+    ))
+}
+
 impl Observation for Quorum {
     fn summarize(&self, head: &Self, _duration: u32, _row: &str) -> Result<Stats, Reason> {
         let (n, r, w, k) = (self.replicas, self.read, self.write, self.versions);
@@ -86,31 +121,25 @@ impl Observation for Quorum {
         {
             return Err(Reason::UnclearLink);
         }
-        let miss = if r + w > n {
-            0.0
-        } else {
-            (0..r)
-                .map(|i| f64::from(n - w - i) / f64::from(n - i))
-                .product::<f64>()
-        };
-        let within = 1.0 - miss.powi(i32::try_from(k).map_err(|_error| Reason::TooLarge)?);
+        let (within, short) = version_share(n, r, w, k, self.goal_ppm)?;
         let mut metrics = vec![Metric {
             label: format!("within {k} versions"),
             value: Some(within),
-            beyond: Some(if self.goal_ppm == 1_000_000 {
-                r + w <= n
-            } else {
-                within * 1e6 < f64::from(self.goal_ppm)
-            }),
+            beyond: Some(short),
             detail: format!(
-                "Random independent quorums without repair. Quorum {n}, read {r}, write {w}. Goal {} per million.",
+                "Random independent quorums without repair. Replicas {n}, read {r}, write {w}. Goal {} per million.",
                 self.goal_ppm
             ),
         }];
         match (&self.time, &head.time) {
             (Some(trace), Some(now)) => metrics.push(trace.simulate(now, n, r)?),
-            (None, None) => {}
-            _ => return Err(Reason::UnclearLink),
+            (_, None) => {}
+            (None, Some(now)) => metrics.push(Metric {
+                label: format!("within {} ms", now.deadline_ms),
+                value: None,
+                beyond: None,
+                detail: String::new(),
+            }),
         }
         Ok(Stats {
             counts: BTreeMap::from([

@@ -7,7 +7,9 @@ mod canary;
 mod checks;
 mod counters;
 mod deployments;
+mod failures;
 mod incidents;
+pub(super) use failures::Exposure;
 mod replicas;
 mod requests;
 pub(super) use alerts::RuleReplay;
@@ -101,11 +103,14 @@ pub(super) fn read<T: Observation>(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let (head, old) = records::snapshots::<Snapshot<T>>(text, tree, bases, |w| &w.revision)?;
-    let now = head.check(&head, row)?;
-    let prior = old
+    let mut now = head.check(&head, row)?;
+    let mut prior = old
         .iter()
         .map(|w| w.check(&head, row))
         .collect::<Result<Vec<_>, _>>()?;
+    if row == "canary-evidence" {
+        canary::scale(&mut now, &mut prior);
+    }
     let mut facts = Vec::new();
     for metric in now.metrics {
         let mut history = Vec::new();

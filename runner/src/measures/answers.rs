@@ -210,6 +210,18 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// A raw factor threshold cannot be applied to a logarithm.
+    pub(super) fn log_factor(&mut self, row: MeasureId, place: &Place, crossed: super::Crossing) {
+        if let Some((due, report)) = self.find(row) {
+            let result = if due.text.has_own_limit {
+                super::Crossing::NotComparable
+            } else {
+                crossed
+            };
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
     /// A partial observation can supply a number but cannot settle the comparison.
     pub(super) fn incomplete_comparison(&mut self, row: MeasureId, place: &Place) {
         if let Some((_, report)) = self.find(row) {

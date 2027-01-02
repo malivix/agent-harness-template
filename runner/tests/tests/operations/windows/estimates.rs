@@ -70,6 +70,56 @@ fn each_incident_gets_one_match_and_a_late_alert_is_not_a_hit() {
     assert_eq!(missed["found"].as_array().unwrap().len(), 1);
 }
 #[test]
+fn very_strong_evidence_keeps_the_first_crossing_and_log_scale() {
+    let (root, mut d) = setup(CANARY);
+    d["head"]["observation"]["requests"] = json!([2000, 2000]);
+    d["head"]["observation"]["failures"] =
+        json!((1..=1100).map(|id| json!([id, "new"])).collect::<Vec<_>>());
+    let r = read(&root, &d, CANARY);
+    assert_eq!(r["test_runs"]["tasks"]["first_crossing"], 8);
+    let peak = item(&r, "peak log evidence");
+    let expected = 1100.0 * 2.0_f64.ln() - 1101.0_f64.ln();
+    assert!((peak["value"]["number"].as_f64().unwrap() - expected).abs() < 1e-8);
+    assert_eq!(peak["worse"], "only counted");
+}
+
+#[test]
+fn a_missing_earlier_trace_does_not_erase_the_version_comparison() {
+    let (root, mut d) = setup(FRESH);
+    d["head"]["observation"]["time"] = json!({"deadline_ms":10,"goal_ppm":800_000,"seed":123,
+        "samples":1000,"deliveries_ms":[[0,2,10]]});
+    let r = read(&root, &d, FRESH);
+    let p = item(&r, "within 2 versions");
+    assert!((p["value"]["number"].as_f64().unwrap() - 5.0 / 9.0).abs() < 1e-12);
+    assert!(item(&r, "within 10 ms")["before"][0]["value"].is_null());
+}
+
+#[test]
+fn reaching_the_exact_version_goal_is_not_a_shortfall() {
+    let (root, mut d) = setup(FRESH);
+    for (ptr, r) in [("/head/observation", 1), ("/bases/0/observation", 2)] {
+        *d.pointer_mut(ptr).unwrap() = json!({"replicas":5,"read":r,"write":1,"versions":1,
+             "goal_ppm":200_000,"uniform":true,"repair":false,"time":null});
+    }
+    let at = read(&root, &d, FRESH);
+    assert_eq!(item(&at, "within 1 versions")["worse"], "no");
+    for (k, goal) in [(2, 360_000), (3, 488_000)] {
+        for (extra, expected) in [(0, "no"), (1, "only counted")] {
+            for ptr in ["/head/observation", "/bases/0/observation"] {
+                let o = d.pointer_mut(ptr).unwrap();
+                o["versions"] = json!(k);
+                o["goal_ppm"] = json!(goal + extra);
+            }
+            let rows = read(&root, &d, FRESH);
+            assert_eq!(
+                item(&rows, &format!("within {k} versions"))["worse"],
+                expected
+            );
+        }
+    }
+}
+
+#[test]
 fn missing_inputs_cannot_support_an_operational_estimate() {
     for (row, key, value) in [
         (CANARY, "/constant", json!(false)),

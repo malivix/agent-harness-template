@@ -1,6 +1,7 @@
 use super::{Scratch, Value, configured_for, json, results};
 mod counters;
 mod estimates;
+mod failures;
 mod records;
 
 const APDEX: &str = "apdex";

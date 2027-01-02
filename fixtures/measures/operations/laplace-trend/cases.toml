@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / Laplace z / 86400 s = 5.046"]
+[any.fault.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[82955,82965,82975,82985,82995,83005,83015,83025,83035,83045]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[43155,43165,43175,43185,43195,43205,43215,43225,43235,43245]}}]}'''
+
+[any.lookalike]
+found = ["tasks / Laplace z / 86400 s = 0"]
+[any.lookalike.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[43155,43165,43175,43185,43195,43205,43215,43225,43235,43245]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[43155,43165,43175,43185,43195,43205,43215,43225,43235,43245]}}]}'''
+
+[any.beyond]
+found = ["tasks / Laplace z / 86400 s = 1.965"]
+[any.beyond.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[58655,58665,58675,58685,58695,58705,58715,58725,58735,58745]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[43155,43165,43175,43185,43195,43205,43215,43225,43235,43245]}}]}'''
+
+[any.within]
+found = ["tasks / Laplace z / 86400 s = 1.953"]
+[any.within.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[58555,58565,58575,58585,58595,58605,58615,58625,58635,58645]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[43155,43165,43175,43185,43195,43205,43215,43225,43235,43245]}}]}'''

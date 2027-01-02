@@ -14,6 +14,8 @@ pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, st
             | "failed-deploy-recovery"
             | "broken-main-time"
             | "alert-precision-recall"
+            | "log-power-growth-models"
+            | "exponential-growth-models"
     ) && name.len() > 64
     {
         std::borrow::Cow::Owned(crate::sha256::hex(name.as_bytes()))

@@ -154,7 +154,10 @@ probability of that version under the updated beta model by its
 planned share. Multiply the running factor by this ratio, then update
 the model. The report shows the peak, the first failure where it
 reached 20 and the final factor. A large value may favor either
-version. Inspect both failure counts. The reader takes no action.
+version. Inspect both failure counts. If a factor exceeds the numeric
+range, the reader shows natural logarithms on both sides and keeps
+the first crossing. A custom limit on raw factors stays undecided in
+that case. The reader takes no action.
 Changed traffic assignments and missing request totals invalidate
 this comparison.
 
@@ -185,6 +188,47 @@ write and a random read quorum without replacement. Count a success
 if any selected replica had the write by the deadline. The reported
 simulation error describes repeated draws from these traces. It
 cannot tell how representative the traces are.
+A missing earlier trace leaves the time comparison open. The
+version probability is still available.
+
+## Are failures getting further apart?
+
+Use an [execution record](../../fixtures/measures/operations/laplace-trend/cases.toml)
+ending in `.failures.json`. Set the window to the observed execution
+time in whole seconds multiplied by 1000. List the elapsed seconds
+at each distinct failure, in increasing order from the same start.
+Group repeated reports of one fault first. Include any observation
+time after the last failure. Use at most 4096 failures.
+
+```json
+{"clock":"execution","grouped":true,"times_s":[2,4,6,8,10,14,20,30,55,90],"model":"constant_rate"}
+```
+
+In 100 seconds of exposure these times give a Laplace statistic of
+about −2.86. Negative values mean failures concentrate near the
+start. Positive values mean they concentrate near the end. The
+reader checks both sides of ±1.96 and needs at least ten failures.
+
+The other readings use the same event times.
+
+- The exponential curve estimates expected failures still to come.
+  Goel–Okumoto and basic Musa use the same curve on this clock.
+  Jelinski–Moranda estimates an integer number of faults remaining
+  under perfect repairs without new faults. With no finite fit, the
+  corresponding estimate stays open.
+- Crow–AMSAA reports the power and the estimated failure rate per
+  hour at the end of observation. A power below one suggests a
+  declining rate. Musa–Okumoto estimates the final hourly rate
+  from a logarithmic curve. Compare the same quantity and window
+  length across observations. Each model assumes stable exposure.
+- To check a constant failure rate, estimate it again before each
+  failure after the first. Divide the number of earlier failures by
+  the elapsed time at the previous failure. Use this rate to predict
+  the next gap. The report shows the largest difference between the
+  resulting probability distribution and a uniform distribution.
+  The two-sided 5% reference is approximate, particularly with few
+  predictions and repeated fitting. A small difference does not
+  establish that the model fits.
 
 ## Is a queue falling behind?
 

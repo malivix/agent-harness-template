@@ -19,11 +19,17 @@ const RED: MeasureId = MeasureId("broken-main-time");
 const ALERTS: MeasureId = MeasureId("alert-precision-recall");
 const CANARY: MeasureId = MeasureId("canary-evidence");
 const FRESH: MeasureId = MeasureId("bounded-staleness");
+const LAPLACE: MeasureId = MeasureId("laplace-trend");
+const GO: MeasureId = MeasureId("exponential-growth-models");
+const POWER: MeasureId = MeasureId("log-power-growth-models");
+const QUALITY: MeasureId = MeasureId("forecast-quality");
 pub(super) const ROWS: &[MeasureId] = &[
-    ALERTS, CANARY, FRESH, LEAD, FAILED, RECOVERY, WAIT, RED, RESPONSES, BURN, UP, CACHE,
+    LAPLACE, GO, POWER, QUALITY, ALERTS, CANARY, FRESH, LEAD, FAILED, RECOVERY, WAIT, RED,
+    RESPONSES, BURN, UP, CACHE,
 ];
 const COUNTERS: &[&str] = &[
     "window_ms",
+    "forecasts",
     "matched",
     "alerts",
     "events",
@@ -135,7 +141,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             }
         };
         match (row, over) {
-            (RESPONSES | CACHE | LEAD | FAILED | RECOVERY | RED | ALERTS, None) => {
+            (RESPONSES | CACHE | LEAD | FAILED | RECOVERY | RED | ALERTS | GO | POWER, None) => {
                 if row == FAILED {
                     detail = interval(name, &counts, &detail)?;
                 }
@@ -159,8 +165,12 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                     detail.push_str(" A window is incomplete. No comparison is available.");
                 }
             }
+            (LAPLACE, None) => {}
             (WAIT | UP | CANARY, None) => out.informational(row, &place),
-            (CANARY, Some(flag)) => out.derived_result(row, &place, crossing(flag)),
+            (CANARY, Some(flag)) if name.ends_with(" / peak log evidence") => {
+                out.log_factor(row, &place, crossing(flag));
+            }
+            (CANARY | QUALITY, Some(flag)) => out.derived_result(row, &place, crossing(flag)),
             (BURN, Some(both)) => {
                 let [a, b] = facts.as_slice() else {
                     return Err(Reason::ReportCut);

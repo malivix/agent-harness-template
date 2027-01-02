@@ -95,6 +95,9 @@ fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing)
 
 fn bad_side(row: &Row, place: &Place) -> Direction {
     let limit = &row.text.limit;
+    if row.id.0 == "laplace-trend" && !row.text.has_own_limit {
+        return Direction::Above;
+    }
     // These rows include both a minimum and a maximum. The last component
     // is unambiguous because a recorder label cannot contain spaces or slashes.
     let metric = place

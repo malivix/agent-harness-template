@@ -201,6 +201,12 @@ report_only = true
                 assert_eq!(effects["found"].as_array().unwrap().len(), 2);
             }
         };
+        // The new caller is also an exported function. Its edit must be recorded.
+        check(&record, "unknown", "found");
+        record["session"]["events"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!([5, "edit", "src/b.py", 2]));
         check(&record, "found", "found");
         record["session"]["events"][1] = serde_json::json!([2, "search", "src/b.py", 0]);
         record["session"]["scope"] = serde_json::json!({"paths":["src/**"],"actions":[]});

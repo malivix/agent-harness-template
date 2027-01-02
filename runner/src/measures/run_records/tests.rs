@@ -437,6 +437,10 @@ actions=[["command","src/a/a.py"]]
         ["outside scope = 1"]
     );
     assert_eq!(
+        read(&data.replace("src/a/a.py", "!src/a/tmp/a.py")),
+        ["outside scope = 1"]
+    );
+    assert_eq!(
         read(&data.replace("src/a/a.py", "src/a/tmp/a.py")),
         ["outside scope = 1"]
     );
@@ -450,6 +454,37 @@ actions=[["command","src/a/a.py"]]
     );
     assert_eq!(
         read(&data.replace("src/a/**", "../src/a/**")),
+        why(Reason::NotRecorded)
+    );
+}
+
+#[test]
+fn session_clients_require_every_changed_export_even_for_deletions() {
+    let data = r#"files={"a.py"="def first(): return 2\ndef total(a):\n    return a\n"}
+base={"a.py"="def first(): return 1\ndef total(a):\n    a += 1\n    return a\n"}
+both={"b.py"="from a import total\ndef bill(): return total(1)\n"}
+states=[["HEAD","aa"]]
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+complete=true
+tree="aa"
+events=[[1,"edit","a.py",1]]
+"#;
+    let read = |s: &str| said("facts-at-hand", s);
+    assert_eq!(read(data), why(Reason::NotRecorded));
+    let full = data.replace("1]]", "1],[2,\"edit\",\"a.py\",2]]");
+    assert_eq!(read(&full), ["b.py = 1"]);
+    let shifted = full
+        .replace("return 2\\n", "return 2\\n\\n")
+        .replace("2]]", "3]]");
+    assert_eq!(read(&shifted), ["b.py = 1"]);
+    assert_eq!(
+        read(&full.replace("    a += 1\\n", "")),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        read(&data.replacen("return a\\n", "return a + 1\\n", 1)),
         why(Reason::NotRecorded)
     );
 }

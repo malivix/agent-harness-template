@@ -138,6 +138,8 @@ The two reviews found four distinct faults. Only one was in both lists. The Chap
 
 A complete `session` can also give `events` for changed public functions. Record an increasing position, the event kind, the project path and a line number. For an edit, give the declaration's one-based line on the final tree. For a read or a search result that showed the file, use zero. Use distinct positions even if two events share a second.
 
+Include every changed public function that remains in the final tree, even when the only change was removing a line from its body. If the record omits a function, the runner cannot tell whether its clients were read in time.
+
 ```json
 {"repo":"demo","session":{"tree":"aa","complete":true,"events":[[1,"search","src/b.py",0],[2,"edit","src/a.py",4],[3,"read","src/c.py",0]]}}
 ```

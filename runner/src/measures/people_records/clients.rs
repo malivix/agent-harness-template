@@ -1,10 +1,10 @@
 //! A search result can show the same client as a file read.
 use super::{Answers, MeasureId, View, current, scope::path, session};
-use crate::engine::answer::{Place, Reason};
+use crate::engine::answer::{LineRange, Place, Reason};
 use crate::engine::facts::{
-    FileId, ImportForm, NameId, RowRef, SideSet, SourceLanguage, Visibility,
+    FileId, FileRecord, ImportForm, NameId, RowRef, SideSet, SourceLanguage, Visibility,
 };
-use crate::measures::changed::{change_of, moves};
+use crate::measures::changed::moves;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -115,44 +115,138 @@ fn clients(view: &View<'_>, item: RowRef, imports: &Imports) -> Result<BTreeSet<
     Ok(result)
 }
 
-pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let events = read(view)?;
-    view.work().draw(view.sources().files.len() as u64)?;
+/// Number unchanged lines on both sides alike. This distinguishes identical method
+/// names and follows a declaration even when the lines above it have moved.
+struct Anchors(Vec<(LineRange, u32)>);
+
+impl Anchors {
+    fn new(ranges: &[LineRange]) -> Self {
+        let mut count = 0;
+        Self(
+            ranges
+                .iter()
+                .map(|&range| {
+                    count += range.last - range.first + 1;
+                    (range, count)
+                })
+                .collect(),
+        )
+    }
+
+    fn key(&self, line: u32) -> Option<u32> {
+        let at = self.0.partition_point(|(range, _)| range.first <= line);
+        if at == 0 {
+            return Some(line);
+        }
+        let (range, count) = self.0.get(at - 1)?;
+        if range.last >= line {
+            return None;
+        }
+        line.checked_sub(*count)
+    }
+}
+
+/// A surviving header can have a change entirely on the old side of the diff.
+fn deletions(old: &FileRecord, removed: &[LineRange]) -> HashSet<(u32, NameId)> {
+    let anchors = Anchors::new(removed);
+    old.functions
+        .iter()
+        .filter_map(|f| {
+            let first = removed.partition_point(|lines| lines.last < f.lines.first);
+            let range = removed.get(first)?;
+            if !range.touches(f.lines) {
+                return None;
+            }
+            Some((anchors.key(f.lines.first)?, f.name))
+        })
+        .collect()
+}
+
+fn exported(record: &FileRecord, row: u32) -> Result<bool, Reason> {
+    let item = record.items.get(row as usize).ok_or(Reason::PartUnread)?;
+    Ok(!item.is_local
+        && item.visibility == Visibility::Public
+        && item.owner.is_none_or(|id| {
+            record
+                .items
+                .get(id.index())
+                .is_some_and(|p| p.visibility == Visibility::Public)
+        }))
+}
+
+fn edits<'a>(
+    view: &View<'a>,
+    events: &mut Events<'a>,
+) -> Result<Vec<(RowRef, LineRange, u64)>, Reason> {
+    let [base] = view.bases()? else {
+        return Err(Reason::NoMergeBase);
+    };
+    view.work().draw(2 * view.sources().files.len() as u64)?;
     let indexed = view.indexed_files(SideSet::HEAD);
-    let head = view.head();
-    let imports = named_imports(view)?;
-    for ((path, line), at) in events.edits {
-        let (file, source) = indexed.get(path).ok_or(Reason::NotRecorded)?;
-        let change = change_of(view.sources(), path).ok_or(Reason::NotRecorded)?;
-        let record = head.record(*file).ok_or(Reason::PartUnread)?;
+    let before = view.indexed_files(SideSet::base(0));
+    let mut matched = Vec::new();
+    for change in &view.change()?.files {
+        let path = change.path.as_ref();
+        let Some(&(file, source)) = indexed.get(path) else {
+            continue;
+        };
+        if source.language.is_none() {
+            continue;
+        }
+        let record = view.head().record(file).ok_or(Reason::PartUnread)?;
         if source.hidden || !record.gaps.is_empty() {
             return Err(Reason::PartUnread);
         }
-        view.work().draw(record.functions.len() as u64)?;
-        let mut functions = record.functions.iter().filter(|f| f.lines.first == line);
-        let f = functions.next().ok_or(Reason::NotRecorded)?;
-        if functions.next().is_some() || !change.touches(f.lines) {
-            return Err(Reason::NotRecorded);
+        view.work()
+            .draw((record.functions.len() + change.added.len() + change.removed.len()) as u64)?;
+        let mut deleted = HashSet::new();
+        if !change.removed.is_empty() {
+            let prior = change.old_path.as_deref().unwrap_or(path);
+            let (id, original) = before.get(prior).ok_or(Reason::PartUnread)?;
+            let old = base.record(*id).ok_or(Reason::PartUnread)?;
+            if original.hidden || !old.gaps.is_empty() {
+                return Err(Reason::PartUnread);
+            }
+            view.work().draw(old.functions.len() as u64)?;
+            deleted = deletions(old, &change.removed);
         }
-        let item = record
-            .items
-            .get(f.item as usize)
-            .ok_or(Reason::PartUnread)?;
-        if item.is_local
-            || item.visibility != Visibility::Public
-            || item.owner.is_some_and(|id| {
-                record
-                    .items
-                    .get(id.index())
-                    .is_none_or(|parent| parent.visibility != Visibility::Public)
-            })
-        {
-            continue;
+        let anchors = Anchors::new(&change.added);
+        let mut starts = HashSet::new();
+        for f in &record.functions {
+            let line = f.lines.first;
+            if !change.touches(f.lines)
+                && !anchors
+                    .key(line)
+                    .is_some_and(|key| deleted.contains(&(key, f.name)))
+            {
+                continue;
+            }
+            let at = events.edits.remove(&(path, line));
+            if !starts.insert(line) {
+                return Err(Reason::NotRecorded);
+            }
+            if exported(record, f.item)? {
+                matched.push((
+                    RowRef { file, row: f.item },
+                    f.lines,
+                    at.ok_or(Reason::NotRecorded)?,
+                ));
+            }
         }
-        let target = RowRef {
-            file: *file,
-            row: f.item,
-        };
+    }
+    if !events.edits.is_empty() {
+        return Err(Reason::NotRecorded);
+    }
+    Ok(matched)
+}
+
+pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
+    let mut events = read(view)?;
+    let targets = edits(view, &mut events)?;
+    let head = view.head();
+    let imports = named_imports(view)?;
+    for (target, lines, at) in targets {
+        let source = view.sources().file(target.file).ok_or(Reason::PartUnread)?;
         let files = clients(view, target, &imports)?;
         out.looked(ROW, 1);
         for id in files {
@@ -168,7 +262,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
                 continue;
             }
             let name = client.path.to_str().ok_or(Reason::NotText)?;
-            let place = Place::lines(&source.path, f.lines).named(name);
+            let place = Place::lines(&source.path, lines).named(name);
             out.finding(ROW,current(place,"No read or search showed this client before the edit. Does it still work with the change?"));
         }
     }

@@ -176,13 +176,11 @@ fn idle_gate(workspace: &Workspace, named: &[String]) -> bool {
         let Ok(quality) = super::QualityFile::load(&repo.dir) else {
             continue;
         };
-        for id in named {
-            let step = super::one::declared(&file, id);
-            if !super::one::requires_answer(id, step, &quality) {
-                reports.insert(id);
-            } else if step.is_some() {
+        for step in super::one::candidates(&file).filter(|step| named.contains(&step.id)) {
+            if !crate::verify::render::only_reports(&step, &quality) {
                 return true;
             }
+            reports.insert(step.id);
         }
     }
     named.iter().any(|id| !reports.contains(id))
@@ -335,7 +333,14 @@ mod tests {
 
     fn sample(sections: &[(String, Section)], args: &[&str]) -> Report {
         let fixture = crate::fixture::Fixture::new("workspace_results");
-        fixture.write("harness/workspace.toml", "[[repo]]\npath = \"a\"\n");
+        fixture.write(
+            "harness/workspace.toml",
+            "[[repo]]\npath = \"a\"\n[[repo]]\npath = \"b\"\n",
+        );
+        fixture.write(
+            "b/harness/gates.toml",
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n",
+        );
         fixture.write(
             "a/harness/gates.toml",
             r#"version = 1
@@ -352,9 +357,25 @@ program = "sh"
 parser = "exit-code"
 measure = "QM-01"
 report_only = true
+[[fast]]
+id = "generated-drift"
+check = "generated-drift"
+report_only = true
 "#,
         );
-        fixture.write("a/harness/quality.toml", "version = 1\nrow = []\n");
+        let quality = r#"version = 1
+[[row]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "sh"
+"#;
+        fixture.write("a/harness/quality.toml", quality);
+        fixture.write("b/harness/quality.toml", quality);
         let workspace = Workspace::load(fixture.root()).unwrap();
         render(sections, &parse_options(&words(args)).unwrap(), &workspace)
     }
@@ -446,13 +467,21 @@ report_only = true
             "error: verify incomplete: no repo changed, so these checks did not run: lint"
         );
         assert_eq!(report.code, ExitCode::Failed);
+        // Repo A only reports it, but B has the ordinary required built-in.
+        let mixed = sample(
+            &[("a".to_owned(), idle()), ("b".to_owned(), idle())],
+            &["generated-drift"],
+        );
+        assert_eq!(mixed.code, ExitCode::Failed);
         for args in [
             &["lint", "--report-only"][..],
             &["fast", "--step", "lint"],
             &["audit"],
+            &["mutants"],
+            &["agents-md"],
         ] {
             let optional = sample(&[("a".to_owned(), idle())], args);
-            assert_eq!(optional.code, ExitCode::Success);
+            assert_eq!(optional.code, ExitCode::Success, "{args:?}");
             assert!(
                 optional
                     .lines

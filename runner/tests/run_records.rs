@@ -159,6 +159,66 @@ report_only = true
     }
 
     #[test]
+    fn paired_results_use_only_complete_local_records() {
+        let root = project("true");
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let mut record = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "trials":{"complete":true,"k":2,"setups":["private_setup","old"],
+                "tasks":[["private_a",2,3,3,3],["private_b",0,3,3,3]]},
+            "calibration":{"complete":true,"held_out":true,
+                "labels":[["private_a",true],["b",true],["c",false],["d",false]],
+                "verdicts":[["c",true],["private_a",true],["d",true],["b",true]]},
+            "release":{"complete":true,"id":"private_v","start":1,"shipped":5,"end":10,
+                "through":10,"faults":[["x","private_v",2,"test"],["y","private_v",7,"private_step"]]},
+            "reviews":{"complete":true,"independent":true,
+                "reads":[["private_one",tree,["x","y"]],["private_two",tree,["y","z","w"]]]}
+        });
+        let check = |data: &Value, expected: [&str; 4]| {
+            write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+            let report = scheduled_profile(&root);
+            let rows = report["rows"].as_array().unwrap();
+            let keys = [
+                "pass-at-k",
+                "reviewer-calibration",
+                "defect-removal-efficiency",
+                "faults-left-estimate",
+            ];
+            for (key, result) in keys.into_iter().zip(expected) {
+                let row = rows.iter().find(|row| row["row"] == key).unwrap();
+                assert_eq!(row["outcome"], result, "{row}");
+                assert!(!row.to_string().contains("private_"), "{row}");
+            }
+            page_of(&root)
+        };
+        let page = check(&record, ["found"; 4]);
+        for line in [
+            "any pass",
+            "all pass",
+            "paired bootstrap",
+            "Flagged 2 of 2",
+            "1 after it",
+            "4 distinct faults",
+        ] {
+            assert!(page.contains(line), "{line} {page}");
+        }
+        record["trials"]["tasks"].as_array_mut().unwrap().reverse();
+        let next = check(&record, ["found"; 4]);
+        let intervals = |s: &str| {
+            s.lines()
+                .filter(|l| l.contains("paired bootstrap"))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(intervals(&page), intervals(&next));
+        record["release"]["through"] = Value::from(9);
+        record["reviews"]["independent"] = Value::from(false);
+        check(&record, ["found", "found", "unknown", "unknown"]);
+        record["repo"] = Value::from("other");
+        check(&record, ["unknown"; 4]);
+    }
+
+    #[test]
     fn only_supplied_work_on_the_current_files_informs_the_report() {
         use harness_runner::sha256::hex;
         let root = project("true");

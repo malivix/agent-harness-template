@@ -1,0 +1,1 @@
+- reviewer-calibration: **Proposed.** Keep the first implementation weak. Require at least two distinct held-out examples in each class and one blind verdict per example. Use the lower limit of the Newcombe interval from two Wilson intervals for the default comparison with zero. No result grants authority.

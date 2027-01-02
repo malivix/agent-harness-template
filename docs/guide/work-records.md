@@ -91,3 +91,45 @@ Add a `session` to the same object. It can also stand alone without a period. Us
 - **Did a new test ever fail?** Give its declaration line and each attempt's position, Git tree and outcome. Use `assertion`, `build`, `skipped` or `pass`. A final pass on the checked files lets the report distinguish a failed assertion, a build failure alone and no recorded failure. For the last two, try the test against the old code.
 - **Where did the expected value come from?** Supply the SHA-256 digest of the task text and the position, value digest and source of each sighting. Use `task`, `prior-test` or `output`. For one clear expectation give its introduction position, assertion line, byte column, byte length and digest. Lines and columns start at one. Use the unquoted source bytes and lowercase SHA-256 hex. A value first seen in program output calls for an independent reason. The task text can supply that reason.
 - **Did an edit undo a fix?** For a changed file record each position, whole-file SHA-256 digest, identity of all other inputs and the environment, and result for one test. Use `pass` or `assertion`. The report asks about a return to earlier contents when a passing test now fails under the same conditions. A deliberate undo is possible. The runner never restores a file.
+
+## How often does a setup solve a task?
+
+The optional `trials` section of `work.jsonl` compares two setups on the same tasks. Run the trials separately with the same success rule. Record the current setup first. Each task gives its key, current passes and attempts, then earlier passes and attempts. Include each selected task once, even if it never passed. Mark the comparison complete only after both setups finished.
+
+```json
+{"repo":"demo","trials":{"complete":true,"k":2,"setups":["new","old"],"tasks":[["a",2,3,3,3],["b",0,3,3,3]]}}
+```
+
+For each task the runner draws `k` attempts without replacement. **Any pass** gives the chance that at least one succeeds. **All pass** gives the chance that every one succeeds. In this example task a always passes at least once in two draws. Both attempts succeed in one of the three possible pairs. Task b never passes. The two averages are 1/2 and 1/6. Each task has equal weight. If either setup has fewer than `k` attempts on any task, the comparison stays open.
+
+With multiple tasks the runner resamples whole pairs of results 1,000 times and shows the middle 95% of the changes. A few tasks give little information about other tasks. In the profile JSON, `test_runs` lists the counts by position in the supplied task list. No trial starts when you read the report.
+
+## How well did a reviewer distinguish the examples?
+
+Set aside examples with known answers before tuning the reviewer. Ask for blind verdicts without showing the answers. In `calibration`, pair labels and verdicts by an opaque example key. True means a fault. Supply at least two distinct examples of each kind. An incomplete, mismatched or repeated set leaves the answer open.
+
+```json
+{"repo":"demo","calibration":{"complete":true,"held_out":true,"labels":[["a",true],["b",true],["c",false],["d",false]],"verdicts":[["d",false],["a",true],["b",true],["c",true]]}}
+```
+
+The reviewer caught both faults and flagged one of two clean examples. The difference between the detection rate and the false alarm rate is 0.5. This difference is called informedness. The report combines Wilson limits for the two rates. If the lower 95% limit does not exceed zero, use the verdict for information only. No result here confers review authority or changes a check.
+
+## When did the faults come to light?
+
+Choose a release and observation window in advance. In `release`, give times in seconds since the Unix epoch. Include `start` and exclude `end`. Set `through` to the end of continuous observation. Use each confirmed fault's key, its release key, the discovery second and the check that should have caught it.
+
+```json
+{"repo":"demo","release":{"complete":true,"id":"v1","start":1,"shipped":5,"end":10,"through":10,"faults":[["a","v1",3,"lint"],["b","v1",5,"unit"],["a","v1",8,"lint"]]}}
+```
+
+The first report of a fault counts once, even if someone reopens it. One of these two faults was found before release. The other was found at the release boundary and counts as an escape. The profile JSON identifies escapes by position in `faults` and names checks present in the current plan. For an older check look up that position locally. Incomplete windows, missing release links and no recorded escapes leave the share open. This comparison cannot count undiscovered faults.
+
+## What might two reviews have missed?
+
+Use two completed, independent reviews of the same clean Git tree and scope. Agree afterwards on a shared key for each distinct confirmed fault. Give each review its own key, the tree ID and its list of fault keys. The example shortens the tree ID.
+
+```json
+{"repo":"demo","reviews":{"complete":true,"independent":true,"reads":[["first","aa",["a","b","c"]],["second","aa",["a","d"]]]}}
+```
+
+The two reviews found four distinct faults. Only one was in both lists. The Chapman estimate suggests one more. Consider another review when the estimate reaches one. The runner never starts it. No overlap leaves the estimate open. Shared methods and common blind spots can reduce the estimate, and even zero cannot rule out missed faults.

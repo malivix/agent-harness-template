@@ -136,7 +136,15 @@ fn work_report(
         .into_iter()
         .any(enabled);
     let effort = enabled("owner-effort");
-    if !events && !effort {
+    let outcomes = [
+        "pass-at-k",
+        "reviewer-calibration",
+        "defect-removal-efficiency",
+        "faults-left-estimate",
+    ]
+    .into_iter()
+    .any(enabled);
+    if !events && !effort && !outcomes {
         return Err(Reason::UndeclaredFact);
     }
     let mut reports =
@@ -147,11 +155,14 @@ fn work_report(
     if !reports.is_empty() {
         return Err(Reason::PartUnread);
     }
-    if !events
-        || (report.session.is_some()
-            && !git::head_and_clean(checkout).is_ok_and(|(_, clean)| clean))
+    if !events {
+        report.session = None;
+    }
+    if (report.session.is_some() || report.reviews.is_some())
+        && !git::head_and_clean(checkout).is_ok_and(|(_, clean)| clean)
     {
         report.session = None;
+        report.reviews = None;
     }
     if !effort
         || (report.period.is_some()

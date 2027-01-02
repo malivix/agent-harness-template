@@ -142,7 +142,7 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["any"]
-facts = ["marks"]
+facts = ["marks", "runs"]
 trust = "exact: arithmetic, k at most n; wide interval with few tasks"
 computes = "From c passes in n runs for each task compute 1-C(n-c,k)/C(n,k) and C(c,k)/C(n,k), mean over tasks, bootstrap over tasks; O(tasks x samples)."
 threshold = "paired with the old setup only"
@@ -213,11 +213,11 @@ name = "Reviewer calibration"
 area = "Requirements, process and review"
 claim = "value"
 scope = "run"
-level = "medium"
+level = "weak"
 limit = { kind = "fixed", up_to = 0 }
 run = "schedule"
 languages = ["any"]
-facts = ["marks"]
+facts = ["marks", "runs"]
 trust = "exact: arithmetic; the sample decides its worth"
 computes = "Run the reviewer on known good and bad changes, J with Wilson intervals; O(tens of reviews)."
 threshold = "lower 95% limit above 0, else its verdict only informs"
@@ -253,9 +253,9 @@ claim = "value"
 scope = "run"
 level = "weak"
 limit = { kind = "fixed", from = 1 }
-run = "ci"
+run = "schedule"
 languages = ["any"]
-facts = ["marks"]
+facts = ["marks", "runs"]
 trust = "approximate: readers of one model are not independent, so too low; 0 left proves nothing"
 computes = "Chapman or Chao2 from matched findings of at least two independent reviews of one state; O(findings)."
 threshold = "estimate at least 1 more than found: review again; zero proves nothing"

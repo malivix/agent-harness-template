@@ -1,0 +1,39 @@
+[any.fault]
+found = ["informedness = 0"]
+[any.fault.work]
+repo = "demo"
+[any.fault.work.calibration]
+complete = true
+held_out = true
+labels = [["0",true],["1",true],["2",true],["3",true],["4",false],["5",false],["6",false],["7",false]]
+verdicts = [["7",false],["6",false],["5",false],["4",true],["3",false],["2",false],["1",false],["0",true]]
+
+[any.lookalike]
+is_unknown = true
+[any.lookalike.work]
+repo = "demo"
+[any.lookalike.work.calibration]
+complete = true
+held_out = true
+labels = [["0",true],["1",false],["2",false]]
+verdicts = [["2",false],["1",false],["0",true]]
+
+[any.beyond]
+found = ["informedness = 0.6875"]
+[any.beyond.work]
+repo = "demo"
+[any.beyond.work.calibration]
+complete = true
+held_out = true
+labels = [["0",true],["1",true],["2",true],["3",true],["4",true],["5",true],["6",true],["7",true],["8",true],["9",true],["10",true],["11",true],["12",true],["13",true],["14",true],["15",true],["16",false],["17",false]]
+verdicts = [["17",false],["16",false],["15",false],["14",false],["13",false],["12",false],["11",false],["10",true],["9",true],["8",true],["7",true],["6",true],["5",true],["4",true],["3",true],["2",true],["1",true],["0",true]]
+
+[any.within]
+found = ["informedness = 0.75"]
+[any.within.work]
+repo = "demo"
+[any.within.work.calibration]
+complete = true
+held_out = true
+labels = [["0",true],["1",true],["2",true],["3",true],["4",true],["5",true],["6",true],["7",true],["8",true],["9",true],["10",true],["11",true],["12",true],["13",true],["14",true],["15",true],["16",false],["17",false]]
+verdicts = [["17",false],["16",false],["15",false],["14",false],["13",false],["12",false],["11",true],["10",true],["9",true],["8",true],["7",true],["6",true],["5",true],["4",true],["3",true],["2",true],["1",true],["0",true]]

@@ -11,6 +11,74 @@ pub struct Report {
     pub period: Option<Period>,
     /// Events for one task on the checked tree.
     pub session: Option<Session>,
+    /// Matched tasks for two setups.
+    pub trials: Option<Trials>,
+    /// Blind judgments on held-out examples.
+    pub calibration: Option<Calibration>,
+    /// Confirmed discoveries for a single release.
+    pub release: Option<Release>,
+    /// Independent reviews of a single state.
+    pub reviews: Option<Reviews>,
+}
+
+/// Attempt counts for each task in a paired comparison.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Trials {
+    /// Both setups covered all selected tasks.
+    pub complete: bool,
+    /// Number to draw without replacement.
+    pub k: u32,
+    /// Current setup, earlier setup.
+    pub setups: [String; 2],
+    /// Task, current passes and attempts, earlier passes and attempts.
+    pub tasks: Vec<(String, u32, u32, u32, u32)>,
+}
+
+/// One calibration set, kept separate from author decisions.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Calibration {
+    /// Every selected example received an answer.
+    pub complete: bool,
+    /// The examples and answers were held back from training and tuning.
+    pub held_out: bool,
+    /// Independent reference by example. True means a fault.
+    pub labels: Vec<(String, bool)>,
+    /// Blind judgments keyed by the same example identities.
+    pub verdicts: Vec<(String, bool)>,
+}
+
+/// One release cohort, with a preselected observation period in seconds.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Release {
+    /// Full coverage of the period.
+    pub complete: bool,
+    /// Opaque release key.
+    pub id: String,
+    /// First second of observation.
+    pub start: i64,
+    /// First second after shipping.
+    pub shipped: i64,
+    /// First second outside the period.
+    pub end: i64,
+    /// Exclusive end of available observations.
+    pub through: i64,
+    /// Confirmed fault key, release key, discovery second and expected check.
+    pub faults: Vec<(String, String, i64, String)>,
+}
+
+/// The two independently recorded reviews chosen for comparison.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Reviews {
+    /// Both readers finished the same scope.
+    pub complete: bool,
+    /// Neither reader used the other's work or a common source of judgments.
+    pub independent: bool,
+    /// Review key, checked tree and distinct matched fault keys.
+    pub reads: [(String, String, Vec<String>); 2],
 }
 
 /// Only aggregate counts in the half-open time window are needed.

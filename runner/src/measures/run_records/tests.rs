@@ -412,6 +412,70 @@ runs=[[3,"{digest}","env","assertion"],[1,"{digest}","env","assertion"],[2,"{oth
 }
 
 #[test]
+fn outcomes_need_comparable_attempts_for_every_task() {
+    let data = r#"work={repo="demo",trials={complete=true,k=2,setups=["current","old"],tasks=[["A",2,2,1,2],["B",0,4,4,4]]}}"#;
+    let read = |s: &str| said("pass-at-k", s);
+    let mut result = read(data);
+    result.sort();
+    assert_eq!(result, ["all pass = 0.5", "any pass = 0.5"]);
+    for bad in [
+        data.replace("k=2", "k=3"),
+        data.replace("old", "current"),
+        data.replace('B', "A"),
+        data.replace("true", "false"),
+        data.replace("0,4", "5,4"),
+    ] {
+        assert_eq!(read(&bad), why(Reason::NotRecorded));
+    }
+}
+
+#[test]
+fn outcomes_calibrate_only_distinct_held_out_examples() {
+    let data = r#"work={repo="demo",calibration={complete=true,held_out=true,labels=[["a",true],["b",true],["c",false],["d",false]],verdicts=[["c",true],["a",true],["d",true],["b",true]]}}"#;
+    let read = |s: &str| said("reviewer-calibration", s);
+    assert_eq!(read(data), ["informedness = 0"]);
+    for bad in [
+        data.replace("held_out=true", "held_out=false"),
+        data.replacen("\"b\"", "\"a\"", 1),
+        data.replace(",[\"b\",true]]}}", "]}}"),
+        data.replace("complete=true", "complete=false"),
+    ] {
+        assert_eq!(read(&bad), why(Reason::NotRecorded));
+    }
+}
+
+#[test]
+fn outcomes_count_reopened_faults_only_at_first_discovery() {
+    let data = r#"work={repo="demo",release={complete=true,id="v1",start=1,shipped=5,end=10,through=10,faults=[["a","v1",8,"test"],["b","v1",5,"test"],["a","v1",1,"test"],["c","v1",10,"test"]]}}"#;
+    let read = |s: &str| said("defect-removal-efficiency", s);
+    assert_eq!(read(data), ["before release = 0.5"]);
+    for bad in [
+        data.replace("through=10", "through=9"),
+        data.replace(",5,", ",4,"),
+        data.replace("complete=true", "complete=false"),
+        data.replace("\"b\",\"v1\"", "\"b\",\"x\""),
+    ] {
+        assert_eq!(read(&bad), why(Reason::NotRecorded));
+    }
+}
+
+#[test]
+fn outcomes_compare_two_independent_sets_on_the_same_tree() {
+    let data = r#"states=[["HEAD","aa"]]
+work={repo="demo",reviews={complete=true,independent=true,reads=[["first","aa",["a","a","b","c","d","e"]],["second","aa",["a","f","g","h"]]]}}"#;
+    let read = |s: &str| said("faults-left-estimate", s);
+    assert_eq!(read(data), ["estimated missed = 6"]);
+    for bad in [
+        data.replace("second", "first"),
+        data.replace("independent=true", "independent=false"),
+        data.replace("\"second\",\"aa\"", "\"second\",\"bb\""),
+        data.replace("\"a\",\"f\"", "\"z\",\"f\""),
+    ] {
+        assert_eq!(read(&bad), why(Reason::NotRecorded));
+    }
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

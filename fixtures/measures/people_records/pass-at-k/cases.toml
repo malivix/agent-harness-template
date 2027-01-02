@@ -1,0 +1,39 @@
+[any.fault]
+found = ["any pass = 0.8333", "all pass = 0.1667"]
+[any.fault.work]
+repo = "demo"
+[any.fault.work.trials]
+complete = true
+k = 2
+setups = ["new","old"]
+tasks = [["one",2,4,4,4]]
+
+[any.lookalike]
+is_unknown = true
+[any.lookalike.work]
+repo = "demo"
+[any.lookalike.work.trials]
+complete = true
+k = 3
+setups = ["new","old"]
+tasks = [["one",1,2,1,2]]
+
+[any.beyond]
+found = ["any pass = 0.55", "all pass = 0.55"]
+[any.beyond.work]
+repo = "demo"
+[any.beyond.work.trials]
+complete = true
+k = 1
+setups = ["new","old"]
+tasks = [["one",11,20,12,20]]
+
+[any.within]
+found = ["any pass = 0.6", "all pass = 0.6"]
+[any.within.work]
+repo = "demo"
+[any.within.work.trials]
+complete = true
+k = 1
+setups = ["new","old"]
+tasks = [["one",12,20,12,20]]

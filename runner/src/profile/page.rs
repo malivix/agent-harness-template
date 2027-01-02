@@ -50,7 +50,10 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
         all.extend(structure(rows));
     }
     if all.len() + 27 < MOST && rows.iter().any(|(row, _)| row.unit.0 == "people_records") {
-        all.extend(work_records(rows));
+        let work = work_records(rows);
+        if all.len() + work.len() + 9 < MOST {
+            all.extend(work);
+        }
     }
     if all.len() + 20 < MOST {
         let summaries: Vec<_> = rows
@@ -98,12 +101,20 @@ fn work_records(rows: &Rows<'_>) -> Vec<String> {
             lines.extend(heading("Commit claims"));
             lines.push(summary);
         }
-        if row.id.0 == "owner-effort"
+        let title = match row.id.0 {
+            "owner-effort" => Some("Work per merged change"),
+            "pass-at-k" => Some("Success on repeated attempts"),
+            "reviewer-calibration" => Some("Blind review accuracy"),
+            "faults-left-estimate" => Some("What two reviews may have missed"),
+            "defect-removal-efficiency" => Some("Faults found before release"),
+            _ => None,
+        };
+        if let Some(title) = title
             && let Outcome::Found {
                 rows: observations, ..
             } = &judged.outcome
         {
-            lines.extend(heading("Work per merged change"));
+            lines.extend(heading(title));
             for (finding, _) in observations.iter().take(2) {
                 let item = finding.place.name.as_deref().unwrap_or_default();
                 lines.push(format!(

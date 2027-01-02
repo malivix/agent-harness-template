@@ -1,0 +1,1 @@
+- review-overlap: **Proposed.** Use the two complete independent reviews supplied for the same clean tree. Match confirmed faults by key. Report the Chapman estimate less the observed union only with positive overlap. A low estimate cannot certify completeness or remove a review requirement.

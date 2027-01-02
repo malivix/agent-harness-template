@@ -1,0 +1,1 @@
+- release-discoveries: **Proposed.** Compare first discoveries in a complete half-open window fixed around a release. Count a reopened fault once. Without recorded escapes leave the share open. Reference the local records by position and show only check names that the project already uses.

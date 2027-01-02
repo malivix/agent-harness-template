@@ -1,12 +1,15 @@
 //! The unit `people_records`. Its rows stand in `measures/people_records.toml`.
 
 mod cache;
+mod calibration;
 mod claims;
+mod discoveries;
 mod efforts;
 mod episodes;
 mod loops;
 mod misses;
 mod stops;
+mod trials;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;
@@ -42,6 +45,10 @@ impl Unit for PeopleRecords {
                 | episodes::RED
                 | episodes::ORIGIN
                 | loops::ROW
+                | trials::ROW
+                | calibration::ROW
+                | discoveries::LEFT
+                | discoveries::BEFORE
         )
     }
 
@@ -55,6 +62,12 @@ impl Unit for PeopleRecords {
             episodes::answer(view, rows)
         });
         out.answer_due(&[loops::ROW], |rows| loops::answer(view, rows));
+        out.answer_due(&[trials::ROW], |rows| trials::answer(view, rows));
+        out.answer_due(&[calibration::ROW], |rows| calibration::answer(view, rows));
+        out.answer_due(&[discoveries::LEFT], |rows| discoveries::left(view, rows));
+        out.answer_due(&[discoveries::BEFORE], |rows| {
+            discoveries::before(view, rows)
+        });
         Ok(())
     }
 }
@@ -75,17 +88,22 @@ fn session<'a>(view: &View<'a>) -> Result<&'a crate::ledger::work::Session, Reas
         .as_ref()
         .filter(|s| s.complete)
         .ok_or(Reason::NotRecorded)?;
+    checked(view, &session.tree)?;
+    Ok(session)
+}
+
+fn checked(view: &View<'_>, tree: &str) -> Result<(), Reason> {
     let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
-    if session.tree.is_empty()
+    if tree.trim().is_empty()
         || !past
             .states
             .iter()
-            .any(|(key, id)| key == "HEAD" && id == &session.tree)
+            .any(|(key, id)| key == "HEAD" && id == tree)
         || past.states.iter().any(|(key, _)| key == "open files")
     {
         return Err(Reason::OtherTree);
     }
-    Ok(session)
+    Ok(())
 }
 
 fn history<'a>(

@@ -26,6 +26,15 @@ struct Feature {
 }
 
 impl Export {
+    fn counts(&self, feature: &Feature) -> [u32; 4] {
+        [
+            feature.different,
+            self.paired,
+            self.served - self.paired,
+            self.recomputed - self.paired,
+        ]
+    }
+
     fn index(&self, head: &Self) -> Result<BTreeMap<&str, &Feature>, Reason> {
         if !self.complete
             || self.features.len() != self.count
@@ -70,14 +79,13 @@ pub(super) fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let (head, old) = records::snapshots::<Export>(text, tree, bases, |s| &s.revision)?;
-    let now = head.index(&head)?;
     let history = old
         .iter()
         .map(|run| Ok((run, run.index(&head)?)))
         .collect::<Result<Vec<_>, Reason>>()?;
     let mut facts = Vec::new();
-    for (name, current) in now {
-        let mut prior = Vec::new();
+    for (name, current) in head.index(&head)? {
+        let mut counts = vec![head.counts(current)];
         for (run, entries) in &history {
             let previous = entries.get(name).ok_or(Reason::NoBaseReport)?;
             if current.definition != previous.definition
@@ -86,31 +94,23 @@ pub(super) fn read(
             {
                 return Err(Reason::UnclearLink);
             }
-            let full = run.paired > 0 && run.paired == run.served && run.paired == run.recomputed;
-            prior.push(full.then_some([previous.different, run.paired]));
+            counts.push(run.counts(previous));
         }
-        let payload = (
-            current.different,
-            head.paired,
-            head.served - head.paired,
-            head.recomputed - head.paired,
-            &prior,
-        );
-        let fraction = |[n, d]: [u32; 2]| f64::from(n) / f64::from(d);
+        let fraction = |n: u32, d: u32| f64::from(n) / f64::from(d);
         facts.push(EvidenceFact {
             row: "training-serving-skew".into(),
             item: item.into(),
             name: Some(format!("{} / {name}", head.dataset)),
-            value: fraction([current.different, head.paired.max(1)]),
-            base: match prior.as_slice() {
-                [value] => value.map(fraction),
+            value: fraction(current.different, head.paired.max(1)),
+            base: match counts.as_slice() {
+                [_, [n, d, 0, 0]] if *d > 0 => Some(fraction(*n, *d)),
                 _ => None,
             },
             unit: None,
             path: None,
             line: None,
             tries: None,
-            text: Some(serde_json::to_string(&payload).map_err(|_error| Reason::UnknownForm)?),
+            text: Some(serde_json::to_string(&counts).map_err(|_error| Reason::UnknownForm)?),
         });
     }
     Ok(facts)

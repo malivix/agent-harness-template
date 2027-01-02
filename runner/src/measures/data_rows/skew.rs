@@ -4,30 +4,43 @@ use super::{
 };
 
 pub(super) const ROW: MeasureId = MeasureId("training-serving-skew");
-type History = (u32, u32, u32, u32, Vec<Option<[u32; 2]>>);
+type Counts = [u32; 4];
+
+fn record(out: &mut Answers<'_>, name: &str, [different, paired, served, recomputed]: Counts) {
+    out.completed_test(
+        ROW,
+        name,
+        BTreeMap::from([
+            ("different", different as usize),
+            ("paired", paired as usize),
+            ("served_only", served as usize),
+            ("recomputed_only", recomputed as usize),
+        ]),
+    );
+}
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     for fact in tool_reports::observations(view, out, ROW, NAME.0)? {
         let (name, place) = tool_reports::named_place(fact)?;
-        let (different, paired, served, recomputed, old): History =
-            serde_json::from_str(tool_reports::payload(view, fact)?)
-                .map_err(|_error| Reason::UnknownForm)?;
-        if old.len() != tool_reports::expected_bases(view) {
+        let counts: Vec<Counts> = serde_json::from_str(tool_reports::payload(view, fact)?)
+            .map_err(|_error| Reason::UnknownForm)?;
+        let (current, bases) = counts.split_first().ok_or(Reason::ReportCut)?;
+        if bases.len() != tool_reports::expected_bases(view) {
             return Err(Reason::NoBaseReport);
         }
-        if different > paired || old.iter().flatten().any(|[n, d]| *d == 0 || n > d) {
+        if counts.iter().any(|[n, d, _, _]| n > d) {
             return Err(Reason::ReportCut);
         }
-        out.completed_test(
-            ROW,
-            name,
-            BTreeMap::from([
-                ("different", different as usize),
-                ("paired", paired as usize),
-                ("served_only", served as usize),
-                ("recomputed_only", recomputed as usize),
-            ]),
-        );
+        record(out, name, *current);
+        let [different, paired, served, recomputed] = *current;
+        let mut old = Vec::new();
+        for (index, &base) in bases.iter().enumerate() {
+            record(out, &format!("{name} / base {}", index + 1), base);
+            old.push(match base {
+                [n, d, 0, 0] if d > 0 => Some([n, d]),
+                _ => None,
+            });
+        }
         if paired == 0 || served != 0 || recomputed != 0 {
             out.unresolved_item(ROW, place.gap(Reason::NotRecorded));
         }

@@ -80,6 +80,11 @@ fn incomplete_baseline_cannot_establish_a_new_difference() {
     assert_eq!(before["value"], Value::Null);
     assert_eq!(r["found"][1]["worse"], "only counted");
     assert_eq!(r["open"].as_array().map(Vec::len), Some(2), "{r}");
+    let counts = &r["test_runs"]["items / weight / base 1"];
+    assert_eq!(counts["recomputed_only"], 1, "{r}");
+    assert_eq!(counts["served_only"], 0);
+    assert_eq!(counts["paired"], 4);
+    assert_eq!(counts["different"], 0);
 }
 
 #[test]

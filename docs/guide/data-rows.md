@@ -140,4 +140,6 @@ feature. An exact tie at the tolerance counts as agreement. Two
 missing values agree. A missing value and a number differ. Duplicate
 or empty keys stop recording. Unpaired records stay open and are
 counted separately on each side. With no pairs there is no fraction.
-Only a fully paired earlier sample can establish a change.
+Each earlier sample has its own counts in `test_runs`, in the order
+of the merge bases in the profile. Only a fully paired earlier sample
+can establish a change.

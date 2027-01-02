@@ -5,6 +5,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 ## Next
 
 - Scripts now get exit code 1 when a required check you name cannot run, even if another check passes. A missing tool still gives 4 unless a check fails.
+- Use `harness help verify` for examples and `harness verify --list` to see which checks apply before running them. Mistyped names now suggest the closest command or check.
 
 ## 0.17.0 (2027-01-02)
 

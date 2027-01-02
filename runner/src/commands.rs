@@ -4,6 +4,7 @@ mod adapter;
 mod blocked;
 mod check_harness;
 pub mod doctor;
+mod help;
 pub mod init;
 mod ledger_cmd;
 mod stats;
@@ -18,11 +19,6 @@ mod workspace_cmd;
 pub(crate) use check_harness::problem_line;
 
 use crate::exit::{ExitCode, HarnessError};
-
-/// The usage line for an unknown or missing command.
-const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|\
-                     workon|blocked|init|sync|upgrade|workspace|\
-                     stats|version|help> ...";
 
 const BUILD: &str = env!("HARNESS_BUILD_REVISION");
 
@@ -48,33 +44,6 @@ pub(crate) fn revision_hint(pin: &str) -> Option<String> {
     ))
 }
 
-/// The usage line of command `name`, for `harness <name> --help`. A command with no usage
-/// line of its own gets the general one; an unknown command is a usage error.
-fn help(name: &str) -> Result<Report, HarnessError> {
-    let usage = match name {
-        "verify" => verify::USAGE,
-        "doctor" => doctor::USAGE,
-        "tools" => tools_install::USAGE,
-        "workon" => workon::USAGE,
-        "blocked" => blocked::USAGE,
-        "workspace" => workspace_cmd::USAGE,
-        "stats" => stats::USAGE,
-        "sync" => sync::USAGE,
-        "init" => init::USAGE,
-        "upgrade" => upgrade::USAGE,
-        "check-harness" | "check" | "version" | "help" => USAGE,
-        other => {
-            return Err(HarnessError::Usage(format!(
-                "unknown command `{other}`\n{USAGE}"
-            )));
-        }
-    };
-    Ok(Report {
-        lines: vec![usage.to_owned()],
-        code: ExitCode::Success,
-    })
-}
-
 /// What a command prints on stdout and how it ends.
 #[derive(Debug)]
 pub struct Report {
@@ -91,15 +60,17 @@ pub struct Report {
 /// Returns a [`HarnessError`] for a bad command line, a bad config or a missing tool.
 pub fn run(args: &[String]) -> Result<Report, HarnessError> {
     match args.split_first() {
-        Some((name, [])) if matches!(name.as_str(), "help" | "--help" | "-h") => Ok(Report {
-            lines: vec![USAGE.to_owned()],
-            code: ExitCode::Success,
-        }),
+        Some((name, [])) if matches!(name.as_str(), "help" | "--help" | "-h") => help::page(None),
+        Some((name, [command]))
+            if name == "help" && !matches!(command.as_str(), "--help" | "-h") =>
+        {
+            help::page(Some(command))
+        }
         Some((name, [])) if matches!(name.as_str(), "version" | "--version") => Ok(Report {
             lines: vec![version()],
             code: ExitCode::Success,
         }),
-        Some((name, [flag])) if matches!(flag.as_str(), "--help" | "-h") => help(name),
+        Some((name, [flag])) if matches!(flag.as_str(), "--help" | "-h") => help::page(Some(name)),
         Some((name, rest)) if name == "check-harness" => check_harness::run_harness(rest),
         Some((name, rest)) if name == "check" => check_harness::run_check(rest),
         Some((name, rest)) if name == "doctor" => doctor::run(rest),
@@ -113,10 +84,11 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some((name, rest)) if name == "init" => init::run(rest),
         Some((name, rest)) if name == "upgrade" => upgrade::run(rest),
         Some((name, rest)) if name == "adapter" => adapter::run(rest),
-        Some((name, _)) => Err(HarnessError::Usage(format!(
-            "unknown command `{name}`\n{USAGE}"
+        Some((name, _)) => Err(help::unknown(name)),
+        None => Err(HarnessError::Usage(crate::message::wrong_command(
+            "a command is required",
+            &["see all commands: `cargo xtask --help`".to_owned()],
         ))),
-        None => Err(HarnessError::Usage(USAGE.to_owned())),
     }
 }
 
@@ -132,12 +104,21 @@ mod tests {
     fn each_command_prints_its_usage_for_help() {
         let verify = run(&args(&["verify", "--help"])).unwrap();
         assert_eq!(verify.code, ExitCode::Success);
-        assert!(verify.lines[0].starts_with("usage: cargo xtask verify [<step>...]"));
-        assert_eq!(
-            run(&args(&["doctor", "-h"])).unwrap().lines,
-            [doctor::USAGE]
+        assert!(
+            verify
+                .lines
+                .iter()
+                .any(|line| line.starts_with("Usage: cargo xtask verify [<check>...]"))
         );
-        assert_eq!(run(&args(&["check", "--help"])).unwrap().lines, [USAGE]);
+        let doctor = run(&args(&["doctor", "-h"])).unwrap();
+        assert!(doctor.lines.iter().any(|line| line.contains("--quiet")));
+        let check = run(&args(&["check", "--help"])).unwrap();
+        assert!(
+            check
+                .lines
+                .iter()
+                .any(|line| line == "Usage: cargo xtask check <check>")
+        );
         run(&args(&["nope", "--help"])).unwrap_err();
     }
 }

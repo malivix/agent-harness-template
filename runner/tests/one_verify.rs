@@ -998,7 +998,7 @@ report_only = true
     }
 
     #[test]
-    fn a_wrong_word_is_a_usage_error_that_names_the_steps() {
+    fn a_wrong_word_is_a_usage_error_that_points_to_the_list() {
         let root = project();
         let (code, text, _) = verify(&root, &["lnit"]);
         assert_eq!(code, Some(2), "{text}");
@@ -1006,11 +1006,44 @@ report_only = true
             text.contains("no such check: `lnit`; nothing ran"),
             "{text}"
         );
-        assert!(text.contains("heavy") && text.contains("weekly"), "{text}");
+        assert!(
+            text.contains("`harness verify lint`") && text.contains("`harness verify --list`"),
+            "{text}"
+        );
         for args in [&["--from-base"][..], &["--staged", "fast"]] {
             let (other, said, ran) = verify(&root, args);
             assert_eq!((other, ran.len()), (Some(2), 0), "{args:?}: {said}");
         }
+    }
+
+    #[test]
+    fn listing_checks_explains_the_selection_without_running_any() {
+        let root = project();
+        let (code, text, ran) = verify(&root, &["--list"]);
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        for (id, reason) in [
+            ("lint", "sh"),
+            ("other-files", "no matching file changed"),
+            ("other-heavy", "no matching file changed"),
+            ("audit", "CI"),
+            ("heavy", "CI"),
+            ("weekly", "scheduled"),
+            ("mutants", "name"),
+            ("links", "link"),
+        ] {
+            assert!(
+                text.lines()
+                    .any(|line| line.starts_with(id) && line.contains(reason)),
+                "{id}: {text}"
+            );
+        }
+        assert!(!root.join(".artifacts/verify").exists());
+        assert!(
+            !text.contains("echo lint") && !text.contains("verify passed"),
+            "{text}"
+        );
+        let (wrong, _, unexpected) = verify(&root, &["--list", "lint"]);
+        assert_eq!((wrong, unexpected.len()), (Some(2), 0));
     }
 
     #[test]

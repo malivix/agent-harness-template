@@ -1,0 +1,32 @@
+Check a change with the same rules on your machine and in CI.
+
+Usage: harness <command> [options]
+Start with harness verify
+
+Work on a change
+  verify         Run the checks your change needs
+  workon         Start a branch in its own folder
+  blocked        Record why a specification stops the work
+  stats          Compare repairs and waiting time with the previous period
+
+Set up a project
+  init           Add the harness to a project
+  tools install  Install the versions of tools the project requires
+  doctor         Find missing tools and wrong versions
+  sync           Update CI files and agent settings
+  upgrade        Bring project files up to this program's version
+
+Look closer
+  check          Run a single built-in check
+  check-harness  Check the harness files
+  workspace      List repositories and check where an edit belongs
+  version        Show the version and build revision
+  help           Show options and examples for a command
+
+Exit codes
+  0  Passed                 2  Wrong command line     4  Missing tool or setup
+  1  Check failed           3  Invalid settings
+
+Example: harness help verify
+Options: -h, --help for help or --version for the version
+exit code: 0

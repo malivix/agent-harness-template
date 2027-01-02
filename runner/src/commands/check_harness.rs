@@ -96,14 +96,17 @@ fn select<'a>(registry: &'a [CheckEntry], args: &[String]) -> Result<&'a CheckEn
         return Err(HarnessError::Usage(CHECK_USAGE.to_owned()));
     };
     checks::find(registry, id).ok_or_else(|| {
-        let known: Vec<&str> = registry.iter().map(|entry| entry.id).collect();
-        HarnessError::Usage(format!(
-            "unknown check `{id}`; known checks: {}\n{CHECK_USAGE}",
-            if known.is_empty() {
-                "none".to_owned()
-            } else {
-                known.join(", ")
-            }
+        let known = registry.iter().map(|entry| entry.id);
+        let mut hints = Vec::new();
+        if let Some(near) = crate::message::near(id, known) {
+            hints.push(format!(
+                "a check with a similar name exists: `cargo xtask check {near}`"
+            ));
+        }
+        hints.push("see the built-in checks: `cargo xtask check --help`".to_owned());
+        HarnessError::Usage(crate::message::wrong_command(
+            &format!("no such check: `{id}`"),
+            &hints,
         ))
     })
 }
@@ -287,6 +290,11 @@ mod tests {
         let error = select(&registry, &["nope".to_owned()]).unwrap_err();
         assert_eq!(error.exit_code(), ExitCode::Usage);
         assert!(error.to_string().contains("nope"));
+        let close = select(&registry, &["dmeo".to_owned()]).unwrap_err();
+        assert!(
+            close.to_string().contains("`cargo xtask check demo`"),
+            "{close}"
+        );
     }
 
     #[test]

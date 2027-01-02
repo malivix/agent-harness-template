@@ -137,6 +137,13 @@ mod tests {
     }
 
     fn first_report_has_a_section_per_repo(home: &Path, root: &Path) {
+        let (listed, preview) = harness(home, root, &["verify", "--list"]);
+        assert_eq!(listed.status.code(), Some(0), "{preview}");
+        for name in ["repo-a", "repo-b"] {
+            assert!(preview.contains(&format!("== repo {name} ==")), "{preview}");
+            assert!(!root.join(name).join(".artifacts/verify").exists());
+        }
+        assert!(preview.contains("compile  Run python3"), "{preview}");
         let (first, first_text) = harness(home, root, &["verify", "fast"]);
         assert_eq!(first.status.code(), Some(0), "{first_text}");
         assert!(

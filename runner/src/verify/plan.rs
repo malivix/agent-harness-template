@@ -407,7 +407,7 @@ fn check_filter(filter: &[String], known: &[&str]) -> Result<(), HarnessError> {
             helps.push(if known.is_empty() {
                 "harness/gates.toml has no check that can run here".to_owned()
             } else {
-                format!("the checks of this project: {}", known.join(", "))
+                "see all checks of this project: `cargo xtask verify --list`".to_owned()
             });
             let fact = format!("no such check: `{id}`");
             return Err(HarnessError::Usage(message::wrong_command(&fact, &helps)));

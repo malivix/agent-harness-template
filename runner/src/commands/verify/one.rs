@@ -430,6 +430,38 @@ pub(super) enum LeftOut {
     ForNobody(Vec<String>),
 }
 
+/// Plan the checks outside a local run, keeping reasons for the preview.
+pub(super) fn ci_plan(
+    root: &Path,
+    inputs: &Inputs,
+    options: &Options,
+) -> Result<Vec<PlannedStep>, HarnessError> {
+    let mut file = made(&inputs.branch, Take::Ci);
+    let default = match inputs.copy.baseline() {
+        Baseline::Default(old) | Baseline::Mismatch(old) => made(old, Take::Ci),
+        Baseline::Scaffold | Baseline::NoRef => file.clone(),
+    };
+    // The file holds none of the `--skip` steps that run here, and would refuse their IDs.
+    let mut all = Options {
+        skip: Vec::new(),
+        ..options.clone()
+    };
+    let every;
+    let inputs = if inputs.snapshot.is_none() {
+        inputs
+    } else {
+        for step in &mut file.fast {
+            step.when_changed.clear();
+        }
+        all.crates = CrateScope::AllUnits;
+        let project = inputs.project.clone();
+        every = read_inputs_no_vcs(root, &all, project, inputs.place)?;
+        &every
+    };
+    let files = (&file, Baseline::Default(&default), &[][..]);
+    plan_files((root, inputs, &all), files, &[])
+}
+
 /// The steps that this change needs and this run leaves out, in the order of the gates file. `None`
 /// for a run of named steps. Without CI, or while `ci_is_down`, nobody else runs them;
 /// `protected-diff` reads approvals on a forge and has no use there. Without Git nothing records
@@ -445,30 +477,7 @@ pub(super) fn left_out(
     }
     let has_git = inputs.snapshot.is_none();
     let has_ci = has_git && !ci_is_down && inputs.project.forge.kind != "none";
-    let mut file = made(&inputs.branch, Take::Ci);
-    let default = match inputs.copy.baseline() {
-        Baseline::Default(old) | Baseline::Mismatch(old) => made(old, Take::Ci),
-        Baseline::Scaffold | Baseline::NoRef => file.clone(),
-    };
-    // The file holds none of the `--skip` steps that run here, and would refuse their IDs.
-    let mut all = Options {
-        skip: Vec::new(),
-        ..options.clone()
-    };
-    let every;
-    let inputs = if has_git {
-        inputs
-    } else {
-        for step in &mut file.fast {
-            step.when_changed.clear();
-        }
-        all.crates = CrateScope::AllUnits;
-        let project = inputs.project.clone();
-        every = read_inputs_no_vcs(root, &all, project, inputs.place)?;
-        &every
-    };
-    let files = (&file, Baseline::Default(&default), &[][..]);
-    let rest = plan_files((root, inputs, &all), files, &[])?;
+    let rest = ci_plan(root, inputs, options)?;
     // A step that the branch moved to CI is in the plan as removed, and did not run.
     let here = |id: &str| {
         let mut local = planned.iter().filter(|entry| entry.step.id == id);

@@ -170,7 +170,7 @@ mod tests {
             .find(|f| f.path.as_deref() == Some(std::path::Path::new(".github/workflows/ci.yml")))
             .unwrap();
         assert!(
-            issue.fix.contains(&"a".repeat(64)) && issue.fix.contains("runner"),
+            issue.fix.contains(&pin) && issue.fix.contains("runner"),
             "{}",
             issue.fix
         );
@@ -179,7 +179,7 @@ mod tests {
                 .unwrap();
         assert_eq!(report.code, crate::exit::ExitCode::Failed);
         assert!(
-            report.lines().first().unwrap().contains(&"a".repeat(64)),
+            report.lines().first().unwrap().contains(&pin),
             "{:?}",
             report.lines().first()
         );

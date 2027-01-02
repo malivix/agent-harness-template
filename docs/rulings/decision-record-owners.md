@@ -1,0 +1,1 @@
+- decision-record-owners: **Owner decision, 2027-01-02.** New projects name the owner for Markdown records under `docs/decisions/` and require that owner’s review of the current commit for acceptance, even without the docs pack. An upgrade leaves existing policy choices in place (R-189).

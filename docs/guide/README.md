@@ -175,10 +175,14 @@ flowchart LR
 The template's `gh-api-write` rule covers upper, lower and mixed case for POST, PUT, PATCH and DELETE directly after `gh api -X` or `gh api --method`. If an upgrade names this rule, keep your stricter rules and add the missing patterns from the [template](../../template/harness/policy.toml) with the owner's approval. Run `harness sync` to update both agents.
 The harness installs no agent hooks and no Git hooks. In a new project, Claude Code runs shell commands in its sandbox (R-384): they write only in the project and a temporary folder and cannot stop a program outside. Claude can run a command again outside it, and `gh` always runs outside. To change this, edit the `sandbox` block in `.claude/settings.json`; `harness sync` keeps your block. For a dev server on macOS, add `"network": {"allowLocalBinding": true}` to it.
 
+**Accept a decision.** New projects check Markdown files under `docs/decisions/`, including subfolders, with or without the docs pack. Set `[owner] login` to a reviewer who can approve the change. Run `harness sync` and merge the owner list first. Leave a proposal at `Status: Proposed`. To accept it, the code owner must approve the commit that adds `Status: Accepted`. A later commit needs another review. CI checks the review on the latest commit.
+
+Upgrades keep your policy. To adopt this rule, check the `decision-records` and `adr-accept` entries in the [template](../../template/harness/policy.toml) against your own rules. Add missing entries with owner approval, run `harness sync` and review CODEOWNERS and the workflow.
+
 **Protected settings.** CI and `harness sync` read these keys of `harness/project.toml` from the merge base (R-80):
 
-- `[ci]`, `[harness]`, `[forge]`: all keys but the version, commit ID and digests of the runner, which count from the branch. `install_harness` comes from the merge base; in the line that the template writes, the commit ID counts from the branch. CODEOWNERS uses the branch value of `[harness] crate_dir`.
-- `[project] runner`, `[git] hooks_path` and `hooks`, `[owner] login` and `bot_login`, `[workspace] default_branch`.
+- All keys of `[ci]`, `[harness]` and `[forge]`, including the install command, runner commit, digests and build settings. CODEOWNERS uses the branch value of `[harness] crate_dir`. Section 5 describes the optional exception for CI setup.
+- `[project] runner` and `runner_version`, `[git] hooks_path` and `hooks`, `[owner] login` and `bot_login`, `[workspace] default_branch`.
 - `[agents] own_deny` and `own_ask`. A branch can add rules.
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
@@ -292,7 +296,7 @@ If you are upgrading from before 0.10.0, rename any existing project step called
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.
 3. If a notice names old Git hooks, the owner runs its command before the first commit. Delete the folder `.githooks` with the upgrade. A Git hook of your own that calls `harness` stops commits too, and a notice may not name it: turn that call off until step 5 is done.
 4. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
-5. Apply with the same command without `--check`. If a notice names a runner pin that it could not set, set it now and run `harness sync`. All of it is [one pull request](#upgrade-the-runner), unless CI installs the runner with a line of your own.
+5. Review [the runner change](#upgrade-the-runner) before applying the same command without `--check`. If the old runner cannot read the new settings, merge the runner change first.
 6. A line that starts with `ci:` says what changes in CI. If a branch rule requires `fast` or `full`, change it to `required` when you merge.
 7. Merge each `.harness-new` file into your edited file and delete the copy. The files `gates.toml`, `quality.toml` and `tools.toml` follow the packs by themselves while nobody edited them. With an edit in one, new checks run only after you merge the copies. No check finds a forgotten copy of these three, but `harness upgrade --check` names it.
 8. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current page](../../template/AGENTS.md). All its rules are now in the managed block. In a section that you keep, delete the template lines that link to a removed heading.
@@ -318,7 +322,13 @@ The plan shows `leave-edited` or `leave-linked` for a file that the template dro
 
 ### Upgrade the runner
 
-An upgrade is one pull request, also with a fixed CI version. Only a project that wrote its own `[ci] install_harness` line needs two, and `harness upgrade` says so: first the new line, then the rest. `harness upgrade` sets the new version and, when it knows the commit, `runner_rev`. It names each pin that you must set by hand, such as a new `runner_fingerprint`. Then run `harness sync` and commit all of it. Review the changed pin: it decides which runner judges the pull request.
+In projects already running 0.19.0 or later, the previous runner checks a change to its replacement. The workflow keeps the trusted version even if `one_pr_changes` is on. Review the source and build before merging a runner change.
+
+1. Read the pins in `harness upgrade --check`. Check the version and full commit against the release. Review any custom install line, fingerprint and archive together.
+2. If the current runner cannot read the new settings, change only those runner values in `harness/project.toml` first. Leave the checks and workflow as they are. If the settings are compatible, you can apply the upgrade in this change. A `held:` line means the workflow still uses the trusted setting.
+3. After merge, start from the updated default branch with the new program installed. Apply any outstanding upgrade. Run `harness sync` or [sync with the pinned build](#regenerate-with-the-pinned-runner). Review and merge the changed workflow and settings. Check the version in the next CI run.
+
+**Coming from 0.18.0.** For the first change, edit only the runner settings in `harness/project.toml`. Leave the workflow unchanged so CI still installs 0.18.0. Use the verified 0.19.0 program locally for `harness sync --check`. The old runner may report the untouched workflow as stale. Running the old program to rewrite it here would install the replacement too early. After merge, start from the updated branch and use 0.19.0 to regenerate the workflow and finish the upgrade.
 
 ### Regenerate with the pinned runner
 

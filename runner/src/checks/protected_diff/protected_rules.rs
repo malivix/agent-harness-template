@@ -353,7 +353,12 @@ mod tests {
             let owned = ProtectedRules::from_policy(text, packs).unwrap().unwrap();
             owned.content_rule_hit(adr, "Status: Accepted").is_none()
         };
-        assert!(accepts(&[]) && !accepts(&[DOCS_PACK.to_owned()]));
+        assert!(!accepts(&[]) && !accepts(&[DOCS_PACK.to_owned()]));
+        let nested = Path::new("docs/decisions/api/choice.md");
+        assert!(rules.content_rule_hit(nested, "Status: Accepted").is_some());
+        assert!(rules.content_rule_hit(nested, "Status: Proposed").is_none());
+        let guide = Path::new("docs/guide/example.md");
+        assert!(rules.content_rule_hit(guide, "Status: Accepted").is_none());
         assert!(
             ProtectedRules::from_policy("[core]\npaths = []\n", &[])
                 .unwrap()

@@ -820,6 +820,46 @@ mod tests {
         assert_eq!(output.examined, 1);
     }
 
+    #[test]
+    fn new_projects_require_a_current_owner_review_with_or_without_the_docs_pack() {
+        use crate::commands::init::{self, Options};
+
+        for packs in [vec!["rust"], vec!["rust", "docs"]] {
+            let fixture = Fixture::new("init_decision_owner");
+            fixture.git_init();
+            let options = Options {
+                from: Some(crate::scaffold::source::built_in()),
+                owner: Some("example-owner".to_owned()),
+                packs: Some(packs.into_iter().map(str::to_owned).collect()),
+                yes: true,
+                ..Options::default()
+            };
+            init::run_in(fixture.root(), &options).unwrap();
+            let read = |file| std::fs::read_to_string(fixture.root().join(file)).unwrap();
+            assert!(read(".github/workflows/ci.yml").contains("pull_request_review:"));
+            let base = fixture.commit("init");
+            fixture.branch("docs/decision");
+            let path = "docs/decisions/api/choice.md";
+            fixture.write(path, "Status: Proposed\n");
+            let proposed = fixture.commit("propose");
+            let proposal = run(&context(&fixture, &base, None)).unwrap();
+            assert_eq!(proposal.findings.len(), 0, "{:?}", proposal.findings);
+            fixture.write(path, "Status: Accepted\n");
+            let head = fixture.commit("accept");
+            for (who, commit, expected) in [
+                ("example-owner", &proposed, "QM-108"),
+                ("somebody-else", &head, "QM-108"),
+                ("example-owner", &head, QM_APPROVED),
+            ] {
+                let mut given = approval(vec![review(who, "APPROVED", commit)], &head);
+                given.owners = CodeOwners::parse(&read(".github/CODEOWNERS"));
+                let output = run(&context(&fixture, &base, Some(&given))).unwrap();
+                assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+                assert_eq!(output.findings[0].qm, expected, "{who} at {commit}");
+            }
+        }
+    }
+
     /// Review of PR 284: once a code owner approved the head commit, an ADR moved to Accepted
     /// and a protected path are approved report rows whose fix line asks for nothing, instead
     /// of telling the agent to set the status back or to wait for an approval it has.

@@ -255,6 +255,31 @@ fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
     assert!(!root.join(".claude/skills.harness-new").exists());
 }
 
+#[test]
+fn an_upgrade_keeps_the_existing_decision_policy() {
+    for name in ["upgrade_old_policy", "upgrade_own_decisions"] {
+        let fixture = Fixture::new(name);
+        let (root, v2) = v1_project_and_v2(&fixture);
+        let path = "harness/policy.toml";
+        let original = read(&fixture, path);
+        let (old, _) = original
+            .split_once("# Name the reviewer in CODEOWNERS.")
+            .unwrap();
+        let mut policy = old.to_owned();
+        if name == "upgrade_own_decisions" {
+            policy.push_str(
+                "\n[[deny_content]]\nid = 'own'\ntier = 'T3'\npaths = ['design/*.md']\n\
+                 adds_line = 'approved'\nreason = 'local policy'\n",
+            );
+        }
+        fixture.write(&format!("app/{path}"), &policy);
+        for mode in [Mode::Check, Mode::Apply] {
+            run_in(&root, &v2, mode).unwrap();
+            assert_eq!(read(&fixture, path), policy);
+        }
+    }
+}
+
 /// The project's policy file is its own: an upgrade leaves it, and says in both modes which of
 /// the template's refusals it lacks. The notice alone makes no upgrade due.
 #[test]
@@ -360,11 +385,10 @@ fn set_harness(fixture: &Fixture, key: &str, value: &str) {
     fixture.write(&format!("app/{path}"), &edited);
 }
 
-/// The new runner judges the files that it wrote, so the pin moves with them. The files of the
-/// branch then agree with the check that compares with the merge base.
+/// The upgrade proposes a new pin. Only a sync after the merge installs it.
 #[test]
-fn an_upgrade_is_one_pull_request() {
-    let fixture = Fixture::new("upgrade_one_pull_request");
+fn the_trusted_runner_checks_the_upgrade_until_merge() {
+    let fixture = Fixture::new("upgrade_runner_after_merge");
     let (root, v2) = v1_project_and_v2(&fixture);
     let url = "https://example.test/org/template";
     let commit = publish(&v2, url);
@@ -386,12 +410,19 @@ fn an_upgrade_is_one_pull_request() {
         check.contains("would pin runner_version = \"0.2.0\""),
         "{check}"
     );
+    assert!(
+        check.contains("merge only the runner settings first"),
+        "{check}"
+    );
     assert_eq!(read(&fixture, file).matches("0.2.0").count(), 0);
     let done = run_in(&root, &v2, Mode::Apply).unwrap().lines().join("\n");
-    assert!(!done.contains("held:"), "{done}");
+    assert!(
+        done.contains("held: harness/project.toml `harness.runner_rev`"),
+        "{done}"
+    );
     let ci = read(&fixture, ".github/workflows/ci.yml");
     assert!(
-        ci.contains(&commit) && !ci.contains(&"a".repeat(40)),
+        !ci.contains(&commit) && ci.contains(&"a".repeat(40)),
         "{ci}"
     );
     let pinned = crate::config::project::Project::load(&root).unwrap();
@@ -405,12 +436,26 @@ fn an_upgrade_is_one_pull_request() {
         crate::sync::drift(&root, &rendered.outputs),
         Vec::<String>::new()
     );
+    git(&["switch", "--quiet", "main"]);
+    git(&["merge", "--quiet", "--ff-only", "upgrade"]);
+    git(&["switch", "--quiet", "-c", "refresh"]);
+    crate::commands::sync::run_in(&root, crate::commands::sync::Mode::Write).unwrap();
+    let after = read(&fixture, ".github/workflows/ci.yml");
+    assert!(
+        after.contains(&commit) && !after.contains(&"a".repeat(40)),
+        "{after}"
+    );
+    let refreshed = crate::sync::render_held(&root, Some("main")).unwrap();
+    assert_eq!(refreshed.held, Vec::<String>::new());
+    assert_eq!(
+        crate::sync::drift(&root, &refreshed.outputs),
+        Vec::<String>::new()
+    );
     let again = run_in(&root, &v2, Mode::Check).unwrap();
     assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
 }
 
-/// A project can hold the install line of the template as its own. Its commit moves in the pull
-/// request of the upgrade. Any other line of its own needs a pull request before that.
+/// The copied install command moves in the project file before it moves in the workflow.
 #[test]
 fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
     let fixture = Fixture::new("upgrade_own_install");
@@ -440,11 +485,16 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
     git(&["switch", "--quiet", "-c", "upgrade"]);
     let done = run_in(&root, &v2, Mode::Apply).unwrap().lines().join("\n");
     assert!(
-        !done.contains("held:") && !done.contains("two pull requests"),
+        done.contains("held: harness/project.toml `ci.install_harness`"),
         "{done}"
     );
     let ci = read(&fixture, ".github/workflows/ci.yml");
-    assert!(ci.contains(&line.replace(&"a".repeat(40), &commit)), "{ci}");
+    assert!(ci.contains(&line) && !ci.contains(&commit), "{ci}");
+    let pinned = crate::config::project::Project::load(&root).unwrap();
+    assert_eq!(
+        pinned.ci.install_harness,
+        line.replace(&"a".repeat(40), &commit)
+    );
 
     // The template folder has no commit to name.
     git_in(&v2.dir, &["update-ref", "-d", ORIGIN_MAIN]);

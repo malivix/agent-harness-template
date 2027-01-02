@@ -1,5 +1,4 @@
-//! The forms of the values that say which runner CI installs. A branch can bring such a value only
-//! in its narrow form, so it picks a version and never a source, a command or a path.
+//! Validate runner settings and update a recognized install line during an upgrade.
 
 /// A place in a value that a program or YAML reads as the start of a new line.
 pub(crate) fn breaks_line(letter: char) -> bool {

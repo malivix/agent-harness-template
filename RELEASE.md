@@ -27,7 +27,7 @@ expands up to 128 MiB per archive.
 
 ```sh
 set -eu
-tag=v0.18.0
+tag=v0.19.0
 target=x86_64-unknown-linux-musl
 python3 -I - "$tag" "$target" <<'PY'
 import gzip, hashlib, io, json, re, subprocess, sys
@@ -121,5 +121,5 @@ Project compilers and third-party tools remain separate.
 4. Look for `restored the pinned runner` in each install log. A missing or mismatched binary stops setup.
 
 Use one platform per pin. The resources archive has no Git remote. Set the repository and revision from the pin file.
-Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.18.0/docs/guide/README.md#7-upgrade-a-project).
+Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.19.0/docs/guide/README.md#7-upgrade-a-project).
 A worker cache is optional. Keep private infrastructure and credentials in the adopting project.

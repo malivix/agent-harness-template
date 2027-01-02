@@ -84,10 +84,10 @@ In CI, use disposable workers without other credentials and with one writer; mos
 
 **A branch chooses where the runner comes from, or adds a step to the workflow** (tampering).
 
-- Control: each key that names a source, a command or a path comes from the merge base, `install_harness` too. From the branch come only a version number, a full commit ID, a digest and a yes or no, each in a checked form. A value that would add a line to the workflow is refused.
+- Control: generated workflows take the runner version, commit, command, toolchain and digest settings from the merge base. A project can opt in to branch changes for selected setup keys. A value that would add a line to the workflow is refused.
 - Code: [trusted.rs](runner/src/config/project/trusted.rs), [pins.rs](runner/src/config/project/pins.rs), [project.rs](runner/src/config/project.rs)
 - Test: [trusted.rs](runner/src/config/project/trusted.rs), [pins.rs](runner/src/config/project/pins.rs)
-- Open: a pull request can pick another commit of the trusted template, also an older one with a known fault. It can also edit the workflow file itself; only a code owner review stops that. A matching digest does not say who built the binary. Review the values before the merge.
+- Open: a pull request can edit the workflow itself. Review that file and the proposed installation before merging. A matching digest does not say who built the binary. Earlier releases still use their own selection rules.
 
 ## T-10
 

@@ -14,6 +14,8 @@
 //! Writing a record never changes the outcome of the command that writes it: the callers
 //! ignore the error of [`append`] (report-first, design D-7).
 
+mod cache_probe;
+pub use cache_probe::CacheProbe;
 pub mod classify;
 pub mod task;
 mod test_failures;

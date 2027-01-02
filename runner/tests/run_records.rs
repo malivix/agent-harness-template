@@ -132,6 +132,10 @@ report_only = true
     }
 
     fn claim_report(root: &Path) -> Value {
+        scheduled_row(root, "claims-with-proof")
+    }
+
+    fn scheduled_row(root: &Path, id: &str) -> Value {
         let (code, text) = verify(root, &["scheduled", "--rerun"]);
         assert_eq!(code, Some(0), "{text}");
         let log = std::fs::read_dir(root.join(".artifacts/verify"))
@@ -145,7 +149,7 @@ report_only = true
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["row"] == "claims-with-proof")
+            .find(|row| row["row"] == id)
             .unwrap()
             .clone()
     }
@@ -258,6 +262,78 @@ report_only = true
         assert!(difference(&bases[1]).contains("R100\tsrc/a.py\tsrc/new.py"));
         let report = claim_report(&root);
         assert_eq!(report["test_runs"]["claims"]["open"], 1, "{report}");
+    }
+
+    fn sample_step(root: &Path, args: &[&str], code: i32) -> (Value, Vec<Value>) {
+        let tree = git(root, &["rev-parse", "HEAD^{tree}"]);
+        let (exit, log) = verify(root, args);
+        assert_eq!(git(root, &["rev-parse", "HEAD^{tree}"]), tree);
+        assert_eq!(git(root, &["status", "--porcelain"]), "");
+        assert_eq!(exit, Some(code), "{log}");
+        let dir = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|dir| dir.join("timing.json").is_file())
+            .max()
+            .unwrap();
+        let timing: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("timing.json")).unwrap()).unwrap();
+        let measured = timing["steps"].as_array().unwrap();
+        let steps = measured
+            .iter()
+            .map(|one| serde_json::json!([one["step"], one["reused"] == true]))
+            .collect();
+        let step = measured.iter().find(|one| one["step"] == "lint").unwrap();
+        let run = last(root);
+        assert_eq!(step["step"], "lint", "{timing}");
+        let result = run["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|one| one[0] == "lint")
+            .unwrap();
+        assert!(step["cut"].is_null());
+        if code == 1 {
+            assert_eq!(run["completed_stops"], serde_json::json!(["lint"]));
+        }
+        (
+            serde_json::json!({"attempt":dir.file_name().unwrap().to_str().unwrap(),
+            "tree":tree,"inputs":"fixture","tool":"sh","step":step["step"],
+            "result":result[1],"reused":step["reused"]==true}),
+            steps,
+        )
+    }
+
+    #[test]
+    fn actual_cached_results_are_compared_with_two_fresh_runs() {
+        for code in [0, 1] {
+            let root = project("test ! -f .harness/broken");
+            let fresh = ["fast", "--rerun"];
+            sample_step(&root, &fresh, 0);
+            if code == 1 {
+                write(&root, ".harness/broken", "");
+            }
+            let (hit, steps) = sample_step(&root, &["fast"], 0);
+            assert_eq!(hit["reused"], true, "{hit}");
+            let record = last(&root);
+            let (first, _) = sample_step(&root, &fresh, code);
+            let (second, _) = sample_step(&root, &fresh, code);
+            let group = serde_json::json!({"repo":record["repo"],"seed":41,"group":hit["attempt"],
+                "tree":hit["tree"],"inputs":hit["inputs"],"tool":hit["tool"],
+                "steps":steps,"fresh":[first,second]});
+            write(
+                &root,
+                ".harness/ledger/cache-probes.jsonl",
+                &group.to_string(),
+            );
+            let report = scheduled_row(&root, "cache-false-reuse");
+            assert_eq!(
+                report["test_runs"]["cache"],
+                serde_json::json!({
+                "steps":steps.len(),"reused":1,"paired":1,"disagreements":code,"open":0}),
+                "{group} {report}"
+            );
+        }
     }
 
     #[test]

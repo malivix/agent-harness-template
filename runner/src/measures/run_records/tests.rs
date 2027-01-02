@@ -190,6 +190,70 @@ fn a_removal_claim_is_scoped_to_the_file_and_its_declarations() {
 }
 
 #[test]
+fn a_reused_pass_needs_two_fresh_comparable_results() {
+    let check = |text: &str| said("cache-false-reuse", text);
+    let sample = r#"[[any.fault.probes]]
+repo = "demo"
+seed = 41
+group = "g1"
+tree = "aa"
+inputs = "env1"
+tool = "cc1"
+steps = [["lint",true],["other",false]]
+fresh = [
+  {attempt="r1",tree="aa",inputs="env1",tool="cc1",step="lint",result="fail",reused=false},
+  {attempt="r2",tree="aa",inputs="env1",tool="cc1",step="lint",result="fail",reused=false}
+]"#;
+    assert_eq!(check(sample), ["false reuse = 1", "reuse share = 0.5"]);
+    assert_eq!(
+        check(&sample.replace("fail", "clean")),
+        ["false reuse = 0", "reuse share = 0.5"]
+    );
+    // Independently computed SHA-256 prefixes for seed 41, group g1:
+    // alpha 9f93, beta 3a98, gamma 7ff7.
+    let several = sample.replace(
+        r#"["lint",true]"#,
+        r#"["alpha",true],["beta",true],["gamma",true]"#,
+    );
+    assert_eq!(
+        check(&several.replace("lint", "beta")),
+        ["false reuse = 1", "reuse share = 0.75"]
+    );
+    assert_eq!(
+        check(&several.replace("lint", "alpha")),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        check(&format!("{sample}\n{sample}")),
+        why(Reason::NotRecorded)
+    );
+    let second = sample
+        .replace("g1", "g2")
+        .replace("r1", "r3")
+        .replace("r2", "r4");
+    let pair = format!("{sample}\n{}", second.replace("fail", "clean"));
+    assert_eq!(check(&pair), ["false reuse = 0.5", "reuse share = 0.5"]);
+    for (from, to) in [
+        ("fail", "clean"),
+        ("fail", "cut"),
+        ("fail", "unverified"),
+        ("aa", "bb"),
+        ("cc1", "cc2"),
+        ("env1", "env2"),
+        ("lint", "other_step"),
+        ("reused=false", "reused=true"),
+        ("r2", "r1"),
+        ("true", "false"),
+    ] {
+        assert_eq!(
+            check(&sample.replacen(from, to, 1)),
+            why(Reason::NotRecorded),
+            "{from} {to}"
+        );
+    }
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

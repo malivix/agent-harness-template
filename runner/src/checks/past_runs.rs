@@ -49,12 +49,14 @@ pub(super) fn read(
     let (mut runs, damaged) = ledger::recent(&ledger_root, "run", BYTES).map_err(unreadable)?;
     // The repositories of a workspace share one ledger.
     runs.retain(|run| run.repo == repo);
-    let judgments = if cell.includes_scheduled
-        && project
-            .catalog
-            .find("false-stops")
-            .is_some_and(|row| !row.text.off)
-    {
+    let enabled =
+        |id| cell.includes_scheduled && project.catalog.find(id).is_some_and(|row| !row.text.off);
+    let probes = if enabled("cache-false-reuse") {
+        cache_probes(&ledger_root, &repo)
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
+    let judgments = if enabled("false-stops") {
         ledger::verdicts::CheckJudgment::read(&ledger_root, &repo, BYTES)
     } else {
         Err(Reason::UndeclaredFact)
@@ -65,11 +67,7 @@ pub(super) fn read(
         Err(Reason::UndeclaredFact)
     };
     let head = git::tree_id(root, "HEAD");
-    let claims = cell.includes_scheduled
-        && project
-            .catalog
-            .find("claims-with-proof")
-            .is_some_and(|row| !row.text.off);
+    let claims = enabled("claims-with-proof");
     let message = claims.then(|| head_message(change)).flatten();
     let claim_bases = if message.is_some_and(has_claim) {
         claim_trees(root, change, head.as_deref())
@@ -114,6 +112,7 @@ pub(super) fn read(
     Ok(PastRuns {
         runs,
         judgments,
+        probes,
         claim_bases,
         receipts,
         values,
@@ -124,6 +123,15 @@ pub(super) fn read(
         evidence: cell.evidence(),
         mutants: mutants.and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE))),
     })
+}
+
+fn cache_probes(root: &Path, repo: &str) -> Result<Vec<ledger::CacheProbe>, Reason> {
+    ledger::snapshot(
+        root,
+        "cache-probes.jsonl",
+        BYTES,
+        |group: &ledger::CacheProbe| group.repo == repo,
+    )
 }
 
 fn scheduled_values(root: &Path, repo: &str) -> Result<Vec<ledger::Entry>, Reason> {

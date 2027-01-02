@@ -1,0 +1,1 @@
+- cache-false-reuse: **Proposed.** Compare one seeded selection per controlled local run with two distinct fresh attempts. Record a disagreement only when both completed checks fail on matching files, inputs and tools. Keep inconsistent outcomes open. Local records are optional and cannot launch programs.

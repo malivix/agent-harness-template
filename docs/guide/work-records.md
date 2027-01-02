@@ -51,3 +51,19 @@ A local test recorder can supply named results in `.harness/ledger/test-results.
 ```
 
 Keep the snapshot private and within 1 MiB. The runner trusts the supplied records. Conflicting results stay open. Claims only inform the report.
+
+## Would a reused pass hold up?
+
+Use a disposable project with checks you trust and can repeat. The extended report uses only the samples you supply. It never runs a command from a sample.
+
+1. Choose one random integer seed before the experiment. Keep it for the whole snapshot. Use a unique group ID for each run.
+2. Run the checks twice to allow reuse. Record the second run's Git tree, input and toolchain identities, and each step and reuse flag in `timing.json`. An omitted reuse flag means false.
+3. For each reused pass, take the SHA-256 digest of the decimal seed, group ID and expanded step name in UTF-8, separated by a single newline with no final newline. Choose the smallest digest. With no reuse, supply an empty `fresh` list.
+4. Run that step twice with `--rerun` in the same fixture. Check the files, inputs and toolchain again on each attempt. Record a unique run ID, the step result and actual reuse flag. Use `clean` for a completed clean check and `fail` only for a completed failure. A timeout, an unexamined input or any other outcome leaves the sample open.
+5. Put one group per line in `.harness/ledger/cache-probes.jsonl` beside the run record. Keep it private and within 1 MiB. Use stable IDs without secrets or command text.
+
+```json
+{"repo":"demo","seed":41,"group":"visit1","tree":"aa","inputs":"env1","tool":"cc1","steps":[["lint",true]],"fresh":[{"attempt":"r1","tree":"aa","inputs":"env1","tool":"cc1","step":"lint","result":"fail","reused":false},{"attempt":"r2","tree":"aa","inputs":"env1","tool":"cc1","step":"lint","result":"fail","reused":false}]}
+```
+
+The example shortens the IDs. Use complete identities in real samples. Run `harness verify measures`. Look for **Cache hits and false reuse**. The report counts reused steps separately from pairs of comparable reruns. If both reruns failed, the sample counts as a disagreement. A disagreement can have other causes, including unstable tests. The report shows a 95% Wilson upper limit. With no comparable pair the rate stays unknown.

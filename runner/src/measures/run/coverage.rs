@@ -208,6 +208,15 @@ impl<'a> Scopes<'a> {
             }
         }
         let links = self.links(row, project, &mut gaps);
+        // A verified sample comparison can be the only input on a data-only change.
+        // Preserve every source gap and never replace coverage of a changed script.
+        if row.id.0 == "test-data-leakage"
+            && !report.test_runs.is_empty()
+            && expected.is_empty()
+            && links.is_clear()
+        {
+            return SideCoverage::of_run(gaps);
+        }
         SideCoverage::new(expected, read, gaps, links)
     }
 

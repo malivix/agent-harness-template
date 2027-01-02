@@ -49,6 +49,33 @@ fn shared_records_are_separate_from_fitting_before_a_split() {
 }
 
 #[test]
+fn data_alone_can_establish_a_complete_sample_comparison() {
+    let (root, head, base) = configured_for("data_rows", REPORT, "");
+    let snapshot = |revision: String| {
+        json!({
+            "revision":revision,"dataset":"items","complete":true,"schema":"a".repeat(64),
+            "training":10,"testing":5,"shared":0
+        })
+    };
+    let mut data = json!({"format":1,"producer":"example","version":"1","complete":true,
+        "head":snapshot(head),"bases":[snapshot(base)]});
+    let clean = read(&root, &data);
+    assert_eq!(clean["outcome"], "clear", "{clean}");
+    data["head"]["shared"] = json!(2);
+    let shared = read(&root, &data);
+    assert_eq!(shared["found"][0]["new"], "yes", "{shared}");
+}
+
+#[test]
+fn clean_samples_cannot_excuse_an_unreadable_script() {
+    let (root, mut data) = setup("x = (\n");
+    data["head"]["shared"] = json!(0);
+    let r = read(&root, &data);
+    assert_eq!(r["test_runs"]["items"]["shared"], 0);
+    assert_eq!(r["outcome"], "unknown", "{r}");
+}
+
+#[test]
 fn a_different_schema_cannot_clear_the_sample_question() {
     let (root, mut data) = setup("train, test = train_test_split(X)\n");
     data["bases"][0]["shared"] = json!(1);

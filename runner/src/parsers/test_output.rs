@@ -196,6 +196,31 @@ mod tests {
     use crate::parsers::sample;
 
     #[test]
+    fn vitest_reports_one_test_twice_and_another_program_also_fails() {
+        let fixture = Fixture::new("test_output_vitest");
+        let spec = ParseSpec {
+            parser: Some("test-output".to_owned()),
+            measure: Some("QM-38".to_owned()),
+            pattern: Some(r"^\s*(?:×|FAIL)\s+(?P<msg>\S.*[^:\s])\s*$".to_owned()),
+            ..ParseSpec::default()
+        };
+        let context = ParseContext {
+            spec: &spec,
+            ..sample::context(fixture.root())
+        };
+        let text = " ❯ sum.test.ts (1 test | 1 failed) 4ms\n   × adds two prices 3ms\n\n\
+                    ⎯⎯⎯ Failed Tests 1 ⎯⎯⎯\n\n FAIL  sum.test.ts > adds two prices\n\
+                    AssertionError: expected 5 to be 6\n ❯ sum.test.ts:3:19\n\n\
+                    ⎯⎯⎯\n Test Files  1 failed (1)\n Tests  1 failed (1)\nFAIL separate build\n";
+        let output = sample::output(1, text.as_bytes(), b"");
+        let findings = parse(&output, &context).unwrap().findings;
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert!(findings[0].message.contains("expected 5 to be 6"));
+        assert_eq!(findings[0].line, Some(3));
+        assert_eq!(findings[1].message, "separate build");
+    }
+
+    #[test]
     fn a_zero_exit_cannot_hide_a_suite_that_failed_before_test_registration() {
         let fixture = Fixture::new("test_output_import");
         let spec = ParseSpec {

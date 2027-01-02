@@ -18,6 +18,8 @@ const RUN: &str = ".artifacts/verify/20261227T121522.288Z";
 const HINT: &str = "remove `return`";
 const LINK_HELP: &str = "correct the path, or remove the link";
 
+mod samples;
+
 fn step(id: &str, action: Action) -> Step {
     Step {
         id: id.to_owned(),
@@ -225,6 +227,36 @@ fn one_finding() {
 }
 
 #[test]
+fn time_limit_before_all_tests_finish_without_a_failure() {
+    use crate::parsers::evidence::{BuildTime, TestsSeen};
+    let test = program("runner-test", &["cargo", "test"]);
+    let ending = render::Ending::TimedOut {
+        limit: Duration::from_secs(230),
+        seen: Box::new(TestsSeen {
+            build: BuildTime::Took(Duration::from_secs(174)),
+            passed: 1655,
+            total: Some(1700),
+            ..TestsSeen::default()
+        }),
+    };
+    let mut rows = vec![row(&test, &ending, &[])];
+    rows.extend(passed(&["fmt", "clippy"]));
+    assert_golden("05", &run(&[], &rows, 2321));
+}
+
+#[test]
+fn verify_outside_a_repository_shows_the_folder_and_next_action() {
+    let error = crate::exit::HarnessError::Environment {
+        what: "git rev-parse failed: fatal: not a git repository".to_owned(),
+        install: "run it in a repository".to_owned(),
+    };
+    let lines = crate::message::stopped(&error, None).lines();
+    let here = std::env::current_dir().unwrap();
+    let text = golden(&lines, error.exit_code()).replace(here.to_str().unwrap(), "/example");
+    assert_golden("10", &text);
+}
+
+#[test]
 fn a_time_limit_quotes_what_the_program_said_last() {
     let test = program("runner-test", &["cargo", "test"]);
     let ending = render::Ending::TimedOut {
@@ -425,7 +457,12 @@ fn a_pass_with_many_warnings() {
         found((1..=number).map(one).collect())
     };
     let mut rows = vec![row(&check("test-integrity"), &lines(104), &[])];
-    rows.push(row(&check("links"), &lines(4), &[]));
+    let links = (1..=4).map(|line| {
+        let mut missing = link(("README.md", line), "guide.md");
+        missing.qm = "QM-02".to_owned();
+        missing
+    });
+    rows.push(row(&check("links"), &found(links.collect()), &[]));
     let line = |at: u32| crate::profile::Line {
         level: crate::measures::Level::Medium,
         row: "new-copies".to_owned(),

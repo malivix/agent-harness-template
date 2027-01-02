@@ -83,8 +83,16 @@ pub(super) fn read(lines: &mut Lines<'_>, places: &Places<'_>, seen: &mut TestsS
         lines.take(at);
     }
     failed.extend(block.close(places));
-    if failed.is_empty() {
-        failed = marked(lines);
+    // The progress line and the later explanation name the same test.
+    // A partial summary may still leave other failures without an explanation.
+    let detailed = failed.len();
+    for progress in marked(lines) {
+        if !failed[..detailed]
+            .iter()
+            .any(|test| test.name == progress.name)
+        {
+            failed.push(progress);
+        }
     }
     seen.failed.extend(failed);
 }

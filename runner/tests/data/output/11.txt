@@ -5,12 +5,12 @@ warning[test-integrity]: 104 findings
   = note: 101 more: .artifacts/verify/20261227T121522.288Z/test-integrity.log
   = help: restore it, or add a `Test-change: <why>` trailer to the commit
 
-warning[links]: 4 findings
-  --> src/a.rs:1: `parses_1` lost an assertion
-  --> src/a.rs:2: `parses_2` lost an assertion
-  --> src/a.rs:3: `parses_3` lost an assertion
-  --> src/a.rs:4: `parses_4` lost an assertion
-  = help: restore it, or add a `Test-change: <why>` trailer to the commit
+warning[links]: the link target `guide.md` does not exist in 4 places
+  --> README.md:1
+  --> README.md:2
+  --> README.md:3
+  --> README.md:4
+  = help: correct the path, or remove the link
 
 warning: New copies: 9 equal lines at src/a.rs:1 (limit: 0 new copies)
 warning: New copies: 9 equal lines at src/a.rs:2 (limit: 0 new copies)

@@ -72,6 +72,8 @@ If you name a required check, for example `harness verify lint`, and the branch 
 
 Run `harness --help` for the command list. Both `harness help verify` and `harness verify --help` show options and examples, even outside a project.
 
+When a test fails, start with the test name and the file and line under it. A Vitest run can print the same failure during the run and again in its summary. The check counts that test once and keeps the reason from the summary. If a run ends early, check the unfinished tests first.
+
 Run `harness verify --list` in a project to see what the current change selects, what waits for CI and which checks need a matching file. At a workspace root the list covers each registered repository. This preview runs no checks and saves no result. It shows the plan before testing installed tool versions or looking for earlier passes. Use `harness doctor` to check the tools.
 
 ### Follow a run

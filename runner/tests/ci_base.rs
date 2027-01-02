@@ -2112,12 +2112,23 @@ wait "$worker"
         );
     }
 
+    // The first step in a folder can trigger Cargo metadata probes if the
+    // user or any ancestor of the checkout configures a shared build directory.
+    // Resolve those folders in this verifier before timing the worker.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn timed_runner(name: &str, script: &str) -> Repo {
-        let gates = r#"[[fast]]
+    fn worker_workspace(name: &str, program: &str, argument: &str) -> Repo {
+        let gates = format!(
+            r#"{HEAD}[[fast]]
+id = "prepare"
+program = "step-probe"
+args = ["empty"]
+parser = "exit-code"
+measure = "QM-38"
+
+[[fast]]
 id = "worker"
-program = "sh"
-args = ["runner.sh"]
+program = "{program}"
+args = ["{argument}"]
 parser = "exit-code"
 measure = "QM-38"
 report_only = true
@@ -2129,8 +2140,14 @@ program = "step-probe"
 args = ["next"]
 parser = "exit-code"
 measure = "QM-38"
-"#;
-        let repo = workspace(name, &format!("{HEAD}{gates}"));
+"#
+        );
+        workspace(name, &gates)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn timed_runner(name: &str, script: &str) -> Repo {
+        let repo = worker_workspace(name, "sh", "runner.sh");
         repo.write("runner.sh", script);
         repo.commit("add a test runner");
         check_worker_lock(&repo);
@@ -2149,17 +2166,22 @@ measure = "QM-38"
             PULL,
             InterruptedAt::Worker,
         );
+        let log = worker_log(&repo);
+        assert!(
+            log.contains("CI verification cancelled") && !log.contains("timeout after"),
+            "{log}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn worker_log(repo: &Repo) -> String {
         let run = std::fs::read_dir(repo.root.join(".artifacts/verify"))
             .unwrap()
             .next()
             .unwrap()
             .unwrap()
             .path();
-        let log = std::fs::read_to_string(run.join("worker.log")).unwrap();
-        assert!(
-            log.contains("CI verification cancelled") && !log.contains("timeout after"),
-            "{log}"
-        );
+        std::fs::read_to_string(run.join("worker.log")).unwrap()
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -2484,7 +2506,7 @@ exec git "$@"
         check_worker_lock_with(
             repo,
             &[
-                "verify", "fast", "--ci", "--step", "worker", "--step", "next",
+                "verify", "fast", "--ci", "--step", "prepare", "--step", "worker", "--step", "next",
             ],
             PULL,
         );
@@ -2496,33 +2518,16 @@ exec git "$@"
         let repo = timeout_workspace("local-worker-lock");
         check_worker_lock_with(
             &repo,
-            &["verify", "fast", "--step", "worker", "--step", "next"],
+            &[
+                "verify", "fast", "--step", "prepare", "--step", "worker", "--step", "next",
+            ],
             LOCAL_SUPERVISION,
         );
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn timeout_workspace(name: &str) -> Repo {
-        // Only a step that reports has a limit of its own, so the next step still runs.
-        let gate = |id, keys| {
-            format!(
-                r#"[[fast]]
-id = "{id}"
-program = "step-probe"
-args = ["{id}"]
-parser = "exit-code"
-measure = "QM-38"
-{keys}"#
-            )
-        };
-        let repo = workspace(
-            name,
-            &format!(
-                "{HEAD}{}{}",
-                gate("worker", "report_only = true\ntimeout_s = 1\n"),
-                gate("next", "")
-            ),
-        );
+        let repo = worker_workspace(name, "step-probe", "worker");
         repo.write("README.md", "change\n");
         repo.commit("change");
         repo
@@ -2543,12 +2548,17 @@ measure = "QM-38"
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         assert!(text.contains("warning: worker: broke: "), "{text}");
+        let log = worker_log(repo);
+        assert!(
+            log.contains("--- harness: timeout after "),
+            "worker did not reach its execution deadline: {log}"
+        );
         assert!(repo.root.join("held").is_file(), "{text}");
         assert!(
             repo.root.join("acquired").is_file(),
             "worker still holds the lock: {text}"
         );
-        assert!(text.contains("\nverify passed: 1 check in "), "{text}");
+        assert!(text.contains("\nverify passed: 2 checks in "), "{text}");
     }
 
     #[test]

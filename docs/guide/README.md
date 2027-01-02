@@ -239,7 +239,7 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.16.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
+For 0.17.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [work records](work-records.md), [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
 
 An existing scheduled `measures` step also picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can run `harness verify measures` to see them on demand.
 

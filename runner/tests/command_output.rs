@@ -11,7 +11,7 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, b"");
         let text = String::from_utf8(output.stderr).unwrap();
         assert!(text.contains("unexpected"), "{text}");
         assert!(!text.contains('\x1b'));

@@ -1,0 +1,1 @@
+- command-messages: **Proposed.** Give direct checks the same problem blocks as verification. Group protected paths that need the same review. Send results to stdout and usage errors, prompts and progress to stderr. Keep the final status lines, path answers, adapter data and retired hook behavior stable. Scripts can use the exit code or read the records saved by verification.

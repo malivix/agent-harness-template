@@ -52,7 +52,7 @@ fn a_mark_survives_moved_lines() {
     assert!(refused(&"a".repeat(40)).contains("no commit or tree"));
     let given = given(&commit);
     let report = add(fixture.root(), &given).unwrap();
-    assert_eq!(report.lines, ["marks written: 1"]);
+    assert_eq!(report.lines(), ["marks written: 1"]);
     let known = verdicts::read(&root_for(fixture.root())).unwrap();
     // Somebody wrote 90 lines above it.
     assert_eq!(known[0].key.0, key(94));

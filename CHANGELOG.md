@@ -7,6 +7,11 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - Scripts now get exit code 1 when a required check you name cannot run, even if another check passes. A missing tool still gives 4 unless a check fails.
 - Use `harness help verify` for examples and `harness verify --list` to see which checks apply before running them. Mistyped names now suggest the closest command or check.
 - Find a broken link or a linter error by the marked text on the line. A staged check shows the line you are about to commit.
+- Read direct check results in the same form as verification. Related protected files share one explanation. A missing tool comes with the command to install it.
+
+**Before you upgrade**
+
+If a script reads the old one-line findings, use the exit code for success or failure. For individual findings, run `harness verify` and read the check's saved JSON. The new display puts the path on a separate line.
 
 ## 0.17.0 (2027-01-02)
 

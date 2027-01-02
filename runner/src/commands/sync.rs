@@ -102,7 +102,7 @@ fn check(root: &Path, kind: Check) -> Result<Report, HarnessError> {
         ExitCode::Failed
     };
     note_held(&mut lines, &rendered.held);
-    Ok(Report { lines, code })
+    Ok(Report::text(lines, code))
 }
 
 /// Runs `sync` for the project at `root`.
@@ -151,14 +151,11 @@ fn write_pinned(root: &Path) -> Result<Report, HarnessError> {
     let mut lines = blockers(root, &rendered)?;
     if !lines.is_empty() {
         lines.push("sync: no files written".to_owned());
-        return Ok(Report {
-            lines,
-            code: ExitCode::Failed,
-        });
+        return Ok(Report::text(lines, ExitCode::Failed));
     }
     let written = write(root, rendered)?;
     let mut checked = check(root, Check::FilesAndSettings)?;
-    checked.lines.splice(..0, written.lines);
+    checked.messages.splice(..0, written.messages);
     Ok(checked)
 }
 
@@ -177,8 +174,5 @@ fn write(root: &Path, rendered: crate::sync::Rendered) -> Result<Report, Harness
         outputs.len()
     ));
     note_held(&mut lines, &rendered.held);
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }

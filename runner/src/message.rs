@@ -13,6 +13,7 @@
 
 mod block;
 mod clean;
+mod command;
 mod level;
 mod near;
 mod place;
@@ -28,6 +29,7 @@ mod unmet;
 mod verdict;
 
 pub use block::Block;
+pub use command::Message;
 pub use level::Level;
 pub use near::near;
 pub use place::Place;

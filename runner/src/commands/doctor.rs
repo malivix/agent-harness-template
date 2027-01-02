@@ -167,40 +167,31 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
             (format!("tool {}: {version}", fact.key), false)
         }
         Installed::Version(version) => (
-            format!(
-                "BLOCKER tool {} is {version}, pinned {}; fix: {INSTALL_TOOLS}",
-                fact.key, fact.pinned
-            ),
+            format!("{} is {version}, pinned {}", fact.key, fact.pinned),
             true,
         ),
-        Installed::Unreadable => (
-            format!(
-                "BLOCKER tool {} did not report a version; fix: {INSTALL_TOOLS}",
-                fact.key
-            ),
-            true,
-        ),
+        Installed::Unreadable => (format!("{} did not report a version", fact.key), true),
         Installed::Absent if fact.ci_only => {
             (format!("tool {}: not installed (ci only)", fact.key), false)
         }
         Installed::Absent if fact.scheduled_only => (
-            format!("tool {}: not installed (scheduled tier only)", fact.key),
+            format!("tool {}: not installed (scheduled checks only)", fact.key),
             false,
         ),
-        Installed::Absent => (
-            format!(
-                "BLOCKER tool {} {} is missing; fix: {INSTALL_TOOLS}",
-                fact.key, fact.pinned
-            ),
-            true,
-        ),
+        Installed::Absent => (format!("{} {} is missing", fact.key, fact.pinned), true),
     }
+}
+
+#[derive(Clone, Copy)]
+enum Detail {
+    Full,
+    Quiet,
 }
 
 /// The report lines, each with true when it names a problem, and true when a line is a
 /// blocker. A problem is a blocker, a runner other than the pinned version, git hooks in a
 /// tracked folder or a plain Git worktree of a jj repository.
-fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
+fn entries(facts: &DoctorFacts, detail: Detail) -> (Vec<(String, bool)>, bool) {
     let mut lines = Vec::new();
     lines.extend(
         facts
@@ -219,7 +210,12 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
     for fact in &facts.tools {
         let (line, blocker) = tool_line(fact);
         blocked |= blocker;
-        lines.push((line, blocker));
+        if blocker && matches!(detail, Detail::Full) {
+            lines.push((format!("error[doctor]: {line}"), true));
+            lines.push((format!("  = help: run `{INSTALL_TOOLS}`"), false));
+        } else {
+            lines.push((line, blocker));
+        }
     }
     lines.extend(facts.tracked_hooks.iter().map(|(scope, folder)| {
         let line = format!(
@@ -235,7 +231,7 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
 /// Turns the facts into report lines and the exit code. A blocker gives exit 4.
 #[must_use]
 pub fn report(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
-    let (entries, blocked) = entries(facts);
+    let (entries, blocked) = entries(facts, Detail::Full);
     let mut lines: Vec<String> = entries.into_iter().map(|(line, _)| line).collect();
     if blocked {
         lines.push("doctor: blocked".to_owned());
@@ -251,7 +247,7 @@ pub fn report(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
 /// [`report`].
 #[must_use]
 pub fn quiet(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
-    let (entries, blocked) = entries(facts);
+    let (entries, blocked) = entries(facts, Detail::Quiet);
     let problems: Vec<String> = entries
         .into_iter()
         .filter(|(_, problem)| *problem)
@@ -265,8 +261,13 @@ pub fn quiet(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
     if problems.is_empty() {
         return (Vec::new(), code);
     }
+    let help = if blocked {
+        format!(". Run `{INSTALL_TOOLS}`")
+    } else {
+        String::new()
+    };
     let line = format!(
-        "doctor: {}. Run cargo xtask doctor for the full report",
+        "doctor: {}{help}. Run cargo xtask doctor for the full report",
         problems.join("; ")
     );
     (vec![line], code)
@@ -368,10 +369,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         } else {
             no_project(&here)?
         };
-        return Ok(Report {
-            lines,
-            code: ExitCode::Success,
-        });
+        return Ok(Report::text(lines, ExitCode::Success));
     };
     if let Some(gap) = version_gap::report(&checkout, runner_pin::RUNNING) {
         let lines = if quiet_run {
@@ -379,10 +377,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         } else {
             gap.lines
         };
-        return Ok(Report {
-            lines,
-            code: version_gap::Gap::CODE,
-        });
+        return Ok(Report::text(lines, version_gap::Gap::CODE));
     }
     let mut facts = collect(&repo::main_checkout()?)?;
     facts.plain_worktree = crate::jj::warning(&checkout);
@@ -421,7 +416,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         lines.extend(details);
         (lines, code)
     };
-    Ok(Report { lines, code })
+    Ok(Report::text(lines, code))
 }
 
 #[cfg(test)]
@@ -524,17 +519,19 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "doctor: BLOCKER tool cargo-nextest 0.9.152 is missing; fix: cargo xtask tools \
-              install; git hooks: core.hooksPath is .githooks, a folder of the checkout, so a \
+                "doctor: cargo-nextest 0.9.152 is missing; git hooks: core.hooksPath is .githooks, a folder of the checkout, so a \
               branch you check out can run programs; the owner runs: git config --unset \
-              core.hooksPath. Run cargo xtask doctor for the full report"
+              core.hooksPath. Run `cargo xtask tools install`. Run cargo xtask doctor for the full report"
             ]
         );
         assert_eq!(code, ExitCode::Environment);
     }
 
     fn blocker_count(lines: &[String]) -> usize {
-        lines.iter().filter(|l| l.starts_with("BLOCKER")).count()
+        lines
+            .iter()
+            .filter(|l| l.starts_with("error[doctor]:"))
+            .count()
     }
 
     #[test]
@@ -542,6 +539,10 @@ mod tests {
         let mut facts = good();
         facts.tools = vec![tool("cargo-nextest", None)];
         let (lines, code) = report(&facts);
+        crate::message::tests::assert_golden(
+            "doctor",
+            &crate::message::tests::golden(&lines, code),
+        );
         assert_eq!(blocker_count(&lines), 1);
         assert!(
             lines
@@ -562,7 +563,7 @@ mod tests {
         let (lines, code) = report(&facts);
         assert_eq!(blocker_count(&lines), 0, "{lines:?}");
         assert_eq!(code, ExitCode::Success);
-        assert!(lines.contains(&"tool lychee: not installed (scheduled tier only)".to_owned()));
+        assert!(lines.contains(&"tool lychee: not installed (scheduled checks only)".to_owned()));
     }
 
     #[test]
@@ -713,9 +714,8 @@ mod tests {
         }];
         let (lines, code) = report(&facts);
         assert_eq!(code, ExitCode::Environment);
-        assert!(lines.contains(
-            &"BLOCKER tool cargo-nextest did not report a version; fix: cargo xtask tools install"
-                .to_owned()
-        ));
+        assert!(
+            lines.contains(&"error[doctor]: cargo-nextest did not report a version".to_owned())
+        );
     }
 }

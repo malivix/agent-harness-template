@@ -323,7 +323,10 @@ fn render(sections: &[(String, Section)], options: &Options, workspace: &Workspa
         format!("verify passed: {of_all}")
     };
     lines.push(plain(&last));
-    Report { lines, code }
+    Report {
+        messages: vec![crate::message::Message::Run(lines)],
+        code,
+    }
 }
 
 #[cfg(test)]
@@ -437,7 +440,7 @@ tool = "sh"
         );
         assert_eq!(report.code, ExitCode::Config);
         assert_eq!(
-            report.lines,
+            report.lines(),
             [
                 "== repo repo1 ==",
                 "error: verify failed: lint (2 findings); 0 checks passed in 0.0 s",
@@ -464,7 +467,7 @@ tool = "sh"
         };
         let report = sample("workspace_idle", &[("a".to_owned(), idle())], &["lint"]);
         assert_eq!(
-            report.lines.last().unwrap(),
+            report.lines().last().unwrap(),
             "error: verify incomplete: no repo changed, so these checks did not run: lint"
         );
         assert_eq!(report.code, ExitCode::Failed);
@@ -486,7 +489,7 @@ tool = "sh"
             assert_eq!(optional.code, ExitCode::Success, "{args:?}");
             assert!(
                 optional
-                    .lines
+                    .lines()
                     .last()
                     .unwrap()
                     .starts_with("verify incomplete")
@@ -517,7 +520,7 @@ tool = "sh"
         assert_eq!(alone.code, ExitCode::Environment);
         assert!(
             alone
-                .lines
+                .lines()
                 .last()
                 .unwrap()
                 .starts_with("error: verify incomplete")

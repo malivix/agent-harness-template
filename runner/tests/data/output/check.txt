@@ -1,0 +1,7 @@
+error[demo]: bad thing
+  --> a.md:3
+  = help: do this
+
+error[demo]: bad thing
+  = help: do this
+harness: 2 problems

@@ -23,10 +23,7 @@ pub(super) fn show() -> Result<Report, HarnessError> {
     } else {
         lines.extend(project(&crate::repo::toplevel()?, &vars)?);
     }
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 fn project(root: &Path, vars: &[(OsString, OsString)]) -> Result<Vec<String>, HarnessError> {

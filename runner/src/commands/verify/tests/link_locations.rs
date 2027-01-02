@@ -10,8 +10,8 @@ const DATA: &str = r#"{"total":3,"errors":2,"timeouts":1,
 
 fn check(name: &str, data: &str, flags: &[&str]) -> String {
     let report = verify(name, data, flags);
-    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
-    let text = report.lines.join("\n");
+    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines());
+    let text = report.lines().join("\n");
     assert!(
         text.starts_with("error[links-online]: `lychee` ended with exit code 2"),
         "{text}"
@@ -149,8 +149,8 @@ fn scheduled_locations_stay_in_the_row_of_a_gate() {
     let gate = QUALITY[start..].replacen("stage = \"report\"", "stage = \"gate\"", 1);
     let quality = format!("{}{gate}", &QUALITY[..start]);
     let report = verify_with("scheduled_gate", DATA, CI, &quality);
-    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
-    let text = report.lines.join("\n");
+    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines());
+    let text = report.lines().join("\n");
     assert!(
         text.contains("1 timeout, 2 errors; README.md:1:1; README.md:3:1; README.md:2:1 (timeout)"),
         "{text}"
@@ -200,7 +200,7 @@ const TIMEOUTS: &str = r#"{"total":3,"errors":0,"timeouts":2,"error_map":{},
 #[test]
 fn scheduled_timeouts_without_an_error_report_and_pass() {
     let report = verify("scheduled_timeouts_only", TIMEOUTS, CI);
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert_eq!(report.code, ExitCode::Success, "{text}");
     assert!(
         text.starts_with("warning[links-online]: ") && text.contains(": 2 timeouts, 0 errors\n"),

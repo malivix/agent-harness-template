@@ -57,10 +57,10 @@ fn add(root: &Path, marks: &[Mark]) -> Result<Report, HarnessError> {
         }
     }
     verdicts::add(&root_for(root), marks)?;
-    Ok(Report {
-        lines: vec![format!("marks written: {}", marks.len())],
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(
+        vec![format!("marks written: {}", marks.len())],
+        ExitCode::Success,
+    ))
 }
 
 /// The parts of `profile.json` that a mark needs.

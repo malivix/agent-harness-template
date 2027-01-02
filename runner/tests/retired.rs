@@ -39,6 +39,9 @@ mod tests {
             let text = String::from_utf8(output.stderr).unwrap();
             assert_eq!(text.lines().count(), 1, "{line}: {text}");
             assert!(text.contains("is retired"), "{line}: {text}");
+            if line.starts_with("commit-msg ") {
+                assert_eq!(text, include_str!("data/output/commit-msg.txt"));
+            }
         }
     }
 

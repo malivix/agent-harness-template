@@ -82,6 +82,14 @@ Clippy, link checks and linters can show the source line. A result without a col
 
 When Clippy says the command turned a warning into an error, the note beside the rule explains why the check failed.
 
+### Read a direct check
+
+Run `harness check links` for the link check alone. Read the problem first, then the path after `-->` and the action after `help`. Protected files that need the same review can share one explanation. The last line still says `harness: ok` when nothing blocks the change.
+
+Run `harness doctor` to see which tools need attention. The quiet form prints one line when there is a problem and stays silent when everything is ready.
+
+Scripts that read the old one-line findings should use the exit code. For individual findings, use the JSON records saved by `harness verify`. A direct check alone does not save those records.
+
 ### A project with its own files
 
 | Existing file | What `init` does | What to check |

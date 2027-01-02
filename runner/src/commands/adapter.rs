@@ -32,7 +32,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             };
             let answer = Request::serve(*adapter, Path::new(&path))?;
             Ok(Report {
-                lines: vec![answer],
+                messages: vec![crate::message::Message::Data(answer)],
                 code: ExitCode::Success,
             })
         }

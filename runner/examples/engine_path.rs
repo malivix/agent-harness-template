@@ -17,7 +17,7 @@ use harness_runner::engine::{
     history, read, sources,
 };
 use harness_runner::formats::{project_settings, read_side};
-use harness_runner::output;
+use harness_runner::message::Message;
 use harness_runner::store::{Store, StoreMode};
 
 type Done<T = ()> = Result<T, Box<dyn Error>>;
@@ -106,7 +106,7 @@ fn joined(project: &Project, work: &Work, clock: &mut Clock) -> Done {
             .or_default() += 1;
     }
     for (path, times) in files.iter().take(20) {
-        output::line(&format!("  {times} unresolved in {path}"))?;
+        Message::Line(format!("  {times} unresolved in {path}")).show()?;
     }
     Ok(())
 }
@@ -182,7 +182,7 @@ fn print_gaps(project: &Project) -> Done {
         .filter(|record| !record.gaps.is_empty());
     for record in with_gaps {
         let path = project.sources().file(record.file).map(|file| &file.path);
-        output::line(&format!("  {} gaps in {path:?}", record.gaps.len()))?;
+        Message::Line(format!("  {} gaps in {path:?}", record.gaps.len())).show()?;
     }
     Ok(())
 }
@@ -197,7 +197,7 @@ struct Clock(Instant);
 impl Clock {
     fn say(&mut self, step: &str, what: &str) -> Done {
         let time = self.0.elapsed().as_secs_f64() * 1e3;
-        output::line(&format!("{step}: {time:.1} ms, {what}"))?;
+        Message::Line(format!("{step}: {time:.1} ms, {what}")).show()?;
         self.0 = Instant::now();
         Ok(())
     }

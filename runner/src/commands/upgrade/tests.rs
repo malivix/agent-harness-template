@@ -87,7 +87,7 @@ fn v1_to_v2_updates_keeps_edits_and_removes_dropped_files() {
     let fixture = Fixture::new("upgrade_v1_v2");
     let (root, v2) = v1_project_and_v2(&fixture);
     let check = run_in(&root, &v2, Mode::Check).unwrap();
-    let planned = check.lines.join("\n");
+    let planned = check.lines().join("\n");
     assert_eq!(check.code, ExitCode::Failed, "{planned}");
     for line in [
         "migrate: 0.2.0 would run",
@@ -105,7 +105,7 @@ fn v1_to_v2_updates_keeps_edits_and_removes_dropped_files() {
     );
 
     let report = run_in(&root, &v2, Mode::Apply).unwrap();
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(
         text.contains("migrate: renamed docs/a.md to docs/a2.md"),
         "{text}"
@@ -130,7 +130,7 @@ fn v1_to_v2_updates_keeps_edits_and_removes_dropped_files() {
     // A kept local edit against an unchanged template is no drift.
     std::fs::remove_file(root.join("docs/b.md.harness-new")).unwrap();
     let again = run_in(&root, &v2, Mode::Check).unwrap();
-    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
     assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
 }
 
@@ -142,14 +142,14 @@ fn preview_names_pending_copies_even_when_the_template_is_current() {
     let lock = read(&fixture, "harness/harness.lock");
     fixture.write("app/unrelated.harness-new", "outside the lock\n");
     let preview = run_in(&root, &v2, Mode::Check).unwrap();
-    assert_eq!(preview.code, ExitCode::Success, "{:?}", preview.lines);
+    assert_eq!(preview.code, ExitCode::Success, "{:?}", preview.lines());
     assert!(
         preview
-            .lines
+            .lines()
             .iter()
             .any(|line| line == "upgrade: review docs/b.md.harness-new"),
         "{:?}",
-        preview.lines
+        preview.lines()
     );
     assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
     assert_eq!(read(&fixture, "docs/b.md.harness-new"), "b2\n");
@@ -158,18 +158,18 @@ fn preview_names_pending_copies_even_when_the_template_is_current() {
     let several = run_in(&root, &v2, Mode::Check).unwrap();
     assert!(
         several
-            .lines
+            .lines()
             .iter()
             .any(|line| line.contains("review 2 copies")),
         "{:?}",
-        several.lines
+        several.lines()
     );
     for path in ["docs/b.md.harness-new", "harness/gates.toml.harness-new"] {
         std::fs::remove_file(root.join(path)).unwrap();
     }
     let after = run_in(&root, &v2, Mode::Check).unwrap();
     assert_eq!(after.code, ExitCode::Success);
-    assert!(!after.lines.join("\n").contains(".harness-new"));
+    assert!(!after.lines().join("\n").contains(".harness-new"));
 }
 
 #[test]
@@ -246,10 +246,10 @@ fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
     fixture.write("app/.claude/skills/mine/SKILL.md", "my skill\n");
     let source = source::open(&source::built_in()).unwrap();
     let check = run_in(&root, &source, Mode::Check).unwrap();
-    let planned = check.lines.join("\n");
+    let planned = check.lines().join("\n");
     assert!(planned.contains("skip-edited  .claude/skills"), "{planned}");
     let report = run_in(&root, &source, Mode::Apply).unwrap();
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert_eq!(read(&fixture, ".claude/skills/mine/SKILL.md"), "my skill\n");
     assert!(text.contains(".claude/skills is a real folder"), "{text}");
     assert!(!root.join(".claude/skills.harness-new").exists());
@@ -270,13 +270,13 @@ fn upgrade_names_the_refusals_the_policy_lacks() {
     let applied = run_in(&root, &v2, Mode::Apply).unwrap();
     for report in [&check, &applied] {
         let notes: Vec<_> = report
-            .lines
-            .iter()
+            .lines()
+            .into_iter()
             .filter(|line| line.contains("rules to copy: publish-package."))
             .collect();
-        assert_eq!(notes.len(), 1, "{:?}", report.lines);
+        assert_eq!(notes.len(), 1, "{:?}", report.lines());
     }
-    assert_eq!(check.code, applied.code, "{:?}", check.lines);
+    assert_eq!(check.code, applied.code, "{:?}", check.lines());
     assert_eq!(read(&fixture, path), ours);
 }
 
@@ -317,7 +317,7 @@ fn an_unreadable_policy_never_stops_the_upgrade() {
     fixture.write("v2/template/harness/policy.toml", &newer);
     for mode in [Mode::Check, Mode::Apply] {
         let report = run_in(&root, &v2, mode).unwrap();
-        let text = report.lines.join("\n");
+        let text = report.lines().join("\n");
         assert!(
             text.contains("could not compare harness/policy.toml"),
             "{text}"
@@ -381,13 +381,13 @@ fn an_upgrade_is_one_pull_request() {
     git(&["commit", "--quiet", "-m", "chore: start"]);
     git(&["switch", "--quiet", "-c", "upgrade"]);
 
-    let check = run_in(&root, &v2, Mode::Check).unwrap().lines.join("\n");
+    let check = run_in(&root, &v2, Mode::Check).unwrap().lines().join("\n");
     assert!(
         check.contains("would pin runner_version = \"0.2.0\""),
         "{check}"
     );
     assert_eq!(read(&fixture, file).matches("0.2.0").count(), 0);
-    let done = run_in(&root, &v2, Mode::Apply).unwrap().lines.join("\n");
+    let done = run_in(&root, &v2, Mode::Apply).unwrap().lines().join("\n");
     assert!(!done.contains("held:"), "{done}");
     let ci = read(&fixture, ".github/workflows/ci.yml");
     assert!(
@@ -406,7 +406,7 @@ fn an_upgrade_is_one_pull_request() {
         Vec::<String>::new()
     );
     let again = run_in(&root, &v2, Mode::Check).unwrap();
-    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
 }
 
 /// A project can hold the install line of the template as its own. Its commit moves in the pull
@@ -438,7 +438,7 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
     git(&["add", "--all"]);
     git(&["commit", "--quiet", "-m", "chore: start"]);
     git(&["switch", "--quiet", "-c", "upgrade"]);
-    let done = run_in(&root, &v2, Mode::Apply).unwrap().lines.join("\n");
+    let done = run_in(&root, &v2, Mode::Apply).unwrap().lines().join("\n");
     assert!(
         !done.contains("held:") && !done.contains("two pull requests"),
         "{done}"
@@ -508,7 +508,7 @@ fn the_notice_of_two_pull_requests_ends_with_the_first() {
             &set(&project, "ci", "install_harness", &line),
         );
     };
-    let check = || run_in(&root, &v2, Mode::Check).unwrap().lines.join("\n");
+    let check = || run_in(&root, &v2, Mode::Check).unwrap().lines().join("\n");
     with("0.1.0");
     git(&["init", "--quiet", "-b", "main"]);
     git(&["add", "--all"]);
@@ -532,7 +532,7 @@ fn an_upgrade_says_what_changes_in_ci() {
     let (root, v2) = v1_project_and_v2(&fixture);
     let head = "# Written by `harness sync` from harness/project.toml\n";
     let old = format!("{head}jobs:\n  fast:\n    a: b\n\n  full:\n    a: b\n");
-    let said = || run_in(&root, &v2, Mode::Check).unwrap().lines.join("\n");
+    let said = || run_in(&root, &v2, Mode::Check).unwrap().lines().join("\n");
     let words = ["in place of `fast` and `full`", "no nightly run is set up"];
     assert!(
         words.iter().all(|word| !said().contains(word)),
@@ -579,7 +579,7 @@ fn init_pins_the_commit_of_the_template() {
         let installed = init::run_in(&app, &options).unwrap();
         let project = crate::config::project::Project::load(&app).unwrap();
         assert_eq!(project.harness.runner_rev, rev);
-        let said = installed.lines.join("\n");
+        let said = installed.lines().join("\n");
         assert_eq!(said.contains(warning), warns, "{said}");
     }
 }
@@ -662,7 +662,7 @@ fn the_check_names_old_git_hooks_before_the_first_commit() {
     let named = || {
         let report = run_in(&root, &v2, Mode::Check).unwrap();
         report
-            .lines
+            .lines()
             .join("\n")
             .contains("git config --unset core.hooksPath")
     };
@@ -692,7 +692,7 @@ fn an_owner_queue_that_names_the_removed_command_is_named() {
     let named = |mode| {
         let report = run_in(&root, &v2, mode).unwrap();
         report
-            .lines
+            .lines()
             .join("\n")
             .contains("removed command `harness owner-queue`")
     };
@@ -721,7 +721,7 @@ fn the_check_in_a_worktree_names_the_hooks_of_the_main_checkout() {
     git(&["config", "core.hooksPath", &folder]);
     let tree = fixture.root().join("tree");
     git(&["worktree", "add", "--quiet", &tree.to_string_lossy()]);
-    let shown = || run_in(&tree, &v2, Mode::Check).unwrap().lines.join("\n");
+    let shown = || run_in(&tree, &v2, Mode::Check).unwrap().lines().join("\n");
     let shared = shown();
     assert!(shared.contains("--unset core.hooksPath"), "{shared}");
 
@@ -789,11 +789,11 @@ fn a_lock_with_git_hooks_still_syncs_and_upgrades() {
     let all_pass = || {
         for mode in [Sync::Check, Sync::Write] {
             let report = sync(root, mode).unwrap();
-            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
         }
         for mode in [Mode::Check, Mode::Apply] {
             let report = run_in(root, &source, mode).unwrap();
-            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
         }
     };
     all_pass();
@@ -862,7 +862,7 @@ fn an_upgrade_names_the_steps_that_the_project_lacks() {
     lock.write(&root).unwrap();
     std::fs::write(&gates, format!("{old}# ours\n")).unwrap();
     for mode in [Mode::Check, Mode::Apply] {
-        let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
+        let lines = run_in(&root, &v2, mode).unwrap().lines().join("\n");
         let named = "do not have the steps measures; to turn one on, copy it from \
                      harness/gates.toml.harness-new";
         assert!(lines.contains(named), "{lines}");
@@ -890,7 +890,7 @@ fn an_upgrade_names_a_scheduled_step_of_a_known_name() {
     lock.write(&root).unwrap();
     std::fs::write(&gates, format!("{old}# ours\n")).unwrap();
     for mode in [Mode::Check, Mode::Apply] {
-        let lines = run_in(&root, &v2, mode).unwrap().lines.join("\n");
+        let lines = run_in(&root, &v2, mode).unwrap().lines().join("\n");
         let named = "do not have the steps measures (scheduled); to turn one on, copy it from \
                      harness/gates.toml.harness-new";
         assert!(lines.contains(named), "{lines}");
@@ -985,12 +985,12 @@ fn a_pack_named_in_the_project_file_is_added() {
     let before = gates();
     let check = run_in(fixture.root(), &source, Mode::Check).unwrap();
     assert_eq!((check.code, gates()), (ExitCode::Failed, before));
-    let said = check.lines.join("\n");
+    let said = check.lines().join("\n");
     assert!(said.contains("packs: python would be added"), "{said}");
     run_in(fixture.root(), &source, Mode::Apply).unwrap();
     assert!(gates().contains("id = \"py-test\""));
     let again = run_in(fixture.root(), &source, Mode::Check).unwrap();
-    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
 }
 
 #[test]
@@ -1070,7 +1070,7 @@ fn preview_reports_a_lock_change_even_when_all_files_stay() {
     fixture.write("app/guide.md", "See [details](details.md).\n");
     let next = source_at(&fixture, "b", "0.1.0", &[("guide.md", "old\n")]);
     let check = run_in(&root, &next, Mode::Check).unwrap();
-    let text = check.lines.join("\n");
+    let text = check.lines().join("\n");
     assert!(text.contains("leave-linked details.md"), "{text}");
     assert_eq!(check.code, ExitCode::Failed, "{text}");
     assert!(
@@ -1090,7 +1090,7 @@ fn preview_reports_a_lock_change_even_when_all_files_stay() {
             .is_none()
     );
     let repeat = run_in(&root, &next, Mode::Check).unwrap();
-    assert_eq!(repeat.code, ExitCode::Success, "{:?}", repeat.lines);
+    assert_eq!(repeat.code, ExitCode::Success, "{:?}", repeat.lines());
 }
 
 #[test]
@@ -1099,7 +1099,7 @@ fn preview_names_file_moves_before_the_link_plan() {
     let (root, source) = v1_project_and_v2(&fixture);
     fixture.write("app/local.md", "[A](docs/a.md)\n");
     let report = run_in(&root, &source, Mode::Check).unwrap();
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     let (before, _) = text.split_once("leave-linked docs/a.md").unwrap();
     assert!(before.contains("docs/a.md to docs/a2.md"), "{text}");
     assert!(before.contains("before file moves"), "{text}");
@@ -1142,14 +1142,14 @@ fn upgrade_reports_held_settings_until_the_trusted_base_changes() {
     assert!(before.contains(&old));
     for mode in [Mode::Check, Mode::Apply, Mode::Check] {
         let report = run_in(root, &source, mode).unwrap();
-        let text = report.lines.join("\n");
+        let text = report.lines().join("\n");
         assert_eq!(report.code, ExitCode::Success, "{text}");
         let held = "held: harness/project.toml `ci.setup`";
         assert_eq!(text.matches(held).count(), 1, "{text}");
         assert!(!text.contains("private-marker"), "{text}");
         assert!(!text.contains("upgrade: up to date"), "{text}");
         assert!(
-            report.lines.last().unwrap().contains("origin/HEAD"),
+            report.lines().last().unwrap().contains("origin/HEAD"),
             "{text}"
         );
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), before);
@@ -1158,15 +1158,15 @@ fn upgrade_reports_held_settings_until_the_trusted_base_changes() {
         let report = sync::run_in(root, mode).unwrap();
         assert_eq!(report.code, ExitCode::Success);
         assert!(
-            report.lines.last().unwrap().contains("origin/HEAD"),
+            report.lines().last().unwrap().contains("origin/HEAD"),
             "{:?}",
-            report.lines
+            report.lines()
         );
         assert_eq!(std::fs::read_to_string(&ci).unwrap(), before);
     }
     select("refs/remotes/origin/main");
     let report = run_in(root, &source, Mode::Apply).unwrap();
-    assert!(!report.lines.join("\n").contains("held:"));
+    assert!(!report.lines().join("\n").contains("held:"));
     let after = std::fs::read_to_string(ci).unwrap();
     assert!(after.contains("private-marker"));
 }
@@ -1203,7 +1203,7 @@ fn an_upgrade_brings_the_new_instructions() {
     );
     let check = run_in(&root, &new, Mode::Check).unwrap();
     assert_eq!(check.code, ExitCode::Failed);
-    let told = check.lines.join("\n");
+    let told = check.lines().join("\n");
     assert!(told.contains("AGENTS.md: How to work\n"), "{told}");
     assert!(
         told.contains("keeps your own text in: Done means."),
@@ -1216,7 +1216,7 @@ fn an_upgrade_brings_the_new_instructions() {
     {
         std::fs::rename(root.join("AGENTS.md"), root.join("OURS.md")).unwrap();
         std::os::unix::fs::symlink("OURS.md", root.join("AGENTS.md")).unwrap();
-        let linked = run_in(&root, &new, Mode::Apply).unwrap().lines.join("\n");
+        let linked = run_in(&root, &new, Mode::Apply).unwrap().lines().join("\n");
         assert!(
             linked.contains("AGENTS.md is a link, so the upgrade leaves these sections alone: How to work, Done means."),
             "{linked}"

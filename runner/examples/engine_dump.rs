@@ -31,7 +31,7 @@ use harness_runner::engine::facts::{
     TokenKind, TokenSpan, Tokens, Tree, TypeForm, TypeMark,
 };
 use harness_runner::engine::{Fuel, NameTable, record, tokens, tree};
-use harness_runner::output;
+use harness_runner::message::Message;
 use serde_json::{Map, Value, json};
 
 fn main() -> ExitCode {
@@ -50,7 +50,7 @@ fn main() -> ExitCode {
 
 fn failed(why: &str) -> ExitCode {
     // When stderr is closed, the exit code still says it.
-    match output::error_line(why) {
+    match Message::Diagnostic(vec![why.to_owned()]).show() {
         Ok(()) | Err(_) => ExitCode::from(2),
     }
 }
@@ -80,7 +80,7 @@ fn dump(language: &str, folder: &Path, mode: Mode) -> Result<(), Box<dyn Error>>
     };
     let head = json!({"kind": "reader", "language": language, "parser": "harness engine",
         "mode": mode_name, "listed_by": listed_by});
-    output::line(&head.to_string())?;
+    Message::Data(head.to_string()).show()?;
     let mut chosen = Vec::new();
     let mut files = 0_usize;
     for path in paths {
@@ -89,7 +89,7 @@ fn dump(language: &str, folder: &Path, mode: Mode) -> Result<(), Box<dyn Error>>
         };
         files += 1;
         if let Some(reason) = why_skipped(folder, &path) {
-            output::line(&file_line(&path, "skipped", &reason, b"").to_string())?;
+            Message::Data(file_line(&path, "skipped", &reason, b"").to_string()).show()?;
         } else {
             chosen.push((path, own));
         }
@@ -97,9 +97,9 @@ fn dump(language: &str, folder: &Path, mode: Mode) -> Result<(), Box<dyn Error>>
     let mut buffers = (Tokens::default(), Tree::default());
     for (path, own) in chosen {
         let text = std::fs::read(folder.join(&path))?;
-        output::line(&read_file(&path, own, &text, mode, &mut buffers))?;
+        Message::Data(read_file(&path, own, &text, mode, &mut buffers)).show()?;
     }
-    output::line(&json!({"kind": "end", "files": files}).to_string())?;
+    Message::Data(json!({"kind": "end", "files": files}).to_string()).show()?;
     Ok(())
 }
 

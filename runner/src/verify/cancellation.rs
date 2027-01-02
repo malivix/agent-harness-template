@@ -177,7 +177,7 @@ pub(crate) fn wait_for_lock(file: &std::fs::File, lock: Lock) -> std::io::Result
                 return Ok(());
             }
             if start.elapsed() < limit {
-                crate::output::error_line("verify: waiting for the ledger lock")?;
+                crate::output::progress("verify: waiting for the ledger lock")?;
             }
             (start, "ledger")
         }

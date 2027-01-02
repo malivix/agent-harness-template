@@ -50,6 +50,50 @@ impl Block {
     }
 
     pub(super) fn lines(&self, shape: Shape) -> Vec<String> {
+        if self.problems.len() > 1
+            && self
+                .problems
+                .first()
+                .is_some_and(|one| one.check.as_deref() == Some("protected-diff"))
+        {
+            return self.protected(shape);
+        }
+        self.render(shape)
+    }
+
+    /// Show a representative path for each action. An owner review cannot
+    /// take the place of removing a local file from the change.
+    fn protected(&self, shape: Shape) -> Vec<String> {
+        let mut groups: Vec<Self> = Vec::new();
+        for problem in &self.problems {
+            let same = groups.iter_mut().find(|group| {
+                group
+                    .problems
+                    .first()
+                    .is_some_and(|first| first.helps == problem.helps)
+            });
+            if let Some(group) = same {
+                group.problems.push(problem.clone());
+            } else {
+                groups.push(Self {
+                    level: self.level,
+                    problems: vec![problem.clone()],
+                    log: self.log.clone(),
+                    ..Self::default()
+                });
+            }
+        }
+        if let Some(last) = groups.last_mut() {
+            last.notes.clone_from(&self.notes);
+            last.helps.clone_from(&self.helps);
+        }
+        groups
+            .iter()
+            .flat_map(|group| group.render(shape))
+            .collect()
+    }
+
+    fn render(&self, shape: Shape) -> Vec<String> {
         if let [one] = &self.problems[..]
             && !(self.notes.is_empty() && self.helps.is_empty())
         {
@@ -73,7 +117,13 @@ impl Block {
             most.min(all)
         };
         let shown = &self.problems[..shown];
-        let is_group = all > self.most(Shape::Full);
+        let protected = all > 1
+            && self
+                .problems
+                .first()
+                .is_some_and(|one| one.check.as_deref() == Some("protected-diff"));
+        let is_group =
+            all > self.most(Shape::Full) || (protected && !self.common_helps().is_empty());
         let mut lines = if is_group {
             self.group(shown)
         } else {

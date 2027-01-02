@@ -52,6 +52,30 @@ impl std::fmt::Display for HarnessError {
 }
 
 impl HarnessError {
+    /// The diagnostic for a command that could not start.
+    #[must_use]
+    pub fn message(&self) -> crate::message::Message {
+        let lines = match self {
+            Self::Usage(text) => text.lines().map(str::to_owned).collect(),
+            Self::Environment { what, install } => {
+                vec![format!("error: {what}"), format!("help: {install}")]
+            }
+            Self::PendingCopy(path) => vec![
+                format!("pending-copy: kept `{path}`"),
+                "help: review the copy and move it aside before retrying".to_owned(),
+            ],
+            Self::Config {
+                path,
+                line,
+                message,
+            } => {
+                let at = crate::message::Place::new(path, *line);
+                vec![format!("error: {message}"), format!("  --> {}", at.text())]
+            }
+        };
+        crate::message::Message::Diagnostic(lines)
+    }
+
     /// A part of the runner that is planned and not built. It is never taken for a result.
     #[must_use]
     pub fn not_built(part: &str) -> Self {

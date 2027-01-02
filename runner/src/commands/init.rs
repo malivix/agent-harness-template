@@ -117,10 +117,10 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     if who() == Who::Person && !options.yes {
         let question = format!("Install the harness into {}? [y/N]", root.display());
         if !crate::output::ask(&question).unwrap_or(false) {
-            return Ok(Report {
-                lines: vec!["init: stopped; nothing was written".to_owned()],
-                code: ExitCode::Success,
-            });
+            return Ok(Report::text(
+                vec!["init: stopped; nothing was written".to_owned()],
+                ExitCode::Success,
+            ));
         }
     }
     run_in(&root, &options)
@@ -209,10 +209,7 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     lines.extend(ci_runner_line(&settings));
     lines.extend(environment.due);
     lines.extend(tools_lines(root, &settings.vcs).map_err(|error| after_install(root, error))?);
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 /// The command that installs the dependencies of the chosen units, and in `due` the line that

@@ -1,14 +1,14 @@
 //! `cargo xtask check-harness` and `cargo xtask check <id>` (harness.md).
 //!
-//! Both read the current checkout, the root `git rev-parse --show-toplevel` names. A problem
-//! prints as `path:line: check-id: message; fix`, and the last line is `harness: ok` or
-//! `harness: N problems`.
+//! Both use the same problem blocks as verification. The last line stays
+//! `harness: ok` or `harness: N problems`.
 
 use crate::checks::{self, CHECKS, CheckContext, CheckEntry, ReadingCell};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::config::project::Project;
 use crate::exit::{ExitCode, HarnessError};
+use crate::message::{Block, Level, Message};
 use crate::profile::clean;
 use crate::record::Finding;
 use crate::{git, repo};
@@ -19,6 +19,7 @@ const CHECK_USAGE: &str = "usage: cargo xtask check <id>";
 /// Runs every registered check with `harness = true`.
 pub(super) fn run_harness(args: &[String]) -> Result<Report, HarnessError> {
     if let Some(arg) = args.first() {
+        let arg = crate::message::plain(arg);
         return Err(HarnessError::Usage(format!(
             "check-harness takes no arguments, got `{arg}`\nusage: cargo xtask check-harness"
         )));
@@ -27,9 +28,11 @@ pub(super) fn run_harness(args: &[String]) -> Result<Report, HarnessError> {
     // CI runs each tier alone and accepts such a file, so this is no problem of the harness.
     let gates = GatesFile::load(&repo::toplevel()?)?;
     if let Err(clash) = crate::commands::verify::one::check_ids(&gates) {
-        let verdict = report.lines.pop();
-        report.lines.push(format!("note: {clash}"));
-        report.lines.extend(verdict);
+        let verdict = report.messages.pop();
+        report
+            .messages
+            .push(Message::Line(format!("note: {clash}")));
+        report.messages.extend(verdict);
     }
     Ok(report)
 }
@@ -117,31 +120,49 @@ pub(crate) fn run_entries(
     entries: &[&CheckEntry],
     context: &CheckContext<'_>,
 ) -> Result<Report, HarnessError> {
-    let mut lines = Vec::new();
+    let mut messages = Vec::new();
     let mut problems = 0_usize;
     for entry in entries {
         if entry.needs_merge_base && context.merge_base.is_none() {
-            lines.push(format!("skip {}: no merge base", entry.id));
+            messages.push(Message::Line(format!(
+                "note: did not run: {} (nothing to compare with)",
+                entry.id
+            )));
             continue;
         }
         let output = (entry.run)(context, &mut checks::CheckRun::default())?;
         if let Some(reason) = &output.skipped {
-            lines.push(format!("skip {}: {reason}", entry.id));
+            messages.push(Message::Line(format!(
+                "note: did not run: {} ({reason})",
+                entry.id
+            )));
         }
-        for finding in &output.findings {
-            lines.push(problem_line(entry.id, finding));
-            // The form of a commit fails nothing, here as in `verify`.
-            problems += usize::from(entry.id != checks::commits::ID);
+        if !output.findings.is_empty() {
+            let found = output
+                .findings
+                .iter()
+                .map(|finding| crate::verify::render::problem_of(entry.id, finding))
+                .collect();
+            let mut block = Block::error(found);
+            if entry.id == checks::commits::ID {
+                block.level = Level::Warning;
+            } else {
+                problems += block.problems.len();
+            }
+            messages.push(Message::Check(Box::new(block)));
         }
     }
     let code = if problems == 0 {
-        lines.push("harness: ok".to_owned());
+        messages.push(Message::Line("harness: ok".to_owned()));
         ExitCode::Success
     } else {
-        lines.push(format!("harness: {problems} problems"));
+        messages.push(Message::Line(format!(
+            "harness: {}",
+            crate::message::count(problems, "problem")
+        )));
         ExitCode::Failed
     };
-    Ok(Report { lines, code })
+    Ok(Report { messages, code })
 }
 
 /// One problem as `path:line: check-id: message; fix`. A finding with no line drops `:line`,
@@ -260,18 +281,24 @@ mod tests {
     }
 
     #[test]
-    fn prints_problem_line_format() {
+    fn a_direct_check_reports_the_problem_place_and_help() {
         let registry = [entry("pass", passing), entry("demo", failing)];
         let report = run_harness_with(&registry, &context()).unwrap();
-        assert_eq!(report.lines[0], "a.md:3: demo: bad thing; do this");
-        assert_eq!(report.lines[1], "demo: bad thing; do this");
+        assert_eq!(report.code, ExitCode::Failed);
+        assert_eq!(
+            report.lines().join("\n") + "\n",
+            include_str!("../../tests/data/output/check.txt")
+        );
     }
 
     #[test]
     fn last_line_ok() {
         let registry = [entry("pass", passing)];
         let report = run_harness_with(&registry, &context()).unwrap();
-        assert_eq!(report.lines.last().map(String::as_str), Some("harness: ok"));
+        assert_eq!(
+            report.lines().last().map(String::as_str),
+            Some("harness: ok")
+        );
         assert_eq!(report.code, ExitCode::Success);
     }
 
@@ -280,7 +307,7 @@ mod tests {
         let registry = [entry("pass", passing), entry("demo", failing)];
         let report = run_harness_with(&registry, &context()).unwrap();
         assert_eq!(
-            report.lines.last().map(String::as_str),
+            report.lines().last().map(String::as_str),
             Some("harness: 2 problems")
         );
         assert_eq!(report.code, ExitCode::Failed);
@@ -325,7 +352,13 @@ mod tests {
         let mut demo = entry("demo", failing);
         demo.needs_merge_base = true;
         let report = run_entries(&[&demo], &context()).unwrap();
-        assert_eq!(report.lines, ["skip demo: no merge base", "harness: ok"]);
+        assert_eq!(
+            report.lines(),
+            [
+                "note: did not run: demo (nothing to compare with)",
+                "harness: ok"
+            ]
+        );
     }
 
     #[test]

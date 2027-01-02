@@ -26,7 +26,7 @@ impl Place {
     }
 
     /// `path:line:column`, as far as it is known.
-    pub(super) fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let mut text = self.path.clone();
         if let Some(line) = self.line {
             text = format!("{text}:{line}");

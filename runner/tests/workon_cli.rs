@@ -179,6 +179,15 @@ mod tests {
     }
 
     #[test]
+    fn worktree_paths_keep_tabs_and_command_names() {
+        let setup = local_repo("worktree cargo xtask\tpath");
+        let out = workon(&setup, &["chore/paths"]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+        let folder = setup.worktree("chore-paths");
+        assert_eq!(Path::new(stdout(&out).lines().last().unwrap()), folder);
+    }
+
+    #[test]
     fn creates_worktree_printing_path_last() {
         let setup = remote_repo("creates_worktree_printing_path_last");
         let out = workon(&setup, &["chore/smoke"]);

@@ -1,0 +1,1 @@
+`commit-msg` is retired and does nothing; remove the call

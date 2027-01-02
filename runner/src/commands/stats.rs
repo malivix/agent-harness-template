@@ -73,10 +73,10 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         }
         sessions.join().ok().flatten().unwrap_or_default()
     });
-    Ok(Report {
-        lines: scorecard(&merged, &sessions, waits, &periods),
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(
+        scorecard(&merged, &sessions, waits, &periods),
+        ExitCode::Success,
+    ))
 }
 
 /// The start of the UTC day `date`, or `None` when it is no day up to `now`.

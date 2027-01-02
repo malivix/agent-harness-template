@@ -62,6 +62,30 @@ fn only_distinct_full_runs_repeating_one_test_count_as_a_fast_miss() {
 }
 
 #[test]
+fn false_stops_need_owner_judgment_of_the_same_step_and_files() {
+    let result = |by: &str, check: &str, tree: &str, right: bool| {
+        let text = format!(
+            r#"
+        runs = [
+          {{tree="a", wall_ms=2, times=2, steps=[["unit","fail"]]}},
+          {{tree="b", wall_ms=1, steps=[["unit","clean"]]}}
+        ]
+        judgments = [
+          {{repo="demo", by="owner", tree="b", check="unit", right=true}},
+          {{repo="demo", by="{by}", tree="{tree}", check="{check}", right={right}}}
+        ]"#
+        );
+        said("false-stops", &text)
+    };
+    assert_eq!(result("owner", "unit", "a", true), ["unit = 0.5"]);
+    assert_eq!(result("owner", "unit", "a", false), ["unit = 0"]);
+    assert_eq!(result("author", "unit", "a", true), ["unit = 0"]);
+    assert_eq!(result("reviewer", "unit", "a", true), ["unit = 0"]);
+    assert_eq!(result("owner", "lint", "a", true), ["unit = 0"]);
+    assert_eq!(result("owner", "unit", "c", true), ["unit = 0"]);
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

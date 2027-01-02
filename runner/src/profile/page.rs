@@ -526,7 +526,7 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
         };
         let now = if row.id.0 == "reach-acd" {
             cell(&format!("{} ({})", finding.sides.head, what(row, finding)))
-        } else if row.id.0 == "missed-by-fast-check" {
+        } else if matches!(row.id.0, "missed-by-fast-check" | "false-stops") {
             cell(&format!("{} · {}", finding.sides.head, finding.text))
         } else if row.text.claim == Claim::Value {
             finding.sides.head.to_string()

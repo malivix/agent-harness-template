@@ -9,3 +9,19 @@ The report shows how many sets of files you could compare and a 95% Wilson upper
 The comparison uses the latest 1 MiB of local run history. The runner needs a Git tree and complete checks. A full check that fails must identify the failed tests. Older records without those identities, interrupted checks and runs of selected steps cannot establish a miss. With no comparable runs the result stays unknown.
 
 The local run record stores the step, a digest of the parsed test name and a run identifier. The digest lets the runner compare tests without copying failure messages into this record. Keep the local ledger private. Other records and logs can contain diagnostics.
+
+## Did a check stop a valid change?
+
+The **False stops** row compares the owner's decisions with recorded results for the same check and Git tree. A comment on an individual finding says too little about the change as a whole.
+
+An owner can supply a local snapshot in `.harness/ledger/check-judgments.jsonl`, next to `run.jsonl`. Use one JSON object per line. Copy `repo`, `tree` and the step ID from the run record. Keep the unit suffix if present.
+
+```json
+{"repo":"demo","tree":"1111111111111111111111111111111111111111","check":"unit","by":"owner","right":true}
+```
+
+Use `right` only for an explicit decision about the files as checked. True means the change was right already. False means it needed repair. Omit undecided changes. Only the owner can supply an owner decision. The file is local and unsigned. The runner trusts the stated role and grants no permissions from this report.
+
+Run `harness verify measures`. Each check counts a tree once. A stop still counts if the check passed on another attempt. The denominator includes changes the owner judged right that the check actually examined. The report shows a 95% Wilson interval. Without a denominator the rate stays unknown. Conflicting or missing owner decisions leave a stop unresolved. See `test_runs` in the profile JSON for the counts, including repairs and unresolved stops.
+
+The snapshot must fit in 1 MiB. A malformed line leaves the comparison unknown. Keep it private and out of version control.

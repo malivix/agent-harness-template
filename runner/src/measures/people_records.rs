@@ -1,6 +1,7 @@
 //! The unit `people_records`. Its rows stand in `measures/people_records.toml`.
 
 mod misses;
+mod stops;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;
@@ -18,11 +19,12 @@ impl Unit for PeopleRecords {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        row == misses::ROW
+        matches!(row, misses::ROW | stops::ROW)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[misses::ROW], |rows| misses::answer(view, rows));
+        out.answer_due(&[stops::ROW], |rows| stops::answer(view, rows));
         Ok(())
     }
 }

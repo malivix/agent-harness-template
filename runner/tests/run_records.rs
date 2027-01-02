@@ -131,6 +131,31 @@ report_only = true
         records(root).pop().unwrap()
     }
 
+    #[test]
+    fn a_stop_needs_a_decision_about_this_repository_and_tree() {
+        let root = project("false");
+        let (failed, diagnostic) = verify(&root, &["fast", "--rerun"]);
+        assert_eq!(failed, Some(1), "{diagnostic}");
+        let run = last(&root);
+        let file = ".harness/ledger/check-judgments.jsonl";
+        let right = |repo: &Value| {
+            serde_json::json!({
+                "repo":repo, "tree":run["tree"], "check":"lint", "by":"owner", "right":true
+            })
+            .to_string()
+        };
+        let reported = |input: &str| {
+            write(&root, file, input);
+            let (code, text) = verify(&root, &["scheduled", "--rerun"]);
+            assert_eq!(code, Some(0), "{text}");
+            page_of(&root).contains("Stopped 1 of 1 changes")
+        };
+        assert!(!reported(&right(&Value::from("other"))));
+        let same = right(&run["repo"]);
+        assert!(reported(&same));
+        assert!(!reported(&format!("{same}\n{{")));
+    }
+
     fn suite_project() -> Scratch {
         let root = project("true");
         let full = r#"

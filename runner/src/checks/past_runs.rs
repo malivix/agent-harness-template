@@ -47,6 +47,16 @@ pub(super) fn read(
     let (mut runs, damaged) = ledger::recent(&ledger_root, "run", BYTES).map_err(unreadable)?;
     // The repositories of a workspace share one ledger.
     runs.retain(|run| run.repo == repo);
+    let judgments = if cell.includes_scheduled
+        && project
+            .catalog
+            .find("false-stops")
+            .is_some_and(|row| !row.text.off)
+    {
+        ledger::verdicts::CheckJudgment::read(&ledger_root, &repo, BYTES)
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
     let values = if cell.includes_scheduled {
         ledger::recent(&ledger_root, "value", BYTES)
             .map_err(unreadable)
@@ -86,6 +96,7 @@ pub(super) fn read(
     let mutants = cell.run_dir().ok_or(Reason::ToolAbsent);
     Ok(PastRuns {
         runs,
+        judgments,
         values,
         damaged,
         states: states.collect(),

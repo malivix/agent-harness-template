@@ -1,11 +1,13 @@
 //! What people and reviewers said about findings.
 
+mod check_judgment;
 mod finding_key;
 mod lines;
 mod mark;
 mod marker;
 mod verdict;
 
+pub use check_judgment::CheckJudgment;
 pub use finding_key::FindingKey;
 pub use mark::Mark;
 pub use marker::Marker;

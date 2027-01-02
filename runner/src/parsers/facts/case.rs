@@ -72,6 +72,9 @@ pub struct Case {
     /// The runs before, oldest first.
     #[serde(default)]
     pub runs: Vec<CaseRun>,
+    /// Review decisions about a check and a tree.
+    #[serde(default)]
+    pub judgments: Vec<crate::ledger::verdicts::CheckJudgment>,
     /// Lines of the ledger that do not parse.
     #[serde(default)]
     pub damaged: usize,
@@ -300,6 +303,7 @@ impl Case {
             .partition(|entry| entry.kind == "value");
         PastRuns {
             runs,
+            judgments: Ok(self.judgments.clone()),
             values: Ok(values),
             damaged: self.damaged,
             states: self.states.clone(),

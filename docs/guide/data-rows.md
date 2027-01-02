@@ -106,3 +106,38 @@ partition, an invalid time or a future event leaves that partition
 open. An unknown partition, a missing clock or an incomplete export
 prevents the comparison. The [example report](../../fixtures/measures/data_rows/data-freshness/cases.toml)
 uses UTC seconds since 1970 for the clock and the latest event.
+
+## Do the feature values match?
+
+Save the numeric features served for a set of synthetic examples.
+Recompute them for the same examples using the training code. Use
+one unique text key per record and the same feature definitions and
+units in both exports. For example, each export might start with
+`id,weight` followed by a row such as `a,0.3`.
+
+```python
+from tools.record_data_rows import skew
+
+def compare(revision):
+    features = {"weight": ("kg", "v1", "0.0000001")}
+    return skew(revision, "items", "id", features, "csv",
+                served_for(revision), recomputed_for(revision))
+
+result = report(compare(head), *(compare(rev) for rev in bases))
+Path("out/items.skew.json").write_text(json.dumps(result))
+```
+
+Each export is a pair of text and expected row count. The feature
+settings give the unit, definition version and absolute tolerance.
+Use decimal strings with up to nine fractional places, including in
+JSON Lines. The largest supported magnitude is 4611686018.427387903.
+Keep the settings fixed across revisions. Add `out/items.skew.json`
+to the report step. The [example report](../../fixtures/measures/data_rows/training-serving-skew/cases.toml)
+expresses each tolerance in billionths of its unit.
+
+The profile gives the fraction of paired records that differ per
+feature. An exact tie at the tolerance counts as agreement. Two
+missing values agree. A missing value and a number differ. Duplicate
+or empty keys stop recording. Unpaired records stay open and are
+counted separately on each side. With no pairs there is no fraction.
+Only a fully paired earlier sample can establish a change.

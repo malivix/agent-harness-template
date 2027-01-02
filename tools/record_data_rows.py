@@ -95,10 +95,10 @@ def _broken(db, fields, column, check):
     return db.execute(f"SELECT count(*) FROM snapshot WHERE {condition}", args).fetchone()[0]
 
 
-def _schema(revision, dataset, fields, data, rows):
+def _schema(revision, dataset, fields, data, rows, *, minimum=1):
     if (not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision)
             or not 1 <= len(fields) <= 128
-            or type(rows) is not int or not 1 <= rows <= 1_000_000
+            or type(rows) is not int or not minimum <= rows <= 1_000_000
             or len(data) > 8 << 20 or len(data.encode()) > 8 << 20):
         raise ValueError("invalid revision or snapshot size")
     _label(dataset)
@@ -187,3 +187,57 @@ def freshness(revision, dataset, fields, partition, event, windows, clock, form,
                             maximum_s=maximum, closed=closed))
     return dict(revision=revision, dataset=dataset, schema=schema, complete=True, rows=rows,
                 event=event, partition=partition, clock_s=now, count=len(entries), entries=entries)
+
+
+def _nano(text):
+    # Keep subtraction and abs exact within SQLite's signed 64-bit range.
+    if not isinstance(text, str) or not re.fullmatch(r"-?[0-9]{1,10}(?:\.[0-9]{1,9})?", text):
+        raise ValueError("use decimal text with up to nine fractional places")
+    whole, _, fraction = text.lstrip("-").partition(".")
+    scaled = int(whole + fraction.ljust(9, "0"))
+    if scaled >= 2**62:
+        raise ValueError("feature outside the supported range")
+    return -scaled if text.startswith("-") else scaled
+
+
+def _features(data, form, fields, rows):
+    for key, *values in _records(data, form, fields, rows):
+        if not key:
+            raise ValueError("missing feature key")
+        yield (key, *(None if x is None else _nano(x) for x in values))
+
+
+def skew(revision, dataset, key, features, form, served, recomputed):
+    """Compare two complete exports made under the same feature definitions."""
+    if key in features or not 1 <= len(features) <= 127:
+        raise ValueError("use one key and distinct feature names")
+    fields = dict.fromkeys([key, *features], "text")
+    entries, expressions, limits = [], [], []
+    for i, (name, (unit, definition, tolerance)) in enumerate(features.items()):
+        limit = _nano(tolerance)
+        if limit < 0:
+            raise ValueError("negative tolerance")
+        entries.append(dict(name=name, unit=_label(unit), definition=_label(definition),
+                            tolerance_nano=limit))
+        limits.append(limit)
+        expressions.append(f"count(*) FILTER (WHERE (s.c{i} IS NULL) != (r.c{i} IS NULL)"
+                           f" OR abs(s.c{i} - r.c{i}) > ?)")
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("PRAGMA temp_store=MEMORY")
+        columns = ",".join(f"c{i} INTEGER" for i in range(len(features)))
+        values = ",".join("?" for _ in fields)
+        for table, (data, rows) in (("served", served), ("recomputed", recomputed)):
+            _schema(revision, dataset, fields, data, rows, minimum=0)
+            db.execute(f"CREATE TABLE {table}(k TEXT PRIMARY KEY, {columns}) WITHOUT ROWID")
+            try:
+                db.executemany(f"INSERT INTO {table} VALUES ({values})",
+                               _features(data, form, fields, rows))
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("repeated feature key") from exc
+        sql = ("SELECT count(*)," + ",".join(expressions)
+               + " FROM served s JOIN recomputed r ON s.k = r.k")
+        paired, *different = db.execute(sql, limits).fetchone()
+    for entry, count in zip(entries, different):
+        entry["different"] = count
+    return dict(revision=revision, dataset=dataset, key=key, complete=True, paired=paired,
+                served=served[1], recomputed=recomputed[1], count=len(entries), features=entries)

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 mod freshness;
+mod skew;
 
 pub(super) const ADAPTER: Data = Data;
 #[derive(Clone, Copy, Debug)]
@@ -178,6 +179,9 @@ fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
+    if row == "training-serving-skew" {
+        return skew::read(&text, item, tree, bases);
+    }
     if row == "data-freshness" {
         return freshness::read(&text, item, tree, bases);
     }

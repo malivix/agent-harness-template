@@ -4,6 +4,7 @@ use crate::engine::answer::{Amount, BaseMatch, BaseValue, Finding, Reason, Rests
 use std::collections::BTreeMap;
 
 mod freshness;
+mod skew;
 
 const NAME: UnitName = UnitName("data_rows");
 const RULES: MeasureId = MeasureId("broken-data-rules");
@@ -19,13 +20,14 @@ impl Unit for Data {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        SNAPSHOT.contains(&row) || row == freshness::ROW
+        SNAPSHOT.contains(&row) || row == freshness::ROW || row == skew::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for &row in SNAPSHOT {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }
         out.answer_due(&[freshness::ROW], |rows| freshness::answer(view, rows));
+        out.answer_due(&[skew::ROW], |rows| skew::answer(view, rows));
         Ok(())
     }
 }

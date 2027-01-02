@@ -187,7 +187,15 @@ mod tests {
             // Both commands display the same facts, locations and actions.
             let name = format!("error[{step}]: ");
             assert!(
-                shown.lines().any(|line| line.starts_with(&name)),
+                shown.lines().any(|line| line
+                    .strip_prefix(&name)
+                    .is_some_and(|fact| !fact.trim().is_empty())),
+                "{check:?}"
+            );
+            assert!(
+                shown.lines().any(|line| line
+                    .strip_prefix("  --> ")
+                    .is_some_and(|place| !place.trim().is_empty())),
                 "{check:?}"
             );
             let done = harness(&root, &["verify", step]);

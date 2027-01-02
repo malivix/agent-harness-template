@@ -67,7 +67,7 @@ impl RunText {
             }
             lines.extend(block.lines(shape));
         }
-        let end = self.end(shape, least, prefix.shared_log);
+        let end = self.end(shape, least, prefix);
         if !lines.is_empty() && !end.is_empty() && shape < Shape::NoHelp {
             lines.push(String::new());
         }
@@ -83,7 +83,7 @@ impl RunText {
 
     /// The lines between the problems and the last line. `least` is the lowest level that has
     /// its blocks.
-    fn end(&self, shape: Shape, least: Level, shared_log: bool) -> Vec<String> {
+    fn end(&self, shape: Shape, least: Level, prefix: &Prefix) -> Vec<String> {
         let mut lines = Vec::new();
         if shape < Shape::NoNotes {
             lines.extend(self.not_run(shape));
@@ -99,7 +99,7 @@ impl RunText {
             lines.extend(warnings.map(|warning| format!("warning: {}", short(warning))));
             lines.extend(self.warned(least));
         }
-        if (shared_log || shape >= Shape::NoWarnings) && shape < Shape::Bare {
+        if (prefix.shared_log || shape >= Shape::NoWarnings) && shape < Shape::Bare {
             let folder = self.folder.iter();
             lines.extend(folder.map(|at| {
                 format!("note: this text is cut; each check has its log: {at}/<check>.log")

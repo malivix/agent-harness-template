@@ -14,6 +14,17 @@ fn sample(times: &[u32]) -> Value {
 }
 
 #[test]
+fn exact_laplace_boundaries_do_not_cross_the_cutoff() {
+    let cluster = |mid: u32| sample(&((mid - 13)..=(mid + 13)).collect::<Vec<u32>>());
+    let (root, mut d) = reports(SERIES, cluster(52608), cluster(43200));
+    for (mid, expected) in [(52608, 1.96), (33792, -1.96)] {
+        d["head"]["observation"] = cluster(mid);
+        let rows = read(&root, SERIES, &d);
+        let z = item(&rows[LAPLACE], "Laplace z / 86400 s");
+        assert_eq!(z["value"]["number"], expected);
+    }
+}
+#[test]
 fn separate_a_late_cluster_from_a_declining_rate() {
     let times = (1..=10).map(|i| 8640 * i).collect::<Vec<_>>();
     let late = (1..=10).map(|i| 76400 + 1000 * i).collect::<Vec<_>>();

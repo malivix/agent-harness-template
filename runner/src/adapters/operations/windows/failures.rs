@@ -87,7 +87,12 @@ impl Observation for Exposure {
         };
         let metrics = match row {
             "laplace-trend" => {
-                let z = (r >= 10).then(|| (average - 0.5) * (12.0 * count).sqrt());
+                // Center in whole ticks before dividing. Rounding the mean first
+                // can move an exact tie outside the two-sided reference.
+                let z = (r >= 10).then(|| {
+                    let span = count * f64::from(end);
+                    (2.0 * ticks - span) * (3.0 * count).sqrt() / span
+                });
                 vec![make(
                     "Laplace z",
                     z,

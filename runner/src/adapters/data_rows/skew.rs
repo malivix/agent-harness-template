@@ -46,14 +46,10 @@ impl Export {
         if self.count > 127 || self.served.max(self.recomputed) > 1_000_000 {
             return Err(Reason::TooLarge);
         }
-        if !records::label(&self.dataset)
-            || !records::label(&self.key)
-            || self.dataset != head.dataset
-            || self.key != head.key
-            || self.count != head.count
-        {
-            return Err(Reason::UnclearLink);
-        }
+        super::inventory(
+            (&self.dataset, &self.key, self.count),
+            (&head.dataset, &head.key, head.count),
+        )?;
         let mut map = BTreeMap::new();
         for f in &self.features {
             if f.different > self.paired

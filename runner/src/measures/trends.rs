@@ -1,6 +1,16 @@
 //! Compare only exact readings of the same quantity and check.
 use super::{MeasureId, View};
 use crate::engine::answer::Reason;
+
+/// Keep long feature labels out of the bounded history while retaining their identity.
+pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, str> {
+    if id.0 == "distribution-distance" && name.len() > 64 {
+        std::borrow::Cow::Owned(crate::sha256::hex(name.as_bytes()))
+    } else {
+        std::borrow::Cow::Borrowed(name)
+    }
+}
+
 /// Use only the most recent twenty exact readings of the same quantity.
 pub(super) fn comparison(
     id: MeasureId,
@@ -9,7 +19,7 @@ pub(super) fn comparison(
     name: &str,
     now: f64,
 ) -> Result<String, Reason> {
-    summary(id, range, view, name, now, false)
+    summary(id, range, view, (name, now), Detail::Change)
 }
 
 /// Include the observed population spread for distribution comparisons.
@@ -20,16 +30,21 @@ pub(super) fn with_spread(
     name: &str,
     now: f64,
 ) -> Result<String, Reason> {
-    summary(id, range, view, name, now, true)
+    summary(id, range, view, (name, now), Detail::Spread)
+}
+
+#[derive(Clone, Copy)]
+enum Detail {
+    Change,
+    Spread,
 }
 
 fn summary(
     id: MeasureId,
     range: std::ops::RangeInclusive<f64>,
     view: &View<'_>,
-    name: &str,
-    now: f64,
-    spread: bool,
+    (name, now): (&str, f64),
+    detail: Detail,
 ) -> Result<String, Reason> {
     let Some(history) = view
         .runs()
@@ -40,6 +55,7 @@ fn summary(
         return Ok(String::new());
     };
     let (mut sum, mut count) = (0.0, 0);
+    let key = history_item(id, name);
     let mut prior = [0.0; 20];
     for run in history.iter().rev() {
         view.work().draw(1 + run.values.len() as u64)?;
@@ -49,7 +65,7 @@ fn summary(
         let mut matches = run
             .values
             .iter()
-            .filter(|(row, item, _)| row == id.0 && item == name);
+            .filter(|(row, item, _)| row == id.0 && item == key.as_ref());
         let Some((_, _, data)) = matches.next() else {
             continue;
         };
@@ -67,7 +83,7 @@ fn summary(
             if !mean.is_finite() || !(now - mean).is_finite() {
                 return Ok(String::new());
             }
-            let extra = if spread {
+            let extra = if matches!(detail, Detail::Spread) {
                 let variance = prior.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 20.0;
                 format!(", standard deviation {:.4}", variance.sqrt())
             } else {

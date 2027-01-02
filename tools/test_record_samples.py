@@ -1,6 +1,6 @@
 import json
 import unittest
-from tools.record_samples import samples
+from tools.record_samples import _index, samples
 
 
 def record(a, b, edges=None, **options):
@@ -12,6 +12,10 @@ def record(a, b, edges=None, **options):
 
 
 class Samples(unittest.TestCase):
+    def test_symmetric_scores(self):
+        a, b = [40, 30], [29, 41]
+        self.assertEqual(_index(a, b), _index(b, a))
+
     def test_exact_distances_and_order(self):
         a,b = ["0","0","1"], ["1","0"]
         r = record(a,b)

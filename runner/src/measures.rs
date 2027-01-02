@@ -27,6 +27,7 @@ mod run_when;
 mod runs;
 mod scope;
 mod trends;
+pub(crate) use trends::history_item;
 mod unit;
 mod unit_entry;
 mod unit_name;

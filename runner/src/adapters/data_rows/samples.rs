@@ -44,15 +44,13 @@ impl Export {
         if self.count > 128 || self.n.max(self.m) > 1_000_000 {
             return Err(Reason::TooLarge);
         }
-        if !records::label(&self.dataset)
-            || !records::label(&self.reference)
-            || self.dataset != head.dataset
-            || self.reference != head.reference
-            || self.n != head.n
-            || self.count != head.count
-        {
+        if self.n != head.n {
             return Err(Reason::UnclearLink);
         }
+        super::inventory(
+            (&self.dataset, &self.reference, self.count),
+            (&head.dataset, &head.reference, head.count),
+        )?;
         let mut map = BTreeMap::new();
         for f in &self.features {
             if !records::label(&f.name)

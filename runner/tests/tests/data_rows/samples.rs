@@ -68,6 +68,85 @@ fn a_simulated_boundary_uses_the_same_pool_and_a_tie_is_quiet() {
 }
 
 #[test]
+fn exchanging_equal_sized_samples_does_not_break_a_tie() {
+    let (root, mut data) = fixture();
+    for path in ["/head", "/bases/0"] {
+        let run = data.pointer_mut(path).unwrap();
+        run["n"] = json!(70);
+        run["m"] = json!(70);
+        let bins = &mut run["features"][0]["bins"];
+        bins["seed"] = json!(0);
+        bins["draws"] = json!(100);
+        bins["reference"] = json!([40, 30]);
+        bins["current"] = json!([40, 30]);
+        bins["boundary"] = json!([40, 30]);
+    }
+    let head = &mut data["head"]["features"][0];
+    head["bins"]["current"] = json!([29, 41]);
+    head["bins"]["boundary"] = json!([29, 41]);
+    head["ks"] = json!(11.0 / 70.0);
+    head["w1"] = json!(44.0 / 70.0);
+    let r = read(&root, &data);
+    assert_eq!(r[STABILITY]["found"][0]["worse"], "no", "{}", r[STABILITY]);
+}
+
+#[test]
+fn scheduled_profile_keeps_both_distances_for_eleven_features() {
+    let (root, mut data) = fixture();
+    let gates = root.join("harness/gates.toml");
+    let steps = std::fs::read_to_string(&gates).unwrap();
+    std::fs::write(&gates, steps.replace("[[fast]]", "[[scheduled]]")).unwrap();
+    let quality = root.join("harness/quality.toml");
+    let rows = std::fs::read_to_string(&quality).unwrap();
+    std::fs::write(
+        &quality,
+        rows.replacen("tier = \"fast\"", "tier = \"scheduled\"", 2),
+    )
+    .unwrap();
+    for path in ["/head", "/bases/0"] {
+        let run = data.pointer_mut(path).unwrap();
+        run["count"] = json!(11);
+        let mut feature = run["features"][0].clone();
+        feature["bins"] = Value::Null;
+        run["features"] = Value::Array(
+            (0..11)
+                .map(|i| {
+                    feature["name"] = json!(format!("{}_{}", "x".repeat(80), i));
+                    feature.clone()
+                })
+                .collect(),
+        );
+    }
+    let run = || results(&root, FILE, &data, &["scheduled", "--rerun"]);
+    let first = run();
+    assert_eq!(
+        first[DISTANCE]["found"].as_array().map(Vec::len),
+        Some(22),
+        "{}",
+        first[DISTANCE]
+    );
+    let path = root.join(".harness/ledger/value.jsonl");
+    let actual = std::fs::read_to_string(&path).unwrap();
+    let entry: Value = serde_json::from_str(&actual).unwrap();
+    let saved = entry["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v[0] == DISTANCE)
+        .count();
+    assert_eq!(saved, 22);
+    // Reuse the recorded values in this disposable project to exercise the history reader.
+    std::fs::write(&path, actual.repeat(20)).unwrap();
+    let next = run();
+    for reading in next[DISTANCE]["found"].as_array().unwrap() {
+        assert!(
+            reading["text"].as_str().unwrap().contains("change +0.0000"),
+            "{reading}"
+        );
+    }
+}
+
+#[test]
 fn reject_impossible_samples_or_mismatched_comparisons() {
     let (root, data) = fixture();
     for (ptr, bad) in [

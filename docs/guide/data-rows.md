@@ -181,7 +181,10 @@ remain visible without a threshold. For a weekly comparison, record
 one scheduled reading per week. The profile shows the mean, change
 from the mean and standard deviation of the most recent 20 exact
 scheduled readings under the same name and unit. It does not fill in
-missing weeks.
+missing weeks. The runner keeps both distances for up to 128 features.
+It shortens long labels to a digest in the local history only. If fewer
+than 20 readings remain in the history window, it shows the current
+value without the comparison.
 
 ### Compare shares in fixed bins
 

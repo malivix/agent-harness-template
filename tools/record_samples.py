@@ -1,12 +1,10 @@
 """Summarize two bounded synthetic numeric exports without writing their rows."""
 from bisect import bisect_right
-from contextlib import closing
 import hashlib
 import math
 import random
-import sqlite3
 
-from tools.record_data_rows import _label, _nano, _records, _schema
+from tools.record_data_rows import _label, _memory, _nano, _records, _schema
 
 
 def _index(a, b):
@@ -15,7 +13,8 @@ def _index(a, b):
     terms = []
     for left, right in zip(a, b):
         p, q = (left + 0.5)/n, (right + 0.5)/m
-        terms.append((p - q)*math.log(p/q))
+        difference = abs(p-q)
+        terms.append(difference*math.log1p(difference/min(p, q)))
     return math.fsum(terms)
 
 
@@ -88,8 +87,7 @@ def samples(revision, dataset, reference, units, form, baseline, current, *,
     if not isinstance(bins, dict) or not bins.keys() <= units.keys():
         raise ValueError("unknown feature for binning")
     fields = dict.fromkeys(units, "text")
-    with closing(sqlite3.connect(":memory:")) as db:
-        db.execute("PRAGMA temp_store=MEMORY")
+    with _memory() as db:
         columns = ",".join(f"c{i} INTEGER" for i in range(len(fields)))
         values = ",".join("?" for _ in fields)
         for side, (data, count) in enumerate((baseline, current)):

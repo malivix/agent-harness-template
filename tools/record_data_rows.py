@@ -7,7 +7,14 @@ import io
 import json
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
+
+
+@contextmanager
+def _memory():
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("PRAGMA temp_store=MEMORY")
+        yield db
 
 
 def _label(name):
@@ -116,8 +123,7 @@ def snapshot(revision, dataset, fields, rules, form, data, rows):
         raise ValueError("invalid number of rules")
     result = []
     unique = set()
-    with closing(sqlite3.connect(":memory:")) as db:
-        db.execute("PRAGMA temp_store=MEMORY")
+    with _memory() as db:
         names = ",".join(f"c{i}" for i in range(len(fields)))
         db.execute(f"CREATE TABLE snapshot({names})")
         values = ",".join("?" for _ in fields)
@@ -172,8 +178,7 @@ def freshness(revision, dataset, fields, partition, event, windows, clock, form,
             yield row[key], _epoch(row[stamp])
 
     entries = []
-    with closing(sqlite3.connect(":memory:")) as db:
-        db.execute("PRAGMA temp_store=MEMORY")
+    with _memory() as db:
         db.execute("CREATE TABLE events(part TEXT, event INTEGER)")
         db.executemany("INSERT INTO events VALUES (?,?)", events())
         groups = {name:(n, valid, latest) for name, n, valid, latest in db.execute(
@@ -222,8 +227,7 @@ def skew(revision, dataset, key, features, form, served, recomputed):
         limits.append(limit)
         expressions.append(f"count(*) FILTER (WHERE (s.c{i} IS NULL) != (r.c{i} IS NULL)"
                            f" OR abs(s.c{i} - r.c{i}) > ?)")
-    with closing(sqlite3.connect(":memory:")) as db:
-        db.execute("PRAGMA temp_store=MEMORY")
+    with _memory() as db:
         columns = ",".join(f"c{i} INTEGER" for i in range(len(features)))
         values = ",".join("?" for _ in fields)
         for table, (data, rows) in (("served", served), ("recomputed", recomputed)):

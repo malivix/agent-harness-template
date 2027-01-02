@@ -265,6 +265,9 @@ fn build_folders(run: &RunInput<'_>) -> (Option<bool>, Option<String>) {
 /// More values than this are a list of files, and no past is kept for them.
 const VALUES: usize = 20;
 
+#[cfg(test)]
+mod tests;
+
 /// The values of the rows that are compared with their own past, from `profile.json`.
 fn values(run_dir: &Path) -> Vec<(String, String, serde_json::Value)> {
     let profile = json_of(run_dir, "profile.json");
@@ -278,15 +281,23 @@ fn values(run_dir: &Path) -> Vec<(String, String, serde_json::Value)> {
         let (Some(own), Some(found)) = (own, found) else {
             continue;
         };
-        if own.text.limit.kind != LimitKind::Trend || found.len() > VALUES {
+        // A bounded set of numeric columns has two readings per feature, even
+        // when there are no files in the result. Keep both series together.
+        let distances = own.id.0 == "distribution-distance";
+        let capacity = if distances { 2 * 128 } else { VALUES };
+        if own.text.limit.kind != LimitKind::Trend || found.len() > capacity {
             continue;
         }
         all.extend(found.iter().map(|one| {
             let item = [&one["path"], &one["item"]].map(|part| part.as_str().unwrap_or_default());
+            let mut value = one["value"].clone();
+            if distances && let Some(data) = value.as_object_mut() {
+                data.remove("text");
+            }
             (
                 own.id.0.to_owned(),
-                item.join(" ").trim().to_owned(),
-                one["value"].clone(),
+                crate::measures::history_item(own.id, item.join(" ").trim()).into_owned(),
+                value,
             )
         }));
     }

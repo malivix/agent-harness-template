@@ -10,6 +10,14 @@ mod freshness;
 mod samples;
 mod skew;
 
+/// The name, reference or key, and number of columns identify one feature inventory.
+fn inventory(current: (&str, &str, usize), expected: (&str, &str, usize)) -> Result<(), Reason> {
+    if current != expected || !records::label(current.0) || !records::label(current.1) {
+        return Err(Reason::UnclearLink);
+    }
+    Ok(())
+}
+
 pub(super) const ADAPTER: Data = Data;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Data;

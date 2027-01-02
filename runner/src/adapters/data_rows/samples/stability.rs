@@ -42,7 +42,9 @@ impl Bins {
         let term = |a, b| {
             let p = (f64::from(a) + 0.5) / (f64::from(n) + half);
             let q = (f64::from(b) + 0.5) / (f64::from(m) + half);
-            (p - q) * (p / q).ln()
+            // The score must be identical when a split and its complement swap.
+            let difference = (p - q).abs();
+            difference * (difference / p.min(q)).ln_1p()
         };
         let (mut value, mut limit) = (0.0, 0.0);
         let (mut left, mut right) = (0u32, 0u32);

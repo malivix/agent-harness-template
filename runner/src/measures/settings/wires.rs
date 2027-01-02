@@ -13,9 +13,32 @@ pub(super) const ROW: MeasureId = MeasureId("half-wired-names");
 const START: u16 = 64;
 const QUERY: u16 = 100;
 const KEY_BYTES: usize = 256;
+const COMMAND: u16 = 101;
+
+pub(in crate::measures) fn note_surface(
+    file: &FileText<'_>,
+    notes: &mut Notes<'_>,
+) -> Result<(), Reason> {
+    keys::note(file, notes)?;
+    reader::read::<true>(file, notes)
+}
+
+pub(in crate::measures) fn surface_kind(n: &crate::engine::facts::Note) -> Option<&'static str> {
+    match n.kind {
+        COMMAND => Some("command"),
+        QUERY if n.value == 0 => Some("table"),
+        _ if keys::is_site(n) => Some("setting"),
+        _ => {
+            let tag = n.kind.checked_sub(START)?;
+            let kind = Kind::ALL.get(usize::from(tag / 2))?;
+            (*kind == Kind::Setting || (matches!(kind, Kind::Route | Kind::Table) && tag % 2 == 1))
+                .then(|| kind.word())
+        }
+    }
+}
 
 pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-    reader::read(file, notes)
+    reader::read::<false>(file, notes)
 }
 
 fn identifier(key: &str) -> bool {

@@ -41,18 +41,18 @@ proof = "smoke"
 tried = "69"
 
 [unasked-surface]
-name = "Unasked surface **(variant)**"
+name = "Public additions outside the task wording"
 area = "Architecture, graphs and modularity"
 claim = "presence"
 looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "base", "settings", "formats", "task", "change"]
+facts = ["items", "types", "base", "settings", "formats", "task", "change", "sessions", "tree", "text"]
 trust = "heuristic: implied is a judgment; without the task text it is unknown"
-computes = "Set difference of public surface head minus base (names, commands, routes, settings, tables, dependencies), drop those whose words are in the task, ask one yes or no with the task sentence for the rest; O(surface), then one call."
+computes = "Compare public names, literal commands, routes, settings, tables and direct dependencies with the base. Ask an existing reviewer about additions whose words are missing from the task. Include these in the shared limit of three questions."
 threshold = "each item is answered or removed"
 unknown_when = "no task text; SQL built at run time"
 fault = "A new admin route in a change that was asked to fix a date format."

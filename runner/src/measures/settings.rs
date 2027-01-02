@@ -10,6 +10,7 @@ mod tests;
 mod undeclared;
 mod watch;
 mod wires;
+pub(super) use wires::{note_surface, surface_kind};
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::engine::answer::Reason;

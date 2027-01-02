@@ -158,6 +158,12 @@ The answer belongs in the same private `work.jsonl` object as other work records
 
 Run the report again on the same clean tree. Each answer needs a unique question key, the role `reviewer` or `owner`, a boolean, a project path and a one-based line. The runner checks that the line exists. It trusts the recorder about who answered and leaves the substance to the reader. A missing, conflicting or stale answer stays open. Check the explanation for a no and repair the change or say why it should stand. Answers grant no approval.
 
+### Public additions
+
+When a new public name, command, route, setting, table or dependency appears, check whether the task calls for it. The report asks only when some words of the name are absent from the task. It splits names such as `annualTotal` into words and ignores case. Synonyms can prompt a question. Words in unrelated parts of the task can hide one.
+
+Read the relevant sentence with the reviewer and cite the change or supporting rule in the answer. A different task invalidates the answer. The report uses declarations, known calls with literal names and supported file formats. It does not infer which features the owner authorized.
+
 ### Can one call change the result of the next?
 
 When an edit writes a module variable, a Rust static or a captured value, the reviewer can check repeated or concurrent calls against a call in isolation. The report points to the first changed write for each value in the function. It recognizes direct assignments and familiar operations such as appending to a list. A method name can mislead it, and it can miss aliases, writes through other files and indirect updates.

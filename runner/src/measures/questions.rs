@@ -9,6 +9,7 @@ mod evidence;
 mod state;
 #[cfg(test)]
 mod state_tests;
+mod surface;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +17,7 @@ pub(super) const UNIT: Questions = Questions;
 const NAME: UnitName = UnitName("questions");
 const DESIGN: MeasureId = MeasureId("design-questions");
 const STATE: MeasureId = MeasureId("hidden-state");
+const SURFACE: MeasureId = MeasureId("unasked-surface");
 const LIMIT: usize = 3;
 
 #[derive(Debug)]
@@ -26,10 +28,11 @@ impl Unit for Questions {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, DESIGN | STATE)
+        matches!(row, DESIGN | STATE | SURFACE)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         forward::note(file, notes)?;
+        super::settings::note_surface(file, notes)?;
         super::tests::note_tests(file, notes, state::TEST, state::TEST_CALL)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
@@ -49,6 +52,9 @@ impl Unit for Questions {
         });
         out.answer_due(&[STATE], |rows| {
             view.remaining(|local| state::answer(local, rows, &mut prompts))
+        });
+        out.answer_due(&[SURFACE], |rows| {
+            view.remaining(|local| surface::answer(local, rows, &mut prompts))
         });
         prompts.show(view, out);
         Ok(())

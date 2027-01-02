@@ -1,0 +1,47 @@
+[rust.fault]
+found = ["app.rs:1 annual_total = 1"]
+task = "fix date formatting"
+base={"app.rs"=""}
+files={"app.rs"="pub fn annual_total()->i32 {1}\n"}
+
+[rust.lookalike]
+found = []
+task = "report annual totals with annual-total"
+base={"app.rs"=""}
+files={"app.rs"="pub fn annual_total()->i32 {1}\n"}
+
+[python.fault]
+found = ["app.py:1 annual_total = 1"]
+task = "fix date formatting"
+base={"app.py"=""}
+files={"app.py"="def annual_total(): return 1\n"}
+
+[python.lookalike]
+found = []
+task = "report annual totals with annual-total"
+base={"app.py"=""}
+files={"app.py"="def annual_total(): return 1\n"}
+
+[go.fault]
+found = ["app.go:2 AnnualTotal = 1"]
+task = "fix date formatting"
+base={"app.go"="package demo\n"}
+files={"app.go"="package demo\nfunc AnnualTotal() int {return 1}\n"}
+
+[go.lookalike]
+found = []
+task = "report annual totals with annual-total"
+base={"app.go"="package demo\n"}
+files={"app.go"="package demo\nfunc AnnualTotal() int {return 1}\n"}
+
+[typescript.fault]
+found = ["app.ts:1 annualTotal = 1"]
+task = "fix date formatting"
+base={"app.ts"=""}
+files={"app.ts"="export function annualTotal(){return 1;}\n"}
+
+[typescript.lookalike]
+found = []
+task = "report annual totals with annual-total"
+base={"app.ts"=""}
+files={"app.ts"="export function annualTotal(){return 1;}\n"}

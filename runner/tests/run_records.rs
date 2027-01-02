@@ -159,6 +159,34 @@ report_only = true
     }
 
     #[test]
+    fn public_additions_are_questions_about_one_specific_task() {
+        let root = project("true");
+        write(
+            &root,
+            "src/a.py",
+            "def one(): return 1\ndef annual_total(): return 12\n",
+        );
+        git(&root, &["commit", "-qam", "feat: expose annual total"]);
+        let row = || scheduled_row(&root, "unasked-surface");
+        write(&root, ".harness/task.md", "fix date");
+        let original = row()["found"][0]["question"].clone();
+        let key = original["key"].as_str().expect("new public name");
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let data = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "review":{"tree":tree,"answers":[[key,"reviewer",false,"src/a.py",2]]}
+        });
+        write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+        assert_eq!(row()["found"][0]["question"]["status"], "No (src/a.py:2)");
+        write(&root, ".harness/task.md", "change formatting");
+        let after = row()["found"][0]["question"].clone();
+        assert_ne!(after["key"], key);
+        assert_eq!(after["status"], "Open");
+        write(&root, ".harness/task.md", "Add annualTotal");
+        assert!(row()["found"][0].is_null());
+    }
+
+    #[test]
     fn a_state_answer_needs_a_matching_test_result() {
         let root = project("true");
         write(

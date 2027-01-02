@@ -25,7 +25,12 @@ fn key(view: &View<'_>, row: MeasureId, hit: &Finding) -> Result<String, Reason>
         place.name.as_deref(),
         &hit.text,
     );
-    let bytes = serde_json::to_vec(&fields).map_err(|_error| Reason::NotText)?;
+    let mut bytes = serde_json::to_vec(&fields).map_err(|_error| Reason::NotText)?;
+    if row == super::SURFACE {
+        let task = &view.task()?.text;
+        view.work().draw(task.len() as u64)?;
+        bytes.extend(crate::sha256::hex(task.as_bytes()).as_bytes());
+    }
     view.work().draw(bytes.len() as u64)?;
     Ok(crate::sha256::hex(&bytes))
 }

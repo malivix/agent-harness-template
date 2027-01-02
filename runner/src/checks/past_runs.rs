@@ -143,7 +143,8 @@ fn work_report(
     .into_iter()
     .any(enabled);
     let effort = enabled("owner-effort");
-    let questions = enabled("design-questions") || enabled("hidden-state");
+    let questions =
+        enabled("design-questions") || enabled("hidden-state") || enabled("unasked-surface");
     let outcomes = [
         "pass-at-k",
         "reviewer-calibration",

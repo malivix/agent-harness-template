@@ -11,6 +11,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 - See progress during long checks and read failures before the run ends. Use `harness verify --color never` for a plain terminal display.
 - Find failing lines in GitHub Actions and read the verification result in the job summary.
 - See a failed Vitest test once when both the progress line and summary name it. The reason and source location stay with it.
+- New projects block lowercase and mixed-case writes after `gh api -X` and `gh api --method`. Upgrades keep your policy and tell you when to copy the `gh-api-write` rule.
 
 **Before you upgrade**
 

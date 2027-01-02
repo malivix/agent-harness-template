@@ -3,6 +3,7 @@ use super::{
     service::{configured_for, results},
 };
 use serde_json::{Value, json};
+mod performance;
 mod screens;
 const SIZE: &str = "target-size";
 const AXE: &str = "new-accessibility-findings";

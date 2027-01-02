@@ -31,41 +31,52 @@ impl Frames {
     }
     fn peak(&self) -> Result<u32, Reason> {
         self.validate()?;
-        // Each event records which regions crossed in each direction. Pair only
-        // transitions in the same regions. A pair consumes both transitions.
-        let mut previous = vec![None; self.areas.len()];
-        let mut ends = Vec::new();
+        // One bit per percent of the field. A transition in a region moves
+        // all of its bits at once. Pair transitions afresh inside each window.
+        let mut offset = 0;
+        let mut masks = Vec::new();
+        for &area in &self.areas {
+            masks.push(((1_u128 << area) - 1) << offset);
+            offset += area;
+        }
+        let mut changes = Vec::new();
         for pair in self.samples.windows(2) {
-            let mut weight = 0;
-            let mut start = pair[1].0;
-            for (i, (&a, &b)) in pair[0].1.iter().zip(&pair[1].1).enumerate() {
+            let (mut up, mut down) = (0_u128, 0_u128);
+            for ((&a, &b), &mask) in pair[0].1.iter().zip(&pair[1].1).zip(&masks) {
                 if a.min(b) >= 800 || a.abs_diff(b) < 100 {
                     continue;
                 }
-                let up = b > a;
-                let time = pair[1].0;
-                match previous[i] {
-                    Some((other, t)) if other != up && time - t < 1000 => {
-                        weight += u32::from(self.areas[i]);
-                        start = start.min(t);
-                        previous[i] = None;
-                    }
-                    _ => previous[i] = Some((up, time)),
+                if b > a {
+                    up |= mask;
+                } else {
+                    down |= mask;
                 }
             }
-            if weight >= 25 {
-                ends.push((start, pair[1].0));
+            if up | down != 0 {
+                changes.push((pair[1].0, up, down));
             }
         }
-        let mut peak = 0;
-        for (i, (_, end)) in ends.iter().enumerate() {
-            let count = ends[..=i]
-                .iter()
-                .rev()
-                .take_while(|(_, t)| end - t < 1000)
-                .filter(|(start, _)| end - start < 1000)
-                .count();
-            peak = peak.max(u32::try_from(count).map_err(|_error| Reason::TooLarge)?);
+        let mut peak = 0_u32;
+        let mut work = 0;
+        for (i, (start, _, _)) in changes.iter().enumerate() {
+            let (mut light, mut dark) = (0_u128, 0_u128);
+            let mut count = 0;
+            for &(t, up, down) in &changes[i..] {
+                if t - start >= 1000 {
+                    break;
+                }
+                work += 1;
+                if work > 8_000_000 {
+                    return Err(Reason::WorkLimit);
+                }
+                let paired = (up & dark) | (down & light);
+                light = (light | up) & !paired;
+                dark = (dark | down) & !paired;
+                if paired.count_ones() >= 25 {
+                    count += 1;
+                }
+            }
+            peak = peak.max(count);
         }
         Ok(peak)
     }

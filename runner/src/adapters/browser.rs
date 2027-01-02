@@ -7,8 +7,10 @@ use std::path::Path;
 mod actions;
 mod controls;
 mod flash;
+mod lighthouse;
 mod pixels;
 mod targets;
+mod vitals;
 
 pub(super) const ADAPTER: records::InventoryReader = records::InventoryReader {
     name: "browser",
@@ -133,6 +135,8 @@ fn read(
     let text = records::experiment_text(path)?;
     match row {
         "target-size" => compare::<targets::Targets>(row, &text, item, tree, bases),
+        "web-vitals" => compare::<vitals::Vitals>(row, &text, item, tree, bases),
+        "lighthouse-score" => compare::<lighthouse::Report>(row, &text, item, tree, bases),
         "flashing" => compare::<flash::Frames>(row, &text, item, tree, bases),
         "visual-difference" => compare::<pixels::Image>(row, &text, item, tree, bases),
         "keystroke-model" => compare::<actions::Script>(row, &text, item, tree, bases),

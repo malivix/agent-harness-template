@@ -23,6 +23,58 @@ fn light(pairs: u32, area: u32) -> Value {
     json!({"areas":[area,100-area],"interval_ms":50,"samples":samples})
 }
 #[test]
+fn each_window_starts_with_no_consumed_transitions() {
+    let file = "run.flash.json";
+    for fields in [1, 2] {
+        let mut frames = Vec::new();
+        for i in 0..=25 {
+            let last = if i >= 18 && i % 2 == 0 { 900 } else { 100 };
+            let extra = if (1..19).contains(&i) { 900 } else { 100 };
+            let values = if fields == 1 {
+                vec![if (1..18).contains(&i) {
+                    900
+                } else if last == 900 {
+                    100
+                } else {
+                    900
+                }]
+            } else {
+                vec![extra, last]
+            };
+            frames.push(json!([i * 50, values]));
+        }
+        if fields == 1 {
+            frames[0][1][0] = json!(100);
+        }
+        let areas = if fields == 1 { vec![100] } else { vec![1, 99] };
+        let data = json!({"areas":areas,"interval_ms":50,"samples":frames});
+        let (root, d) = reports(file, data.clone(), data);
+        assert_eq!(
+            hit(&read(&root, file, &d)[FLASH], "home / flashes per second")["value"]["number"],
+            4.0
+        );
+    }
+}
+#[test]
+fn the_order_of_identical_actions_cannot_change_the_model_time() {
+    let file = "run.actions.json";
+    let mut ops = vec![json!(["P", 16, 32]); 10];
+    ops.push(json!(["wait", 5000]));
+    let mut old = script(16);
+    old["count"] = json!(11);
+    old["ops"] = json!(ops);
+    ops.rotate_right(1);
+    let mut new = old.clone();
+    new["ops"] = json!(ops);
+    let (root, d) = reports(file, new, old);
+    let rows = read(&root, file, &d);
+    let time = hit(&rows[KLM], "home / save ms");
+    assert_eq!(
+        time["value"]["number"],
+        time["before"][0]["value"]["number"]
+    );
+}
+#[test]
 fn count_only_opposing_pairs_over_the_required_area_in_a_second() {
     let file = "run.flash.json";
     let (root, mut d) = reports(file, light(4, 25), light(3, 25));

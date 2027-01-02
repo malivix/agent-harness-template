@@ -35,7 +35,8 @@ impl Script {
             return Err(Reason::UnclearLink);
         }
         let (mut keys, mut transfer, mut mental, mut point) = (0u32, 0u32, 0u32, 0u32);
-        let mut ms = 0.0;
+        let mut waits = 0.0;
+        let mut pointing = Vec::new();
         for op in &self.ops {
             match op {
                 Action::Single((kind,)) if kind == "M" => mental += 1,
@@ -43,18 +44,24 @@ impl Script {
                 Action::Many((kind, n)) if kind == "K" && *n > 0 => {
                     keys = keys.checked_add(*n).ok_or(Reason::TooLarge)?;
                 }
-                Action::Many((kind, n)) if kind == "wait" => ms += f64::from(*n),
+                Action::Many((kind, n)) if kind == "wait" => waits += f64::from(*n),
                 Action::Point((kind, d, w)) if kind == "P" && *d >= 0.0 && *w > 0.0 => {
                     point += 1;
-                    ms += f64::from(self.a_ms)
-                        + f64::from(self.b_ms) * (d / w).ln_1p() / std::f64::consts::LN_2;
+                    pointing.push(
+                        f64::from(self.a_ms)
+                            + f64::from(self.b_ms) * (d / w).ln_1p() / std::f64::consts::LN_2,
+                    );
                 }
                 Action::Single(_) | Action::Many(_) | Action::Point(_) => {
                     return Err(Reason::UnknownForm);
                 }
             }
         }
-        ms += f64::from(keys) * f64::from(self.key_ms)
+        // The same actions in a different order must have exactly the same cost.
+        pointing.sort_unstable_by(f64::total_cmp);
+        let ms = waits
+            + pointing.iter().sum::<f64>()
+            + f64::from(keys) * f64::from(self.key_ms)
             + f64::from(mental) * 1350.0
             + f64::from(transfer) * 400.0;
         if !ms.is_finite() {

@@ -75,3 +75,22 @@ In `run.actions.json` specify the task, whether it is frequent, pointing coeffic
 ```
 
 Preparation M adds 1,350 ms and a device transfer H adds 400 ms. K takes the number of keys. P takes distance and width in the same unit and adds `a_ms + b_ms × log2(1 + distance / width)`. An explicit `["wait",120]` adds 120 ms. Compare only with the same assumptions and task frequency. Rare tasks show estimates without a mark.
+
+## Page load, interaction and layout
+
+Use `run.vitals.json`. Set `source` to `lab` or `field`, `device` to `desktop` or `mobile`, and `count` to the length of `views`. Keep classes separate and use only anonymized, authorized numerical observations. Each view has this shape.
+
+```json
+{"lcp_ms":2200,"interactions":[[1,80],[1,120],[2,64]],
+ "shifts":[[100,0.03,false],[200,0.08,true]]}
+```
+
+Record the final largest contentful paint time in milliseconds. Use a local interaction number and a duration in milliseconds for each event. Keep the longest event per positive number and discard one of the slowest interactions per 50, up to nine. For layout shifts record time in milliseconds, shift value and the browser's recent-input flag. Skip recent inputs. Use the largest session total, starting another session after a gap of at least one second or five seconds from its start.
+
+The reader takes the nearest-rank 75th percentile across at least four eligible views per reading. Missing interactions leave that reading open without discarding the other two. The default good boundaries are 2,500 ms for paint, 200 ms for interaction and 0.1 for layout shift. A laboratory result cannot tell you what real visitors experienced.
+
+## Lighthouse
+
+In `run.lighthouse.json` the observation holds the performance report fields from a single load. Export only `lighthouseVersion`, `categories.performance.score`, any `runtimeError` and the relevant `audits`. Remove URLs and page details. Keep each audit's ID, score, display mode, numeric value and unit. Use identical versions and loading conditions.
+
+The reader shows first contentful paint, speed index, largest contentful paint and total blocking time in milliseconds, layout shift as a fraction and the tool's performance score out of 100. A skipped or missing audit leaves the report open. Each series has a separate comparison against its last twenty recorded readings. There is no automatic cutoff for a score change.

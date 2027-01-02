@@ -7,6 +7,7 @@ pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, st
     if matches!(
         id.0,
         "distribution-distance"
+            | "lighthouse-score"
             | "apdex"
             | "cache-hit-ratio"
             | "lead-time-frequency"

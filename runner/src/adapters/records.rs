@@ -22,6 +22,8 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
         "consumer-lag-slope" => "run.lag.json",
+        "dead-letter-share" => "run.letters.json",
+        "cache-hit-ratio" => "run.cache.json",
         "apdex" => "run.responses.json",
         "error-budget-burn" => "run.burn.json",
         "availability-mttr" => "run.incidents.json",

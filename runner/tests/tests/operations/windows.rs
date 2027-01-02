@@ -1,14 +1,19 @@
 use super::{Scratch, Value, configured_for, json, results};
+mod counters;
 
 const APDEX: &str = "apdex";
 const BURN: &str = "error-budget-burn";
 const UP: &str = "availability-mttr";
+const LETTERS: &str = "dead-letter-share";
+const CACHE: &str = "cache-hit-ratio";
 
 fn file(row: &str) -> &'static str {
     match row {
         APDEX => "run.responses.json",
         BURN => "run.burn.json",
         UP => "run.incidents.json",
+        LETTERS => "run.letters.json",
+        CACHE => "run.cache.json",
         _ => panic!("unsupported row {row}"),
     }
 }
@@ -17,6 +22,17 @@ fn setup(row: &str) -> (Scratch, Value) {
     let (root, head, base) = configured_for("operations", file(row), "");
     let sample = |revision: String, current: bool| {
         let (window, observation) = match row {
+            LETTERS => {
+                let version = if current { "v2" } else { "v1" };
+                (
+                    1000,
+                    json!({"received":[version,1000],"aside":[version,if current{50}else{1}],"reset":false}),
+                )
+            }
+            CACHE => (
+                1000,
+                json!({"phase":"warm","hits":[0,1000,if current{0}else{99}],"misses":[0,1000,if current{100}else{1}],"reset":false}),
+            ),
             APDEX => (
                 1000,
                 json!({"target_ms":10,"satisfied":if current{4}else{6},"tolerating":2,"total":10,"errors":1}),

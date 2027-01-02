@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / set aside = 0.05"]
+[any.fault.files]
+'run.letters.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v2",1000],"aside":["v2",50],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v1",1000],"aside":["v1",1],"reset":false}}]}'''
+
+[any.lookalike]
+found = ["tasks / set aside = 0.3"]
+[any.lookalike.files]
+'run.letters.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v2",10],"aside":["v2",3],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v1",10],"aside":["v1",0],"reset":false}}]}'''
+
+[any.beyond]
+found = ["tasks / set aside = 0.051"]
+[any.beyond.files]
+'run.letters.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v2",1000000],"aside":["v2",51000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v1",1000000],"aside":["v1",50000],"reset":false}}]}'''
+
+[any.within]
+found = ["tasks / set aside = 0.05"]
+[any.within.files]
+'run.letters.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v2",1000000],"aside":["v2",50000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"received":["v1",1000000],"aside":["v1",50000],"reset":false}}]}'''

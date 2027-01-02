@@ -24,6 +24,8 @@ fn read(
         "error-budget-burn" => windows::read::<windows::Burn>(&text, item, tree, bases),
         "availability-mttr" => windows::read::<windows::Availability>(&text, item, tree, bases),
         "consumer-lag-slope" => lag::read(&text, item, tree, bases),
+        "dead-letter-share" => windows::letters(&text, item, tree, bases),
+        "cache-hit-ratio" => windows::read::<windows::Cache>(&text, item, tree, bases),
         _ => Err(Reason::NotBuilt),
     }
 }

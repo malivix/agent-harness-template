@@ -14,6 +14,41 @@ its version. Mark each window and the entire report complete only after
 checking every sample. Missing observations or an unmatched revision
 leave the comparison open.
 
+## Are more messages being set aside?
+
+Write a [handler report](../../fixtures/measures/operations/dead-letter-share/cases.toml)
+ending in `.letters.json`. Use the same public service label and window
+length on both revisions. Put the handler version and count together
+in each pair. The two versions in one observation must agree.
+Use letters, digits and underscores for these labels.
+
+```json
+{"received":["v2",1000],"aside":["v2",50],"reset":false}
+```
+
+These are interval totals. Fifty of a thousand messages went to the
+dead-letter queue. The report shows a 5% share and a 95% Wilson
+interval. Compare the lower end with the upper end for each earlier
+version. An increase with overlapping intervals stays uncertain.
+Do not pool versions or count retries as new messages. A reset or
+zero received messages leaves the share unknown.
+
+## Did a cache miss more often?
+
+Write a [cache report](../../fixtures/measures/operations/cache-hit-ratio/cases.toml)
+ending in `.cache.json`. Give the start offset, end offset and count
+for each counter. Both must cover the entire window in milliseconds.
+
+```json
+{"phase":"warm","hits":[0,1000,90],"misses":[0,1000,10],"reset":false}
+```
+
+Here 90 of 100 requests hit the cache. Use `cold` for start-up and
+`warm` for normal operation. Compare the same phase and duration
+across revisions. When twenty matched readings exist, the report
+includes the earlier mean and the change. There is no default target.
+A counter reset or a window with no requests leaves the ratio unknown.
+
 ## Is a queue falling behind?
 
 Write `out/tasks.lag.json` and list it in the report step. Supply a

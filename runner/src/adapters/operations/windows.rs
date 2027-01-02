@@ -2,8 +2,10 @@
 use super::{Deserialize, EvidenceFact, Reason, records};
 use std::collections::BTreeMap;
 
+mod counters;
 mod incidents;
 mod requests;
+pub(super) use counters::{Cache, letters};
 pub(super) use incidents::Availability;
 pub(super) use requests::{Burn, Responses};
 
@@ -34,8 +36,8 @@ pub(super) trait Observation: serde::de::DeserializeOwned {
     fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason>;
 }
 
-impl<T: Observation> Snapshot<T> {
-    fn check(&self, head: &Self) -> Result<Stats, Reason> {
+impl<T> Snapshot<T> {
+    fn validate(&self, head: &Self) -> Result<(), Reason> {
         if !self.complete || self.window_ms == 0 {
             return Err(Reason::ReportCut);
         }
@@ -45,6 +47,13 @@ impl<T: Observation> Snapshot<T> {
         {
             return Err(Reason::UnclearLink);
         }
+        Ok(())
+    }
+}
+
+impl<T: Observation> Snapshot<T> {
+    fn check(&self, head: &Self) -> Result<Stats, Reason> {
+        self.validate(head)?;
         let mut stats = self
             .observation
             .summarize(&head.observation, self.window_ms)?;

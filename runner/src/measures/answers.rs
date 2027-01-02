@@ -204,7 +204,10 @@ impl<'a> Answers<'a> {
     ) {
         if let Some((due, report)) = self.find(row)
             && !due.text.has_own_limit
-            && due.text.limit.kind == super::LimitKind::Fixed
+            && matches!(
+                due.text.limit.kind,
+                super::LimitKind::Fixed | super::LimitKind::Worse
+            )
         {
             report.declared_results.insert(place.clone(), result);
         }

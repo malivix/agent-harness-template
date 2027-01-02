@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / warm / 1000 ms = 0"]
+[any.fault.files]
+'run.cache.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,0],"misses":[0,1000,100],"phase":"warm","reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,99],"misses":[0,1000,1],"phase":"warm","reset":false}}]}'''
+
+[any.lookalike]
+found = ["tasks / cold / 1000 ms = 0"]
+[any.lookalike.files]
+'run.cache.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,0],"misses":[0,1000,100],"phase":"cold","reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,0],"misses":[0,1000,100],"phase":"cold","reset":false}}]}'''
+
+[any.beyond]
+found = ["tasks / warm / 1000 ms = 0.89"]
+[any.beyond.files]
+'run.cache.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,89],"misses":[0,1000,11],"phase":"warm","reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,90],"misses":[0,1000,10],"phase":"warm","reset":false}}]}'''
+
+[any.within]
+found = ["tasks / warm / 1000 ms = 0.9"]
+[any.within.files]
+'run.cache.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,90],"misses":[0,1000,10],"phase":"warm","reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"hits":[0,1000,90],"misses":[0,1000,10],"phase":"warm","reset":false}}]}'''

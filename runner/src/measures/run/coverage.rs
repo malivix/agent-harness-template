@@ -317,6 +317,8 @@ fn compares_reports(row: &Row) -> bool {
         "constraint-coverage"
             | "broken-data-rules"
             | "consumer-lag-slope"
+            | "dead-letter-share"
+            | "cache-hit-ratio"
             | "apdex"
             | "error-budget-burn"
             | "availability-mttr"

@@ -10,9 +10,12 @@ mod tests;
 const RESPONSES: MeasureId = MeasureId("apdex");
 const BURN: MeasureId = MeasureId("error-budget-burn");
 const UP: MeasureId = MeasureId("availability-mttr");
-pub(super) const ROWS: &[MeasureId] = &[RESPONSES, BURN, UP];
+const CACHE: MeasureId = MeasureId("cache-hit-ratio");
+pub(super) const ROWS: &[MeasureId] = &[RESPONSES, BURN, UP, CACHE];
 const COUNTERS: &[&str] = &[
     "window_ms",
+    "hits",
+    "misses",
     "target_ms",
     "satisfied",
     "tolerating",
@@ -84,7 +87,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             }
         };
         match (row, over) {
-            (RESPONSES, None) => {
+            (RESPONSES | CACHE, None) => {
                 let history = trends::History::read(row, view, [name])?;
                 detail.push_str(&history.with_spread(row, name, 0.0..=1.0, fact.value));
             }

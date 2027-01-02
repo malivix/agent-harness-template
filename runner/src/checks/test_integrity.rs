@@ -44,12 +44,18 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     let base = ctx.merge_base.unwrap_or("HEAD");
     let diff = git::whole_file_diff(ctx.root, base, PATTERNS)?;
     let (mut examined, old, mut new) = read_sides(&diff);
-    let tracked = git::tracked_files(ctx.root)?;
-    for path in ctx
+    // The diff already covers tracked tests. Only new code needs an index lookup.
+    let mut code = ctx
         .changed_files
         .iter()
-        .filter(|path| Language::of(path).is_some() && !tracked.contains(*path))
-    {
+        .filter(|path| Language::of(path).is_some())
+        .peekable();
+    let tracked = if code.peek().is_some() {
+        git::tracked_files(ctx.root)?
+    } else {
+        BTreeSet::new()
+    };
+    for path in code.filter(|path| !tracked.contains(*path)) {
         let full = ctx.root.join(path);
         let Some(bytes) = crate::config::present(&full, std::fs::read(&full))? else {
             continue;

@@ -250,6 +250,9 @@ fn notices(
         let merged = merged_install_line(root, own);
         pins_for(own, &merged, source, from)
     });
+    let git = project
+        .as_ref()
+        .is_ok_and(|own| crate::vcs::is_git(root, own));
     let ci = ci_notice(root, project.as_ref().ok());
     let mut lines = policy_notice::with_project(root, source, project);
     let pins = match pins.transpose() {
@@ -260,6 +263,14 @@ fn notices(
         }
     };
     lines.extend(pins.lines(mode));
+    if pins != Pins::default() && git {
+        lines.push(
+            "upgrade: CI checks the runner change with the previous runner. If it cannot read the \
+             new settings, merge only the runner settings first. After merging, update your \
+             branch and run harness sync with the new runner."
+                .to_owned(),
+        );
+    }
     lines.extend(ci);
     Ok((pins, lines))
 }
@@ -418,8 +429,7 @@ fn migrate_and_add(
     })
 }
 
-/// The pin of the runner that CI installs, as this upgrade needs it: the runner that wrote the
-/// files judges them, so the pin moves in the pull request of the upgrade.
+/// Changes proposed for the next runner. The trusted copy still decides what CI installs.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Pins {
     /// `(table, key, value)` of each pin in harness/project.toml that the upgrade sets itself.
@@ -547,7 +557,7 @@ fn pins_for(
     let tag =
         format!("the commit of tag v{new} (git ls-remote <template_repo> 'refs/tags/v{new}^{{}}')");
     if own_install {
-        // A branch can only bring the line of the default branch with another commit in it.
+        // Only update the commit in a recognized install line.
         let line = ci.install_harness.as_str();
         let commit = commit_in(&harness.template_repo, source);
         match (crate::config::project::pins::revision_in(line), commit) {

@@ -325,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn doctor_compares_with_the_pin_of_the_branch() {
+    fn doctor_compares_with_the_trusted_pin_until_merge() {
         let root = Scratch::new("doctor_trusted");
         let pin = "f".repeat(40);
         let proposed = "a".repeat(40);
@@ -346,9 +346,9 @@ mod tests {
             .output()
             .unwrap();
         let text = String::from_utf8(result.stdout).unwrap();
-        assert!(text.contains(&proposed) && !text.contains(&pin), "{text}");
+        assert!(text.contains(&pin) && !text.contains(&proposed), "{text}");
         assert!(
-            text.contains("pins runner_version 0.0.2") && !text.contains("runner_version 0.0.1"),
+            text.contains("pins runner_version 0.0.1") && !text.contains("runner_version 0.0.2"),
             "{text}"
         );
     }

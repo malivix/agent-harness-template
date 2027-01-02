@@ -17,7 +17,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-91: Run a command that the sandbox denied again outside it (R-384). If that is refused, report the step as not run, and continue. It is no owner question.
 - R-92 (owner): Sync installs no agent hooks and removes those an older version wrote. Project hooks, Git hooks and static permission rules stay.
 - R-93 (owner): `unmatched = "allow"`: a command no deny rule names runs without a question. `harness hook` stays as a no-op.
-- R-189 (owner): No template Git restrictions, no comment approval. PRs may edit policy and workflows; path findings are reports. ADR acceptance needs a real owner review.
+- R-189 (owner): No template Git restrictions, no comment approval. PRs may edit policy and workflows; path findings are reports. ADR acceptance needs a real owner review. New projects include this policy even without the docs pack. Upgrades keep existing policies.
 - R-364: Only a risky change needs an independent review: security, money, concurrency, or code that deletes, migrates or replaces stored data in bulk; an ordinary save does not count. The owner chose this on 2026-12-28 after a trial in which the longer list sent every change to a reviewer (review-high-risk-only, row 97 of the [findings](research/findings.md)).
 - R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
 - R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
@@ -88,7 +88,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-16: `init` ends by printing `harness tools install`. `verify` with no merge base is a first run against an empty base.
 - R-20: Worktree and ledger locations and session ID sources stay as built.
 - R-26: `init` writes `packages = "cargo"` when the root packs include rust and the project has units.
-- R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed. The pins of the runner count from the branch (`one-pull-request-upgrade`).
+- R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed. This includes the runner version, commit, installation command and build settings.
 - R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify` warns when it runs with another version.
 - R-82: Generated workflows replace only unchanged generated copies; else `.harness-new`, which is drift. `init`, `sync` and `upgrade` check every path before the first write. They refuse a linked lock, and a folder link that leaves the project or enters a Git folder. A linked generated file stays, with a `.harness-new` copy beside it. `root_map` and `claude_file` name an `.md` file, `[forge] codeowners` a file named `CODEOWNERS`.
 - R-83: Lock and migration paths are relative, plain and inside the project.
@@ -111,7 +111,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-294: The released runner's defaults match the template (`example`, `HARNESS`). Only `HARNESS_ALLOW_UNPINNED_TOOLS=1` relaxes local pins.
 - R-321: `doctor` reports a runner other than the pinned version, and each `verify` warns once.
 - R-327: `[workspace] workon_setup` names one command, read from the default branch, that `workon` runs in a new worktree. A failure only warns.
-- R-333: Opt-in `[ci] one_pr_changes` lets setup keys land in one PR; the pins of the runner always do. `rerun_on_review = false` drops the review trigger; `reviews-start-no-run` proposes when it is there without the key.
+- R-333: Opt-in `[ci] one_pr_changes` lets setup keys land in one PR. Runner settings still wait for the merge. `rerun_on_review = false` drops the review trigger; `reviews-start-no-run` proposes when it is there without the key.
 - R-352: Default `link_scope` is `docs/*.md` plus the standards, runbooks, product, architecture, decisions and plans folders.
 
 ## Trust and history

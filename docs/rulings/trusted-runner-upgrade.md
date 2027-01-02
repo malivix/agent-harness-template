@@ -1,0 +1,1 @@
+- trusted-runner-upgrade: **Owner decision, 2027-01-02.** The runner at the merge base checks a change to its own installation. The setup exception in R-333 never includes the runner. After merge, regenerate CI with the new runner and apply any settings the old runner could not read. Replaces the runner exception in `one-pull-request-upgrade`.

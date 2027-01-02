@@ -160,3 +160,19 @@ tier = "T2"
 approval = "owner"
 paths = ["harness/**", ".github/workflows/**"]
 reason = "changing it changes a gate or a rule"
+
+# Name the reviewer in CODEOWNERS. Only acceptance needs approval.
+[[protected]]
+id = "decision-records"
+tier = "T2"
+approval = "review"
+paths = ["docs/decisions/**/*.md"]
+reason = "the owner reviews decision records"
+
+# Only an owner review can accept a decision, with or without the docs pack.
+[[deny_content]]
+id = "adr-accept"
+tier = "T3"
+paths = ["docs/decisions/**/*.md"]
+adds_line = '(?i)\bstatus\W*:\W*accepted'
+reason = "only the owner accepts an ADR (HAR-05)"

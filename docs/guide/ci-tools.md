@@ -21,7 +21,7 @@ Every option here keeps the standard installer and all checks. R numbers are [ru
 ## Change a CI setting
 
 1. Upgrade the runner first. An older runner rejects an unknown key.
-2. Edit `harness/project.toml` through [two pull requests](README.md#5-the-owners-job). The version, commit ID and digests of the runner need [only one](README.md#upgrade-the-runner).
+2. Follow the [runner upgrade steps](README.md#upgrade-the-runner). Merge the new runner settings before regenerating CI.
 3. Run `harness sync`. Review the workflow and run `actionlint .github/workflows/ci.yml`.
 
 Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later on Linux or macOS.

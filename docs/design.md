@@ -147,8 +147,8 @@ flowchart LR
 - A new project has `unmatched = "allow"`: a command that no deny rule names runs without a question (R-93, owner). This repository has `"ask"`. A headless run treats `ask` as a denial, so the agent records it with `harness blocked`.
 - Codex defaults to the `workspace-write` sandbox with network access. In a new project, Claude Code runs shell commands in its sandbox (R-384, owner).
 - `CORE_FLOOR` in [protected_diff.rs](../runner/src/checks/protected_diff.rs) names the policy, project, gate, quality and tool settings, the CI workflows, `CODEOWNERS` and `.githooks/`. No setting removes a path from it.
-- A hit on a protected or core path is a report. Local state in the diff and an ADR accepted without a real owner review still fail (R-189, owner), the second only where `harness/policy.toml` has the rule `adr-accept`. The template of 0.7.0 has none.
-- Keys that decide what CI installs and who owns a path come from the merge base (R-80). A version number, commit ID or digest of the runner counts from the branch, in a checked form, so an upgrade is one pull request (`one-pull-request-upgrade`). `[ci] one_pr_changes` lets setup keys land in one pull request (R-333).
+- A hit on a protected or core path is a report. Local state in the diff and acceptance of a decision without an owner review still fail (R-189). New projects name the owner of decision files and include `adr-accept` with or without the docs pack. Upgrades keep the local policy.
+- The merge base decides which runner CI installs and who owns a path (R-80). The previous runner checks a change to its replacement. Once the change merges, regenerate the workflow and add settings the old runner could not read. The setup exception in R-333 excludes the runner.
 
 **Limits.**
 

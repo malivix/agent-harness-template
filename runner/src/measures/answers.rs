@@ -210,6 +210,32 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// An owner can replace the numeric limit without separating a paired test.
+    pub(super) fn paired_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        rates: [f64; 2],
+        default: super::Crossing,
+    ) -> Option<String> {
+        use super::Crossing;
+        let (due, report) = self.find(row)?;
+        let limit = &due.text.limit;
+        let edges = rates.map(|n| limit.edge(Value::exact(Amount::Number(n))));
+        let custom = due.text.has_own_limit && !edges.contains(&Crossing::ByUnit);
+        let result = if !custom {
+            default
+        } else if edges.contains(&Crossing::Within) {
+            Crossing::Within
+        } else if edges == [Crossing::Beyond; 2] {
+            Crossing::Beyond
+        } else {
+            Crossing::NotComparable
+        };
+        report.declared_results.insert(place.clone(), result);
+        custom.then(|| limit.to_string())
+    }
+
     /// Project limits on the gap do not apply to the individual success rates.
     pub(super) fn group_result(&mut self, row: MeasureId, place: &Place, result: super::Crossing) {
         if let Some((due, report)) = self.find(row) {

@@ -100,6 +100,8 @@ failure share. At this goal a 2% error rate gives a burn rate of 20.
 The limit is the chosen budget fraction times the period divided by
 the long window duration. Here it is 0.02 × 720 hours / 1 hour, or
 14.4. Both windows must exceed the limit. Equality stays within it.
+If the project sets a fixed limit in `harness/measures.toml`, that
+limit replaces the calculated boundary for both windows.
 Check both request counts before drawing conclusions from a small
 sample. An empty window leaves the comparison open.
 

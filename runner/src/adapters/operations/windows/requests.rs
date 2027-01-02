@@ -112,7 +112,7 @@ impl Observation for Burn {
             value: Some(f64::from(bad) * 1e6 / (f64::from(total) * f64::from(allowed))),
             beyond: Some(both),
             detail: format!(
-                "{bad} of {total} requests failed in {ms} ms. Objective {goal} per million. Both windows must exceed {limit} times the error allowance."
+                "{bad} of {total} requests failed in {ms} ms. Objective {goal} per million. The budget implies a burn rate of {limit}."
             ),
         };
         Ok(Stats {

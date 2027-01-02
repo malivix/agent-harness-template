@@ -111,6 +111,32 @@ fn burn_requires_both_windows_strictly_over_the_owner_limit() {
 }
 
 #[test]
+fn owner_burn_limit_still_requires_both_windows() {
+    use super::super::{commit, git, write};
+    let (root, mut data) = setup(BURN);
+    write(
+        &root,
+        "harness/measures.toml",
+        "[error-budget-burn]\nlimit = {kind='fixed',over=15.0}\n",
+    );
+    let base = commit(&root, "main", None);
+    git(&root, &["update-ref", "refs/remotes/origin/main", &base]);
+    write(&root, "src/a.txt", "testing paired rates\n");
+    data["head"]["revision"] = json!(commit(&root, "feat/a", Some(&base)));
+    data["bases"][0]["revision"] = json!(base);
+    data["head"]["observation"]["all"] = json!([150, 10000]);
+    let at = read(&root, &data, BURN);
+    let short = item(&at, "short");
+    assert_eq!(short["worse"], "no", "{at}");
+    assert!(short["text"].as_str().unwrap().contains("over 15"));
+    data["head"]["observation"]["all"] = json!([151, 10000]);
+    let above = read(&root, &data, BURN);
+    for k in ["long", "short"] {
+        assert_eq!(item(&above, k)["worse"], "yes", "{above}");
+    }
+}
+
+#[test]
 fn inconsistent_or_incomplete_traffic_is_not_a_valid_burn_rate() {
     let (root, data) = setup(BURN);
     for (ptr, bad) in [

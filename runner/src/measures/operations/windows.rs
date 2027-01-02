@@ -57,7 +57,8 @@ fn series(now: f64, old: Vec<Option<f64>>) -> Sides {
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
-    for fact in tool_reports::observations(view, out, row, NAME.0)? {
+    let facts = tool_reports::observations(view, out, row, NAME.0)?.collect::<Vec<_>>();
+    for &fact in &facts {
         let (name, place) = tool_reports::named_place(fact)?;
         let (service, _) = name.split_once(" / ").ok_or(Reason::UnknownForm)?;
         let (counts, known, over, mut detail, old): Payload =
@@ -87,7 +88,18 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                 let history = trends::History::read(row, view, [name])?;
                 detail.push_str(&history.with_spread(row, name, 0.0..=1.0, fact.value));
             }
-            (BURN, Some(both)) => out.derived_result(row, &place, crossing(both)),
+            (BURN, Some(both)) => {
+                let [a, b] = facts.as_slice() else {
+                    return Err(Reason::ReportCut);
+                };
+                if let Some(limit) =
+                    out.paired_result(row, &place, [a.value, b.value], crossing(both))
+                {
+                    detail = format!("{detail} Project rule for both windows is {limit}.");
+                } else {
+                    detail.push_str(" Both windows must exceed that rate.");
+                }
+            }
             (UP, Some(outside)) => out.declared_result(row, &place, crossing(outside)),
             (UP, None) => out.informational(row, &place),
             _ => return Err(Reason::UnknownForm),

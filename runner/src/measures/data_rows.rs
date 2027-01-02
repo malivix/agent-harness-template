@@ -4,6 +4,7 @@ use crate::engine::answer::{Amount, BaseMatch, BaseValue, Finding, Reason, Rests
 use std::collections::BTreeMap;
 
 mod freshness;
+mod samples;
 mod skew;
 
 const NAME: UnitName = UnitName("data_rows");
@@ -20,7 +21,10 @@ impl Unit for Data {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        SNAPSHOT.contains(&row) || row == freshness::ROW || row == skew::ROW
+        SNAPSHOT.contains(&row)
+            || samples::ROWS.contains(&row)
+            || row == freshness::ROW
+            || row == skew::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for &row in SNAPSHOT {
@@ -28,6 +32,9 @@ impl Unit for Data {
         }
         out.answer_due(&[freshness::ROW], |rows| freshness::answer(view, rows));
         out.answer_due(&[skew::ROW], |rows| skew::answer(view, rows));
+        for &row in samples::ROWS {
+            out.answer_due(&[row], |rows| samples::answer(view, rows, row));
+        }
         Ok(())
     }
 }

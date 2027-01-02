@@ -1,0 +1,1 @@
+- sample-stability: **Proposed.** Fix the bin edges from a trusted reference. Include ties in the upper bin and add half an observation per bin to both samples before normalization. Compare the observed index with the chosen percentile of random splits of their pooled counts at the original sample sizes. A tie is within the limit. Keep the seed and draw count visible.

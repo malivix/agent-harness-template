@@ -143,3 +143,67 @@ counted separately on each side. With no pairs there is no fraction.
 Each earlier sample has its own counts in `test_runs`, in the order
 of the merge bases in the profile. Only a fully paired earlier sample
 can establish a change.
+
+## Did the distribution change?
+
+Compare each numeric feature with a fixed synthetic reference. Use
+the same decimal text format as for paired features. No key is
+needed. Each export contains just the numeric columns and must be
+complete, nonempty and free of missing values.
+
+```python
+from tools.record_samples import samples
+
+def measure(revision):
+    return samples(revision, "items", "winter", {"weight": "kg"}, "csv",
+                   reference_export, export_for(revision),
+                   bins={"weight": ["1", "5", "10"]},
+                   seed=42, draws=500, percentile=95)
+
+result = report(measure(head), *(measure(rev) for rev in bases))
+Path("out/items.samples.json").write_text(json.dumps(result))
+```
+
+Provide the reference and current exports as pairs of text and row
+count. Add `out/items.samples.json` to the report step. Use a new
+reference name whenever you change the reference population or
+feature definition. Keep the same reference for each revision in a
+comparison. The recorder fingerprints the reference distribution for
+each feature so the runner can reject mismatches across revisions.
+
+- KS is the largest gap between the shares at or below any value.
+  A gap of 0.1 means ten percentage points.
+- W1 is the average distance between corresponding quantiles, in the
+  feature's unit. A uniform increase of two kilograms gives a W1 of two.
+
+The [two distances](../../fixtures/measures/data_rows/distribution-distance/cases.toml)
+remain visible without a threshold. For a weekly comparison, record
+one scheduled reading per week. The profile shows the mean, change
+from the mean and standard deviation of the most recent 20 exact
+scheduled readings under the same name and unit. It does not fill in
+missing weeks.
+
+### Compare shares in fixed bins
+
+Omit the last four keyword arguments for distances alone. To measure
+[stability](../../fixtures/measures/data_rows/population-stability-index/cases.toml),
+choose fixed cut points from the reference, an integer percentile
+from 1 to 99, a seed and a draw count. The numbers above are examples.
+Choose between 1 and 127 increasing cut points per selected feature.
+The value at a cut point goes into the higher bin.
+
+The recorder pools the two samples and randomly splits them back
+into groups of the original sizes. Each draw uses every observation
+once. This comparison assumes the observations are interchangeable
+when there is no shift. It can mislead for correlated measurements.
+The runner adds half an observation per bin to each group, converts
+the counts to shares and sums `(p - q) ln(p / q)` over the bins.
+Only a result above the simulated percentile crosses the limit.
+Small samples can have large scores by chance.
+
+Keep the settings and Python version fixed for repeatable results.
+Use up to 10,000 draws. For each feature the draw count times the sum
+of the smaller sample size and the bin count must fit within five
+million. The trusted test records aggregate counts for the observed
+and selected simulated splits. The runner checks the totals and
+reconstructs both scores. It relies on the test for the random draws.

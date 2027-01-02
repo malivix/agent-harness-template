@@ -1,0 +1,1 @@
+- sample-distances: **Proposed.** Keep the largest cumulative gap and the mean transport distance separate for each numeric feature, unit and named immutable reference. Compare each with its own last twenty exact scheduled readings. Report the change and spread without an automatic alarm.

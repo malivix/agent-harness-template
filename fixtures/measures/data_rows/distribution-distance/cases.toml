@@ -1,0 +1,19 @@
+[any.fault]
+found = ["items / weight / winter / kg / KS = 0.5", "items / weight / winter / kg / W1 = 2"]
+[any.fault.files]
+'run.samples.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.5,"w1":2.0,"bins":null}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.0,"w1":0.0,"bins":null}]}]}'''
+
+[any.lookalike]
+found = ["items / weight / winter / kg / KS = 0.001", "items / weight / winter / kg / W1 = 0.004"]
+[any.lookalike.files]
+'run.samples.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.001,"w1":0.004,"bins":null}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.0,"w1":0.0,"bins":null}]}]}'''
+
+[any.beyond]
+found = ["items / weight / winter / kg / KS = 0.046", "items / weight / winter / kg / W1 = 0.184"]
+[any.beyond.files]
+'run.samples.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.046,"w1":0.184,"bins":null}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.0,"w1":0.0,"bins":null}]}]}'''
+
+[any.within]
+found = ["items / weight / winter / kg / KS = 0.045", "items / weight / winter / kg / W1 = 0.18"]
+[any.within.files]
+'run.samples.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.045,"w1":0.18,"bins":null}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","reference":"winter","complete":true,"n":1000,"m":1000,"count":1,"features":[{"name":"weight","unit":"kg","signature":"3bce9e0668481da0fcd5722dafe23e535bf45fa9e68a9ff3f84b92caa55423ef","ks":0.0,"w1":0.0,"bins":null}]}]}'''

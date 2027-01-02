@@ -8,6 +8,7 @@ const RULES: &str = "broken-data-rules";
 const FILLED: &str = "iso-25012-data-quality";
 const G3: &str = "functional-dependency-g3";
 mod freshness;
+mod samples;
 mod skew;
 
 fn setup() -> (Scratch, Value) {

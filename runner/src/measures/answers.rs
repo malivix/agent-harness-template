@@ -195,6 +195,21 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a sample-dependent boundary unless the project supplied its own limit.
+    pub(super) fn simulated_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        result: super::Crossing,
+    ) {
+        if let Some((due, report)) = self.find(row)
+            && !due.text.has_own_limit
+            && due.text.limit.kind == super::LimitKind::Fixed
+        {
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
     /// One undecidable item cannot invalidate a different item on the same line.
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {

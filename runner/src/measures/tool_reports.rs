@@ -7,6 +7,14 @@ mod joined;
 
 pub(super) use joined::{evidence, findings, for_grouping, gap, place_of, shares, whole_number};
 
+/// A report with per-item counts needs a stable name for each place.
+pub(super) fn named_place(
+    fact: &crate::adapters::EvidenceFact,
+) -> Result<(&str, crate::engine::answer::Place), Reason> {
+    let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
+    Ok((name, place_of(fact)))
+}
+
 /// The unit.
 pub(super) const UNIT: ToolReports = ToolReports;
 

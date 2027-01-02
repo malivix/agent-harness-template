@@ -47,8 +47,7 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
         return Ok(());
     };
     for fact in report.facts_of(row.0) {
-        let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
-        let place = tool_reports::place_of(fact);
+        let (name, place) = tool_reports::named_place(fact)?;
         let (column, counts): History = serde_json::from_str(tool_reports::payload(view, fact)?)
             .map_err(|_error| Reason::UnknownForm)?;
         if counts.len() != tool_reports::expected_bases(view) + 1 {

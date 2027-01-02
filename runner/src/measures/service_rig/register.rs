@@ -10,8 +10,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         return Ok(());
     };
     for fact in report.facts_of(ROW.0) {
-        let key = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
-        let place = tool_reports::place_of(fact);
+        let (key, place) = tool_reports::named_place(fact)?;
         let operations: usize = super::decode(view, fact)?;
         let result = match fact.unit.as_deref() {
             Some("work_limit") => {

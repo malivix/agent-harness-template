@@ -23,6 +23,14 @@ impl Unit for PeopleRecords {
         UnitName("people_records")
     }
 
+    fn read(
+        &self,
+        file: &crate::engine::facts::FileText<'_>,
+        notes: &mut crate::engine::Notes<'_>,
+    ) -> Result<(), Reason> {
+        super::tests::expected_positions(file, notes)
+    }
+
     fn builds(&self, row: MeasureId) -> bool {
         matches!(
             row,

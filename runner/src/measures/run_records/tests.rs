@@ -280,6 +280,38 @@ fn effort_uses_the_same_window_for_work_and_merges() {
     );
 }
 
+fn check_anchors(data: &str, task: &str, task_id: &str) {
+    let red = |text: &str| said("seen-red", text);
+    let copied = |text: &str| said("copied-oracle", text);
+    let repeated = data
+        .replace("total()", "total4213()")
+        .replace("test_total4213", "test_total");
+    let longer = "return the total of 142130";
+    let with_number = data
+        .replace(task, longer)
+        .replace(task_id, &crate::sha256::hex(longer.as_bytes()));
+    let partial = data.replace(
+        "base={}",
+        r#"base={"tests/test_a.py"="def test_total(:\n    assert missing()\n"}"#,
+    );
+    assert_eq!(
+        [
+            copied(&repeated.replace("column=23", "column=17")),
+            copied(&repeated.replace("column=23", "column=27")),
+            copied(&with_number),
+            red(&partial),
+            copied(&partial),
+        ],
+        [
+            why(Reason::NotRecorded),
+            vec!["expected value = 1".to_owned()],
+            vec!["expected value = 1".to_owned()],
+            why(Reason::PartUnread),
+            why(Reason::PartUnread),
+        ]
+    );
+}
+
 #[test]
 fn earlier_failures_and_expected_values_belong_to_one_new_test() {
     let program = "def test_total():\n    assert total() == 4213\n";
@@ -319,6 +351,7 @@ expected={{at=6,line=2,column=23,length=4,digest="{digest}"}}
         ["build only = 1"]
     );
     assert_eq!(copied(&data), ["expected value = 1"]);
+    check_anchors(&data, task, &task_id);
     assert_eq!(copied(&data.replace("output", "prior-test")), ["clear"]);
     assert_eq!(
         copied(&data.replace("at=6", "at=2")),

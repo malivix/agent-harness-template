@@ -102,9 +102,15 @@ impl<'a> Origins<'a> {
         lines: &[String],
     ) -> Option<bool> {
         let expected = story.expected.as_ref()?;
-        let (line, token) = case.literal?;
-        let value = token.trim_matches(['\'', '"']);
+        let (line, column, token) = case.literal?;
+        let value = if token.starts_with(['\'', '"']) {
+            token.get(1..)?.strip_suffix(token.chars().next()?)?
+        } else {
+            token
+        };
+        let offset = u32::from(value != token);
         if expected.line != line
+            || expected.column != column.checked_add(offset)?
             || value.len() < 2
             || value.len() > 253
             || value.len() != expected.length as usize
@@ -118,7 +124,7 @@ impl<'a> Origins<'a> {
         if !text.get(start..)?.starts_with(value) {
             return None;
         }
-        if self.task.contains(value) {
+        if in_task(self.task, value) {
             return Some(false);
         }
         let (at, source) = self.first.get(expected.digest.as_str())?;
@@ -127,6 +133,14 @@ impl<'a> Origins<'a> {
         }
         Some(*source == "output")
     }
+}
+
+fn in_task(task: &str, value: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    task.match_indices(value).any(|(start, _)| {
+        !(value.starts_with(word) && task[..start].ends_with(word)
+            || value.ends_with(word) && task[start + value.len()..].starts_with(word))
+    })
 }
 
 type Stories<'a> = HashMap<(&'a str, u32), &'a TestHistory>;
@@ -181,7 +195,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
             out.unresolved_item(ORIGIN, place.gap(Reason::NotRecorded));
             continue;
         };
-        let Some((line, _)) = case.literal else {
+        let Some((line, _, _)) = case.literal else {
             out.unresolved_item(ORIGIN, place.gap(Reason::NotRecorded));
             continue;
         };

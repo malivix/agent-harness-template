@@ -4,7 +4,7 @@
 //! All rows use it. It knows checks by their words and not by their types.
 
 mod added;
-pub(super) use added::{Added, added};
+pub(super) use added::{Added, added, expected_positions};
 mod facts;
 mod heirs;
 mod knows;

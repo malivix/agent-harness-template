@@ -2149,17 +2149,22 @@ measure = "QM-38"
             PULL,
             InterruptedAt::Worker,
         );
+        let log = worker_log(&repo);
+        assert!(
+            log.contains("CI verification cancelled") && !log.contains("timeout after"),
+            "{log}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn worker_log(repo: &Repo) -> String {
         let run = std::fs::read_dir(repo.root.join(".artifacts/verify"))
             .unwrap()
             .next()
             .unwrap()
             .unwrap()
             .path();
-        let log = std::fs::read_to_string(run.join("worker.log")).unwrap();
-        assert!(
-            log.contains("CI verification cancelled") && !log.contains("timeout after"),
-            "{log}"
-        );
+        std::fs::read_to_string(run.join("worker.log")).unwrap()
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -2539,10 +2544,22 @@ measure = "QM-38"
         repo.write("build.lock", "");
         let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
         release.lock().unwrap();
-        let output = repo.xtask(args, vars);
+        // A shared Cargo build directory in the user's settings makes the runner
+        // query Cargo twice before launching even a non-Cargo step. Keep that
+        // work out of the one second that tests the worker's shutdown.
+        let home = repo.runner_temp.join("cargo-home");
+        std::fs::create_dir(&home).unwrap();
+        let mut isolated = vars.to_vec();
+        isolated.push(("CARGO_HOME", home.to_str().unwrap()));
+        let output = repo.xtask(args, &isolated);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         assert!(text.contains("warning: worker: broke: "), "{text}");
+        let log = worker_log(repo);
+        assert!(
+            log.contains("--- harness: timeout after "),
+            "worker did not reach its execution deadline: {log}"
+        );
         assert!(repo.root.join("held").is_file(), "{text}");
         assert!(
             repo.root.join("acquired").is_file(),

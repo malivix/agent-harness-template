@@ -268,24 +268,29 @@ fn an_asking_policy_still_asks() {
     );
 }
 
+fn method_spellings(method: &str) -> impl Iterator<Item = String> {
+    (0..(1_usize << method.len())).map(move |mask| {
+        method
+            .chars()
+            .enumerate()
+            .map(|(index, ch)| {
+                if mask & (1 << index) == 0 {
+                    ch
+                } else {
+                    ch.to_ascii_lowercase()
+                }
+            })
+            .collect()
+    })
+}
+
 /// Both agents compare literal words. Each spelling of a write method needs a rule.
 #[test]
 fn api_write_methods_are_denied_in_every_letter_case() {
     for (name, policy) in [("api_template", TEMPLATE), ("api_local", LOCAL)] {
         let (claude, codex) = written(name, policy);
         for method in ["POST", "PUT", "PATCH", "DELETE"] {
-            for mask in 0..(1_usize << method.len()) {
-                let spelling: String = method
-                    .chars()
-                    .enumerate()
-                    .map(|(index, ch)| {
-                        if mask & (1 << index) == 0 {
-                            ch
-                        } else {
-                            ch.to_ascii_lowercase()
-                        }
-                    })
-                    .collect();
+            for spelling in method_spellings(method) {
                 for flag in ["-X", "--method"] {
                     let command = format!("gh api {flag} {spelling} repos/o/r/issues");
                     assert_eq!(

@@ -331,8 +331,8 @@ mod tests {
     use super::*;
     use crate::message::Verdict;
 
-    fn sample(sections: &[(String, Section)], args: &[&str]) -> Report {
-        let fixture = crate::fixture::Fixture::new("workspace_results");
+    fn sample(name: &str, sections: &[(String, Section)], args: &[&str]) -> Report {
+        let fixture = crate::fixture::Fixture::new(name);
         fixture.write(
             "harness/workspace.toml",
             "[[repo]]\npath = \"a\"\n[[repo]]\npath = \"b\"\n",
@@ -426,6 +426,7 @@ tool = "sh"
         };
         let broken = Verdict::did_not_run("harness/gates.toml is not valid");
         let report = sample(
+            "workspace_failed",
             &[
                 section(failed, ExitCode::Failed),
                 section(warned, ExitCode::Success),
@@ -461,7 +462,7 @@ tool = "sh"
             text: None,
             code: ExitCode::Success,
         };
-        let report = sample(&[("a".to_owned(), idle())], &["lint"]);
+        let report = sample("workspace_idle", &[("a".to_owned(), idle())], &["lint"]);
         assert_eq!(
             report.lines.last().unwrap(),
             "error: verify incomplete: no repo changed, so these checks did not run: lint"
@@ -469,6 +470,7 @@ tool = "sh"
         assert_eq!(report.code, ExitCode::Failed);
         // Repo A only reports it, but B has the ordinary required built-in.
         let mixed = sample(
+            "workspace_idle",
             &[("a".to_owned(), idle()), ("b".to_owned(), idle())],
             &["generated-drift"],
         );
@@ -480,7 +482,7 @@ tool = "sh"
             &["mutants"],
             &["agents-md"],
         ] {
-            let optional = sample(&[("a".to_owned(), idle())], args);
+            let optional = sample("workspace_idle", &[("a".to_owned(), idle())], args);
             assert_eq!(optional.code, ExitCode::Success, "{args:?}");
             assert!(
                 optional
@@ -511,7 +513,7 @@ tool = "sh"
             },
             ExitCode::Failed,
         );
-        let alone = sample(&[missing()], &[]);
+        let alone = sample("workspace_missing_tool", &[missing()], &[]);
         assert_eq!(alone.code, ExitCode::Environment);
         assert!(
             alone
@@ -521,8 +523,11 @@ tool = "sh"
                 .starts_with("error: verify incomplete")
         );
         let mixed = [failed, missing()];
-        let both = sample(&mixed, &[]);
+        let both = sample("workspace_missing_tool", &mixed, &[]);
         assert_eq!(both.code, ExitCode::Failed);
-        assert_eq!(sample(&mixed, &["fast"]).code, ExitCode::Environment);
+        assert_eq!(
+            sample("workspace_missing_tool", &mixed, &["fast"]).code,
+            ExitCode::Environment
+        );
     }
 }

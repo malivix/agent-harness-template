@@ -66,6 +66,8 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
 
 Expect `doctor: ok` and `verify passed`. A check that did not run is not a pass. The line `note: only CI runs:` names the checks that your pull request checks. Without CI, the output gives the command for them.
 
+If you name a required check, for example `harness verify lint`, and the branch removed it, the command says `verify incomplete` and exits with 1. A missing tool stops only its own check. Other checks still run and the command exits with 4 unless a check fails, in which case it exits with 1. An incomplete optional report or a run with `--report-only` still gives 0. Commands with an explicit tier such as `verify fast` keep their exit codes.
+
 ### A project with its own files
 
 | Existing file | What `init` does | What to check |

@@ -1072,6 +1072,7 @@ fn execute_plan(
     let measured_end = one::measured(run, inputs, options, (&result.records, &mut rows));
     let not_run = one::not_run(options, run.planned, &rows);
     let mut text = text::of_rows(run.run_dir, options, &rows, (&not_run, first_run));
+    text.verdict.required_unanswered = one::unanswered(inputs, run.planned, &not_run);
     let step = rows.iter().find(|row| row.id == one::MEASURES);
     text::add_measures(&mut text, measured_end, step.map(|row| row.id.as_str()));
     if run.reuse.is_none() {
@@ -1079,7 +1080,14 @@ fn execute_plan(
         text.warnings.extend(old_pass_stays(forgotten));
     }
     let taken = inputs.snapshot.as_ref();
-    let (code, note) = end_gate_run((records, options), run, rows, taken, (measured, status))?;
+    let result_rows = (rows, &text.verdict);
+    let (code, note) = end_gate_run(
+        (records, options),
+        run,
+        result_rows,
+        taken,
+        (measured, status),
+    )?;
     text.notes.extend(note);
     if run.root != records.root {
         let copy = "used a private copy of the index without local build folders";
@@ -1273,12 +1281,13 @@ fn reused_note(steps: &[StepTime]) -> Option<String> {
 fn end_gate_run(
     (records, options): (&RecordPaths<'_>, &Options),
     run: &RunInput<'_>,
-    rows: Vec<Row>,
+    (rows, verdict): (Vec<Row>, &crate::message::Verdict),
     taken: Option<&snapshot::Snapshot>,
     (measured, status): ((Option<String>, bool), Option<git::Started>),
 ) -> Result<(ExitCode, Option<String>), HarnessError> {
     let rows = core_as_reports(rows, &options.core_reports);
-    let done = finish_run((records, options), run.run_dir, &rows, taken, measured)?;
+    let result = (rows.as_slice(), one::gate_code(&rows, verdict));
+    let done = finish_run((records, options), run.run_dir, result, taken, measured)?;
     ledger_rows::record_run(records, options, run, &rows, status);
     crate::verify::cancellation::check()?;
     Ok(done)
@@ -1322,7 +1331,7 @@ fn package_inputs(root: &Path, inputs: &Inputs) -> PackageInputs {
 fn finish_run(
     (records, options): (&RecordPaths<'_>, &Options),
     run_dir: &Path,
-    rows: &[Row],
+    (rows, code): (&[Row], ExitCode),
     taken: Option<&snapshot::Snapshot>,
     (head, clean): (Option<String>, bool),
 ) -> Result<(ExitCode, Option<String>), HarnessError> {
@@ -1331,11 +1340,11 @@ fn finish_run(
     crate::verify::failure::Failure::write_all(run_dir, rows)?;
     let root = records.root;
     let Some(taken) = taken else {
-        let code = finish_gate_run(records, options, run_dir, rows, (head, clean))?;
+        finish_gate_run(records, options, run_dir, (rows, code), (head, clean))?;
         return Ok((code, None));
     };
     options.check_pr(root)?;
-    let (code, record) = advisory_result(options, run_dir, rows);
+    let record = advisory_result(options, run_dir, (rows, code));
     let mut note = None;
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
@@ -1359,15 +1368,18 @@ fn finish_run(
 /// [`finish_gate_run`] for a checkout with no version control: no head, no clean tree, and
 /// `gate.json` carries [`NO_VCS_NOTE`]: the checks that need history were
 /// skipped, never passed.
-fn advisory_result(options: &Options, run_dir: &Path, rows: &[Row]) -> (ExitCode, GateRecord) {
-    let code = render::code_of(rows);
+fn advisory_result(
+    options: &Options,
+    run_dir: &Path,
+    (rows, code): (&[Row], ExitCode),
+) -> GateRecord {
     let mut recorded = render::record_lines(rows, run_dir);
     if let Some(last) = recorded.last_mut() {
         *last = format!("{last}; {NO_VCS_NOTE}");
     }
     let mut record = gate_record(options, (None, false), &recorded, code);
     record.advisory = Some(NO_VCS_NOTE.to_owned());
-    (code, record)
+    record
 }
 
 fn is_core_report(row: &Row, core: &[String]) -> bool {
@@ -1431,10 +1443,9 @@ fn finish_gate_run(
     records: &RecordPaths<'_>,
     options: &Options,
     run_dir: &Path,
-    rows: &[Row],
+    (rows, code): (&[Row], ExitCode),
     (head, clean): (Option<String>, bool),
-) -> Result<ExitCode, HarnessError> {
-    let code = render::code_of(rows);
+) -> Result<(), HarnessError> {
     let clean = clean_at_end(records.root, (head.as_deref(), clean))?;
     let at_end = head
         .clone()
@@ -1443,7 +1454,7 @@ fn finish_gate_run(
     let (recorded, verdict) = base_run::record(rows, run_dir, code, options.base_result);
     gate_record(options, (head, clean), &recorded, verdict)
         .write_after(run_dir, || options.check_pr(records.root))?;
-    Ok(code)
+    Ok(())
 }
 
 /// The `--step` IDs the run plans with. A merge-base run drops an ID only when its own gates

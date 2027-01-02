@@ -19,6 +19,8 @@ use crate::checks::measures::{self as measures_step, AfterRun, judge_after};
 use crate::checks::{self, CHECKS, mutants};
 use crate::commands::problem_line;
 use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
+use crate::config::quality::QualityFile;
+use crate::exit::ExitCode;
 use crate::measures::{self, Judged};
 use crate::mutants::Tries;
 use crate::profile::{self, Line};
@@ -356,6 +358,52 @@ pub(super) fn not_run(
         steps.push((id.clone(), why.to_owned()));
     }
     steps
+}
+
+/// A selection such as `--pre-commit` can leave a named step out of the plan.
+pub(super) fn declared<'a>(file: &'a GatesFile, id: &str) -> Option<&'a Step> {
+    [Tier::Fast, Tier::Full, Tier::Scheduled]
+        .into_iter()
+        .flat_map(|tier| tier.steps(file))
+        .find(|step| step.id == id)
+}
+
+/// Built-in reports can also be requested without a gates entry.
+pub(super) fn requires_answer(id: &str, step: Option<&Step>, quality: &QualityFile) -> bool {
+    match step {
+        Some(step) => !crate::verify::render::only_reports(step, quality),
+        None => ![checks::commits::ID, MEASURES].contains(&id),
+    }
+}
+
+/// Use the actual planned step when available, including a removed step from the base.
+pub(super) fn unanswered(
+    inputs: &Inputs,
+    planned: &[PlannedStep],
+    not_run: &[(String, String)],
+) -> bool {
+    not_run.iter().any(|(id, _)| {
+        let step = planned
+            .iter()
+            .map(|plan| &plan.step)
+            .find(|step| step.id == *id)
+            .or_else(|| declared(&inputs.branch, id))
+            .or_else(|| match inputs.copy.baseline() {
+                Baseline::Default(file) | Baseline::Mismatch(file) => declared(file, id),
+                Baseline::Scaffold | Baseline::NoRef => None,
+            });
+        requires_answer(id, step, &inputs.quality)
+    })
+}
+
+/// A missing tool already has its own exit code. Keep that and any actual failure.
+pub(super) fn gate_code(rows: &[Row], verdict: &crate::message::Verdict) -> ExitCode {
+    let code = crate::verify::render::code_of(rows);
+    if code == ExitCode::Success && verdict.required_unanswered {
+        ExitCode::Failed
+    } else {
+        code
+    }
 }
 
 /// Selects every unit when the change selects none, for a run of named steps. The caller asked

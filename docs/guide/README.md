@@ -169,6 +169,8 @@ flowchart LR
 | Nothing can continue, or the spec is wrong | `harness blocked "<reason>"` |
 
 **What protects the project.** CI and the forge settings of section 5 are the real controls. `harness sync` turns `harness/policy.toml` into local permissions, which catch mistakes only: a later flag can escape a deny rule, and a command that no deny rule names runs without a question.
+
+The template's `gh-api-write` rule covers upper, lower and mixed case for POST, PUT, PATCH and DELETE directly after `gh api -X` or `gh api --method`. If an upgrade names this rule, keep your stricter rules and add the missing patterns from the [template](../../template/harness/policy.toml) with the owner's approval. Run `harness sync` to update both agents.
 The harness installs no agent hooks and no Git hooks. In a new project, Claude Code runs shell commands in its sandbox (R-384): they write only in the project and a temporary folder and cannot stop a program outside. Claude can run a command again outside it, and `gh` always runs outside. To change this, edit the `sandbox` block in `.claude/settings.json`; `harness sync` keeps your block. For a dev server on macOS, add `"network": {"allowLocalBinding": true}` to it.
 
 **Protected settings.** CI and `harness sync` read these keys of `harness/project.toml` from the merge base (R-80):

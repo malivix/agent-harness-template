@@ -2112,12 +2112,23 @@ wait "$worker"
         );
     }
 
+    // The first step in a folder can trigger Cargo metadata probes if the
+    // user or any ancestor of the checkout configures a shared build directory.
+    // Resolve those folders in this verifier before timing the worker.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn timed_runner(name: &str, script: &str) -> Repo {
-        let gates = r#"[[fast]]
+    fn worker_workspace(name: &str, program: &str, argument: &str) -> Repo {
+        let gates = format!(
+            r#"{HEAD}[[fast]]
+id = "prepare"
+program = "step-probe"
+args = ["empty"]
+parser = "exit-code"
+measure = "QM-38"
+
+[[fast]]
 id = "worker"
-program = "sh"
-args = ["runner.sh"]
+program = "{program}"
+args = ["{argument}"]
 parser = "exit-code"
 measure = "QM-38"
 report_only = true
@@ -2129,8 +2140,14 @@ program = "step-probe"
 args = ["next"]
 parser = "exit-code"
 measure = "QM-38"
-"#;
-        let repo = workspace(name, &format!("{HEAD}{gates}"));
+"#
+        );
+        workspace(name, &gates)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn timed_runner(name: &str, script: &str) -> Repo {
+        let repo = worker_workspace(name, "sh", "runner.sh");
         repo.write("runner.sh", script);
         repo.commit("add a test runner");
         check_worker_lock(&repo);
@@ -2489,7 +2506,7 @@ exec git "$@"
         check_worker_lock_with(
             repo,
             &[
-                "verify", "fast", "--ci", "--step", "worker", "--step", "next",
+                "verify", "fast", "--ci", "--step", "prepare", "--step", "worker", "--step", "next",
             ],
             PULL,
         );
@@ -2501,33 +2518,16 @@ exec git "$@"
         let repo = timeout_workspace("local-worker-lock");
         check_worker_lock_with(
             &repo,
-            &["verify", "fast", "--step", "worker", "--step", "next"],
+            &[
+                "verify", "fast", "--step", "prepare", "--step", "worker", "--step", "next",
+            ],
             LOCAL_SUPERVISION,
         );
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn timeout_workspace(name: &str) -> Repo {
-        // Only a step that reports has a limit of its own, so the next step still runs.
-        let gate = |id, keys| {
-            format!(
-                r#"[[fast]]
-id = "{id}"
-program = "step-probe"
-args = ["{id}"]
-parser = "exit-code"
-measure = "QM-38"
-{keys}"#
-            )
-        };
-        let repo = workspace(
-            name,
-            &format!(
-                "{HEAD}{}{}",
-                gate("worker", "report_only = true\ntimeout_s = 1\n"),
-                gate("next", "")
-            ),
-        );
+        let repo = worker_workspace(name, "step-probe", "worker");
         repo.write("README.md", "change\n");
         repo.commit("change");
         repo
@@ -2544,14 +2544,7 @@ measure = "QM-38"
         repo.write("build.lock", "");
         let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
         release.lock().unwrap();
-        // A shared Cargo build directory in the user's settings makes the runner
-        // query Cargo twice before launching even a non-Cargo step. Keep that
-        // work out of the one second that tests the worker's shutdown.
-        let home = repo.runner_temp.join("cargo-home");
-        std::fs::create_dir(&home).unwrap();
-        let mut isolated = vars.to_vec();
-        isolated.push(("CARGO_HOME", home.to_str().unwrap()));
-        let output = repo.xtask(args, &isolated);
+        let output = repo.xtask(args, vars);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         assert!(text.contains("warning: worker: broke: "), "{text}");
@@ -2565,7 +2558,7 @@ measure = "QM-38"
             repo.root.join("acquired").is_file(),
             "worker still holds the lock: {text}"
         );
-        assert!(text.contains("\nverify passed: 1 check in "), "{text}");
+        assert!(text.contains("\nverify passed: 2 checks in "), "{text}");
     }
 
     #[test]

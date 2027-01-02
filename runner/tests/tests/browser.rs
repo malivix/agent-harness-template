@@ -3,6 +3,7 @@ use super::{
     service::{configured_for, results},
 };
 use serde_json::{Value, json};
+mod screens;
 const SIZE: &str = "target-size";
 const AXE: &str = "new-accessibility-findings";
 const KEYS: &str = "keyboard-tasks";
@@ -85,6 +86,30 @@ fn require_the_goal_visible_focus_and_a_way_out() {
         *obs.pointer_mut(ptr).unwrap() = bad;
         hit(&read(&root, file, &d)[KEYS], "home / save");
     }
+}
+#[test]
+fn subpixel_tangency_respects_the_exact_spacing() {
+    let file = "run.targets.json";
+    let buttons = |dx: f64| json!({"count":2,"targets":[["save",0.3,0,16,16,"none"],["link",dx,0,16,16,"none"]]});
+    let (root, d) = reports(file, buttons(24.3), buttons(24.299));
+    let rows = read(&root, file, &d);
+    let save = hit(&rows[SIZE], "home / save");
+    assert_eq!(save["value"]["number"], 0.0);
+    assert_eq!(save["before"][0]["value"]["number"], 1.0);
+}
+#[test]
+fn the_exit_key_must_move_focus() {
+    let file = "run.keys.json";
+    let keys = json!({"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","next",true],["Tab","next",true]]});
+    let (root, d) = reports(file, keys.clone(), keys);
+    hit(&read(&root, file, &d)[KEYS], "home / save");
+}
+#[test]
+fn a_click_is_not_a_key_event() {
+    let file = "run.keys.json";
+    let keys = json!({"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Click","go",true],["Tab","next",true]]});
+    let (root, d) = reports(file, keys.clone(), keys);
+    assert_eq!(read(&root, file, &d)[KEYS]["outcome"], "unknown");
 }
 #[test]
 fn page_records_require_the_same_complete_states() {

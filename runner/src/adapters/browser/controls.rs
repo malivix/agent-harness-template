@@ -53,8 +53,28 @@ pub(super) struct Keys {
     steps: Vec<(String, String, bool)>,
 }
 impl Keys {
+    fn keyboard(key: &str) -> bool {
+        matches!(
+            key,
+            "Tab"
+                | "ShiftTab"
+                | "Enter"
+                | "Space"
+                | "Escape"
+                | "ArrowDown"
+                | "ArrowUp"
+                | "ArrowLeft"
+                | "ArrowRight"
+                | "Home"
+                | "End"
+                | "PageUp"
+                | "PageDown"
+                | "Delete"
+                | "Backspace"
+        ) || (key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric())
+    }
     fn outcome(&self, head: &Self) -> Result<Option<&'static str>, Reason> {
-        if self.count == 0
+        if self.count < 2
             || self.count > 4096
             || self.count != self.steps.len()
             || self.task != head.task
@@ -66,7 +86,7 @@ impl Keys {
             return Err(Reason::ReportCut);
         }
         for ((key, id, _), (expected, _, _)) in self.steps.iter().zip(&head.steps) {
-            if key != expected || !records::label(id) || !records::label(key) {
+            if key != expected || !records::label(id) || !Self::keyboard(key) {
                 return Err(Reason::UnclearLink);
             }
         }
@@ -78,7 +98,7 @@ impl Keys {
         }
         Ok(if self.steps.iter().any(|s| !s.2) {
             Some("Focus was invisible during the recorded task.")
-        } else if last != &self.exit {
+        } else if last != &self.exit || self.steps[self.count - 2].1 == *last {
             Some("The last key did not move focus to the declared exit.")
         } else if !self.goal {
             Some("The recorded keys did not reach the declared goal.")

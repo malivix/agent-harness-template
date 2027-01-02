@@ -28,13 +28,19 @@ impl Target {
         (self.1 + self.3 / 2.0, self.2 + self.4 / 2.0)
     }
     fn near(&self, x: f64, y: f64) -> bool {
+        // Adding half a width and subtracting two centres can round an exact
+        // tangent inward. Bound that error at the scale of these coordinates.
+        let inside = |a: f64, b: f64, radius: f64| {
+            let magnitude = x.abs().max(y.abs()).max(a.abs()).max(b.abs()).max(radius);
+            (x - a).hypot(y - b) < radius - 4.0 * f64::EPSILON * magnitude
+        };
         if self.small() {
             let (a, b) = self.centre();
-            (x - a).hypot(y - b) < 24.0
+            inside(a, b, 24.0)
         } else {
             let a = x.clamp(self.1, self.1 + self.3);
             let b = y.clamp(self.2, self.2 + self.4);
-            (x - a).hypot(y - b) < 12.0
+            inside(a, b, 12.0)
         }
     }
     fn valid(&self) -> bool {

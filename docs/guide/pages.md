@@ -51,4 +51,27 @@ In `run.keys.json` supply a single recorded task per state.
  "steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}
 ```
 
-Record each key, the resulting focused element and whether focus was visible. Use key events only. The last Tab or ShiftTab must land on the declared exit. Check the goal in the test and record its result even when it fails. Keep the key sequence and exit constant. An interrupted recording is incomplete. A passing result says nothing about other ways through the page.
+Record each key, the resulting focused element and whether focus was visible. The reader accepts single ASCII letters and digits, Tab, ShiftTab, Enter, Space, Escape, the four Arrow keys, Home, End, PageUp, PageDown, Delete and Backspace. Record at least two steps. The last Tab or ShiftTab must move focus from another control to the declared exit. Check the goal in the test and record its result even when it fails. Keep the key sequence and exit constant. An interrupted recording is incomplete. A passing result says nothing about other ways through the page.
+
+## Recorded flashes
+
+Use numeric samples only in `run.flash.json`. Record an array of positive integer region shares in `areas` totalling 100 percent of one assumed ten-degree field. Each entry in `samples` is a time in milliseconds and an array of relative luminances in thousandths, one per region. Start at zero, with the same `interval_ms` of 1 to 50 between samples, and cover at least a second. Keep the same duration and cadence at every revision.
+
+The reader pairs opposing changes of at least 100 thousandths with the darker reading below 800. Each transition counts once. It counts simultaneous completions over at least one quarter of the field and reports the peak in a one-second window. This approximation depends on the field, sampling and grouping. It does not cover red flashes.
+
+## Picture comparison
+
+In `run.pixels.json` supply `width`, `height` and row-major `pixels` as packed RGB integers. Record `stable` only after a repeat capture matches with the same fonts, time and animations fixed. Use the same `tolerance` from 0 to 255 on both sides. A difference must exceed it on at least one channel. Small edge changes can be ignored this way. The reader skips matching groups of 16 pixels and reports the count and share of pixels that differ from the closest base.
+
+Record `expected` from the agreed task list. Only a change expected in every base is exempt. Changing this flag solely on the new page grants no exemption. Save a separate report for each rendering setup and keep captures small enough for the file limit.
+
+## Estimated task time
+
+In `run.actions.json` specify the task, whether it is frequent, pointing coefficients, time per key and a list of operators.
+
+```json
+{"task":"save","frequent":true,"count":4,"a_ms":100,"b_ms":100,"key_ms":200,
+ "ops":[["M"],["K",2],["H"],["P",48,16]]}
+```
+
+Preparation M adds 1,350 ms and a device transfer H adds 400 ms. K takes the number of keys. P takes distance and width in the same unit and adds `a_ms + b_ms × log2(1 + distance / width)`. An explicit `["wait",120]` adds 120 ms. Compare only with the same assumptions and task frequency. Rare tasks show estimates without a mark.

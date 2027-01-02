@@ -1,12 +1,15 @@
-# A planned check cannot cover a gap. A change cannot excuse its own gap.
+# A disabled check cannot cover a gap. A change cannot excuse its own gap.
 [any.fault]
 found = ["Safety = 1"]
+[any.fault.base]
+"harness/measures.toml" = "[flashing]\nlevel='off'\n"
 [any.fault.files]
 "harness/declared.toml" = ""
 
 [any.lookalike]
 found = []
 [any.lookalike.base]
+"harness/measures.toml" = "[flashing]\nlevel='off'\n"
 "harness/declared.toml" = """
 [[allow]]
 row = 'iso-25010-cover'

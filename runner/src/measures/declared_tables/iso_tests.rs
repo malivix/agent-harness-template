@@ -8,7 +8,7 @@ const D: &str = "harness/declared.toml";
 const M: &str = "harness/measures.toml";
 const ALLOW: &str =
     "[[allow]]\nrow='iso-25010-cover'\nplace='Safety'\nreason='Offline text conversion'\n";
-const OFF: &str = "[contrast-ratio]\nlevel='off'\n";
+const OFF: &str = "[flashing]\nlevel='off'\n";
 
 fn missing(head: &str, base: &str, settings: &str) -> Vec<String> {
     let out = judged(
@@ -33,26 +33,40 @@ fn missing(head: &str, base: &str, settings: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_catalog_does_not_count_an_unimplemented_safety_check() {
-    assert_eq!(missing("", "", ""), ["Safety"]);
+fn a_disabled_check_does_not_cover_safety() {
+    assert_eq!(missing("", "", ""), Vec::<String>::new());
+    assert_eq!(missing("", "", OFF), ["Safety"]);
 }
 #[test]
-fn disabling_the_only_active_ui_check_leaves_a_second_gap() {
-    let gaps = missing("", "", OFF);
+fn disabling_all_interaction_checks_leaves_a_second_gap() {
+    use std::fmt::Write as _;
+    let mut settings = OFF.to_owned();
+    for name in [
+        "contrast-ratio",
+        "target-size",
+        "keyboard-tasks",
+        "new-accessibility-findings",
+        "visual-difference",
+        "keystroke-model",
+        "lighthouse-score",
+    ] {
+        writeln!(settings, "[{name}]\nlevel='off'").unwrap();
+    }
+    let gaps = missing("", "", &settings);
     assert_eq!(gaps.len(), 2, "{gaps:?}");
     assert!(gaps.iter().any(|name| name == "Interaction capability"));
     assert!(gaps.iter().any(|name| name == "Safety"));
 }
 #[test]
 fn only_an_explanation_at_the_base_can_close_a_gap() {
-    assert_eq!(missing(ALLOW, "", ""), ["Safety"]);
-    assert_eq!(missing("", ALLOW, ""), Vec::<String>::new());
+    assert_eq!(missing(ALLOW, "", OFF), ["Safety"]);
+    assert_eq!(missing("", ALLOW, OFF), Vec::<String>::new());
     assert_eq!(
-        missing("", &ALLOW.replace("Offline text conversion", "  "), ""),
+        missing("", &ALLOW.replace("Offline text conversion", "  "), OFF),
         ["Safety"]
     );
     assert_eq!(
-        missing("", &(ALLOW.to_owned() + "until='2000-01-01'\n"), ""),
+        missing("", &(ALLOW.to_owned() + "until='2000-01-01'\n"), OFF),
         ["Safety"]
     );
 }

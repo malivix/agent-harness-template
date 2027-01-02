@@ -22,6 +22,9 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
         "target-size" => "run.targets.json",
+        "flashing" => "run.flash.json",
+        "visual-difference" => "run.pixels.json",
+        "keystroke-model" => "run.actions.json",
         "new-accessibility-findings" => "run.accessibility.json",
         "keyboard-tasks" => "run.keys.json",
         "lead-time-frequency" | "change-fail-rate" | "failed-deploy-recovery" => {

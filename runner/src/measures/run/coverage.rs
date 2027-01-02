@@ -316,6 +316,9 @@ fn compares_reports(row: &Row) -> bool {
         row.id.0,
         "constraint-coverage"
             | "target-size"
+            | "flashing"
+            | "visual-difference"
+            | "keystroke-model"
             | "new-accessibility-findings"
             | "keyboard-tasks"
             | "broken-data-rules"

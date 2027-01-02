@@ -4,7 +4,10 @@ use crate::engine::answer::Reason;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+mod actions;
 mod controls;
+mod flash;
+mod pixels;
 mod targets;
 
 pub(super) const ADAPTER: records::InventoryReader = records::InventoryReader {
@@ -130,6 +133,9 @@ fn read(
     let text = records::experiment_text(path)?;
     match row {
         "target-size" => compare::<targets::Targets>(row, &text, item, tree, bases),
+        "flashing" => compare::<flash::Frames>(row, &text, item, tree, bases),
+        "visual-difference" => compare::<pixels::Image>(row, &text, item, tree, bases),
+        "keystroke-model" => compare::<actions::Script>(row, &text, item, tree, bases),
         "new-accessibility-findings" => compare::<controls::Audit>(row, &text, item, tree, bases),
         "keyboard-tasks" => compare::<controls::Keys>(row, &text, item, tree, bases),
         _ => Err(Reason::NotBuilt),

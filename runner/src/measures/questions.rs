@@ -68,7 +68,11 @@ impl Unit for Questions {
             view.remaining(|local| decisions::answer(local, rows, &mut prompts))
         });
         out.answer_due(&[NORMAL], |rows| {
-            view.remaining(|local| normal::answer(local, rows, &mut prompts))
+            // Reserve work for binding evidence even if key enumeration
+            // exhausts the database question's allowance.
+            view.within(view.work().left() / 2, |local| {
+                normal::answer(local, rows, &mut prompts)
+            })
         });
         prompts.show(view, out);
         Ok(())

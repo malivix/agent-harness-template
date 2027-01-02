@@ -32,6 +32,7 @@ fn the_comparison_names_both_facts_without_asserting_they_are_the_same() {
     let (hit, age) = &rows[0];
     assert_eq!(*age, Newness::New);
     assert!(hit.text.contains("orders.city") && hit.text.contains("customers.city"));
+    assert!(hit.text.contains("separate purpose") && !hit.text.contains(" or "));
     assert_eq!(hit.question.as_ref().unwrap().status, "Open");
     for rule in [
         "",
@@ -63,6 +64,7 @@ fn the_determinant_must_be_a_key_unless_the_field_is_prime() {
     };
     assert_eq!(rows.len(), 1);
     assert!(rows[0].0.text.contains("customer"));
+    assert!(rows[0].0.text.contains("reason to store"));
     for more in [
         "{by=['city'],field='customer'}",
         "{by=['customer'],field='id'}",

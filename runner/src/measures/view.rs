@@ -55,7 +55,16 @@ impl<'a> View<'a> {
         &self,
         run: impl FnOnce(&Self) -> Result<(), Reason>,
     ) -> Result<(), Reason> {
-        let local = Self::new(self.parts, self.work.part(self.work.left()));
+        self.within(self.work.left(), run)
+    }
+
+    /// Reserve part of the balance for work after a costly optional search.
+    pub(super) fn within(
+        &self,
+        steps: u64,
+        run: impl FnOnce(&Self) -> Result<(), Reason>,
+    ) -> Result<(), Reason> {
+        let local = Self::new(self.parts, self.work.part(steps.min(self.work.left())));
         let result = run(&local);
         self.work.settle(&local.work)?;
         result

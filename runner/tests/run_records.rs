@@ -303,6 +303,62 @@ report_only = true
     }
 
     #[test]
+    fn a_large_key_search_preserves_the_answer_to_an_existing_question() {
+        use std::fmt::Write;
+        let root = project("true");
+        let db = "[[database]]\nname='app'\ndialect='postgresql'\nmigrations='db'\n";
+        write(&root, "harness/declared.toml", db);
+        let mut more = String::new();
+        let mut extra = String::new();
+        for i in 1..=16 {
+            write!(more, ", c{i} INTEGER").unwrap();
+            write!(extra, ", {{by=['id'],field='c{i}'}}").unwrap();
+        }
+        write(
+            &root,
+            "db/1.sql",
+            &format!("CREATE TABLE orders(id INTEGER, customer INTEGER{more});\n"),
+        );
+        git(&root, &["add", "db", "harness"]);
+        git(&root, &["commit", "-qm", "feat: declare orders"]);
+        git(&root, &["branch", "-f", "main", "HEAD"]);
+        write(
+            &root,
+            "src/a.py",
+            "def one():\n    return 2\ndef call():\n    return one()\n",
+        );
+        git(&root, &["commit", "-qam", "feat: wrap one"]);
+        let question = || scheduled_row(&root, "design-questions")["found"][0]["question"].clone();
+        let original = question();
+        let key = original["key"].as_str().unwrap();
+        write(
+            &root,
+            "harness/declared.toml",
+            &format!(
+                "{db}[[column_rule]]\ndatabase='app'\ntable='orders'\ncomplete=true\ndependencies=[{{by=['id'],field='customer'}},{{by=['customer'],field='city'}}{extra}]\n"
+            ),
+        );
+        write(
+            &root,
+            "db/2.sql",
+            "ALTER TABLE orders ADD COLUMN city TEXT;\n",
+        );
+        git(&root, &["add", "db", "harness"]);
+        git(&root, &["commit", "-qm", "feat: track the city"]);
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let data = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "review":{"tree":tree,"answers":[[key,"reviewer",true,"src/a.py",3]]}
+        });
+        write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+        let answered = question();
+        assert_eq!(answered["key"], key, "{answered}");
+        assert_eq!(answered["status"], "Yes (src/a.py:3)");
+        let normal = scheduled_row(&root, "normal-form");
+        assert_eq!(normal["outcome"], "unknown", "{normal}");
+    }
+
+    #[test]
     fn design_answer_in_the_profile_keeps_the_original_finding_identity() {
         let root = project("true");
         write(

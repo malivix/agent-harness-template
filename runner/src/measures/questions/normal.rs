@@ -77,12 +77,10 @@ fn questions(
             continue;
         }
         let text = if let Some(source) = sources.get(column) {
-            format!(
-                "Does {name} store the same fact as {source}, or does it preserve a separate value?"
-            )
+            format!("Does {name} serve a separate purpose from {source}?")
         } else if let Some(by) = dependencies.get(column) {
             format!(
-                "The declared fields ({by}) determine {name} without identifying a row. Is this fact already stored elsewhere?"
+                "The declared fields ({by}) determine {name} without identifying a row. Is there a reason to store this fact here too?"
             )
         } else {
             continue;

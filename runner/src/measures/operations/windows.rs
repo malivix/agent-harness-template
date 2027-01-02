@@ -16,11 +16,27 @@ const FAILED: MeasureId = MeasureId("change-fail-rate");
 const RECOVERY: MeasureId = MeasureId("failed-deploy-recovery");
 const WAIT: MeasureId = MeasureId("ci-wait-time");
 const RED: MeasureId = MeasureId("broken-main-time");
+const ALERTS: MeasureId = MeasureId("alert-precision-recall");
+const CANARY: MeasureId = MeasureId("canary-evidence");
+const FRESH: MeasureId = MeasureId("bounded-staleness");
 pub(super) const ROWS: &[MeasureId] = &[
-    LEAD, FAILED, RECOVERY, WAIT, RED, RESPONSES, BURN, UP, CACHE,
+    ALERTS, CANARY, FRESH, LEAD, FAILED, RECOVERY, WAIT, RED, RESPONSES, BURN, UP, CACHE,
 ];
 const COUNTERS: &[&str] = &[
     "window_ms",
+    "matched",
+    "alerts",
+    "events",
+    "new_failures",
+    "old_failures",
+    "new_requests",
+    "old_requests",
+    "share_ppm",
+    "first_crossing",
+    "replicas",
+    "read",
+    "write",
+    "versions",
     "deployments",
     "changes",
     "failed_deployments",
@@ -119,12 +135,14 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             }
         };
         match (row, over) {
-            (RESPONSES | CACHE | LEAD | FAILED | RECOVERY | RED, None) => {
+            (RESPONSES | CACHE | LEAD | FAILED | RECOVERY | RED | ALERTS, None) => {
                 if row == FAILED {
                     detail = interval(name, &counts, &detail)?;
                 }
                 let upper = if matches!(row, RESPONSES | CACHE | FAILED)
                     || name.contains(" / red share / ")
+                    || name.contains(" precision / ")
+                    || name.contains(" recall / ")
                 {
                     1.0
                 } else {
@@ -134,14 +152,15 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                 detail.push_str(&history.with_spread(row, name, 0.0..=upper, fact.value));
             }
             (WAIT, Some(over)) => {
-                let status = if counts.get("pending") == Some(&0) {
-                    crossing(over)
+                if counts.get("pending") == Some(&0) && old.iter().all(Option::is_some) {
+                    out.declared_result(row, &place, crossing(over));
                 } else {
-                    Crossing::NotComparable
-                };
-                out.declared_result(row, &place, status);
+                    out.incomplete_comparison(row, &place);
+                    detail.push_str(" A window is incomplete. No comparison is available.");
+                }
             }
-            (WAIT | UP, None) => out.informational(row, &place),
+            (WAIT | UP | CANARY, None) => out.informational(row, &place),
+            (CANARY, Some(flag)) => out.derived_result(row, &place, crossing(flag)),
             (BURN, Some(both)) => {
                 let [a, b] = facts.as_slice() else {
                     return Err(Reason::ReportCut);
@@ -154,7 +173,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                     detail.push_str(" Both windows must exceed that rate.");
                 }
             }
-            (UP, Some(outside)) => out.declared_result(row, &place, crossing(outside)),
+            (UP | FRESH, Some(outside)) => out.declared_result(row, &place, crossing(outside)),
             _ => return Err(Reason::UnknownForm),
         }
         out.explain(row, &place, detail);

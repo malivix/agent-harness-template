@@ -1,5 +1,6 @@
 use super::{Scratch, Value, configured_for, json, results};
 mod counters;
+mod estimates;
 mod records;
 
 const APDEX: &str = "apdex";
@@ -7,6 +8,9 @@ const BURN: &str = "error-budget-burn";
 const UP: &str = "availability-mttr";
 const LETTERS: &str = "dead-letter-share";
 const CACHE: &str = "cache-hit-ratio";
+const CANARY: &str = "canary-evidence";
+const FRESH: &str = "bounded-staleness";
+const ALERTS: &str = "alert-precision-recall";
 
 fn file(row: &str) -> &'static str {
     match row {
@@ -15,6 +19,9 @@ fn file(row: &str) -> &'static str {
         UP => "run.incidents.json",
         LETTERS => "run.letters.json",
         CACHE => "run.cache.json",
+        CANARY => "run.canary.json",
+        FRESH => "run.replicas-pbs.json",
+        ALERTS => "run.alerts.json",
         _ => panic!("unsupported row {row}"),
     }
 }
@@ -23,6 +30,20 @@ fn setup(row: &str) -> (Scratch, Value) {
     let (root, head, base) = configured_for("operations", file(row), "");
     let sample = |revision: String, current: bool| {
         let (window, observation) = match row {
+            CANARY => (
+                1000,
+                json!({"share_ppm":500_000,"requests":[100,100],"prior":[1,1],"constant":true,
+                "failures":if current{json!([[1,"new"],[2,"new"],[3,"new"],[4,"new"],[5,"new"],[6,"new"],[7,"new"],[8,"new"],[9,"old"]])}else{json!([])}}),
+            ),
+            FRESH => (
+                1000,
+                json!({"replicas":3,"read":1,"write":if current{1}else{2},"versions":2,"goal_ppm":750_000,
+                "uniform":true,"repair":false,"time":null}),
+            ),
+            ALERTS => (
+                1000,
+                json!({"rule":"slow","tested":true,"events":[[200,500],[10,100]],"alerts":if current{json!([[50,80],[90,110],[500,550]])}else{json!([[30,105],[250,600]])}}),
+            ),
             LETTERS => {
                 let version = if current { "v2" } else { "v1" };
                 (

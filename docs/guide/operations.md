@@ -69,7 +69,9 @@ In this example the first delivery took two hours from commit.
 The deployment needed intervention. Restoration took another hour
 and a half from deployment. The fix counts as a second deployment.
 
-- Give the commit time for each change first delivered in the window.
+- Give the commit time for each change first delivered in the window
+  and for any changes in a skipped run. Link every listed change to
+  a run. A change linked only to a skipped run has no lead time.
   A negative time means the commit predates the window. List each
   run with its delivery time, included changes and kind. A `skip`
   never reached users. A `live` or `rework` delivery counts once in
@@ -106,12 +108,83 @@ This push took 700 seconds including the retry. Main was broken for
 median gives the typical wait. A final `cancel`, `superseded` or
 `["pending", null]` leaves that wait open. Only finished pushes
 contribute times. Any open push leaves the comparison undecided.
+An earlier window with open pushes supplies no comparison times.
 
 Record whether main started `red` or `green`. Use the latest required
 result for each push. After a newer main push has reported, ignore
 later results from older pushes when measuring time with a broken
-branch. A repeat failure continues the same stretch. Report the share
+branch. When two results arrive together, use the newer push.
+A repeat failure continues the same stretch. Report the share
 of time and longest stretch. An unclosed stretch leaves both unknown.
+
+## Did an alert detect an incident?
+
+Run the monitoring tool's offline rule test first. Save its firing
+periods and the independently labelled incidents in an
+[alert report](../../fixtures/measures/operations/alert-precision-recall/cases.toml)
+ending in `.alerts.json`. Use a separate label for each tested rule
+and series. Only set `tested` after the replay finishes.
+
+```json
+{"rule":"slow","tested":true,"events":[[10,100]],"alerts":[[20,110]]}
+```
+
+Offsets are milliseconds. Each interval includes its start and
+excludes its end. Each list must contain distinct, nonoverlapping
+intervals. Match only the first firing that starts inside an incident.
+Precision divides matches by all firings. Recall divides matches by
+all incidents. A missing denominator leaves that share open. Here
+the alert fired 10 ms after the start and cleared 10 ms after the
+end. Report both median delays. An early reset counts as zero.
+
+## Did failures follow the planned traffic split?
+
+Use the [canary report](../../fixtures/measures/operations/canary-evidence/cases.toml)
+ending in `.canary.json`. Give the constant planned fraction of
+requests to the new version in parts per million. Record the request
+counts and the two positive integer beta parameters in new, old
+order. Give each failure a unique local number in observation order.
+
+```json
+{"share_ppm":500000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[[1,"new"],[2,"old"]]}
+```
+
+The evidence factor starts at one. At each failure, divide the
+probability of that version under the updated beta model by its
+planned share. Multiply the running factor by this ratio, then update
+the model. The report shows the peak, the first failure where it
+reached 20 and the final factor. A large value may favor either
+version. Inspect both failure counts. The reader takes no action.
+Changed traffic assignments and missing request totals invalidate
+this comparison.
+
+## How fresh can a read be?
+
+Use the [quorum report](../../fixtures/measures/operations/bounded-staleness/cases.toml)
+ending in `.replicas-pbs.json`. Declare the replica count, read and
+write quorum sizes, version bound and minimum probability in parts
+per million. Use this model only for independent, uniformly random
+quorums without repair. The reader supports up to 64 replicas.
+
+```json
+{"replicas":3,"read":1,"write":1,"versions":2,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}
+```
+
+Here a read sees one of the last two writes with probability 5/9.
+A time estimate requires measured delays. For example, replace
+`null` with the following object.
+
+```json
+{"deadline_ms":10,"goal_ppm":800000,"seed":123,"samples":1000,"deliveries_ms":[[0,2,10],[0,9,20]]}
+```
+
+Each trace gives the delivery delay at every replica from the same
+write origin in milliseconds. Use a matching seed, sample count,
+deadline and goal on each revision. For each draw, pick a recorded
+write and a random read quorum without replacement. Count a success
+if any selected replica had the write by the deadline. The reported
+simulation error describes repeated draws from these traces. It
+cannot tell how representative the traces are.
 
 ## Is a queue falling behind?
 

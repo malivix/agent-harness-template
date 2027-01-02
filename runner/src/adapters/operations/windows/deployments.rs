@@ -39,6 +39,7 @@ impl Deployments {
             }
         }
         let mut seen = BTreeSet::new();
+        let mut linked = BTreeSet::new();
         let mut result = Delivery::default();
         for (run, at, keys, kind) in &self.runs {
             if !records::label(run) || !seen.insert(run) || *at >= end {
@@ -51,6 +52,7 @@ impl Deployments {
             let mut included = BTreeSet::new();
             for key in keys {
                 let t = commits.get(key).ok_or(Reason::UnclearLink)?;
+                linked.insert(key);
                 let delta = u32::try_from(i64::from(*at) - i64::from(*t))
                     .map_err(|_error| Reason::UnknownForm)?;
                 if !included.insert(key) {
@@ -61,6 +63,9 @@ impl Deployments {
                     *first = (*first).min(delta);
                 }
             }
+        }
+        if linked.len() != commits.len() {
+            return Err(Reason::UnclearLink);
         }
         Ok(result)
     }

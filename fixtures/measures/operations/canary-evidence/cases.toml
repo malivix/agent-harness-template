@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / peak evidence = 28.44","tasks / final evidence = 28.44"]
+[any.fault.files]
+'run.canary.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":500000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[[1,"new"],[2,"new"],[3,"new"],[4,"new"],[5,"new"],[6,"new"],[7,"new"],[8,"new"]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":500000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[]}}]}'''
+
+[any.lookalike]
+found = ["tasks / peak evidence = 1","tasks / final evidence = 1"]
+[any.lookalike.files]
+'run.canary.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":500000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[[1,"new"]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":500000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[]}}]}'''
+
+[any.beyond]
+found = ["tasks / peak evidence = 20","tasks / final evidence = 20"]
+[any.beyond.files]
+'run.canary.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":25000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[[1,"new"]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":25000,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[]}}]}'''
+
+[any.within]
+found = ["tasks / peak evidence = 19.92","tasks / final evidence = 19.92"]
+[any.within.files]
+'run.canary.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":25100,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[[1,"new"]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"share_ppm":25100,"constant":true,"prior":[1,1],"requests":[100,100],"failures":[]}}]}'''

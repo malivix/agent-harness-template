@@ -25,6 +25,9 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
             "run.releases.json"
         }
         "ci-wait-time" | "broken-main-time" => "run.checks.json",
+        "alert-precision-recall" => "run.alerts.json",
+        "canary-evidence" => "run.canary.json",
+        "bounded-staleness" => "run.replicas-pbs.json",
         "consumer-lag-slope" => "run.lag.json",
         "dead-letter-share" => "run.letters.json",
         "cache-hit-ratio" => "run.cache.json",

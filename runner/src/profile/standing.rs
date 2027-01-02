@@ -116,7 +116,10 @@ fn bad_side(row: &Row, place: &Place) -> Direction {
         || (limit.kind == LimitKind::Declared
             && matches!(
                 row.id.0,
-                "availability-bound" | "iso-25012-data-quality" | "availability-mttr"
+                "availability-bound"
+                    | "iso-25012-data-quality"
+                    | "availability-mttr"
+                    | "bounded-staleness"
             ));
     let of_edge = if is_below {
         Direction::Below

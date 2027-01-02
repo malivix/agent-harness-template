@@ -39,7 +39,7 @@ pub(in crate::adapters::operations) struct Checks {
 struct Timeline {
     waits: Vec<u32>,
     pending: u32,
-    main: BTreeMap<(u32, u32), Status>,
+    main: BTreeMap<u32, (u32, Status)>,
 }
 impl Timeline {
     fn collect(&mut self, (_, start, branch, results): &Push, end: u32) -> Result<(), Reason> {
@@ -61,7 +61,10 @@ impl Timeline {
                 return Err(Reason::UnclearLink);
             }
             if *branch == Lane::Main && state.terminal() {
-                self.main.insert((done, *start), state);
+                let newest = self.main.entry(done).or_insert((*start, state));
+                if *start > newest.0 {
+                    *newest = (*start, state);
+                }
             }
         }
         if let Some((&last, status)) = by_time.last_key_value()
@@ -81,12 +84,12 @@ impl Timeline {
         }
         let mut red = (initial == Status::Red).then_some(0);
         let (mut total, mut longest, mut latest) = (0, 0, 0);
-        for (&(done, push), state) in &self.main {
+        for (&done, &(push, state)) in &self.main {
             if push < latest {
                 continue;
             }
             latest = push;
-            if *state == Status::Red {
+            if state == Status::Red {
                 red.get_or_insert(done);
             } else if let Some(start) = red.take() {
                 let elapsed = done - start;

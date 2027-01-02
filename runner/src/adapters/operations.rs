@@ -20,6 +20,11 @@ fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
     match row {
+        "bounded-staleness" => windows::read::<windows::Quorum>(row, &text, item, tree, bases),
+        "alert-precision-recall" => {
+            windows::read::<windows::RuleReplay>(row, &text, item, tree, bases)
+        }
+        "canary-evidence" => windows::read::<windows::Canary>(row, &text, item, tree, bases),
         "apdex" => windows::read::<windows::Responses>(row, &text, item, tree, bases),
         "error-budget-burn" => windows::read::<windows::Burn>(row, &text, item, tree, bases),
         "availability-mttr" => {

@@ -144,6 +144,47 @@ fn a_cancelled_run_is_not_a_quick_success_or_a_fixed_main_branch() {
     assert!(p["text"].as_str().unwrap().contains("pending"), "{p}");
 }
 #[test]
+fn incomplete_change_lists_cannot_silently_omit_delivery_delays() {
+    let (root, mut data) = releases();
+    data["head"]["observation"]["changes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(["orphan", 0]));
+    assert_eq!(read(&root, RELEASES, &data)[LEAD]["outcome"], "unknown");
+}
+
+#[test]
+fn simultaneous_results_use_only_the_newest_revision_to_close_an_outage() {
+    let (root, mut data) = checks();
+    let head = &mut data["head"]["observation"];
+    head["initial"] = json!("red");
+    head["pushes"] = json!([
+        ["b", 2, "main", [["red", 3600]]],
+        ["a", 1, "main", [["green", 3600]]],
+        ["c", 3, "main", [["green", 7200]]]
+    ]);
+    let rows = read(&root, CHECKS, &data);
+    assert_eq!(
+        item(&rows[RED], "longest hours / 86400 s")["value"]["number"],
+        2.0
+    );
+}
+
+#[test]
+fn incomplete_previous_pushes_cannot_establish_a_comparison() {
+    let (root, mut data) = checks();
+    data["bases"][0]["observation"]["pushes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(["two", 2, "branch", [["pending", null]]]));
+    let rows = read(&root, CHECKS, &data);
+    for metric in ["P50 minutes / 86400 s", "P95 minutes / 86400 s"] {
+        let earlier = &item(&rows[WAIT], metric)["before"][0];
+        assert!(earlier["value"].is_null(), "{earlier}");
+    }
+}
+
+#[test]
 fn reject_tied_outcomes_or_missing_initial_history() {
     let (root, mut data) = checks();
     data["head"]["observation"]["initial"] = Value::Null;

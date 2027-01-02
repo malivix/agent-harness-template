@@ -210,6 +210,15 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// A partial observation can supply a number but cannot settle the comparison.
+    pub(super) fn incomplete_comparison(&mut self, row: MeasureId, place: &Place) {
+        if let Some((_, report)) = self.find(row) {
+            report
+                .declared_results
+                .insert(place.clone(), super::Crossing::NotComparable);
+        }
+    }
+
     /// A comparison still needs separated intervals after a project sets an edge.
     pub(super) fn overlapping_rates(&mut self, row: MeasureId, place: &Place, sides: &Sides) {
         if let Some((due, report)) = self.find(row)

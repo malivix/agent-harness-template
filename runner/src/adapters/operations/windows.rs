@@ -2,15 +2,21 @@
 use super::{Deserialize, EvidenceFact, Reason, records};
 use std::collections::BTreeMap;
 
+mod alerts;
+mod canary;
 mod checks;
 mod counters;
 mod deployments;
-pub(super) use checks::Checks;
-pub(super) use deployments::Deployments;
 mod incidents;
+mod replicas;
 mod requests;
+pub(super) use alerts::RuleReplay;
+pub(super) use canary::Canary;
+pub(super) use checks::Checks;
 pub(super) use counters::{Cache, letters};
+pub(super) use deployments::Deployments;
 pub(super) use incidents::Availability;
+pub(super) use replicas::Quorum;
 pub(super) use requests::{Burn, Responses};
 
 #[derive(Deserialize)]
@@ -109,7 +115,9 @@ pub(super) fn read<T: Observation>(
                 .iter()
                 .find(|m| m.label == metric.label)
                 .ok_or(Reason::UnclearLink)?;
-            history.push(previous.value);
+            // Wait percentiles from an unfinished set describe only the completed pushes.
+            let incomplete = row == "ci-wait-time" && earlier.counts.get("pending") != Some(&0);
+            history.push(if incomplete { None } else { previous.value });
         }
         let name = format!("{} / {}", head.service, metric.label);
         let payload = (

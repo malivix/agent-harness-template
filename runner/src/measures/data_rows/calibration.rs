@@ -16,7 +16,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         let [rows, bins, occupied, draws, seed, percentile] = settings;
         let detail = match metric.as_str() {
             "ECE" => {
-                out.simulated_result(
+                out.derived_result(
                     ROW,
                     &place,
                     if beyond {

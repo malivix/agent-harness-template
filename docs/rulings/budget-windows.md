@@ -1,0 +1,1 @@
+- budget-windows: **Proposed.** Use a common end for both windows and compare both rates strictly against the owner’s allowed budget share times the period divided by the long window. Compare integer products before rounding and report each denominator.

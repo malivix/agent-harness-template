@@ -195,8 +195,8 @@ impl<'a> Answers<'a> {
         }
     }
 
-    /// Keep a sample-dependent boundary unless the project supplied its own limit.
-    pub(super) fn simulated_result(
+    /// Keep a boundary derived from the observation unless the project supplied its own limit.
+    pub(super) fn derived_result(
         &mut self,
         row: MeasureId,
         place: &Place,

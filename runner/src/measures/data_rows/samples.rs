@@ -45,7 +45,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             } else {
                 Crossing::Within
             };
-            out.simulated_result(row, &place, crossing);
+            out.derived_result(row, &place, crossing);
             format!(
                 "Stability index over {bins} bins. Simulated percentile {percentile} was {limit:.6} from {draws} draws with seed {seed}."
             )

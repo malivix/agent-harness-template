@@ -1,6 +1,7 @@
 use super::Scratch;
 use super::service::{configured_for, results};
 use serde_json::{Value, json};
+mod windows;
 
 const LAG: &str = "consumer-lag-slope";
 const REPORT: &str = "run.lag.json";

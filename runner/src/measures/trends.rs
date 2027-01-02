@@ -4,7 +4,7 @@ use crate::engine::answer::Reason;
 
 /// Keep long feature labels out of the bounded history while retaining their identity.
 pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, str> {
-    if id.0 == "distribution-distance" && name.len() > 64 {
+    if matches!(id.0, "distribution-distance" | "apdex") && name.len() > 64 {
         std::borrow::Cow::Owned(crate::sha256::hex(name.as_bytes()))
     } else {
         std::borrow::Cow::Borrowed(name)

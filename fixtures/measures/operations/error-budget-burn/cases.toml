@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / long = 20","tasks / short = 20"]
+[any.fault.files]
+'run.burn.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[200,10000],"recent":[20,1000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[10,10000],"recent":[1,1000],"reset":false}}]}'''
+
+[any.lookalike]
+found = ["tasks / long = 1","tasks / short = 1"]
+[any.lookalike.files]
+'run.burn.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[10,10000],"recent":[1,1000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[10,10000],"recent":[1,1000],"reset":false}}]}'''
+
+[any.beyond]
+found = ["tasks / long = 14.5","tasks / short = 20"]
+[any.beyond.files]
+'run.burn.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[145,10000],"recent":[20,1000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[10,10000],"recent":[1,1000],"reset":false}}]}'''
+
+[any.within]
+found = ["tasks / long = 14.4","tasks / short = 20"]
+[any.within.files]
+'run.burn.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[144,10000],"recent":[20,1000],"reset":false}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":3600000,"observation":{"goal_ppm":999000,"budget_ppm":20000,"period_ms":2592000000,"recent_ms":300000,"all":[10,10000],"recent":[1,1000],"reset":false}}]}'''

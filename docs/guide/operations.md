@@ -35,3 +35,109 @@ one additional second of delay for every ten seconds of elapsed time.
 - End lag is the last reading in milliseconds. It has no separate limit.
   Check whether work was arriving. If the event clock stands still,
   a quiet queue may look late.
+
+## How quickly did requests finish?
+
+Use the [local recorder](../../tools/record_operations.py) on a complete
+set of requests for a single service. Give the service a public label.
+Choose the response target and observation window before recording.
+In this example each pair gives response time in milliseconds and
+whether the request succeeded.
+
+```python
+import json
+from pathlib import Path
+from tools.record_data_rows import report
+from tools.record_operations import apdex, availability, burn
+
+def responses(revision):
+    events = completed_requests(revision)
+    return apdex(revision, "tasks", 3600000, 100, events)
+
+def save(name, collect):
+    result = report(collect(head), *(collect(rev) for rev in bases))
+    Path(f"out/tasks.{name}.json").write_text(json.dumps(result))
+
+save("responses", responses)
+```
+
+Add `out/tasks.responses.json` to the report step. With a target of
+100 ms, a successful response up to 100 ms earns one point. One over
+100 ms and up to 400 ms earns half a point. Every other response earns
+zero, including a fast error. Apdex divides points by all requests.
+With no requests the score is unknown.
+
+Compare the same service, target and window length at every revision.
+The [report](../../fixtures/measures/operations/apdex/cases.toml)
+includes the class counts. After twenty comparable earlier readings,
+the runner shows the change from their mean and their spread.
+No score triggers a warning by default.
+
+## Is the service using its error budget too quickly?
+
+Use one complete, uninterrupted window. For this check and the next,
+each request gives its offset from the start in milliseconds and its
+success flag. The start belongs to the window and the end does not.
+Include failures. Do not combine counts across resets.
+
+```python
+def budget(revision):
+    events = request_offsets(revision)
+    return burn(revision, "tasks", 3600000, events, goal_ppm=999000,
+                budget_ppm=20000, period_ms=2592000000, recent_ms=300000)
+
+save("burn", budget)
+```
+
+List `out/tasks.burn.json` in the report step. In this
+[example](../../fixtures/measures/operations/error-budget-burn/cases.toml)
+the service aims for 999,000 successes per million requests over 30 days.
+The owner wants to know if one hour could use more than 2% of the
+budget. The recorder also measures the last five minutes of that hour.
+
+Each burn rate divides the observed failure share by the allowed
+failure share. At this goal a 2% error rate gives a burn rate of 20.
+The limit is the chosen budget fraction times the period divided by
+the long window duration. Here it is 0.02 × 720 hours / 1 hour, or
+14.4. Both windows must exceed the limit. Equality stays within it.
+Check both request counts before drawing conclusions from a small
+sample. An empty window leaves the comparison open.
+
+## How long was the service down?
+
+Use recorded incidents and planned maintenance over the same period
+as the request counts. Each interval gives the start and end offsets
+in milliseconds. Use `None` for the end of an ongoing incident.
+
+```python
+def observed(revision):
+    events = request_offsets(revision)
+    incidents, maintenance = intervals_for(revision)
+    return availability(revision, "tasks", 3600000, events, incidents,
+                        maintenance, goal_ppm=999000)
+
+save("incidents", observed)
+```
+
+Add `out/tasks.incidents.json` to the report step. The
+[summary](../../fixtures/measures/operations/availability-mttr/cases.toml)
+keeps the share of successful requests separate from the share of
+time available. Only request success is compared with the goal.
+If no traffic records exist, pass `None` for events. The request
+comparison stays open.
+
+The recorder excludes maintenance from traffic. The runner merges
+overlapping or touching outages, then removes maintenance time. An
+outage spanning maintenance still counts once. Planned downtime alone
+does not count as a failure. The runner reports hours lost and the
+share of observed time available.
+
+For completed outages, mean time to failure divides available hours
+by the number of failures. Mean repair time divides lost hours by the
+same count. Mean time between failures includes both. With no
+failures or an unfinished outage all three means remain unknown.
+
+Use at most one million events per local recording and 4,096 combined
+incident and maintenance intervals. Durations and offsets must fit
+in unsigned 32-bit milliseconds. The recorder sends only counts,
+settings and relative incident and maintenance times.

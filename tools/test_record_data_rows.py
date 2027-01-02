@@ -25,6 +25,16 @@ def read(data=CSV, form="csv", fields=FIELDS, rules=RULES, rows=3):
 
 
 class Record(unittest.TestCase):
+    def test_recorded_bounds_are_frozen_before_the_next_revision(self):
+        bound = {"minimum": 0}
+        rules = {"floor": ("price", bound)}
+        old = read(rules=rules)
+        bound["minimum"] = 5
+        current = read(rules=rules)
+        self.assertEqual(old["rules"][0]["check"], {"minimum": 0})
+        self.assertEqual(old["rules"][0]["broken"], 1)
+        self.assertEqual(current["rules"][0]["broken"], 3)
+
     def test_count_by_rule_and_keep_the_records_out(self):
         actual = read()
         lines = "\n".join(map(json.dumps, ROWS))

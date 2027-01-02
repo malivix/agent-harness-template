@@ -116,6 +116,9 @@ def snapshot(revision, dataset, fields, rules, form, data, rows):
         db.executemany(f"INSERT INTO snapshot VALUES ({values})", _records(data, form, fields, rows))
         for name, (column, check) in rules.items():
             _label(name)
+            # Keep the definition used for this scan when a caller reuses its settings.
+            if isinstance(check, dict):
+                check = dict(check)
             identity = (_label(column), json.dumps(check, sort_keys=True))
             if column not in fields or identity in unique:
                 raise ValueError("unknown column or duplicate check")

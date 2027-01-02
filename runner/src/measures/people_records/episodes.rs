@@ -163,6 +163,36 @@ fn index<'a>(view: &View<'_>, session: &'a Session) -> Result<Stories<'a>, Reaso
     Ok(stories)
 }
 
+/// The test cited by a reviewer must have run on the actual reviewed tree.
+pub(in crate::measures) fn test_result(
+    view: &View<'_>,
+    file: &str,
+    line: u32,
+    expected: &str,
+) -> Result<(), Reason> {
+    let session = session(view)?;
+    let stories = index(view, session)?;
+    let story = stories.get(&(file, line)).ok_or(Reason::NoReview)?;
+    let mut positions = HashSet::new();
+    for (at, tree, result) in &story.runs {
+        if !positions.insert(at)
+            || tree.trim().is_empty()
+            || !matches!(result.as_str(), "pass" | "assertion" | "skipped" | "build")
+        {
+            return Err(Reason::NoReview);
+        }
+    }
+    let (_, tree, result) = story
+        .runs
+        .iter()
+        .max_by_key(|r| r.0)
+        .ok_or(Reason::NoReview)?;
+    if *tree != session.tree || result != expected {
+        return Err(Reason::NoReview);
+    }
+    Ok(())
+}
+
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let session = session(view)?;
     let stories = index(view, session)?;

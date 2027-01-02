@@ -159,6 +159,46 @@ report_only = true
     }
 
     #[test]
+    fn a_state_answer_needs_a_matching_test_result() {
+        let root = project("true");
+        write(
+            &root,
+            "src/a.py",
+            "cache = []\ndef log(value):\n    cache.append(value)\n",
+        );
+        write(
+            &root,
+            "test_log.py",
+            "def test_two_calls():\n    assert log(1) == log(1)\ndef test_other():\n    assert abs(-2) == 2\nfrom src.a import log\n",
+        );
+        git(&root, &["add", "src/a.py", "test_log.py"]);
+        git(&root, &["commit", "-qm", "feat: remember input"]);
+        let status = || scheduled_row(&root, "hidden-state")["found"][0]["question"].clone();
+        let original = status();
+        let key = original["key"].as_str().expect("a question about cache");
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let record = |yes: bool, result: &str, line: u32| {
+            let data = serde_json::json!({
+                "repo":root.file_name().unwrap().to_str().unwrap(),
+                "review":{"tree":tree,"answers":[[key,"reviewer",yes,"test_log.py",line]]},
+                "session":{"tree":tree,"complete":true,"tests":[{
+                    "file":"test_log.py","line":line,"step":"suite","id":"two",
+                    "runs":[[4,tree,result]]
+                }]}
+            });
+            write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+            status()["status"].clone()
+        };
+        assert_eq!(original["status"], "Open");
+        assert_eq!(record(true, "pass", 1), "Yes (test_log.py:1)");
+        assert_eq!(record(false, "assertion", 1), "No (test_log.py:1)");
+        assert_eq!(record(true, "assertion", 1), "Open");
+        assert_eq!(record(false, "build", 1), "Open");
+        assert_eq!(record(true, "pass", 2), "Open");
+        assert_eq!(record(true, "pass", 3), "Open");
+    }
+
+    #[test]
     fn design_answer_in_the_profile_keeps_the_original_finding_identity() {
         let root = project("true");
         write(

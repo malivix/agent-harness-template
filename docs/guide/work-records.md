@@ -158,6 +158,12 @@ The answer belongs in the same private `work.jsonl` object as other work records
 
 Run the report again on the same clean tree. Each answer needs a unique question key, the role `reviewer` or `owner`, a boolean, a project path and a one-based line. The runner checks that the line exists. It trusts the recorder about who answered and leaves the substance to the reader. A missing, conflicting or stale answer stays open. Check the explanation for a no and repair the change or say why it should stand. Answers grant no approval.
 
+### Can one call change the result of the next?
+
+When an edit writes a module variable, a Rust static or a captured value, the reviewer can check repeated or concurrent calls against a call in isolation. The report points to the first changed write for each value in the function. It recognizes direct assignments and familiar operations such as appending to a list. A method name can mislead it, and it can miss aliases, writes through other files and indirect updates.
+
+For this question, cite the test declaration in the answer. Supply a complete `session` with that test in `tests` on the same clean tree. The test must call the writer directly through a link the runner can resolve. Its latest result must be `pass` for yes or `assertion` for no. The reviewer still needs to check what the test compares. An unrelated test, a build failure or a missing result leaves the answer open.
+
 ## Did the change stay within the task?
 
 Include the task digest and a `scope` in the same complete session. Copy agreed project-relative path patterns into `paths`. A star matches within one part of a path. A double star matches across folders. A question mark matches one character. A leading exclamation mark excludes a path even if another pattern includes it.

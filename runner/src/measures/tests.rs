@@ -67,6 +67,37 @@ impl Unit for Tests {
 #[cfg(test)]
 mod proof;
 
+/// Keep test declaration lines even in unchanged test files.
+pub(super) fn note_tests(
+    file: &FileText<'_>,
+    notes: &mut Notes<'_>,
+    kind: u16,
+) -> Result<(), Reason> {
+    if file.file.side.has(crate::engine::facts::SideSet::HEAD) {
+        for block in reader::blocks(file, reader::Detail::Short) {
+            if block.role == reader::Role::Test && !block.name.is_empty() {
+                let start = file
+                    .tokens
+                    .start
+                    .get(block.span.0 as usize)
+                    .ok_or(Reason::PartUnread)?;
+                let last = file
+                    .tokens
+                    .start
+                    .get(block.span.1 as usize)
+                    .ok_or(Reason::PartUnread)?;
+                notes.add(
+                    kind,
+                    file.tokens.line_of(*start),
+                    None,
+                    i64::from(file.tokens.line_of(*last)),
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Test titles and the functions the tests call. A script test can be an
 /// anonymous callback, so it need not have an entry in the function list.
 pub(super) fn script_tests<'a>(

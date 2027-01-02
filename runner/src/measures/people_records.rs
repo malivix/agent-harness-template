@@ -7,6 +7,7 @@ mod clients;
 mod discoveries;
 mod efforts;
 mod episodes;
+pub(super) use episodes::test_result;
 mod loops;
 mod misses;
 mod scope;

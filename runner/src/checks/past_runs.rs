@@ -138,11 +138,12 @@ fn work_report(
         "right-code-lost",
         "actions-outside-task",
         "facts-at-hand",
+        "hidden-state",
     ]
     .into_iter()
     .any(enabled);
     let effort = enabled("owner-effort");
-    let questions = enabled("design-questions");
+    let questions = enabled("design-questions") || enabled("hidden-state");
     let outcomes = [
         "pass-at-k",
         "reviewer-calibration",

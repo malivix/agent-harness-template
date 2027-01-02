@@ -14,8 +14,16 @@ pub(super) struct Use {
     /// The variable, when it is one of the function.
     pub(super) variable: Option<u32>,
     pub(super) reads: bool,
-    /// A closure reads or writes it.
-    pub(super) is_captured: bool,
+    pub(super) scope: ScopeUse,
+}
+
+/// A name in a closure can belong to that closure or to an outer scope.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum ScopeUse {
+    #[default]
+    Direct,
+    Captured,
+    Inner,
 }
 
 /// The variables of a function.
@@ -123,7 +131,13 @@ pub(super) fn variables(
         made.uses[token as usize] = Use {
             variable: found.filter(|&own| !is_inner[own as usize]),
             reads: !is_free,
-            is_captured: token < closure_end,
+            scope: if token >= closure_end {
+                ScopeUse::Direct
+            } else if found.is_some_and(|own| is_inner[own as usize]) {
+                ScopeUse::Inner
+            } else {
+                ScopeUse::Captured
+            },
         };
     }
     late_reads(layout, writes, &mut made);
@@ -162,7 +176,9 @@ fn late_reads(layout: &Layout<'_>, writes: &[Write], made: &mut Variables) {
             for place in bracket..end {
                 let same = made.uses[token as usize].variable;
                 let own = &mut made.uses[place as usize];
-                own.is_captured |= own.reads && same.is_some() && own.variable == same;
+                if own.reads && same.is_some() && own.variable == same {
+                    own.scope = ScopeUse::Captured;
+                }
             }
             bracket = layout.around(bracket);
         }

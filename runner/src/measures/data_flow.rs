@@ -11,7 +11,7 @@ mod slice;
 #[cfg(test)]
 mod slice_tests;
 mod span;
-mod state;
+pub(super) mod state;
 #[cfg(test)]
 mod state_tests;
 #[cfg(test)]

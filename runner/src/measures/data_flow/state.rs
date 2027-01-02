@@ -135,7 +135,7 @@ fn changes(f: &KeptFunction, at: u32, builtins: &HashSet<u32>) -> bool {
     )
 }
 
-fn bindings(record: &FileRecord) -> impl Iterator<Item = &Item> {
+pub(in crate::measures) fn bindings(record: &FileRecord) -> impl Iterator<Item = &Item> {
     let mut seen = HashSet::new();
     record.items.iter().filter(move |item| {
         item.owner.is_none()
@@ -185,14 +185,67 @@ impl<'a> Before<'a> {
     }
 }
 
+/// Shadowed Go builtins use the same file and package rules for both checks.
+pub(in crate::measures) struct Writers {
+    delete: HashSet<FileId>,
+    clear: HashSet<FileId>,
+}
+
+impl Writers {
+    pub(in crate::measures) fn new(project: &Project, work: &Work) -> Result<Self, Reason> {
+        let delete = super::shadows("delete", project, work)?;
+        let clear = super::shadows("clear", project, work)?;
+        Ok(Self { delete, clear })
+    }
+
+    pub(in crate::measures) fn sites<const CLOSURES: bool>(
+        &self,
+        project: &Project,
+        f: &KeptFunction,
+        work: &Work,
+    ) -> Result<Vec<(u32, bool, bool)>, Reason> {
+        let flow = project.flow(f.row, work)?;
+        let outer = flow.outer_names::<CLOSURES>(f, work)?;
+        let mut builtins = HashSet::new();
+        if f.language == SourceLanguage::Go {
+            for &(at, _, _) in &outer {
+                let shadowed = match f.tokens.text(at, &f.text) {
+                    b"delete" => &self.delete,
+                    b"clear" => &self.clear,
+                    _ => continue,
+                };
+                if !shadowed.contains(&f.row.file) {
+                    builtins.insert(at);
+                }
+            }
+        }
+        Ok(outer
+            .into_iter()
+            .filter(|&(at, assigned, _)| assigned || changes(f, at, &builtins))
+            .collect())
+    }
+}
+
+/// Rust constants yield a fresh value at each use.
+pub(in crate::measures) fn shared(
+    project: &Project,
+    language: SourceLanguage,
+    item: &Item,
+) -> bool {
+    language != SourceLanguage::Rust
+        || project
+            .name(item.signature)
+            .split_whitespace()
+            .any(|token| token == "static")
+}
+
 fn written(
     project: &Project,
     files: &HashSet<FileId>,
     work: &Work,
 ) -> Result<HashMap<FileId, HashSet<NameId>>, Reason> {
     let mut writes = HashMap::<_, HashSet<_>>::new();
-    let delete = super::shadows("delete", project, work)?;
-    let clear = super::shadows("clear", project, work)?;
+    let writers = Writers::new(project, work)?;
     for f in project.kept(work)? {
         if !files.contains(&f.row.file) {
             continue;
@@ -206,28 +259,11 @@ fn written(
         if item.is_local {
             continue;
         }
-        let flow = project.flow(f.row, work)?;
-        let outer = flow.outer_names(f, work)?;
-        let mut builtins = HashSet::new();
-        if f.language == SourceLanguage::Go {
-            for &(at, _) in &outer {
-                let shadowed = match f.tokens.text(at, &f.text) {
-                    b"delete" => &delete,
-                    b"clear" => &clear,
-                    _ => continue,
-                };
-                if !shadowed.contains(&f.row.file) {
-                    builtins.insert(at);
-                }
-            }
-        }
-        for (at, assigned) in outer {
-            if assigned || changes(f, at, &builtins) {
-                writes
-                    .entry(f.row.file)
-                    .or_default()
-                    .insert(NameId::new(f.tokens.value[at as usize]));
-            }
+        for (at, _, _) in writers.sites::<false>(project, f, work)? {
+            writes
+                .entry(f.row.file)
+                .or_default()
+                .insert(NameId::new(f.tokens.value[at as usize]));
         }
     }
     Ok(writes)
@@ -273,14 +309,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reaso
         };
         let affected: Vec<_> = all
             .into_iter()
-            .filter(|item| {
-                names.contains(&item.name)
-                    && (record.language != SourceLanguage::Rust
-                        || head
-                            .name(item.signature)
-                            .split_whitespace()
-                            .any(|token| token == "static"))
-            })
+            .filter(|item| names.contains(&item.name) && shared(head, record.language, item))
             .collect();
         let n = affected.len();
         for item in affected {

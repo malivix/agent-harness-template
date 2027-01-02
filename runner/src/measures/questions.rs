@@ -6,12 +6,16 @@ use crate::engine::facts::FileText;
 use std::collections::BTreeMap;
 
 mod evidence;
+mod state;
+#[cfg(test)]
+mod state_tests;
 #[cfg(test)]
 mod tests;
 
 pub(super) const UNIT: Questions = Questions;
 const NAME: UnitName = UnitName("questions");
 const DESIGN: MeasureId = MeasureId("design-questions");
+const STATE: MeasureId = MeasureId("hidden-state");
 const LIMIT: usize = 3;
 
 #[derive(Debug)]
@@ -22,10 +26,11 @@ impl Unit for Questions {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        row == DESIGN
+        matches!(row, DESIGN | STATE)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
-        forward::note(file, notes)
+        forward::note(file, notes)?;
+        super::tests::note_tests(file, notes, state::TEST)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         let mut prompts = Prompts::default();
@@ -41,6 +46,9 @@ impl Unit for Questions {
                 [BaseMatch::NotKnown(gap)] => answers.unknown(DESIGN, gap.clone()),
                 _ => {}
             })
+        });
+        out.answer_due(&[STATE], |rows| {
+            view.remaining(|local| state::answer(local, rows, &mut prompts))
         });
         prompts.show(view, out);
         Ok(())

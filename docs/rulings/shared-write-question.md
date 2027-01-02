@@ -1,0 +1,1 @@
+- shared-write-question: **Proposed.** Ask about edits that write shared data even when the declaration is old. A reviewer can support the answer with a test that calls the changed function. A pass supports yes and an assertion failure supports no. The reviewer judges whether the test actually compares independent uses.

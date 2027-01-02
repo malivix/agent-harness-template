@@ -30,7 +30,7 @@ fn key(view: &View<'_>, row: MeasureId, hit: &Finding) -> Result<String, Reason>
     Ok(crate::sha256::hex(&bytes))
 }
 
-fn answer(view: &View<'_>, id: &str) -> Result<String, Reason> {
+fn answer(view: &View<'_>, row: MeasureId, id: &str, hit: &Finding) -> Result<String, Reason> {
     let record = report(view)?.review.as_ref().ok_or(Reason::NoReview)?;
     checked(view, &record.tree)?;
     view.work().draw(record.answers.len() as u64)?;
@@ -41,7 +41,7 @@ fn answer(view: &View<'_>, id: &str) -> Result<String, Reason> {
     }
     view.work().draw(view.sources().files.len() as u64)?;
     let indexed = view.indexed_files(SideSet::HEAD);
-    let (_, source) = indexed.get(Path::new(file)).ok_or(Reason::NoReview)?;
+    let (source_id, source) = indexed.get(Path::new(file)).ok_or(Reason::NoReview)?;
     if source.hidden
         || source.path.to_str() != Some(file.as_str())
         || file.chars().any(char::is_control)
@@ -52,6 +52,11 @@ fn answer(view: &View<'_>, id: &str) -> Result<String, Reason> {
             .is_none()
     {
         return Err(Reason::NoReview);
+    }
+    if row == super::STATE {
+        super::state::supports(view, *source_id, *line, &hit.place)?;
+        let expected = if *yes { "pass" } else { "assertion" };
+        crate::measures::people_records::test_result(view, file, *line, expected)?;
     }
     let word = if *yes { "Yes" } else { "No" };
     Ok(format!("{word} ({file}:{line})"))
@@ -64,7 +69,7 @@ pub(super) fn status(
     remaining: usize,
 ) -> Result<ReviewQuestion, Reason> {
     let id = key(view, row, hit)?;
-    let result = answer(view, &id).unwrap_or_else(|_reason| "Open".to_owned());
+    let result = answer(view, row, &id, hit).unwrap_or_else(|_reason| "Open".to_owned());
     Ok(ReviewQuestion {
         key: id,
         status: result,

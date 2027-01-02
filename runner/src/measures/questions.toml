@@ -24,12 +24,13 @@ tried = "80, 84"
 name = "Hidden state"
 area = "Architecture, graphs and modularity"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "def-use", "change", "evidence"]
+facts = ["items", "def-use", "flow", "text", "change", "base", "sessions", "tree", "links", "imports"]
 trust = "heuristic: the engine only names units with changeable state; the proof is a test that someone writes"
 computes = "List changed units that write a module variable, static or captured value; question: do two uses at once or in turn give the result of one use alone? Yes or no with the run test; O(tokens) for the list. Finding 69: no check saw hidden state."
 threshold = "each yes is answered"

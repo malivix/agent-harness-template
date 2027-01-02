@@ -123,11 +123,7 @@ impl Model {
             cursor = start;
             let service = item.into_inner();
             let name = &service.name;
-            if name.is_empty()
-                || name.len() > 128
-                || !name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+            if !crate::config::declared::service_label(name)
                 || by_name.insert(name.clone(), number).is_some()
             {
                 return Err(Reason::UnknownForm);

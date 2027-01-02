@@ -1,0 +1,1 @@
+- erasure-stores: **Proposed.** Require a positive match before deletion, an intact unrelated record and a complete read afterward to establish successful removal. Report a match even if it appeared during deletion. Check the union of stores across the change and its merge bases. Allow retention only for the same store and reason in every revision.

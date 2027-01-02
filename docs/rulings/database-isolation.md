@@ -1,0 +1,1 @@
+- database-isolation: **Proposed.** Compare completed list-append histories of the same workload. Infer ordering from the final lists and each observed prefix. A cycle that needs a missed append is evidence against serializability only. Exclude incomplete or inconsistent histories.

@@ -196,6 +196,10 @@ tool = "harness"
     const RAN: &str = "TN:\nSF:src/price.py\nDA:1,1\nDA:2,3\nDA:5,1\nDA:6,0\nDA:7,0\nDA:8,0\n\
         end_of_record\n";
 
+    mod constraints;
+    mod queries;
+    mod service;
+
     #[test]
     fn what_a_coverage_report_says_reaches_the_page_for_people() {
         let root = project();

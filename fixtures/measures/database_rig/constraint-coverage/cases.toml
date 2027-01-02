@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.sql:3 positive_qty = 1"]
+[any.fault.files]
+'run.constraints.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","path":"orders.sql","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"rules":["valid_id","positive_qty"]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"rules":["valid_id"]}],"complete":true,"tests":[{"rule":"positive_qty","line":3,"valid":"accepted","invalid":"accepted","rolled_back":[true,true]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.constraints.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","path":"orders.sql","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"rules":["valid_id","positive_qty"]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"rules":["valid_id"]}],"complete":true,"tests":[{"rule":"positive_qty","line":3,"valid":"accepted","invalid":{"refused":"positive_qty"},"rolled_back":[true,true]}]}'''
+
+[any.beyond]
+found = ["orders.sql:3 within_budget = 1"]
+[any.beyond.files]
+'run.constraints.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","path":"orders.sql","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"rules":["valid_id","within_budget"]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"rules":["valid_id"]}],"complete":true,"tests":[{"rule":"within_budget","line":3,"valid":"accepted","invalid":"accepted","rolled_back":[true,true]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.constraints.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","path":"orders.sql","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":2,"rules":["valid_id","within_budget"]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"rules":["valid_id"]}],"complete":true,"tests":[{"rule":"within_budget","line":3,"valid":"accepted","invalid":{"refused":"within_budget"},"rolled_back":[true,true]}]}'''

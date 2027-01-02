@@ -1,0 +1,19 @@
+[any.fault]
+found = ["orders.rs:4 orders = 1"]
+[any.fault.files]
+'run.item-calls.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"sql","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":7,"complete":true}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"sql","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]}]}'''
+
+[any.lookalike]
+found = ["orders.rs:4 orders = 0"]
+[any.lookalike.files]
+'run.item-calls.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"sql","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"sql","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]}]}'''
+
+[any.beyond]
+found = ["orders.rs:4 orders = 0.25"]
+[any.beyond.files]
+'run.item-calls.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"service","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":4,"complete":true}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"service","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]}]}'''
+
+[any.within]
+found = ["orders.rs:4 orders = 0"]
+[any.within.files]
+'run.item-calls.json' = '''{"format":1,"producer":"sqlite","version":"3.46.1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"service","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"count":1,"seed":17,"entries":[{"name":"orders","path":"orders.rs","line":4,"channel":"service","page_limit":9,"batch":true,"runs":[{"size":2,"returned":2,"calls":3,"complete":true},{"size":6,"returned":6,"calls":3,"complete":true}]}]}]}'''

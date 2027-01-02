@@ -107,6 +107,23 @@ flowchart LR
 | [Check a proof](proofs.md) | Count proof lines, check assumptions and see which questions a proof run left open. |
 | [Review events from a test](test-events.md) | Find missing steps and compare how workers shared the work. |
 | [Compare benchmarks](benchmarks.md) | Check time, work, memory and accuracy under matching conditions. |
+| [Try a database constraint](database-checks.md) | Check that the new rule rejects an invalid row and accepts a valid one. |
+| [Prepare queries after a migration](prepared-queries.md) | Find a query that still asks for a column the change removed. |
+| [Count calls per item](calls-per-item.md) | Check whether a list now makes an extra request for each record. |
+| [Try small changes to a query](query-edits.md) | Find a changed query whose tests miss a plausible mistake. |
+| [Read PostgreSQL plans](postgres-plans.md) | Check estimates, extra blocks per result and warm execution time. |
+| [Try concurrent writes](parallel-rules.md) | See when simultaneous updates break a declared data rule. |
+| [Compare lock order](database-locks.md) | Distinguish a possible lock cycle from a deadlock or missing retry. |
+| [Check database isolation](database-isolation.md) | Check whether a transaction history fits the declared isolation level. |
+| [Check database recovery](database-recovery.md) | Time the last replica and test a backup against its saved contents. |
+| [Measure service load](service-load.md) | Include queueing in latency and count valid replies that finish inside the window. |
+| [Check recovery after a surge](service-overload.md) | See which replies stayed timely, how long recovery took and where work waited. |
+| [Read service traces](service-traces.md) | Find overlapping calls, missing trace parents and undeclared service links. |
+| [Check API replies](service-replies.md) | Compare replies with OpenAPI and see which changed operations tests missed. |
+| [Check overlapping reads and writes](register.md) | Find recorded values that no valid order of operations explains. |
+| [Compare two stores](store-totals.md) | Check whether totals still agree after a local failure and delayed delivery. |
+| [Test dependency failures](dependency-failures.md) | Check missing fault tests, optional fallbacks and local alerts. |
+| [Check record deletion](record-deletion.md) | Look for a fictitious record in disposable stores after deletion. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
@@ -218,7 +235,9 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.14.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. An existing scheduled `measures` step picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can also run `harness verify measures` to see them on demand.
+For 0.15.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
+
+An existing scheduled `measures` step also picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can run `harness verify measures` to see them on demand.
 
 For [proofs](proofs.md), [test events](test-events.md) and [benchmarks](benchmarks.md), run the trusted recorder, the report step and `measures` together. The runner reads the reports without installing or starting the tools that produced them.
 

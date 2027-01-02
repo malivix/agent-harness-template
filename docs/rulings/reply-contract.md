@@ -1,0 +1,1 @@
+- reply-contract: **Proposed.** Compare recorded JSON and headers with the exact tracked OpenAPI document for each revision. Keep response values out of the profile.

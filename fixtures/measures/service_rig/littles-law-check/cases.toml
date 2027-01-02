@@ -1,0 +1,19 @@
+[any.fault]
+found = ["stock concurrency ratio = 1.6"]
+[any.fault.files]
+'run.load.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"operation":"stock","host":"local","build":"debug","seed":1,"count":5,"period_us":1000,"window_us":1000000,"dispatch_limit_us":20,"p95_us":100,"minimum_per_s":59,"head":{"revision":"0000000000000000000000000000000000000000","runs":[{"pair":1,"complete":true,"events":[[0,0,0,100,true],[1,0,0,100,true],[2,0,0,100,true],[3,0,0,100,true],[4,0,0,100,true]],"flow":{"steady":true,"window_us":1000000,"active_us":800,"finished":5}}]},"bases":[]}'''
+
+[any.lookalike]
+found = ["stock concurrency ratio = 1"]
+[any.lookalike.files]
+'run.load.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"operation":"stock","host":"local","build":"debug","seed":1,"count":5,"period_us":1000,"window_us":1000000,"dispatch_limit_us":20,"p95_us":100,"minimum_per_s":59,"head":{"revision":"0000000000000000000000000000000000000000","runs":[{"pair":1,"complete":true,"events":[[0,0,0,100,true],[1,0,0,100,true],[2,0,0,100,true],[3,0,0,100,true],[4,0,0,100,true]],"flow":{"steady":true,"window_us":1000000,"active_us":500,"finished":5}}]},"bases":[]}'''
+
+[any.beyond]
+found = ["stock concurrency ratio = 1.11"]
+[any.beyond.files]
+'run.load.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"operation":"stock","host":"local","build":"debug","seed":1,"count":5,"period_us":1000,"window_us":1000000,"dispatch_limit_us":20,"p95_us":100,"minimum_per_s":59,"head":{"revision":"0000000000000000000000000000000000000000","runs":[{"pair":1,"complete":true,"events":[[0,0,0,100,true],[1,0,0,100,true],[2,0,0,100,true],[3,0,0,100,true],[4,0,0,100,true]],"flow":{"steady":true,"window_us":1000000,"active_us":555,"finished":5}}]},"bases":[]}'''
+
+[any.within]
+found = ["stock concurrency ratio = 1.1"]
+[any.within.files]
+'run.load.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"operation":"stock","host":"local","build":"debug","seed":1,"count":5,"period_us":1000,"window_us":1000000,"dispatch_limit_us":20,"p95_us":100,"minimum_per_s":59,"head":{"revision":"0000000000000000000000000000000000000000","runs":[{"pair":1,"complete":true,"events":[[0,0,0,100,true],[1,0,0,100,true],[2,0,0,100,true],[3,0,0,100,true],[4,0,0,100,true]],"flow":{"steady":true,"window_us":1000000,"active_us":550,"finished":5}}]},"bases":[]}'''

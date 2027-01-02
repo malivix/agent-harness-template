@@ -1,0 +1,1 @@
+- local-alerts: **Proposed.** Require an expected local alert after consecutive qualifying observations and by the declared deadline. Exempt a successful retry within the objective. Keep incomplete recordings unresolved.

@@ -1092,9 +1092,23 @@ fn read_at(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harness
     if output.as_ref().is_none_or(|own| !own.status.success()) {
         // One call says both that the commit is there and that the path is not.
         let commit = format!("{rev}^{{commit}}");
-        let list = ["ls-tree", "--full-tree", "--name-only", &commit, "--", path];
+        let mut list = vec!["ls-tree", "--full-tree", "--name-only", &commit, "--", path];
+        // Projects often lack both optional settings files. At a fixed commit,
+        // one empty listing proves both absences. Never infer a missing file
+        // from a failed blob read alone.
+        let pair = path == "harness/measures.toml" && is_object_id(rev);
+        let declared = "harness/declared.toml";
+        if pair {
+            list.push(declared);
+        }
         let listed = run(root, &list)?;
         if listed.status.success() && listed.stdout.is_empty() {
+            if pair {
+                kept_files().push((root.to_owned(), rev.to_owned(), declared.to_owned(), None));
+            }
+            return Ok(None);
+        }
+        if pair && listed.status.success() && listed.stdout == b"harness/declared.toml\n" {
             return Ok(None);
         }
         if !listed.status.success() && resolve(root, rev)?.is_none() {

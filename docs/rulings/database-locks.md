@@ -1,0 +1,1 @@
+- database-locks: **Proposed.** Compare first acquisitions of exclusive locks held to the end of each test transaction. Show potential cycles independently of reported failures and retries. Use production rates only from separate aggregate counts for the same interval.

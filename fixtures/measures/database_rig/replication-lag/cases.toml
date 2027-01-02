@@ -1,0 +1,19 @@
+[any.fault]
+found = ["stock maximum ms = 30000"]
+[any.fault.files]
+'run.replicas.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"replicas":["a","b"],"limit_ms":10,"count":1,"samples":[{"marker":1,"polls":[["a",[[0,2,true]]],["b",[[30000,30000,false],[30000,30000,true]]]]}]}}'''
+
+[any.lookalike]
+found = ["stock maximum ms = 2"]
+[any.lookalike.files]
+'run.replicas.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"replicas":["a"],"limit_ms":10,"count":1,"samples":[{"marker":1,"polls":[["a",[[0,2,true]]]]}]}}'''
+
+[any.beyond]
+found = ["stock maximum ms = 11"]
+[any.beyond.files]
+'run.replicas.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"replicas":["a","b"],"limit_ms":10,"count":1,"samples":[{"marker":1,"polls":[["a",[[0,2,true]]],["b",[[11,11,false],[11,11,true]]]]}]}}'''
+
+[any.within]
+found = ["stock maximum ms = 10"]
+[any.within.files]
+'run.replicas.json' = '''{"format":1,"producer":"fixture","version":"1","revision":"0000000000000000000000000000000000000000","complete":true,"store":"stock","run":{"replicas":["a","b"],"limit_ms":10,"count":1,"samples":[{"marker":1,"polls":[["a",[[0,2,true]]],["b",[[10,10,false],[10,10,true]]]]}]}}'''

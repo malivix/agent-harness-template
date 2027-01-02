@@ -1,0 +1,1 @@
+- replication-lag: **Proposed.** Measure from commit acknowledgement through confirmation by every declared replica. Compare the bounds of each statistic with the freshness limit and leave an overlapping result uncertain. Show the 99th percentile from 299 distinct writes.

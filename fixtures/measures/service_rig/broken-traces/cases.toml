@@ -1,0 +1,9 @@
+[any.fault]
+found = ["front to stock = 1"]
+[any.fault.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":3,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7],[2,3,"consumer",null,"front","stock",3,5]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":2,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7]],"code":[["front","stock"]]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.spans.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":2,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7]],"code":[["front","stock"]]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"full":true,"workload":"purchase","seed":2,"slow_us":5,"count":2,"spans":[[1,1,"entry",null,"front",null,0,20],[1,2,"client",1,"front","stock",1,7]],"code":[["front","stock"]]}]}'''

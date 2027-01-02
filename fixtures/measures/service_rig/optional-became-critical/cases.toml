@@ -1,0 +1,49 @@
+[any.fault]
+found = ["shop via shop to stock = 1"]
+[any.fault.files]
+'harness/declared.toml' = """
+[[service]]
+name='shop'
+role='critical'
+calls=[{to='stock',optional=true}]
+[[service]]
+name='stock'
+[[call_alert]]
+caller='shop'
+to='stock'
+name='availability'
+metric='failures'
+minimum=1
+samples=2
+step_ms=1
+window_ms=3
+objective_ms=4
+"""
+'run.dependencies.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"seed":3,"count":1,"attempts":[],"blocked":[{"entry":"shop","from":"shop","to":"stock","healthy":true,"disabled":true,"hits":1,"valid":false}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"seed":3,"count":0,"attempts":[],"blocked":[]}]}'''
+[any.fault.base]
+'harness/declared.toml' = ''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'harness/declared.toml' = """
+[[service]]
+name='shop'
+role='critical'
+calls=[{to='stock',optional=true}]
+[[service]]
+name='stock'
+[[call_alert]]
+caller='shop'
+to='stock'
+name='availability'
+metric='failures'
+minimum=1
+samples=2
+step_ms=1
+window_ms=3
+objective_ms=4
+"""
+'run.dependencies.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"seed":3,"count":1,"attempts":[],"blocked":[{"entry":"shop","from":"shop","to":"stock","healthy":true,"disabled":true,"hits":1,"valid":true}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"seed":3,"count":0,"attempts":[],"blocked":[]}]}'''
+[any.lookalike.base]
+'harness/declared.toml' = ''

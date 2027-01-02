@@ -16,6 +16,8 @@ mod coordination_tests;
 mod lock_tests;
 mod locks;
 mod lookup;
+mod query_names;
+pub(super) use query_names::query_names;
 #[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
@@ -116,7 +118,9 @@ impl<'a> Inputs<'a> {
                 continue;
             }
             let Some(history) = file.path.parent().and_then(|dir| histories.get_mut(dir)) else {
-                if row != lookup::ROW || !file.class.may_get_finding() {
+                if !matches!(row.0, "filter-without-index" | "queries-off-schema")
+                    || !file.class.may_get_finding()
+                {
                     continue;
                 }
                 if file.hidden {

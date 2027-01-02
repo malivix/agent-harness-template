@@ -28,6 +28,7 @@ pub(crate) use counted_copy::fallback_form;
 mod coverage;
 mod data_rows;
 mod database_rig;
+pub(crate) use database_rig::{ConcurrentRuns, DriverCounts, LockCounts, PageGrowth, Preparation};
 mod formal;
 mod fuzz;
 mod mutation;
@@ -43,6 +44,11 @@ pub(crate) mod overlay;
 mod proof_files;
 mod runtime_checkers;
 mod service_rig;
+pub(crate) use service_rig::{
+    Attempt, Blocked, DependencyRun, DependencyTrace, Fault, Monitor, PairedTotals,
+    ReplyObservation, TraceObservation,
+};
+pub(crate) use service_rig::{Statistic as ServiceStatistic, Surge};
 mod test_reports;
 mod tool_reports;
 

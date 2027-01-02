@@ -5,6 +5,7 @@ mod ban;
 mod base;
 mod build_input;
 mod build_target;
+mod call_alert;
 mod combinations;
 mod contrast;
 mod critical_function;
@@ -13,7 +14,9 @@ mod database;
 mod decision_table;
 mod declared_limit;
 mod environment;
+mod erasure_store;
 mod error_codes;
+pub use erasure_store::ErasureStore;
 mod fault;
 mod layers;
 mod message;
@@ -26,12 +29,14 @@ mod recovery;
 mod service;
 mod service_call;
 mod state_table;
+mod store_total;
 mod test_system;
 
 pub use allowed::Allowed;
 pub use ban::{Ban, BanKind};
 pub use build_input::{BuildInput, Drift, Plan, Setup};
 pub use build_target::BuildTarget;
+pub use call_alert::CallAlert;
 pub use combinations::Combinations;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
@@ -51,8 +56,18 @@ pub use project_option::ProjectOption;
 pub(crate) use recovery::Promise;
 pub use recovery::{Queue, Quorum};
 pub use service::{Service, ServicePrice, ServiceRole};
+
+/// Logical names shared by the declared service model and recorded calls.
+pub(crate) fn service_label(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
 pub use service_call::{DeadlineMode, Multiplicity, ServiceCall};
 pub use state_table::StateTable;
+pub use store_total::{StoreTotal, TotalSource};
 pub use test_system::TestSystem;
 
 use std::path::Path;
@@ -126,6 +141,9 @@ pub struct Declared {
     /// Services.
     #[serde(rename = "service")]
     pub services: Vec<Service>,
+    /// Alert rules for critical dependency calls.
+    #[serde(rename = "call_alert")]
+    pub call_alerts: Vec<CallAlert>,
     /// Decision tables.
     #[serde(rename = "table")]
     pub tables: Vec<DecisionTable>,
@@ -146,6 +164,9 @@ pub struct Declared {
     /// Personal data.
     #[serde(rename = "data")]
     pub personal: Vec<PersonalData>,
+    /// Disposable stores in a record deletion test.
+    #[serde(rename = "erasure_store")]
+    pub erasure_stores: Vec<ErasureStore>,
     /// Schemas that need to remain compatible with released messages.
     #[serde(rename = "message")]
     pub messages: Vec<Message>,
@@ -200,6 +221,9 @@ pub struct Declared {
     /// Queries that must find nothing.
     #[serde(rename = "rule")]
     pub rules: Vec<DataRule>,
+    /// Paired totals in disposable stores after a fixture failure.
+    #[serde(rename = "store_total")]
+    pub store_totals: Vec<StoreTotal>,
     /// Addresses that an adapter may use. They count only from the merge base.
     #[serde(rename = "test_system")]
     pub test_systems: Vec<TestSystem>,

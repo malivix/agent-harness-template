@@ -1,0 +1,57 @@
+[any.fault]
+found = ["index = 1"]
+[any.fault.files]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""
+'run.erasure.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","created":true,"erased":true,"count":1,"stores":[{"name":"index","before":2,"after":1,"control":true}]},"bases":[]}'''
+[any.fault.base]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='invoice'
+retain='receipt'
+"""
+'run.erasure.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","created":true,"erased":true,"count":1,"stores":[{"name":"invoice","before":1,"after":1,"control":true}]},"bases":[]}'''
+[any.lookalike.base]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='invoice'
+retain='receipt'
+"""
+
+[any.beyond]
+found = ["index = 1"]
+[any.beyond.files]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""
+'run.erasure.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","created":true,"erased":true,"count":1,"stores":[{"name":"index","before":1,"after":1,"control":true}]},"bases":[]}'''
+[any.beyond.base]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""
+
+[any.within]
+found = []
+[any.within.files]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""
+'run.erasure.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","created":true,"erased":true,"count":1,"stores":[{"name":"index","before":1,"after":0,"control":true}]},"bases":[]}'''
+[any.within.base]
+'harness/declared.toml' = """
+[[erasure_store]]
+name='index'
+"""

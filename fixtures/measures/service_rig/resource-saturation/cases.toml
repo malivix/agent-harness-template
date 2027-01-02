@@ -1,0 +1,26 @@
+[any.fault]
+found = ["stock pool = 70"]
+[any.fault.files]
+'run.overload.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,40,40],[10,0,0],[10,0,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,0,0],[10,0,0],[10,0,0]]}]}]}'''
+
+[any.lookalike]
+found = ["stock pool = 90"]
+[any.lookalike.files]
+'harness/declared.toml' = """
+[[limit]]
+row='resource-saturation'
+place='stock pool'
+unit='percent'
+value=95
+"""
+'run.overload.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[90,0,0],[10,0,0],[10,0,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,0,0],[10,0,0],[10,0,0]]}]}]}'''
+
+[any.beyond]
+found = ["stock pool = 71"]
+[any.beyond.files]
+'run.overload.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[71,0,0],[10,0,0],[10,0,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,0,0],[10,0,0],[10,0,0]]}]}]}'''
+
+[any.within]
+found = ["stock pool = 70"]
+[any.within.files]
+'run.overload.json' = '''{"format":1,"producer":"fixture","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,0,0],[10,0,0],[10,0,0]]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","ready":true,"complete":true,"restarts":0,"load":{"operation":"stock","host":"local","build":"test","seed":1,"count":1,"period_us":100,"deadline_us":5,"dispatch_limit_us":1,"resources":["pool"]},"events":[[0,0,0,4,true],[1,0,0,4,true],[2,0,0,4,true],[3,0,0,4,true],[4,0,0,4,true]],"meters":[{"name":"pool","slots":1,"samples":[[10,0,0],[70,0,0],[10,0,0],[10,0,0]]}]}]}'''

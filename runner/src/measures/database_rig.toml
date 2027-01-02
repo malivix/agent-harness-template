@@ -47,8 +47,8 @@ level = "strong"
 limit = { kind = "new" }
 run = "ci"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["formats", "evidence", "base"]
-trust = "exact: for literal queries through PREPARE; built SQL is unread and counted"
+facts = ["formats", "evidence", "base", "declared"]
+trust = "Checks reported literal queries and declared result types where supplied. Dynamic SQL stays open. Without a database only simple names can be checked."
 computes = "Apply migrations to an empty database of the declared kind, PREPARE each literal query, compare types, head minus base, print readable share; O(queries); without a database only our own name check of tables and columns runs, marked as partial."
 threshold = "0; print C"
 unknown_when = "no started system; SQL built at run time"

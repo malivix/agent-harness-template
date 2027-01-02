@@ -166,10 +166,21 @@ fn judge_items(
     mut item_gaps: Vec<crate::engine::answer::Gap>,
     coverage: &Coverage,
 ) -> Outcome {
-    // A validated single-function suite is complete for its own decision.
+    // A validated function or independently matched operation stands on its own.
     // Keep source, revision and malformed report gaps in the ordinary judge.
-    let independent =
-        matches!(row.id.0, "mcdc-unique-cause" | "mcdc-masking") && !answers.findings.is_empty();
+    let independent = matches!(
+        row.id.0,
+        "mcdc-unique-cause"
+            | "mcdc-masking"
+            | "linearizability"
+            | "dependency-fault-coverage"
+            | "optional-became-critical"
+            | "fault-visibility"
+            | "cross-service-rule"
+            | "operation-coverage"
+            | "answers-off-contract"
+            | "wrong-success-answers"
+    ) && !answers.findings.is_empty();
     if answers.values.is_empty() && !independent && !item_gaps.is_empty() {
         answers.gaps.append(&mut item_gaps);
     }
@@ -194,7 +205,9 @@ fn judge_items(
 fn with_minimum(row: &Row, minimum: f64) -> super::Limit {
     let mut criterion = row.text.limit.clone();
     criterion.under = Some(minimum);
-    if row.id.0 == "slsa-level" || criterion.kind == super::LimitKind::Declared {
+    if matches!(row.id.0, "slsa-level" | "goodput-under-overload")
+        || criterion.kind == super::LimitKind::Declared
+    {
         criterion.kind = super::LimitKind::Fixed;
     }
     criterion
@@ -217,6 +230,9 @@ fn compare_value(
     open: &[crate::engine::answer::Gap],
 ) -> Crossing {
     let limit = &row.text.limit;
+    if row.id.0 == "calls-per-item" && !row.text.has_own_limit {
+        return super::database_rig::calls_crossing(&finding.sides);
+    }
     if limit.kind == super::LimitKind::New
         && let Some(&count) = report.newly_missing.get(&finding.place)
     {

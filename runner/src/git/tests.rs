@@ -359,6 +359,65 @@ fn show_asks_once_for_a_harness_file_at_a_full_commit_id() {
     }
 }
 
+#[test]
+fn one_listing_can_confirm_both_project_settings_are_absent() {
+    let fixture = Fixture::new("absent_project_settings");
+    fixture.git_init();
+    fixture.write("harness/gates.toml", "version = 1\n");
+    let neither = fixture.commit("no custom settings");
+    let rules = "harness/measures.toml";
+    let declared = "harness/declared.toml";
+    let root = fixture.root();
+    assert_eq!(show(root, "main", rules).unwrap(), None);
+    fixture.write(declared, "first\n");
+    let one = fixture.commit("add declarations");
+    assert_eq!(
+        show(root, "main", declared).unwrap().as_deref(),
+        Some("first\n")
+    );
+    fixture.write(rules, "second\n");
+    let both = fixture.commit("add settings");
+    let missing = "0".repeat(40);
+    for path in [rules, declared] {
+        assert!(matches!(
+            show(root, &missing, path),
+            Err(HarnessError::Environment { .. })
+        ));
+    }
+    assert_eq!(show(root, &neither, rules).unwrap(), None);
+    CALLS.set(0);
+    assert_eq!(show(root, &neither, declared).unwrap(), None);
+    assert_eq!(CALLS.replace(0), 0);
+    assert_eq!(show(root, &one, rules).unwrap(), None);
+    assert_eq!(
+        show(root, &one, declared).unwrap().as_deref(),
+        Some("first\n")
+    );
+    assert_eq!(
+        show(root, &both, rules).unwrap().as_deref(),
+        Some("second\n")
+    );
+}
+
+#[test]
+fn a_settings_directory_is_still_an_error() {
+    let fixture = Fixture::new("settings_directory");
+    fixture.git_init();
+    fixture.write("harness/measures.toml/nested", "bad\n");
+    fixture.write("harness/declared.toml", "present\n");
+    let rev = fixture.commit("directory where settings should be");
+    assert!(matches!(
+        show(fixture.root(), &rev, "harness/measures.toml"),
+        Err(HarnessError::Environment { .. })
+    ));
+    assert_eq!(
+        show(fixture.root(), &rev, "harness/declared.toml")
+            .unwrap()
+            .as_deref(),
+        Some("present\n")
+    );
+}
+
 /// A present file needs one read. The other answers do not change.
 #[test]
 fn show_reads_a_present_file_once_and_keeps_its_other_answers() {

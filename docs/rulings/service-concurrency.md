@@ -1,0 +1,1 @@
+- service-concurrency: **Proposed.** Compare admitted work with residence time from admission through completion in a closed steady window. Keep dispatch delay in user latency only. Report the ratio furthest from one and withhold performance results when the counters disagree outside the catalogue band.

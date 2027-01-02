@@ -1,0 +1,1 @@
+- service-throughput: **Proposed.** Count only valid replies finished before the window ends. Every run in the comparison must meet every declared latency limit. Without a supported latency target the rate is unknown.

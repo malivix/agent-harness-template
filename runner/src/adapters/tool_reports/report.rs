@@ -55,6 +55,9 @@ pub(crate) fn can_read(row: &str, path: &str) -> bool {
     if row == "type-and-lint-findings" && super::unused::tool(Path::new(path)).is_some() {
         return true;
     }
+    if let Some(example) = super::super::records::experiment(row) {
+        return path.ends_with(example.trim_start_matches("run"));
+    }
     let wanted: &[Form] = match row {
         "allocations-per-operation" => return path.ends_with(".allocations.json"),
         "peak-memory" => return path.ends_with(".peak.json"),

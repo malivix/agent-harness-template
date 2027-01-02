@@ -1,0 +1,1 @@
+- constraint-examples: **Proposed.** Compare complete inventories of named constraints with every merge base. For each new name, try a valid and an invalid row in separate transactions. Count the pair only when the valid row goes in and the intended constraint rejects the other. Keep unrelated rejections unresolved. Do not retain row values.

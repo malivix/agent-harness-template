@@ -18,6 +18,9 @@ impl Declared {
         if !super::Message::valid(&self.messages) {
             return Ok(Some("each message needs a distinct name and schema path with distinct earlier files of the same format".to_owned()));
         }
+        if !super::ErasureStore::valid(&self.erasure_stores) {
+            return Ok(Some("give each erasure store a unique label and use a nonempty label for a retention reason".into()));
+        }
         if !super::Database::valid(&self.databases) {
             return Ok(Some("each database needs a distinct name and migration directory, a dialect and a positive major version if given".to_owned()));
         }

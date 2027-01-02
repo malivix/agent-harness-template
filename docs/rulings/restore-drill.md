@@ -1,0 +1,1 @@
+- restore-drill: **Proposed.** Use the latest backup at or before the incident, restored to an empty test store. Compare against an independent manifest before reporting elapsed time or the age of the newest restored row. Count differences even when no record has a timestamp.

@@ -3,9 +3,75 @@
 use super::tool_reports::REPORT;
 use super::{Evidence, EvidenceFact, LeftOut, Request, project_root};
 use crate::engine::answer::Reason;
+use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 pub(super) const FIXTURE: &str = "0000000000000000000000000000000000000000";
+
+/// Bound the input before decoding service or database observations.
+pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
+    let text = super::tool_reports::text_of(path)?;
+    if text.len() > 8 << 20 {
+        return Err(Reason::TooLarge);
+    }
+    Ok(text)
+}
+
+/// One name identifies both a planted example and its report suffix.
+pub(super) fn experiment(row: &str) -> Option<&'static str> {
+    Some(match row {
+        "constraint-coverage" => "run.constraints.json",
+        "queries-off-schema" => "run.prepared.json",
+        "old-release-new-schema" => "run.compatibility.json",
+        "calls-per-item" => "run.item-calls.json",
+        "query-config-mutants" => "run.query-edits.json",
+        "business-rule-under-parallel" => "run.parallel.json",
+        "db-lock-order-cycles" => "run.lock-order.json",
+        "isolation-anomalies" => "run.isolation.json",
+        "replication-lag" => "run.replicas.json",
+        "restore-drill" => "run.restore.json",
+        "planner-q-error" | "pages-per-row" | "query-time" => "run.pg-plans.json",
+        "latency-percentile" | "throughput" | "littles-law-check" => "run.load.json",
+        "answers-off-contract" | "wrong-success-answers" | "operation-coverage" => {
+            "run.replies.json"
+        }
+        "goodput-under-overload" | "resource-saturation" => "run.overload.json",
+        "cross-service-rule" => "run.totals.json",
+        "dependency-fault-coverage" | "optional-became-critical" | "fault-visibility" => {
+            "run.dependencies.json"
+        }
+        "erasure-completeness" => "run.erasure.json",
+        "linearizability" => "run.register.json",
+        "broken-traces" | "fan-out-tail" | "undeclared-service-links" => "run.spans.json",
+        _ => return None,
+    })
+}
+
+pub(super) fn example(row: &str) -> &'static str {
+    experiment(row).unwrap_or_default()
+}
+
+pub(super) fn validate(
+    format: u32,
+    producer: &str,
+    version: &str,
+    head: &str,
+    tree: &str,
+) -> Result<(), Reason> {
+    if format != 1
+        || !label(producer)
+        || version.trim().is_empty()
+        || version.len() > 128
+        || version.chars().any(char::is_control)
+    {
+        return Err(Reason::UnknownForm);
+    }
+    if tree.is_empty() || head != tree {
+        return Err(Reason::OtherTree);
+    }
+    Ok(())
+}
 
 pub(super) fn revision(request: &Request) -> &str {
     if project_root(request) == Path::new(&request.folder)
@@ -108,4 +174,67 @@ pub(super) fn comparison<'a, T>(
         ([base], [run]) => Ok((base, run)),
         _ => Err(Reason::NoBaseReport),
     }
+}
+
+pub(super) fn check_bases(count: usize, bases: &[String]) -> Result<(), Reason> {
+    if bases.is_empty() || bases.len() != count {
+        return Err(Reason::NoBaseReport);
+    }
+    if bases.len() > 4 {
+        return Err(Reason::TooManyBases);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Report<T> {
+    pub(super) format: u32,
+    pub(super) producer: String,
+    pub(super) version: String,
+    pub(super) complete: bool,
+    pub(super) head: T,
+    pub(super) bases: Vec<T>,
+}
+
+/// Return a complete comparison in Git's order, independent of serialization order.
+pub(super) fn snapshots<T: serde::de::DeserializeOwned>(
+    text: &str,
+    tree: &str,
+    bases: &[String],
+    revision: fn(&T) -> &str,
+) -> Result<(T, Vec<T>), Reason> {
+    let report: Report<T> = serde_json::from_str(text).map_err(|_error| Reason::UnknownForm)?;
+    ordered(report, tree, bases, revision)
+}
+
+pub(super) fn ordered<T>(
+    report: Report<T>,
+    tree: &str,
+    bases: &[String],
+    revision: fn(&T) -> &str,
+) -> Result<(T, Vec<T>), Reason> {
+    if !report.complete {
+        return Err(Reason::ReportCut);
+    }
+    validate(
+        report.format,
+        &report.producer,
+        &report.version,
+        revision(&report.head),
+        tree,
+    )?;
+    check_bases(report.bases.len(), bases)?;
+    let mut previous = BTreeMap::new();
+    for snapshot in report.bases {
+        let id = revision(&snapshot);
+        if id.is_empty() || previous.insert(id.to_owned(), snapshot).is_some() {
+            return Err(Reason::UnclearLink);
+        }
+    }
+    let history = bases
+        .iter()
+        .map(|base| previous.remove(base).ok_or(Reason::OtherTree))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((report.head, history))
 }

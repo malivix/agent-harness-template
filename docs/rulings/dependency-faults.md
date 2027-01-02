@@ -1,0 +1,1 @@
+- dependency-faults: **Proposed.** Require a reached injection and a passing assertion for each failure type on each current declared call. Compare unchanged calls with earlier coverage.

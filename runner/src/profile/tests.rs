@@ -1080,6 +1080,40 @@ fn a_default_only_key_is_counted_separately_from_a_required_key() {
 }
 
 #[test]
+fn database_checks_show_the_denominator_and_leave_empty_shares_undefined() {
+    let catalog = Catalog::load().unwrap();
+    let mut row = judged(
+        &catalog,
+        "queries-off-schema",
+        Level::Weak,
+        unknown(&[Reason::QueryNotChecked], Vec::new()),
+    );
+    row.test_runs.insert(
+        "queries".into(),
+        [("readable", 2), ("total", 3), ("broken", 1)].into(),
+    );
+    let mut rules = judged(
+        &catalog,
+        "constraint-coverage",
+        Level::Weak,
+        Outcome::Clear {
+            examined: 1,
+            origin: Origin::Fresh,
+        },
+    );
+    rules.test_runs.insert(
+        "constraints".into(),
+        [("covered", 0), ("new", 0), ("unresolved", 0)].into(),
+    );
+    let seen = page("database_shares", &[row, rules], &catalog);
+    for wanted in ["Checked 2 of 3 queries", "1 broken", "No new constraints"] {
+        assert!(seen.contains(wanted), "{seen}");
+    }
+    assert!(!seen.contains("0 of 0"));
+    assert!(seen.lines().count() <= 200);
+}
+
+#[test]
 fn the_loop_bound_and_its_outcome_fit_on_the_page() {
     let catalog = Catalog::load().unwrap();
     let fixture = Fixture::new("loop_bounds");

@@ -1,0 +1,1 @@
+- service-latency: **Proposed.** Use nearest ranks from an open arrival stream. Keep exact values in each histogram bin and compute finite binomial rank bounds with at most 5% in each tail. For repeated runs compare paired median differences across all bases unless there is a declared target.

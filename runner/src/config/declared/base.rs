@@ -39,6 +39,7 @@ impl Declared {
                 |of| &of.services,
                 |one| [&one.name, ""],
             ),
+            call_alerts: call_alerts(self.call_alerts, bases),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
             queues: models(self.queues, bases, |d| &d.queues),
             quorums: models(self.quorums, bases, |d| &d.quorums),
@@ -49,6 +50,7 @@ impl Declared {
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),
             states: counted(self.states, bases, |of| &of.states, |one| [&one.name, ""]),
+            erasure_stores: super::ErasureStore::merge(&self.erasure_stores, bases),
             personal: counted(
                 self.personal,
                 bases,
@@ -84,6 +86,7 @@ impl Declared {
                 |of| &of.limits,
                 |one| [&one.row, &one.place],
             ),
+            store_totals: store_totals(self.store_totals, bases),
             rules: counted(
                 self.rules,
                 bases,
@@ -97,6 +100,14 @@ impl Declared {
             allowed: in_each(bases, |of| &of.allowed),
         }
     }
+}
+
+fn call_alerts(head: Vec<super::CallAlert>, bases: &[Declared]) -> Vec<super::CallAlert> {
+    counted(head, bases, |d| &d.call_alerts, |r| [&r.caller, &r.to])
+}
+
+fn store_totals(head: Vec<super::StoreTotal>, bases: &[Declared]) -> Vec<super::StoreTotal> {
+    counted(head, bases, |d| &d.store_totals, |r| [&r.name, &r.fault])
 }
 
 fn local_limits(

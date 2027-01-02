@@ -172,7 +172,10 @@ impl<'a> Answers<'a> {
     /// An existing criterion with different lower limits by item category.
     pub(super) fn minimum(&mut self, row: MeasureId, place: &Place, minimum: f64) {
         if let Some((due, report)) = self.find(row)
-            && (!due.text.has_own_limit || due.text.limit.kind == super::LimitKind::Declared)
+            && (!due.text.has_own_limit
+                || due.text.limit.kind == super::LimitKind::Declared
+                || (row.0 == "goodput-under-overload"
+                    && due.text.limit.kind == super::LimitKind::Worse))
         {
             report.minimums.insert(place.clone(), minimum);
         }

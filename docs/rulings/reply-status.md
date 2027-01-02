@@ -1,0 +1,1 @@
+- reply-status: **Proposed.** Treat nonempty top-level error envelopes on success as clues. Match prior outcomes by operation, case label and mismatch class.

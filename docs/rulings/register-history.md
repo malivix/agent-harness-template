@@ -1,0 +1,1 @@
+- register-history: **Proposed.** Check complete, single-key read and write histories against initially zero integer registers. Preserve real-time precedence. Report unresolved keys separately when the search cannot finish.

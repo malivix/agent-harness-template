@@ -8,6 +8,34 @@ const ROW: &str = "filter-without-index";
 const DDL: &str = "CREATE TABLE items(id INT PRIMARY KEY, code TEXT, amount INT);";
 const LOOKUP: &str = "SELECT id FROM items WHERE code = ?;";
 
+#[test]
+fn without_a_database_a_missing_name_is_partial_and_a_match_cannot_clear_the_query() {
+    let check = |sql: &str| {
+        let initial = [CONFIG, ("db/1.sql", DDL)];
+        judged(
+            "queries-off-schema",
+            &[initial[0], initial[1], ("query.sql", sql)],
+            Some(&initial),
+        )
+        .outcome
+    };
+    for sql in ["SELECT emial FROM items;", "SELECT id FROM parcels;"] {
+        let result = check(sql);
+        assert!(
+            matches!(&result,Outcome::Found { rows,open,.. } if !open.is_empty() && rows.len()==1),
+            "{result:?}"
+        );
+    }
+    for sql in [
+        "SELECT id FROM items;",
+        "SELECT id AS other FROM items;",
+        "CREATE TEMP TABLE hidden(item INT); SELECT item FROM hidden;",
+    ] {
+        let result = check(sql);
+        assert!(matches!(result, Outcome::Unknown { .. }), "{result:?}");
+    }
+}
+
 fn query(ddl: &str, text: &str) -> Outcome {
     let source = ("db/1.sql", ddl);
     judged(

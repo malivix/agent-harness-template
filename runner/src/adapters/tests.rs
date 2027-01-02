@@ -180,6 +180,62 @@ fn recorded_go_test_results_have_their_own_input() {
 }
 
 #[test]
+fn plan_measurements_require_postgres_observations() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for row in ["pages-per-row", "planner-q-error", "query-time"] {
+        assert!(super::can_read(row, "run.pg-plans.json"), "{row}");
+        assert!(catalog.find(row).unwrap().is_built());
+        assert!(!super::can_read(row, "run.prepared.json"));
+    }
+}
+
+#[test]
+fn query_edits_need_a_test_observation() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "query-config-mutants";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.query-edits.json"));
+    assert!(!super::can_read(row, "run.prepared.json"));
+}
+
+#[test]
+fn per_item_calls_need_the_driver_counts() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "calls-per-item";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.item-calls.json"));
+    assert!(!super::can_read(row, "run.prepared.json"));
+}
+
+#[test]
+fn old_release_tests_need_a_populated_upgrade_report() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "old-release-new-schema";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.compatibility.json"));
+    assert!(!super::can_read(row, "run.prepared.json"));
+}
+
+#[test]
+fn prepared_queries_do_not_share_the_constraint_inventory() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "queries-off-schema";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.prepared.json"));
+    assert!(!super::can_read(row, "run.queries.json"));
+    assert!(!super::can_read(row, "run.constraints.json"));
+}
+
+#[test]
+fn new_database_constraints_use_their_own_inventory() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    let row = "constraint-coverage";
+    assert!(catalog.find(row).unwrap().is_built());
+    assert!(super::can_read(row, "run.constraints.json"));
+    assert!(!super::can_read(row, "run.queries.json"));
+}
+
+#[test]
 fn work_counts_and_growth_use_distinct_inputs() {
     let catalog = crate::measures::Catalog::load().unwrap();
     assert!(!super::can_read("growth-exponent", "run.growth.json"));

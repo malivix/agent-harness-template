@@ -51,6 +51,8 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
             | "proof_files"
             | "formal"
             | "runtime_checkers"
+            | "database_rig"
+            | "service_rig"
             | "bench"
     ) {
         set.change.head.clone().unwrap_or_default()
@@ -140,6 +142,8 @@ fn requested_rows(
                     | "counted_copy"
                     | "formal"
                     | "runtime_checkers"
+                    | "database_rig"
+                    | "service_rig"
                     | "bench"
             ) || row.is_built())
     };

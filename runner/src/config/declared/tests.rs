@@ -82,6 +82,20 @@ fn counted(base: &str, change: &str) -> Declared {
 }
 
 #[test]
+fn retention_requires_the_same_store_and_reason_in_every_revision() {
+    let rule = "[[erasure_store]]\nname='invoices'\nretain='receipt'\n";
+    let saved: Declared = toml::from_str(rule).unwrap();
+    let must_delete: Declared = toml::from_str("[[erasure_store]]\nname='invoices'\n").unwrap();
+    let other: Declared = toml::from_str(&rule.replace("receipt", "other")).unwrap();
+    let merge = |bases: &[Declared]| saved.clone().beside(bases);
+    assert_eq!(merge(std::slice::from_ref(&saved)), saved);
+    assert_eq!(merge(&[saved.clone(), other]), must_delete);
+    assert_eq!(merge(&[saved.clone(), Declared::default()]), must_delete);
+    assert_eq!(merge(&[]), must_delete);
+    assert_eq!(Declared::default().beside(&[saved]), must_delete);
+}
+
+#[test]
 fn a_loosened_entry_of_the_change_does_not_count() {
     let valid = EXAMPLE.replace("query-time", "function-length");
     let loose = valid
@@ -335,4 +349,23 @@ fn a_declared_message_has_a_distinct_local_history() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn existing_total_comparisons_keep_their_queries_and_settle_interval() {
+    let original = "[[store_total]]
+name='paired'
+fault='after_first'
+settle_ms=2
+left={store='orders',query='SELECT amount FROM entries'}
+right={store='receipts',query='SELECT amount FROM entries'}";
+    let base: Declared = toml::from_str(original).unwrap();
+    let changed = original
+        .replace("settle_ms=2", "settle_ms=9")
+        .replace("SELECT amount", "SELECT 0");
+    let head: Declared = toml::from_str(&changed).unwrap();
+    assert_eq!(
+        head.beside(std::slice::from_ref(&base)).store_totals,
+        base.store_totals
+    );
 }

@@ -4,10 +4,17 @@ use crate::engine::answer::Reason;
 
 /// Keep long feature labels out of the bounded history while retaining their identity.
 pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, str> {
+    if id.0 == "lighthouse-score"
+        && let Some((state, metric)) = name.rsplit_once(" / ")
+    {
+        return std::borrow::Cow::Owned(format!(
+            "{} / {metric}",
+            crate::sha256::hex(state.as_bytes())
+        ));
+    }
     if matches!(
         id.0,
         "distribution-distance"
-            | "lighthouse-score"
             | "apdex"
             | "cache-hit-ratio"
             | "lead-time-frequency"
@@ -40,14 +47,14 @@ struct Series {
 }
 
 impl Series {
-    fn record(&mut self, index: usize, data: &serde_json::Value) {
+    fn record(&mut self, index: usize, number: Option<f64>) {
         if self.last == Some(index) {
             self.invalid = true;
         } else if !self.finished() {
             self.last = Some(index);
-            match data["number"].as_f64() {
-                Some(n) if data["bound"] == "exact" => self.values.push(n),
-                _ => self.invalid = true,
+            match number {
+                Some(n) => self.values.push(n),
+                None => self.invalid = true,
             }
         }
     }
@@ -88,13 +95,20 @@ impl<'a> History<'a> {
                 if row != id.0 {
                     continue;
                 }
-                let Some(series) = out.items.get_mut(item.as_str()) else {
-                    continue;
-                };
-                let complete = series.finished();
-                series.record(index, data);
-                if !complete && series.finished() {
-                    pending -= 1;
+                if row == "lighthouse-score" {
+                    let Some(group) = data.as_object() else {
+                        continue;
+                    };
+                    view.work().draw(group.len() as u64)?;
+                    for (metric, value) in group {
+                        pending -= out.record(index, &format!("{item} / {metric}"), value.as_f64());
+                    }
+                } else {
+                    pending -= out.record(
+                        index,
+                        item,
+                        data["number"].as_f64().filter(|_| data["bound"] == "exact"),
+                    );
                 }
             }
             if pending == 0 {
@@ -102,6 +116,16 @@ impl<'a> History<'a> {
             }
         }
         Ok(out)
+    }
+
+    /// Return the number of series that became complete at this reading.
+    fn record(&mut self, index: usize, key: &str, value: Option<f64>) -> usize {
+        let Some(series) = self.items.get_mut(key) else {
+            return 0;
+        };
+        let complete = series.finished();
+        series.record(index, value);
+        usize::from(!complete && series.finished())
     }
 
     fn recent(

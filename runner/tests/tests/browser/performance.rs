@@ -54,15 +54,88 @@ fn lighthouse(value: u32) -> Value {
     json!({"lighthouseVersion":"13.7.0","categories":{"performance":{"score":0.85}},"audits":audits})
 }
 #[test]
+fn repeated_shifts_exactly_on_the_good_boundary_are_not_over_it() {
+    let file = "run.vitals.json";
+    let mut now = visits(1000);
+    for v in now["views"].as_array_mut().unwrap() {
+        v["shifts"] = Value::Array((0..25).map(|i| json!([i * 100, 0.004, false])).collect());
+    }
+    let (root, d) = reports(file, now, visits(1000));
+    let rows = read(&root, file, &d);
+    let cls = hit(&rows[VITALS], "home / lab desktop CLS");
+    assert_eq!(cls["value"]["number"], 0.1);
+    assert_eq!(cls["worse"], "no");
+}
+#[test]
+fn history_belongs_to_the_same_browser_and_viewport() {
+    check_history(1);
+}
+#[test]
+fn keep_all_six_metrics_for_four_states() {
+    check_history(4);
+}
+#[test]
+fn keep_all_six_metrics_for_the_maximum_number_of_states() {
+    check_history(128);
+}
+fn check_history(count: usize) {
+    let file = "run.lighthouse.json";
+    let (root, mut d) = reports(file, lighthouse(2000), lighthouse(40));
+    super::super::schedule_reports(&root);
+    for side in ["/head", "/bases/0"] {
+        let states = &mut d.pointer_mut(side).unwrap()["states"];
+        let mut first = states[0].clone();
+        *states = Value::Array(
+            (0..count)
+                .map(|i| {
+                    first["state"] = json!(format!("{}_{i}", "x".repeat(115)));
+                    first.clone()
+                })
+                .collect(),
+        );
+    }
+    let run = |d: &Value| super::results(&root, file, d, &["scheduled", "--rerun"]);
+    let first = run(&d);
+    assert_eq!(
+        first[LIGHTHOUSE]["found"].as_array().map(Vec::len),
+        Some(count * 6),
+        "{}",
+        first[LIGHTHOUSE]
+    );
+    let path = root.join(".harness/ledger/value.jsonl");
+    let actual = std::fs::read_to_string(&path).unwrap();
+    assert!(actual.len() * 20 < 1 << 20);
+    std::fs::write(&path, actual.repeat(20)).unwrap();
+    let check = |rows: &Value| {
+        rows[LIGHTHOUSE]["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["text"].as_str().unwrap().contains("change +0.0000"))
+            .count()
+    };
+    assert_eq!(check(&run(&d)), count * 6);
+    for side in ["/head", "/bases/0"] {
+        d.pointer_mut(side).unwrap()["viewport"] = json!([320, 640]);
+    }
+    assert_eq!(check(&run(&d)), 0);
+}
+#[test]
 fn the_aggregate_cannot_replace_a_skipped_audit() {
     let file = "run.lighthouse.json";
     let (root, mut d) = reports(file, lighthouse(2000), lighthouse(40));
     let rows = read(&root, file, &d);
-    let metric = hit(&rows[LIGHTHOUSE], "home / 13.7.0 TBT ms");
+    let metric = hit(
+        &rows[LIGHTHOUSE],
+        "home / chromium_159 640x480@1 / 13.7.0 / TBT ms",
+    );
     assert_eq!(metric["value"]["number"], 2000.0);
     assert_eq!(metric["before"][0]["value"]["number"], 40.0);
     assert_eq!(
-        hit(&rows[LIGHTHOUSE], "home / 13.7.0 performance")["value"]["number"],
+        hit(
+            &rows[LIGHTHOUSE],
+            "home / chromium_159 640x480@1 / 13.7.0 / performance"
+        )["value"]["number"],
         85.0
     );
     d["head"]["states"][0]["observation"]["audits"]["total-blocking-time"]["scoreDisplayMode"] =

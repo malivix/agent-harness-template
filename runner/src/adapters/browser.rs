@@ -108,11 +108,17 @@ fn compare<T: Recording>(
         if total > 4096 {
             return Err(Reason::TooLarge);
         }
+        let identity = if row == "lighthouse-score" {
+            let [w, h] = head.viewport;
+            format!("{name} / {} {w}x{h}@{}", head.browser, head.scale)
+        } else {
+            name.to_owned()
+        };
         facts.push(EvidenceFact {
             row: row.into(),
             item: item.into(),
             unit: None,
-            name: Some(name.into()),
+            name: Some(identity),
             // This fact represents one settled state on each side. Individual
             // measures and the ordered readings for all bases are in the payload.
             value: 1.0,

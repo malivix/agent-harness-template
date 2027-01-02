@@ -196,6 +196,19 @@ tool = "harness"
     const RAN: &str = "TN:\nSF:src/price.py\nDA:1,1\nDA:2,3\nDA:5,1\nDA:6,0\nDA:7,0\nDA:8,0\n\
         end_of_record\n";
 
+    fn schedule_reports(root: &Path) {
+        let gates = root.join("harness/gates.toml");
+        let steps = std::fs::read_to_string(&gates).unwrap();
+        std::fs::write(&gates, steps.replace("[[fast]]", "[[scheduled]]")).unwrap();
+        let quality = root.join("harness/quality.toml");
+        let rows = std::fs::read_to_string(&quality).unwrap();
+        std::fs::write(
+            &quality,
+            rows.replacen("tier = \"fast\"", "tier = \"scheduled\"", 2),
+        )
+        .unwrap();
+    }
+
     mod browser;
     mod constraints;
     mod data_rows;

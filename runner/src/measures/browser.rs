@@ -112,6 +112,9 @@ fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), 
                 out.derived_result(row, &here, flag);
             }
             if row == LIGHTHOUSE {
+                result.note =
+                    "One Lighthouse load. Scores vary between runs. Check each audit separately."
+                        .into();
                 let upper = if name.ends_with(" performance") {
                     100.0
                 } else {

@@ -88,11 +88,10 @@ impl Recording for Report {
         Ok(names
             .enumerate()
             .map(|(i, name)| PageResult {
-                label: format!("{} {name}", self.lighthouse_version),
+                label: format!("{} / {name}", self.lighthouse_version),
                 now: current[i],
                 earlier: old.iter().map(|v| v[i]).collect(),
-                note: "One Lighthouse load. Scores vary between runs. Check each audit separately."
-                    .into(),
+                note: String::new(),
             })
             .collect())
     }

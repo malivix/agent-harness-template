@@ -268,6 +268,42 @@ const VALUES: usize = 20;
 #[cfg(test)]
 mod tests;
 
+// Six readings share the same page, browser, viewport and version. Keep one
+// key per state so twenty complete runs fit the bounded history reader.
+fn page_values(found: &[serde_json::Value]) -> Vec<(String, String, serde_json::Value)> {
+    if found.len() > 6 * 128 {
+        return Vec::new();
+    }
+    let mut groups = BTreeMap::<&str, serde_json::Map<String, serde_json::Value>>::new();
+    for one in found {
+        let Some((state, metric)) = one["item"].as_str().and_then(|s| s.rsplit_once(" / ")) else {
+            continue;
+        };
+        let value = &one["value"];
+        let number = if value["bound"] == "exact" {
+            value["number"].clone()
+        } else {
+            serde_json::Value::Null
+        };
+        groups
+            .entry(state)
+            .or_default()
+            .entry(metric)
+            .and_modify(|v| *v = serde_json::Value::Null)
+            .or_insert(number);
+    }
+    groups
+        .into_iter()
+        .map(|(name, data)| {
+            (
+                "lighthouse-score".to_owned(),
+                crate::sha256::hex(name.as_bytes()),
+                serde_json::Value::Object(data),
+            )
+        })
+        .collect()
+}
+
 /// The values of the rows that are compared with their own past, from `profile.json`.
 fn values(run_dir: &Path) -> Vec<(String, String, serde_json::Value)> {
     let profile = json_of(run_dir, "profile.json");
@@ -281,6 +317,10 @@ fn values(run_dir: &Path) -> Vec<(String, String, serde_json::Value)> {
         let (Some(own), Some(found)) = (own, found) else {
             continue;
         };
+        if own.id.0 == "lighthouse-score" && own.text.limit.kind == LimitKind::Trend {
+            all.extend(page_values(found));
+            continue;
+        }
         // A bounded set of numeric columns has two readings per feature, even
         // when there are no files in the result. Keep both series together.
         let distances = own.id.0 == "distribution-distance";

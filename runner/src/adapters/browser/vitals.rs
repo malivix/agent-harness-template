@@ -29,6 +29,7 @@ impl Visit {
         let (mut first, mut last, mut previous) = (0, 0, 0);
         let mut peak = 0.0_f64;
         let mut session = 0.0;
+        let mut correction = 0.0;
         for &(ms, amount, recent) in &self.shifts {
             if ms < previous || !(0.0..=1.0).contains(&amount) {
                 return Err(Reason::ReportCut);
@@ -40,9 +41,14 @@ impl Visit {
             if session == 0.0 || ms - last >= 1000 || ms - first >= 5000 {
                 first = ms;
                 session = 0.0;
+                correction = 0.0;
             }
             last = ms;
-            session += amount;
+            // Carry the lost low bits through a long session of small shifts.
+            let term = amount - correction;
+            let next = session + term;
+            correction = (next - session) - term;
+            session = next;
             peak = peak.max(session);
         }
         Ok(peak)

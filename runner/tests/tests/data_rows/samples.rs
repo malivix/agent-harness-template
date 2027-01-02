@@ -123,16 +123,7 @@ fn scheduled_profile_handles_the_largest_supported_inventory() {
 
 fn scheduled_features(count: usize) {
     let (root, mut data) = fixture();
-    let gates = root.join("harness/gates.toml");
-    let steps = std::fs::read_to_string(&gates).unwrap();
-    std::fs::write(&gates, steps.replace("[[fast]]", "[[scheduled]]")).unwrap();
-    let quality = root.join("harness/quality.toml");
-    let rows = std::fs::read_to_string(&quality).unwrap();
-    std::fs::write(
-        &quality,
-        rows.replacen("tier = \"fast\"", "tier = \"scheduled\"", 2),
-    )
-    .unwrap();
+    super::super::schedule_reports(&root);
     for path in ["/head", "/bases/0"] {
         let run = data.pointer_mut(path).unwrap();
         run["count"] = json!(count);

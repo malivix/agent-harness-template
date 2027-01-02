@@ -143,7 +143,7 @@ limit = { kind = "new" }
 run = "schedule"
 languages = ["python"]
 facts = ["def-use", "links", "evidence", "base"]
-trust = "Python code can miss pipelines across files. The check cannot yet compare training and test rows for duplicates."
+trust = "Python code can miss pipelines across files. Duplicate counts cover only exact matches in the supplied training and test exports."
 computes = "In each script or notebook order fit, fit_transform and select calls against the split by def-use, report fits on data before the split; duplicate rows by hashing if data is given; O(nodes + N)."
 threshold = "0"
 unknown_when = "no data given; doubtful links"

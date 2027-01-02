@@ -128,6 +128,36 @@ fn suppressed_groups_never_become_zero_or_a_complete_gap() {
 }
 
 #[test]
+fn project_gap_limit_does_not_apply_to_a_success_rate() {
+    use super::super::{commit, git, write};
+    let (root, mut data) = setup(SLICES);
+    write(
+        &root,
+        "harness/measures.toml",
+        "[worst-slice-gap]\nlimit = {kind='worse',bad='above',over=0.2}\n",
+    );
+    let base = commit(&root, "main", None);
+    git(&root, &["update-ref", "refs/remotes/origin/main", &base]);
+    write(&root, "src/a.txt", "new change\n");
+    let head = commit(&root, "feat/a", Some(&base));
+    data["head"]["revision"] = json!(head);
+    data["bases"][0]["revision"] = json!(base);
+    data["head"]["groups"][1]["counts"] = json!([95, 100]);
+    let custom = read(&root, &data, SLICES);
+    assert_eq!(
+        item(&custom, "items / recall / largest gap")["worse"],
+        "yes",
+        "{custom}"
+    );
+    for group in ["east", "west"] {
+        assert_eq!(
+            item(&custom, &format!("items / recall / {group}"))["worse"],
+            "no"
+        );
+    }
+}
+
+#[test]
 fn require_consistent_declared_groups_and_valid_public_counts() {
     let (root, data) = setup(SLICES);
     for (ptr, bad) in [

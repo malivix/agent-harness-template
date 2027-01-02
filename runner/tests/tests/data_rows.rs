@@ -12,6 +12,7 @@ mod freshness;
 mod groups;
 mod samples;
 mod skew;
+mod split;
 
 fn setup() -> (Scratch, Value) {
     let (root, head, base) = configured_for("data_rows", REPORT, "");

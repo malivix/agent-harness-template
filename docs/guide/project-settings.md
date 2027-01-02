@@ -725,7 +725,7 @@ test = scaler.transform(test)
 
 The check follows simple assignments, aliases and transformed values in a changed script or Python notebook. A notebook finding names the cell by its position, counting from one. The runner reads code in recorded execution order and never executes it. Missing, repeated or skipped execution counts leave the order open. A complete sequence cannot prove that the cell contents have stayed the same since execution.
 
-Treat the result as a prompt to inspect the split. Custom methods, branches and pipelines across files can hide how data moves. The runner cannot yet compare the actual training and test rows for duplicates. That question stays open even when the code shows a fit before the split. See [the examples and limits](../research/training-split.md).
+Treat the result as a prompt to inspect the split. Custom methods, branches and pipelines across files can hide how data moves. Add a [sample comparison](data-rows.md#do-the-training-and-test-exports-overlap) to check exact duplicates separately. Without it the sample question stays open. See [the examples and limits](../research/training-split.md).
 
 ## Read published maintenance scores
 

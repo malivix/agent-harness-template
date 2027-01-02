@@ -26,6 +26,7 @@ pub(super) fn experiment(row: &str) -> Option<&'static str> {
         "calibration-error" => "run.calibration.json",
         "k-anonymity" => "run.privacy.json",
         "worst-slice-gap" => "run.slices.json",
+        "test-data-leakage" => "run.split.json",
         "distribution-distance" | "population-stability-index" => "run.samples.json",
         "broken-data-rules" | "functional-dependency-g3" | "iso-25012-data-quality" => {
             "run.data-rows.json"

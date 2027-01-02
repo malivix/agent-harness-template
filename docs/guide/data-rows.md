@@ -312,3 +312,32 @@ apply only to this example. The report keeps three separate values.
 The recorder exports no group keys or category values. The runner
 checks each limit before rounding. Meeting all three limits says
 nothing about other columns or what someone knows from outside data.
+
+## Do the training and test exports overlap?
+
+For the Python training check, supply two immutable synthetic exports
+for each revision. Use the same typed columns. CSV column order can
+vary. Each pair below contains export text and its expected row count.
+
+```python
+from tools.record_split import split
+
+def collect(revision):
+    training, testing = samples_for(revision)
+    fields = {"sku": "text", "stock": "integer"}
+    return split(revision, "items", fields, "csv", training, testing)
+
+result = report(collect(head), *(collect(rev) for rev in bases))
+Path("out/items.split.json").write_text(json.dumps(result))
+```
+
+Add the file to the data report step. The recorder counts distinct
+complete rows present on both sides. A repeat within training alone
+does not count. Missing values or an empty partition leave the question
+open. The report retains the two sizes, shared count and schema digest.
+It contains no records or row fingerprints.
+
+Any overlap is one finding per dataset. Earlier overlap in the same
+dataset makes the finding old even if the exact rows changed. A clear
+result covers only the supplied columns and records. It cannot rule
+out related examples, near duplicates or fitting before the split.

@@ -12,6 +12,7 @@ mod privacy;
 mod samples;
 mod skew;
 mod slices;
+mod split;
 
 /// The name, reference or key, and number of columns identify one feature inventory.
 fn inventory<'a, T>(
@@ -203,6 +204,9 @@ fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
+    if row == "test-data-leakage" {
+        return split::read(&text, item, tree, bases);
+    }
     if row == "k-anonymity" {
         return privacy::read(&text, item, tree, bases);
     }

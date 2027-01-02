@@ -1,0 +1,1 @@
+- training-overlap: **Proposed.** Keep exact row overlap in synthetic training and test exports separate from the Python source finding. Count shared distinct typed records once, independent of column order. Compare the presence of overlap by dataset because the recorder releases no row identities.

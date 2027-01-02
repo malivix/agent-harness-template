@@ -36,7 +36,7 @@ const CASES: &[(&str, Rows)] = &[
     cases!("declared_tables": "decision-table-complete", "iso-25010-cover", "option-pair-coverage", "privacy-loss", "queue-drain-time", "quorum-overlap", "t-way-coverage"),
     cases!("database_rig": "constraint-coverage", "queries-off-schema","old-release-new-schema","calls-per-item","query-config-mutants","planner-q-error","pages-per-row","query-time","business-rule-under-parallel","db-lock-order-cycles","isolation-anomalies","replication-lag","restore-drill"),
     cases!("service_rig": "latency-percentile", "throughput", "littles-law-check","broken-traces","fan-out-tail","undeclared-service-links","answers-off-contract","wrong-success-answers","operation-coverage","linearizability","cross-service-rule","dependency-fault-coverage","optional-became-critical","fault-visibility","goodput-under-overload","resource-saturation","erasure-completeness"),
-    cases!("data_rows": "broken-data-rules", "iso-25012-data-quality", "functional-dependency-g3", "data-freshness", "training-serving-skew", "population-stability-index", "distribution-distance", "calibration-error", "k-anonymity", "worst-slice-gap"),
+    cases!("data_rows": "broken-data-rules", "iso-25012-data-quality", "functional-dependency-g3", "data-freshness", "training-serving-skew", "population-stability-index", "distribution-distance", "calibration-error", "k-anonymity", "worst-slice-gap", "test-data-leakage"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

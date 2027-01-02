@@ -176,7 +176,7 @@ For other comparisons, record the test you ran on the original code and on a dis
 
 Each entry gives a file, line and byte column starting at one, then the kind, original text, alternative, test or suite ID and both results. Use `branch`, `limit`, `order`, `rounding` or `default`. The original must pass. Record `pass` or `assertion` for the alternative. Keep interrupted work incomplete. The runner checks source positions and trusts the recorder about the trial. It never runs the supplied text. Use only non-sensitive examples.
 
-Use one kind for each choice. Leave out comparisons already in the mutation report. The runner cannot distinguish duplicate accounts of the same edit on one line.
+Keep each choice at a separate byte position. Use one kind and one replacement per span. Leave out lines covered by the mutation report, which records no column. Overlapping comparisons leave the question open.
 
 Quote the relevant sentence during the review. To cite it without copying the task into the report, use `$task` in the answer's file field and the line of the sentence. A rule in the project can be cited by file and line. Changing the task invalidates the answer.
 

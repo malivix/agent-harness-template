@@ -86,15 +86,6 @@ pub(super) fn read(
     } else {
         Err(Reason::UndeclaredFact)
     };
-    let open = cell.tree().and_then(git::FilesTree::at_start);
-    let open = open.filter(|open| head.as_deref() != Some(open));
-    let states = [
-        ("HEAD", head.clone()),
-        ("open files", open.map(str::to_owned)),
-    ];
-    let states = states
-        .into_iter()
-        .filter_map(|(name, tree)| Some((name.to_owned(), tree?)));
     let marks = project.marks.as_deref().unwrap_or_default();
     let marks = marks.iter().filter(|mark| mark.by != Marker::Author);
     let reviews: BTreeSet<(&str, Option<&str>)> = marks
@@ -108,7 +99,13 @@ pub(super) fn read(
         (tree, session.map(str::to_owned))
     });
     let gates = GatesFile::load(root).map_err(unreadable)?;
-    let mutants = cell.run_dir().ok_or(Reason::ToolAbsent);
+    let mutants = cell
+        .run_dir()
+        .ok_or(Reason::ToolAbsent)
+        .and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE)));
+    let mutants_clean = enabled("unasked-decisions")
+        && mutants.is_ok()
+        && clean_revision(root, change, head.as_deref()).is_ok();
     Ok(PastRuns {
         runs,
         judgments,
@@ -118,12 +115,22 @@ pub(super) fn read(
         receipts,
         values,
         damaged,
-        states: states.collect(),
+        states: states(cell, head),
         reviews: reviews.collect(),
         steps: ways(&gates),
         evidence: cell.evidence(),
-        mutants: mutants.and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE))),
+        mutants,
+        mutants_clean,
     })
+}
+
+fn states(cell: &ReadingCell, head: Option<String>) -> Vec<(String, String)> {
+    let open = cell.tree().and_then(git::FilesTree::at_start);
+    let open = open.filter(|open| head.as_deref() != Some(open));
+    [("HEAD", head), ("open files", open.map(str::to_owned))]
+        .into_iter()
+        .filter_map(|(name, tree)| Some((name.to_owned(), tree?)))
+        .collect()
 }
 
 fn work_report(
@@ -233,7 +240,7 @@ fn has_claim(message: &str) -> bool {
 }
 
 /// A claim about a commit cannot be checked against a later edit or a different checkout.
-fn claim_trees(root: &Path, change: &Change, head: Option<&str>) -> Result<Vec<String>, Reason> {
+fn clean_revision(root: &Path, change: &Change, head: Option<&str>) -> Result<(), Reason> {
     let id = change.head.as_deref().ok_or(Reason::NotRecorded)?;
     let (current, clean) = git::head_and_clean(root).map_err(|_git| Reason::Unreadable)?;
     if !clean
@@ -243,6 +250,11 @@ fn claim_trees(root: &Path, change: &Change, head: Option<&str>) -> Result<Vec<S
     {
         return Err(Reason::OtherTree);
     }
+    Ok(())
+}
+
+fn claim_trees(root: &Path, change: &Change, head: Option<&str>) -> Result<Vec<String>, Reason> {
+    clean_revision(root, change, head)?;
     let bases = change.bases.as_ref().map_err(|why| *why)?;
     bases
         .iter()

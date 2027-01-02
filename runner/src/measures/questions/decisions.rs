@@ -201,7 +201,14 @@ impl Source<'_> {
             }
             *passed &= result == "pass";
         }
+        // Results are ordered by source position. A wider expression may
+        // describe the very same edit as a narrower span inside it.
+        let mut previous_end = 0;
         for ((line, pos, end, was, now), (kind, passed)) in results {
+            if pos < previous_end {
+                return Err(Reason::UnclearLink);
+            }
+            previous_end = end;
             if !passed || !self.changed(*line) {
                 continue;
             }
@@ -231,7 +238,9 @@ impl Source<'_> {
                     })
             });
             if !existed {
-                ask(prompts, self.place(*line), kind, was, now);
+                let column = pos - code.line_starts[(*line - 1) as usize] + 1;
+                let choice = format!("{kind} at column {column}");
+                ask(prompts, self.place(*line), &choice, was, now);
             }
         }
         Ok(())
@@ -271,7 +280,8 @@ pub(super) fn answer(
         recorded(view, data, &mut groups)?;
     }
     match &past.mutants {
-        Ok(data) => native(view, data, &mut groups)?,
+        Ok(data) if past.mutants_clean => native(view, data, &mut groups)?,
+        Ok(_) => return Err(Reason::OtherTree),
         Err(why) if records.is_none() => return Err(*why),
         Err(_) => {}
     }
@@ -279,19 +289,12 @@ pub(super) fn answer(
     let base = view.indexed_files(SideSet::base(0));
     view.work().draw(2 * view.sources().files.len() as u64)?;
     out.looked(DECISIONS, 0);
+    let mut pending = Prompts::default();
     for (name, trials) in groups {
-        // The native report has no column. Two sources for the same
-        // edit on one line cannot be attributed to distinct trials.
-        let edits: HashSet<_> = trials
-            .native
-            .iter()
-            .map(|m| (m.line, &m.was, &m.now))
-            .collect();
-        if trials
-            .recorded
-            .iter()
-            .any(|r| edits.contains(&(r.1, &r.4, &r.5)))
-        {
+        // A mutation record has no column. It may show the whole
+        // condition while the supplied trial names only the operator.
+        let native_lines: HashSet<_> = trials.native.iter().map(|m| m.line).collect();
+        if trials.recorded.iter().any(|r| native_lines.contains(&r.1)) {
             return Err(Reason::UnclearLink);
         }
         let path = Path::new(name);
@@ -324,8 +327,9 @@ pub(super) fn answer(
             DECISIONS,
             lines.filter(|&line| source.changed(line)).count() as u64,
         );
-        source.conditions(view, &trials.native, out, prompts)?;
-        source.supplied(view, &trials.recorded, prompts)?;
+        source.conditions(view, &trials.native, out, &mut pending)?;
+        source.supplied(view, &trials.recorded, &mut pending)?;
     }
+    prompts.0.append(&mut pending.0);
     Ok(())
 }

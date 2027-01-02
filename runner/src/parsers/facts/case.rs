@@ -106,6 +106,8 @@ pub struct Case {
     pub mutants: Vec<Mutant>,
     /// Full report for cases that need the checked tree and test counts.
     pub mutation_report: Option<MutantReport>,
+    /// The confirmed clean tree for a decision comparison, if known.
+    pub clean_tree: Option<String>,
     /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
     /// of the case.
     #[serde(default)]
@@ -343,6 +345,10 @@ impl Case {
             reviews: self.reviews.clone(),
             steps: self.ways.clone(),
             evidence: vec![evidence],
+            mutants_clean: self
+                .mutation_report
+                .as_ref()
+                .is_some_and(|report| self.clean_tree.as_ref() == Some(&report.tree)),
             mutants: if let Some(report) = &self.mutation_report {
                 Ok(report.clone())
             } else if self.mutants.is_empty() {

@@ -38,4 +38,6 @@ pub struct PastRuns {
     pub evidence: Vec<Evidence>,
     /// What tests said to changes of the code.
     pub mutants: Result<MutantReport, Reason>,
+    /// The checkout was clean at the same revision when reading decision evidence.
+    pub mutants_clean: bool,
 }

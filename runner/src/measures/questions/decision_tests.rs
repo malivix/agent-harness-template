@@ -60,6 +60,30 @@ fn ask_only_about_a_new_choice_that_passed_both_ways() {
 }
 
 #[test]
+fn two_limits_on_one_line_need_different_answers() {
+    let trial = r#"[["app.py",2,16,"limit","100","99","a","pass","pass"],
+                     ["app.py",2,28,"limit","100","99","a","pass","pass"]]"#;
+    let now = "def limit(x,y):\n    return x < 100 and y < 100\n";
+    let got = compare("", now, trial);
+    let Outcome::Found { rows, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(rows.len(), 2);
+    assert_ne!(
+        rows[0].0.question.as_ref().unwrap().key,
+        rows[1].0.question.as_ref().unwrap().key
+    );
+}
+
+#[test]
+fn two_spans_for_one_edit_are_ambiguous() {
+    let trial = r#"[["app.py",2,16,"limit","100","99","a","pass","pass"],
+                     ["app.py",2,12,"branch","n < 100","n < 99","b","pass","assertion"]]"#;
+    let now = "def limit(n):\n    return n < 100\n";
+    assert!(matches!(compare("", now, trial), Outcome::Unknown { .. }));
+}
+
+#[test]
 fn contradictory_labels_cannot_hide_a_test_failure() {
     let trial = r#"[["app.py",2,16,"limit","100","99","a","pass","pass"],
                      ["app.py",2,16,"default","100","99","b","pass","assertion"]]"#;
@@ -102,14 +126,22 @@ fn the_current_report_must_identify_a_surviving_condition_and_its_test() {
         task: Some("adjust output".to_owned()),
         states: vec![("HEAD".to_owned(), "aa".to_owned())],
         mutation_report: Some(data.clone()),
+        clean_tree: Some("aa".to_owned()),
         ..Case::default()
     };
     let ask = |data: &MutantReport| judge(&case(data));
     let got = ask(&report);
     assert!(matches!(got, Outcome::Found { .. }), "{got:?}");
+    let mut dirty = case(&report);
+    dirty.clean_tree = None;
+    assert!(matches!(judge(&dirty), Outcome::Unknown { .. }));
     let mut conflicting = case(&report);
     conflicting.work = Some(serde_json::from_value(serde_json::json!({"repo":"demo","decisions":{
         "tree":"aa","complete":true,"trials":[["app.py",2,8,"branch","ready","not ready","test_choose","pass","assertion"]]
+    }})).unwrap());
+    assert!(matches!(judge(&conflicting), Outcome::Unknown { .. }));
+    conflicting.work = Some(serde_json::from_value(serde_json::json!({"repo":"demo","decisions":{
+        "tree":"aa","complete":true,"trials":[["app.py",2,5,"branch","if ready","if not ready","test_choose","pass","assertion"]]
     }})).unwrap());
     assert!(matches!(judge(&conflicting), Outcome::Unknown { .. }));
     let mut missing = report.clone();

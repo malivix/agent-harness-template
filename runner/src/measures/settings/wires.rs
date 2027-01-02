@@ -26,7 +26,7 @@ pub(in crate::measures) fn note_surface(
 pub(in crate::measures) fn surface_kind(n: &crate::engine::facts::Note) -> Option<&'static str> {
     match n.kind {
         COMMAND => Some("command"),
-        QUERY if n.value == 0 => Some("table"),
+        QUERY => Some("query"),
         _ if keys::is_site(n) => Some("setting"),
         _ => {
             let tag = n.kind.checked_sub(START)?;
@@ -35,6 +35,36 @@ pub(in crate::measures) fn surface_kind(n: &crate::engine::facts::Note) -> Optio
                 .then(|| kind.word())
         }
     }
+}
+
+pub(in crate::measures) fn inline_sql(
+    view: &View<'_>,
+    file: &crate::engine::facts::SourceFile,
+    source: &mut Option<String>,
+    n: &crate::engine::facts::Note,
+) -> Result<crate::formats::Formats, Reason> {
+    use crate::formats::{FormatFile, Formats};
+    use std::{path::Path, sync::Arc};
+    if n.kind != QUERY || n.value == 0 {
+        return Err(Reason::UnknownForm);
+    }
+    if source.is_none() {
+        *source = Some(view.read_text(file)?);
+    }
+    let code = source.as_deref().ok_or(Reason::PartUnread)?;
+    let start = usize::try_from(n.value >> 32).map_err(|_size| Reason::PartUnread)?;
+    let len = usize::try_from(n.value & i64::from(u32::MAX)).map_err(|_size| Reason::PartUnread)?;
+    let sql = code.get(start..start + len).ok_or(Reason::PartUnread)?;
+    let path = Arc::from(Path::new("inline.sql"));
+    let mut parsed = Formats::default();
+    parsed.read(
+        &FormatFile {
+            path: &path,
+            text: sql,
+        },
+        view.work(),
+    );
+    Ok(parsed)
 }
 
 pub(super) fn note(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
@@ -134,15 +164,8 @@ impl Names {
                     self.incomplete_sql(&at(n.line));
                     continue;
                 }
-                if source.is_none() {
-                    source = Some(view.read_text(file)?);
-                }
-                let code = source.as_deref().ok_or(Reason::PartUnread)?;
-                let start = usize::try_from(n.value >> 32).map_err(|_size| Reason::PartUnread)?;
-                let len = usize::try_from(n.value & i64::from(u32::MAX))
-                    .map_err(|_size| Reason::PartUnread)?;
-                let sql = code.get(start..start + len).ok_or(Reason::PartUnread)?;
-                self.embedded(view, sql, &at(n.line));
+                let parsed = inline_sql(view, file, &mut source, n)?;
+                self.embedded(&parsed, &at(n.line));
             } else if let Some(tag) = n.kind.checked_sub(START)
                 && let Some(&kind) = Kind::ALL.get(usize::from(tag / 2))
             {

@@ -74,14 +74,47 @@ impl Surface {
                     .entry(("public name", Some(path), full))
                     .or_insert(at);
             }
+            let mut source = None;
             for n in record.notes_of(NAME) {
-                if let Some(kind) = settings::surface_kind(n) {
+                let Some(kind) = settings::surface_kind(n) else {
+                    continue;
+                };
+                if kind != "query" {
                     let name = n.name.map_or("", |id| project.name(id));
                     self.add(kind, name, &file.path, n.line);
+                    continue;
+                }
+                let location = || Place::lines(&file.path, LineRange::one(n.line));
+                if n.value == 0 {
+                    self.gaps.push(location());
+                    continue;
+                }
+                let parsed = settings::inline_sql(view, file, &mut source, n)?;
+                if !parsed.gaps.is_empty() {
+                    self.gaps.push(location());
+                }
+                for statement in &parsed.statements {
+                    self.creation(statement, &file.path, n.line);
                 }
             }
         }
         Ok(())
+    }
+
+    fn creation(&mut self, s: &crate::formats::SqlStatement, path: &Arc<Path>, line: u32) {
+        if s.kind != SqlKind::Create {
+            return;
+        }
+        let kind = s.text.split_whitespace().find(|word| {
+            ["table", "view", "index"]
+                .iter()
+                .any(|k| word.eq_ignore_ascii_case(k))
+        });
+        if kind.is_some_and(|k| k.eq_ignore_ascii_case("table"))
+            && let Some(table) = s.tables.first()
+        {
+            self.add("table", table, path, line);
+        }
     }
 
     fn formats(&mut self, view: &View<'_>, side: SideSet, data: &Formats) -> Result<(), Reason> {
@@ -129,10 +162,8 @@ impl Surface {
         }
         for s in &data.statements {
             view.work().draw(1 + s.tables.len() as u64)?;
-            if include(&s.path) && s.kind == SqlKind::Create {
-                for table in &s.tables {
-                    self.add("table", table, &s.path, s.lines.first);
-                }
+            if include(&s.path) {
+                self.creation(s, &s.path, s.lines.first);
             }
         }
         Ok(())
@@ -202,11 +233,19 @@ mod tests {
     use crate::parsers::facts::{Beside, Case};
 
     fn check(text: &str, task: Option<&str>) -> Outcome {
+        compare("", text, task)
+    }
+
+    fn compare(old: &str, text: &str, task: Option<&str>) -> Outcome {
         let case = Case {
             files: [("app.py".to_owned(), text.to_owned())]
                 .into_iter()
                 .collect(),
-            base: Some(std::collections::BTreeMap::new()),
+            base: Some(
+                [("app.py".to_owned(), old.to_owned())]
+                    .into_iter()
+                    .collect(),
+            ),
             task: task.map(str::to_owned),
             ..Case::default()
         };
@@ -245,5 +284,40 @@ mod tests {
         assert!(hit.text.contains("route"));
         let report = format!("{hit:?}");
         assert!(!report.contains("draft-invoices") && !report.contains("display"));
+    }
+
+    #[test]
+    fn new_methods_and_embedded_table_declarations_are_distinct() {
+        let get = "router.get('/bills', read)\n";
+        let create = "def _init(): db.execute('CREATE TABLE hidden (id INT)')\n";
+        let task = Some("fix date");
+        for (old, now) in [
+            (get, format!("{get}router.post('/bills', write)\n")),
+            ("", create.to_owned()),
+        ] {
+            let got = compare(old, &now, task);
+            assert!(
+                matches!(&got,Outcome::Found{rows,..} if rows.len()==1),
+                "{got:?}"
+            );
+        }
+        for (old, now) in [
+            (get, get.replace("read", "load")),
+            (create, create.replace("INT", "TEXT")),
+            (
+                "",
+                "def _load(): db.query('SELECT id FROM hidden')\n".to_owned(),
+            ),
+            (
+                "",
+                "def _index(): db.execute('CREATE INDEX by_id ON hidden (id)')\n".to_owned(),
+            ),
+        ] {
+            let got = compare(old, &now, task);
+            assert!(
+                matches!(got, Outcome::Clear { .. } | Outcome::NotHere),
+                "{got:?}"
+            );
+        }
     }
 }

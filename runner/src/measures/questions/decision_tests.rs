@@ -156,3 +156,38 @@ fn the_current_report_must_identify_a_surviving_condition_and_its_test() {
     report.mutants[0].was = "different".to_owned();
     assert!(matches!(ask(&report), Outcome::Unknown { .. }));
 }
+
+#[test]
+fn a_condition_can_start_after_the_line_of_its_if() {
+    use crate::mutants::{MutantReport, ReportScope};
+    let mut report = MutantReport::new("aa".to_owned(), ReportScope::Change);
+    report.tests_asked = 1;
+    report.tests_all = 1;
+    report.mutants.push(
+        serde_json::from_value(serde_json::json!({
+            "id":1,"path":"app.rs","line":2,"kind":"turned_condition","function":"choose",
+            "was":"ready","now":"!ready","state":"survived","reached_by":["test_choose"]
+        }))
+        .unwrap(),
+    );
+    let mut case = Case {
+        files: [(
+            "app.rs".to_owned(),
+            "fn choose(ready: bool) -> i32 {\n    if\n        ready { 2 } else { 3 }\n}\n"
+                .to_owned(),
+        )]
+        .into_iter()
+        .collect(),
+        base: Some(std::collections::BTreeMap::new()),
+        task: Some("adjust output".to_owned()),
+        states: vec![("HEAD".to_owned(), "aa".to_owned())],
+        clean_tree: Some("aa".to_owned()),
+        mutation_report: Some(report),
+        ..Case::default()
+    };
+    assert!(matches!(judge(&case), Outcome::Found { .. }));
+    case.work=Some(serde_json::from_value(serde_json::json!({"repo":"demo","decisions":{
+        "tree":"aa","complete":true,"trials":[["app.rs",3,9,"branch","ready","!ready","test_choose","pass","assertion"]]
+    }})).unwrap());
+    assert!(matches!(judge(&case), Outcome::Unknown { .. }));
+}

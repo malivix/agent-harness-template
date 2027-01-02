@@ -7,7 +7,7 @@ use crate::ledger::work::{DecisionTrial, Decisions};
 use crate::measures::changed::change_of;
 use crate::measures::people_records::checked;
 use crate::mutants::{self, Mutant, MutantKind, MutantReport, MutantState, ReportScope};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Default)]
@@ -105,11 +105,11 @@ impl Source<'_> {
     fn conditions(
         &self,
         view: &View<'_>,
-        sites: &[&Mutant],
+        trials: &Trials<'_>,
         out: &mut Answers<'_>,
         prompts: &mut Prompts,
     ) -> Result<(), Reason> {
-        if sites.is_empty() {
+        if trials.native.is_empty() {
             return Ok(());
         }
         view.work()
@@ -121,9 +121,19 @@ impl Source<'_> {
             .iter()
             .map(|d| (&d.function, d.kind, &d.was, &d.now))
             .collect();
-        for m in sites {
+        let lines: BTreeSet<_> = trials.recorded.iter().map(|r| r.1 as usize).collect();
+        let breaks: Vec<_> = self.text.match_indices('\n').map(|(i, _)| i).collect();
+        let line = |byte: usize| 1 + breaks.partition_point(|&i| i < byte);
+        for &m in &trials.native {
             let at = self.place(m.line);
             let d = index.get(&m.line).ok_or(Reason::UnclearLink)?;
+            // The reported line may be the keyword above a condition or
+            // an operator in the middle of a multi-line expression.
+            let first = line(d.span.start).min(m.line as usize);
+            let last = line(d.span.end.saturating_sub(1)).max(m.line as usize);
+            if lines.range(first..=last).next().is_some() {
+                return Err(Reason::UnclearLink);
+            }
             if (m.kind, &m.function, &m.was, &m.now) != (d.kind, &d.function, &d.was, &d.now) {
                 return Err(Reason::UnclearLink);
             }
@@ -291,12 +301,6 @@ pub(super) fn answer(
     out.looked(DECISIONS, 0);
     let mut pending = Prompts::default();
     for (name, trials) in groups {
-        // A mutation record has no column. It may show the whole
-        // condition while the supplied trial names only the operator.
-        let native_lines: HashSet<_> = trials.native.iter().map(|m| m.line).collect();
-        if trials.recorded.iter().any(|r| native_lines.contains(&r.1)) {
-            return Err(Reason::UnclearLink);
-        }
         let path = Path::new(name);
         let (_, file) = head.get(path).ok_or(Reason::PartUnread)?;
         if file.class != PathClass::Product || file.hidden || file.path.to_str() != Some(name) {
@@ -327,7 +331,7 @@ pub(super) fn answer(
             DECISIONS,
             lines.filter(|&line| source.changed(line)).count() as u64,
         );
-        source.conditions(view, &trials.native, out, &mut pending)?;
+        source.conditions(view, &trials, out, &mut pending)?;
         source.supplied(view, &trials.recorded, &mut pending)?;
     }
     prompts.0.append(&mut pending.0);

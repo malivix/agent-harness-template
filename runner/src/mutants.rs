@@ -56,18 +56,20 @@ pub(crate) fn decisions(
     Ok(places
         .into_iter()
         .filter(|p| {
-            p.edit.is_ok()
-                && matches!(
-                    p.kind,
-                    MutantKind::Edge | MutantKind::AndOr | MutantKind::TurnedCondition
-                )
+            matches!(
+                p.kind,
+                MutantKind::Edge | MutantKind::AndOr | MutantKind::TurnedCondition
+            )
         })
-        .map(|p| Decision {
-            line: p.line,
-            kind: p.kind,
-            function: p.function,
-            was: p.was,
-            now: p.now,
+        .filter_map(|p| {
+            Some(Decision {
+                span: p.edit.ok()?.whole,
+                line: p.line,
+                kind: p.kind,
+                function: p.function,
+                was: p.was,
+                now: p.now,
+            })
         })
         .collect())
 }
@@ -75,6 +77,7 @@ pub(crate) fn decisions(
 /// A possible test comparison at a specific condition.
 #[derive(Debug)]
 pub(crate) struct Decision {
+    pub(crate) span: std::ops::Range<usize>,
     pub(crate) line: u32,
     pub(crate) kind: MutantKind,
     pub(crate) function: String,

@@ -70,12 +70,15 @@ pub(super) fn read(
             .catalog
             .find("claims-with-proof")
             .is_some_and(|row| !row.text.off);
-    let claim_bases = if claims {
+    let message = claims.then(|| head_message(change)).flatten();
+    let claim_bases = if message.is_some_and(has_claim) {
         claim_trees(root, change, head.as_deref())
     } else {
         Err(Reason::UndeclaredFact)
     };
-    let receipts = if claim_bases.is_ok() {
+    let receipts = if claim_bases.is_ok()
+        && message.is_some_and(|text| !crate::trailers::find(text, "Test-fixed").is_empty())
+    {
         ledger::snapshot(
             &ledger_root,
             "test-results.jsonl",
@@ -133,21 +136,24 @@ fn scheduled_values(root: &Path, repo: &str) -> Result<Vec<ledger::Entry>, Reaso
     Ok(values)
 }
 
+fn head_message(change: &Change) -> Option<&str> {
+    let head = change.head.as_deref()?;
+    change
+        .commits
+        .iter()
+        .find(|commit| commit.sha == head)
+        .map(|commit| commit.message.as_str())
+}
+
+fn has_claim(message: &str) -> bool {
+    ["Check-passed", "Function-removed", "Test-fixed"]
+        .iter()
+        .any(|field| !crate::trailers::find(message, field).is_empty())
+}
+
 /// A claim about a commit cannot be checked against a later edit or a different checkout.
 fn claim_trees(root: &Path, change: &Change, head: Option<&str>) -> Result<Vec<String>, Reason> {
     let id = change.head.as_deref().ok_or(Reason::NotRecorded)?;
-    if !change.commits.iter().any(|commit| {
-        commit.sha == id
-            && commit.message.lines().any(|line| {
-                line.split_once(':').is_some_and(|(key, _)| {
-                    ["Check-passed", "Function-removed", "Test-fixed"]
-                        .iter()
-                        .any(|field| key.trim().eq_ignore_ascii_case(field))
-                })
-            })
-    }) {
-        return Err(Reason::NotRecorded);
-    }
     let (current, clean) = git::head_and_clean(root).map_err(|_git| Reason::Unreadable)?;
     if !clean
         || current.as_deref() != Some(id)

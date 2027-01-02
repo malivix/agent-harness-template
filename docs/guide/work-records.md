@@ -41,7 +41,7 @@ Test-fixed: unit 111111111111111111111111111111111111111111111111111111111111111
 ```
 
 - A check needs a completed result for the exact step and files. A timeout supplies no answer.
-- A removal needs a single declaration of that name in that file at every merge base. A declaration still present there contradicts the claim. An ambiguous declaration or a file rename leaves it open.
+- A removal needs a single declaration of that name in that file at every merge base. A declaration still present there contradicts the claim. A rename or ambiguous declaration leaves the claim open. When there are several merge bases, a deleted file could be a rename against another base, so the claim stays open.
 - A test fix needs a failure at every merge base and a pass for that same test on the checked files. A passing suite alone leaves it open. Copy the digest of the test name from the recorded failure.
 
 A local test recorder can supply named results in `.harness/ledger/test-results.jsonl`, beside the run record. Write one JSON object per line. Use the repository name, Git tree ID, step ID and test digest from the run records. Use `passed` or `failed` only for completed tests.

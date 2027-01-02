@@ -209,6 +209,58 @@ report_only = true
     }
 
     #[test]
+    fn deletion_against_one_base_can_be_a_move_against_another() {
+        let root = project("true");
+        let left = git(&root, &["rev-parse", "HEAD"]);
+        let base = git(&root, &["rev-parse", "main"]);
+        let other = "def one():\n    value = sum(range(40))\n    return value * value\n";
+        write(&root, "src/a.py", other);
+        git(&root, &["add", "src/a.py"]);
+        let old = git(&root, &["write-tree"]);
+        let right = git(&root, &["commit-tree", &old, "-p", &base, "-m", "other"]);
+        let main = git(
+            &root,
+            &["commit-tree", &old, "-p", &right, "-p", &left, "-m", "main"],
+        );
+        git(&root, &["update-ref", "refs/heads/main", &main]);
+        let mut bases = [left, right];
+        bases.sort();
+        git(
+            &root,
+            &[
+                "restore",
+                "--source",
+                &bases[1],
+                "--staged",
+                "--worktree",
+                "src/a.py",
+            ],
+        );
+        git(&root, &["mv", "src/a.py", "src/new.py"]);
+        let tree = git(&root, &["write-tree"]);
+        let message = "feat: retire a name\n\nFunction-removed: src/a.py one";
+        let revision = git(
+            &root,
+            &[
+                "commit-tree",
+                &tree,
+                "-p",
+                &bases[0],
+                "-p",
+                &bases[1],
+                "-m",
+                message,
+            ],
+        );
+        git(&root, &["update-ref", "refs/heads/feat/a", &revision]);
+        let difference = |id: &str| git(&root, &["diff", "-M", "--name-status", id, "HEAD"]);
+        assert!(difference(&bases[0]).contains("D\tsrc/a.py"));
+        assert!(difference(&bases[1]).contains("R100\tsrc/a.py\tsrc/new.py"));
+        let report = claim_report(&root);
+        assert_eq!(report["test_runs"]["claims"]["open"], 1, "{report}");
+    }
+
+    #[test]
     fn a_stop_needs_a_decision_about_this_repository_and_tree() {
         let root = project("false");
         let (failed, diagnostic) = verify(&root, &["fast", "--rerun"]);

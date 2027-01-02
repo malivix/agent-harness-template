@@ -54,13 +54,16 @@ impl<'a> Definitions<'a> {
     }
 
     fn changed_paths(&mut self, view: &View<'a>) -> Result<(), Reason> {
+        // Change lists renames against the first base only. A path deleted
+        // there could be a rename against another equally good base.
+        let single_base = view.bases()?.len() == 1;
         for changed in &view.change()?.files {
             view.work().draw(1)?;
             match changed.status {
-                ChangeStatus::Deleted => {
+                ChangeStatus::Deleted if single_base => {
                     self.complete.insert(&changed.path);
                 }
-                ChangeStatus::Renamed | ChangeStatus::TypeChanged => {
+                ChangeStatus::Deleted | ChangeStatus::Renamed | ChangeStatus::TypeChanged => {
                     self.complete.remove(changed.path.as_ref());
                     if let Some(old) = &changed.old_path {
                         self.complete.remove(old.as_ref());

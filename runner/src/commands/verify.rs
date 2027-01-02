@@ -292,7 +292,8 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
 }
 
 /// The options accepted here, including the CI forms.
-pub(super) const OPTIONS: [&str; 13] = [
+pub(super) const OPTIONS: [&str; 14] = [
+    "--color",
     "--staged",
     "--pre-commit",
     "--step",
@@ -362,7 +363,8 @@ fn with_shard(
 /// Runs `verify` and says on stdout how it ended, also when an error stopped it: whoever reads the
 /// result finds it in one place. Only a wrong command line stays an error.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    start(args).or_else(|error| {
+    let args = without_color(args)?;
+    start(&args).or_else(|error| {
         // A run that was stopped from outside has no result to print.
         let is_stopped = crate::verify::cancellation::is_cancelled();
         if is_stopped || matches!(error, HarnessError::Usage(_)) {
@@ -377,10 +379,27 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         let pin = root.as_deref().and_then(runner_pin::warning_at);
         text.warnings.extend(pin);
         Ok(Report {
-            messages: vec![crate::message::Message::Run(text.lines())],
+            messages: vec![crate::message::Message::run(&text)],
             code: error.exit_code(),
         })
     })
+}
+
+/// The color policy applies to the whole command, including a workspace and the list.
+fn without_color(args: &[String]) -> Result<std::borrow::Cow<'_, [String]>, HarnessError> {
+    let Some(at) = args.iter().position(|word| word == "--color") else {
+        return Ok(args.into());
+    };
+    if !matches!(
+        args.get(at + 1).map(String::as_str),
+        Some("auto" | "always" | "never")
+    ) || args.iter().skip(at + 2).any(|word| word == "--color")
+    {
+        return Err(usage("`--color` needs one value: auto, always or never"));
+    }
+    let mut rest = args.to_vec();
+    rest.drain(at..at + 2);
+    Ok(rest.into())
 }
 
 /// Runs `verify` on the current checkout. The deadline clock starts once the run holds the
@@ -409,6 +428,9 @@ fn start(args: &[String]) -> Result<Report, HarnessError> {
 
 /// [`start`] in the checkout at `root`.
 fn start_at(root: &Path, mut options: Options) -> Result<Report, HarnessError> {
+    if options.level == Level::Top {
+        crate::output::live::enable();
+    }
     // A local run waits for another local run in this checkout, because both rebuild the
     // same test fixtures under `target/`. CI runs never share a checkout, and the CI
     // merge-base run starts a nested `verify`, so CI takes no lock.
@@ -1044,7 +1066,8 @@ fn execute_plan(
         link_locations::Console::Tail
     };
     let source = (run, inputs, SystemTime::now());
-    let result = run_steps_in(run, records, &expanded, links)?;
+    let observe = |row: &Row| text::early(source, options, row);
+    let result = run_steps_in(run, records, &expanded, links, Some(&observe))?;
     // Git looks at the tree for the last lines while the run reads what the steps found.
     if let Some(reuse) = run.reuse {
         reuse.look_again();
@@ -1693,6 +1716,7 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
         &records,
         &per_unit::split(input),
         link_locations::Console::Tail,
+        None,
     )
 }
 

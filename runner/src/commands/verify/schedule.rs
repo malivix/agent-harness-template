@@ -310,7 +310,10 @@ impl Drop for Ends<'_> {
     }
 }
 
+type Observer<'a> = Option<&'a (dyn Fn(&Row) + Sync)>;
+
 struct Runner<'a> {
+    observe: Observer<'a>,
     input: &'a RunInput<'a>,
     folders: &'a expansion::Folders<'a>,
     links: link_locations::Console,
@@ -324,6 +327,7 @@ pub(super) fn run_steps_in(
     records: &RecordPaths<'_>,
     expanded: &[per_unit::Invocation<'_>],
     links: link_locations::Console,
+    observe: Observer<'_>,
 ) -> Result<RunResult, HarnessError> {
     let reports = Reports::before_run(input.root, expanded);
     let input = &RunInput {
@@ -331,6 +335,7 @@ pub(super) fn run_steps_in(
         ..*input
     };
     let runner = Runner {
+        observe,
         input,
         folders: &input.expansion.folders(),
         links,
@@ -342,6 +347,12 @@ pub(super) fn run_steps_in(
         has_adapters: !super::asking::adapters(input.planned).is_empty(),
     };
     let mut ended: Vec<Option<Ended>> = expanded.iter().map(|_| None).collect();
+    crate::output::live::begin(
+        expanded
+            .iter()
+            .filter(|item| kind(item, facts).is_some())
+            .count(),
+    );
     let mut started = None;
     for round in rounds(input.root, expanded, facts) {
         cancellation::check()?;
@@ -421,9 +432,9 @@ impl Runner<'_> {
         let early = waiting(&round.early);
         let jobs = || mixed(jobs_of(&own));
         if early.is_empty() {
-            done.extend(self.run(jobs(), &self.locks));
+            done.extend(self.run(jobs(), &self.locks, self.observe));
         } else {
-            let programs = || self.run(jobs(), &self.locks);
+            let programs = || self.run(jobs(), &self.locks, self.observe);
             let (checks, ended) = together::both(|| self.early(&early), programs);
             done.extend(ended);
             *started = Some(checks);
@@ -450,7 +461,8 @@ impl Runner<'_> {
         let before = Tree::read(self.input.root).filter(|tree| tree.is_settled(now));
         let locks = Mutex::new(BaseLocks::new(self.input.root, None));
         let done = match before {
-            Some(_) => self.run(jobs_of(checks), &locks),
+            // These answers can be discarded. Only announce them after validation.
+            Some(_) => self.run(jobs_of(checks), &locks, None),
             None => Vec::new(),
         };
         Early {
@@ -465,6 +477,16 @@ impl Runner<'_> {
     fn still_valid(&self, early: Early) -> Vec<Done> {
         let is_same = early.before.is_some() && early.before == early.after;
         if is_same && early.done.iter().all(|done| done.ended.is_ok()) {
+            if let Some(show) = self.observe {
+                for step in early
+                    .done
+                    .iter()
+                    .filter_map(|done| done.ended.as_ref().ok())
+                {
+                    crate::output::live::accepted(&step.time.step, step.time.wall_ms);
+                    show(&step.row);
+                }
+            }
             return early.done;
         }
         if let Some(cell) = self.input.context.reading {
@@ -475,7 +497,12 @@ impl Runner<'_> {
 
     /// Runs `jobs`, at most [`AT_ONCE`] at the same time. No step starts after one that stopped
     /// on an error.
-    fn run(&self, jobs: Vec<&[Waiting<'_>]>, locks: &Mutex<BaseLocks<'_>>) -> Vec<Done> {
+    fn run(
+        &self,
+        jobs: Vec<&[Waiting<'_>]>,
+        locks: &Mutex<BaseLocks<'_>>,
+        observe: Observer<'_>,
+    ) -> Vec<Done> {
         let threads = jobs.len().min(AT_ONCE);
         let mut locks = locks.lock().unwrap_or_else(PoisonError::into_inner);
         let same = Same::new(&self.input.context.policy.test_list, &jobs);
@@ -484,7 +511,7 @@ impl Runner<'_> {
             locks: &mut locks,
         });
         let stopped = AtomicBool::new(false);
-        let work = || self.work(&queue, &stopped, &same);
+        let work = || self.work(&queue, &stopped, &same, observe);
         if threads < 2 {
             return work();
         }
@@ -499,6 +526,7 @@ impl Runner<'_> {
         queue: &Mutex<Queue<'_, '_>>,
         stopped: &AtomicBool,
         same: &Same<'_>,
+        observe: Observer<'_>,
     ) -> Vec<Done> {
         let lock = || queue.lock().unwrap_or_else(PoisonError::into_inner);
         let mut done = Vec::new();
@@ -523,7 +551,15 @@ impl Runner<'_> {
                 } else {
                     own_turn
                 };
+                let id = &invocation.planned.step.id;
+                if observe.is_some() {
+                    crate::output::live::started(id);
+                }
                 let ended = self.step(invocation, own_turn, self.input.run_dir);
+                if let Some(show) = observe {
+                    crate::output::live::ended(id);
+                    let _observed = ended.as_ref().map(|result| show(&result.row));
+                }
                 if ended.is_err() {
                     stopped.store(true, Ordering::Relaxed);
                 }

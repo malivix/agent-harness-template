@@ -19,7 +19,14 @@ pub enum Message {
     /// A check with its problems, places and actions.
     Check(Box<Block>),
     /// A verification already laid out to the run budget.
-    Run(Vec<String>),
+    Run {
+        /// Display lines, before terminal styling.
+        lines: Vec<String>,
+        /// Prefix already printed as checks finished.
+        sent: usize,
+        /// GitHub annotations made from actual locations.
+        annotations: Vec<String>,
+    },
     /// A protocol payload. Do not rewrite tool names or whitespace.
     Data(String),
     /// A command that could not start or has been retired.
@@ -27,13 +34,27 @@ pub enum Message {
 }
 
 impl Message {
+    pub(crate) fn run(text: &super::RunText) -> Self {
+        let annotations = if crate::output::annotate() {
+            super::github::annotations(text)
+        } else {
+            Vec::new()
+        };
+        let (lines, sent) = crate::output::live::final_lines(text);
+        Self::Run {
+            lines,
+            sent,
+            annotations,
+        }
+    }
+
     /// Render each part once before writing it to its stream.
     pub(crate) fn lines(&self) -> Vec<String> {
         match self {
             Self::Line(line) => vec![line_of(line)],
             Self::Data(data) => vec![data.clone()],
             Self::Diagnostic(lines) => lines.iter().map(|line| line_of(line)).collect(),
-            Self::Run(lines) => lines.clone(),
+            Self::Run { lines, .. } => lines.clone(),
             Self::Check(block) => block.lines(Shape::Full),
         }
     }

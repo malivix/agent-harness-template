@@ -208,3 +208,67 @@ fn no_known_token_is_on_the_screen() {
     assert!(text.contains("[hidden: private key]"), "{text}");
     assert!(text.contains("after it"), "{text}");
 }
+
+#[test]
+fn streamed_facts_reserve_bytes_for_non_ascii_text() {
+    let mut run = RunText::default();
+    let mut prefix = Vec::new();
+    for (index, fact) in ["é".repeat(300), "界".repeat(400), "界".repeat(400)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = format!("check-{index}");
+        run.verdict.failed.push((id.clone(), "failed".into()));
+        let one = Problem::new(&id, fact).at(Some(Place::new(Path::new("one.txt"), Some(1))));
+        let block = Block::error(vec![one; if index == 0 { 6 } else { 1 }]);
+        prefix.extend(block.early(&prefix, 2_usize.saturating_sub(index)).unwrap());
+    }
+    let lines = run.with_prefix(&prefix);
+    assert!(
+        shape::Shape::fits(&lines),
+        "{} bytes",
+        lines.join("\n").len()
+    );
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains(&"界".repeat(400)))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
+    for size in [4, 380] {
+        let mut run = RunText {
+            folder: Some("runs/1".into()),
+            ..RunText::default()
+        };
+        for index in 0..10 {
+            let id = format!("check-{index}");
+            let problem = Problem::new(&id, "x".repeat(size))
+                .at(Some(Place::new(Path::new("one.txt"), Some(1))));
+            let count = if index == 0 { 6 } else { 8 };
+            run.blocks.push(Block::error(vec![problem; count]));
+            run.verdict.failed.push((id, "failed".into()));
+        }
+        let mut printed = Vec::new();
+        for left in (0..10).rev() {
+            if let Some(lines) = run.blocks[0].early(&printed, left) {
+                printed.extend(lines);
+                drop(run.blocks.drain(..1));
+            } else {
+                break;
+            }
+        }
+        let lines = run.with_prefix(&printed);
+        assert!(
+            shape::Shape::fits(&lines),
+            "{} lines, {} bytes",
+            lines.len(),
+            lines.join("\n").len()
+        );
+        assert!(lines.last().unwrap().contains("check-9"));
+    }
+}

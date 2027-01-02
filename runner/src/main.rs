@@ -32,6 +32,7 @@ fn main() -> std::io::Result<ExitCode> {
         }
     }
     name_runner();
+    output::start(&args);
     match commands::run(&args) {
         Ok(report) => {
             for message in &report.messages {

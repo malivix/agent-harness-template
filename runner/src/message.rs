@@ -14,6 +14,7 @@
 mod block;
 mod clean;
 mod command;
+mod github;
 mod level;
 mod near;
 mod place;

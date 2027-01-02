@@ -15,7 +15,7 @@ pub(super) struct Outcome {
 impl Outcome {
     pub(super) fn report(&self) -> Report {
         Report {
-            messages: vec![crate::message::Message::Run(self.text.lines())],
+            messages: vec![crate::message::Message::run(&self.text)],
             code: self.code,
         }
     }

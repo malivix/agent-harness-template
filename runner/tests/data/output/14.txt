@@ -25,6 +25,7 @@ Files and repositories
 
 Results
   --report-only      Report findings without failing the run
+  --color <when>     Terminal color: auto, always or never
   -h, --help         Show this help
   error[<check>]     Blocks the change
   warning[<check>]   Does not block the change

@@ -1,0 +1,1 @@
+- live-verification: **Proposed.** Show progress on stderr and confirmed failures on stdout as space permits. Count earlier lines against the display limits. Keep the one final verdict. Color only a terminal and let the explicit color mode override NO_COLOR. On GitHub Actions the outer CI command writes one summary and at most ten error annotations from structured locations.

@@ -426,12 +426,10 @@ fn wait(
     start: Instant,
     stop_group: Option<StopGroup>,
 ) -> (ProgramRun, Option<String>) {
-    match poll_before_reap(
-        &mut child,
-        start,
-        timeout,
-        super::cancellation::is_cancelled,
-    ) {
+    match poll_before_reap(&mut child, start, timeout, || {
+        crate::output::live::tick();
+        super::cancellation::is_cancelled()
+    }) {
         Ok(Some(status)) => (ended(status, start), None),
         Ok(None) => stop_unreaped(&mut child, start, stop_group),
         Err(error) => {

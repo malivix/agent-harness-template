@@ -8,8 +8,10 @@ use std::path::Path;
 
 mod calibration;
 mod freshness;
+mod privacy;
 mod samples;
 mod skew;
+mod slices;
 
 /// The name, reference or key, and number of columns identify one feature inventory.
 fn inventory<'a, T>(
@@ -201,6 +203,12 @@ fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
+    if row == "k-anonymity" {
+        return privacy::read(&text, item, tree, bases);
+    }
+    if row == "worst-slice-gap" {
+        return slices::read(&text, item, tree, bases);
+    }
     if row == "calibration-error" {
         return calibration::read(&text, item, tree, bases);
     }

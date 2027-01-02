@@ -250,3 +250,65 @@ percentile by default. A tie stays within the limit. The comparison
 depends on the binning choice and assumes independent outcomes.
 The [aggregate report](../../fixtures/measures/data_rows/calibration-error/cases.toml)
 uses summed errors in billionths to compare the values before rounding.
+
+## How far apart are group results?
+
+Choose public group labels, a binary success measure and a minimum
+group size before collecting either revision. For example, give
+`tools.record_groups.slices` one row per eligible trial, with a region
+and a hit recorded as 0 or 1. Keep eligibility and the meaning of
+success the same on both sides.
+
+```python
+from tools.record_groups import slices
+
+def collect(revision):
+    text, count = export_for(revision)
+    return slices(revision, "items", "recall", "region", "hit",
+                  ["east", "west"], 5, "csv", text, count)
+
+result = report(collect(head), *(collect(rev) for rev in bases))
+Path("out/items.slices.json").write_text(json.dumps(result))
+```
+
+Add the file to the report step. The example uses five as the owner's
+disclosure floor. A smaller or absent group has no published counts.
+The [report](../../fixtures/measures/data_rows/worst-slice-gap/cases.toml)
+shows the largest difference only when all current groups are visible.
+Each group has its own success rate and 95% Wilson interval. A decline
+is counted only when its upper end is below the lower end for the same
+group in every earlier snapshot. Overlap leaves the direction uncertain.
+A project limit on this check applies to the gap alone. The comparison
+assumes independent trials and cannot explain the cause of a difference.
+
+## Which limits does a synthetic export meet?
+
+Choose the grouping columns, a separate categorical column and all
+three limits before measuring. Use only synthetic text values. The CSV
+header lists the grouping columns in the supplied order, then the
+category. Empty or missing fields stop the scan.
+
+```python
+from tools.record_groups import privacy
+
+def collect(revision):
+    text, count = export_for(revision)
+    return privacy(revision, "items", ["postcode", "year"], "kind",
+                   "csv", text, count, minimum_k=20, minimum_l=2,
+                   maximum_t="0.5")
+
+result = report(collect(head), *(collect(rev) for rev in bases))
+Path("out/items.privacy.json").write_text(json.dumps(result))
+```
+
+Add the file to the report step. The [example limits](../../fixtures/measures/data_rows/k-anonymity/cases.toml)
+apply only to this example. The report keeps three separate values.
+
+- **k** counts rows in the smallest group, including repeats.
+- **l** counts distinct categories in the least diverse group.
+- **t** is the largest total variation distance between one group's
+  category shares and the overall shares. Categories have no ordering.
+
+The recorder exports no group keys or category values. The runner
+checks each limit before rounding. Meeting all three limits says
+nothing about other columns or what someone knows from outside data.

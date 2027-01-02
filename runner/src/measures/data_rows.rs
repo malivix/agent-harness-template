@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 
 mod calibration;
 mod freshness;
+mod privacy;
 mod samples;
 mod skew;
+mod slices;
 
 const NAME: UnitName = UnitName("data_rows");
 const RULES: MeasureId = MeasureId("broken-data-rules");
@@ -24,6 +26,8 @@ impl Unit for Data {
     fn builds(&self, row: MeasureId) -> bool {
         SNAPSHOT.contains(&row)
             || row == calibration::ROW
+            || row == privacy::ROW
+            || row == slices::ROW
             || samples::ROWS.contains(&row)
             || row == freshness::ROW
             || row == skew::ROW
@@ -34,6 +38,8 @@ impl Unit for Data {
         }
         out.answer_due(&[freshness::ROW], |rows| freshness::answer(view, rows));
         out.answer_due(&[calibration::ROW], |rows| calibration::answer(view, rows));
+        out.answer_due(&[privacy::ROW], |rows| privacy::answer(view, rows));
+        out.answer_due(&[slices::ROW], |rows| slices::answer(view, rows));
         out.answer_due(&[skew::ROW], |rows| skew::answer(view, rows));
         for &row in samples::ROWS {
             out.answer_due(&[row], |rows| samples::answer(view, rows, row));

@@ -210,6 +210,17 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Project limits on the gap do not apply to the individual success rates.
+    pub(super) fn group_result(&mut self, row: MeasureId, place: &Place, result: super::Crossing) {
+        if let Some((due, report)) = self.find(row) {
+            if due.text.has_own_limit {
+                report.informational.insert(place.clone());
+            } else {
+                report.declared_results.insert(place.clone(), result);
+            }
+        }
+    }
+
     /// One undecidable item cannot invalidate a different item on the same line.
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {

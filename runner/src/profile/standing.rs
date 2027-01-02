@@ -85,7 +85,7 @@ fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing)
                 Standing::Worse
             }
         }
-        Newness::NotAsked => match finding.sides.compare(bad_side(row)) {
+        Newness::NotAsked => match finding.sides.compare(bad_side(row, &finding.place)) {
             Comparison::Worse | Comparison::NoBase => Standing::Worse,
             Comparison::NotWorse => Standing::Fine,
             Comparison::NotComparable => Standing::Open,
@@ -93,8 +93,24 @@ fn standing(row: &Row, finding: &Finding, newness: &Newness, crossing: Crossing)
     }
 }
 
-fn bad_side(row: &Row) -> Direction {
+fn bad_side(row: &Row, place: &Place) -> Direction {
     let limit = &row.text.limit;
+    // These rows include both a minimum and a maximum. The last component
+    // is unambiguous because a recorder label cannot contain spaces or slashes.
+    let metric = place
+        .name
+        .as_deref()
+        .and_then(|s| s.rsplit_once(" / "))
+        .map(|(_, m)| m);
+    if (row.id.0 == "k-anonymity"
+        && limit.kind == LimitKind::Declared
+        && matches!(metric, Some("k" | "l")))
+        || (row.id.0 == "worst-slice-gap"
+            && !row.text.has_own_limit
+            && metric != Some("largest gap"))
+    {
+        return Direction::Below;
+    }
     let is_below = limit.under.is_some()
         || limit.up_to.is_some()
         || (limit.kind == LimitKind::Declared

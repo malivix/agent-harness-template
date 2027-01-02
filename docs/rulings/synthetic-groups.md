@@ -1,0 +1,1 @@
+- synthetic-groups: **Proposed.** Compare synthetic records with the owner's minimum group size, minimum number of distinct categories and maximum total variation distance for unordered categories. Use the complete export as the reference distribution. Keep the three results separate.

@@ -1,0 +1,1 @@
+- group-intervals: **Proposed.** Keep rates and their 95% Wilson intervals separate for each public group. Count a decline only below every earlier interval for the same group. Withhold the largest gap if any current group falls below the declared disclosure floor. A project limit applies to the gap alone.

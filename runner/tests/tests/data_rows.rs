@@ -9,6 +9,7 @@ const FILLED: &str = "iso-25012-data-quality";
 const G3: &str = "functional-dependency-g3";
 mod calibration;
 mod freshness;
+mod groups;
 mod samples;
 mod skew;
 

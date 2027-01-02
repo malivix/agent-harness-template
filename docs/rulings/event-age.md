@@ -1,0 +1,1 @@
+- event-age: **Proposed.** Measure age per declared partition from the observed clock and newest event in UTC seconds. Compare seconds before displaying minutes. Keep closed periods visible without applying the ordinary limit. Leave an empty partition, invalid timestamp or event after the observation unresolved.

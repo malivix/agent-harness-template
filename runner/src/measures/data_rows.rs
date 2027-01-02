@@ -3,6 +3,8 @@ use super::{Answers, MeasureId, Unit, UnitName, View, tool_reports};
 use crate::engine::answer::{Amount, BaseMatch, BaseValue, Finding, Reason, Rests, Sides, Value};
 use std::collections::BTreeMap;
 
+mod freshness;
+
 const NAME: UnitName = UnitName("data_rows");
 const RULES: MeasureId = MeasureId("broken-data-rules");
 const FILLED: MeasureId = MeasureId("iso-25012-data-quality");
@@ -17,12 +19,13 @@ impl Unit for Data {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        SNAPSHOT.contains(&row)
+        SNAPSHOT.contains(&row) || row == freshness::ROW
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         for &row in SNAPSHOT {
             out.answer_due(&[row], |rows| answer(view, rows, row));
         }
+        out.answer_due(&[freshness::ROW], |rows| freshness::answer(view, rows));
         Ok(())
     }
 }

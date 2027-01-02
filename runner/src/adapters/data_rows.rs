@@ -6,6 +6,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod freshness;
+
 pub(super) const ADAPTER: Data = Data;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Data;
@@ -176,6 +178,9 @@ fn read(
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
+    if row == "data-freshness" {
+        return freshness::read(&text, item, tree, bases);
+    }
     compare(row, &text, item, tree, bases)
 }
 

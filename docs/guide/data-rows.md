@@ -70,3 +70,39 @@ Use a stable schema digest, the same rules for all revisions and
 
 An empty export, different schema, incomplete history or changed rule
 cannot establish a clean comparison. An undeclared question stays open.
+
+## How old is the latest event?
+
+Yesterday’s events can be loaded again today. To detect that case, use
+the time of each event and record the time the test observed the export.
+Check partitions separately so that a new event in one region cannot
+hide stale data in another.
+
+```python
+from tools.record_data_rows import freshness
+
+def observe(revision):
+    text, count = export_for(revision)
+    fields = {"region": "text", "updated": "text"}
+    windows = {"east": (3600, False), "west": (3600, closed_at(revision))}
+    return freshness(revision, "items", fields, "region", "updated",
+                     windows, clock_at(revision), "jsonl", text, count)
+
+result = report(observe(head), *(observe(rev) for rev in bases))
+Path("out/items.freshness.json").write_text(json.dumps(result))
+```
+
+Provide a trusted maximum age in seconds for each partition. Set the
+second value to true only for a scheduled closure at the observation
+time. Keep the same partition labels and limits across revisions.
+Supply whole seconds and a time zone for all timestamps, such as
+`2027-01-03T11:00:00Z` or `2027-01-03T12:00:00+01:00`.
+Use an accurate clock. Clock errors affect the results.
+
+Add `out/items.freshness.json` to the report step. The profile shows
+the age in minutes even during a declared closure. A closure suspends
+the usual limit. The limit includes the last allowed second. An empty
+partition, an invalid time or a future event leaves that partition
+open. An unknown partition, a missing clock or an incomplete export
+prevents the comparison. The [example report](../../fixtures/measures/data_rows/data-freshness/cases.toml)
+uses UTC seconds since 1970 for the clock and the latest event.

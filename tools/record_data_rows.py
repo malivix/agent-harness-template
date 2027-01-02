@@ -1,5 +1,7 @@
 """Read bounded local snapshots using a fixed schema. Return aggregate counts only."""
 import csv
+import calendar
+from datetime import datetime
 import hashlib
 import io
 import json
@@ -93,10 +95,9 @@ def _broken(db, fields, column, check):
     return db.execute(f"SELECT count(*) FROM snapshot WHERE {condition}", args).fetchone()[0]
 
 
-def snapshot(revision, dataset, fields, rules, form, data, rows):
-    """Use one immutable CSV or JSON Lines string and its expected row count."""
+def _schema(revision, dataset, fields, data, rows):
     if (not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision)
-            or not 1 <= len(fields) <= 128 or not 1 <= len(rules) <= 128
+            or not 1 <= len(fields) <= 128
             or type(rows) is not int or not 1 <= rows <= 1_000_000
             or len(data) > 8 << 20 or len(data.encode()) > 8 << 20):
         raise ValueError("invalid revision or snapshot size")
@@ -105,7 +106,14 @@ def snapshot(revision, dataset, fields, rules, form, data, rows):
         _label(name)
         if kind not in ("integer", "text"):
             raise ValueError("unknown field type")
-    schema = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
+def snapshot(revision, dataset, fields, rules, form, data, rows):
+    """Use one immutable CSV or JSON Lines string and its expected row count."""
+    schema = _schema(revision, dataset, fields, data, rows)
+    if not 1 <= len(rules) <= 128:
+        raise ValueError("invalid number of rules")
     result = []
     unique = set()
     with closing(sqlite3.connect(":memory:")) as db:
@@ -135,3 +143,47 @@ def report(head, *bases):
         raise ValueError("expected one to four best merge bases")
     return dict(format=1, producer="sqlite", version=sqlite3.sqlite_version,
                 complete=True, head=head, bases=list(bases))
+
+
+def _epoch(text):
+    if not isinstance(text, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", text):
+        return None
+    try:
+        return calendar.timegm(datetime.fromisoformat(text).utctimetuple())
+    except (ValueError, OverflowError):
+        return None
+
+
+def freshness(revision, dataset, fields, partition, event, windows, clock, form, data, rows):
+    """Keep the age of each declared partition separate, including closed partitions."""
+    schema = _schema(revision, dataset, fields, data, rows)
+    now = _epoch(clock)
+    if (now is None or not 1 <= len(windows) <= 128 or partition == event
+            or fields.get(partition) != "text" or fields.get(event) != "text"):
+        raise ValueError("expected an observation time and two distinct text fields")
+    key, stamp = list(fields).index(partition), list(fields).index(event)
+
+    def events():
+        for row in _records(data, form, fields, rows):
+            if row[key] not in windows:
+                raise ValueError("unexpected partition")
+            yield row[key], _epoch(row[stamp])
+
+    entries = []
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("PRAGMA temp_store=MEMORY")
+        db.execute("CREATE TABLE events(part TEXT, event INTEGER)")
+        db.executemany("INSERT INTO events VALUES (?,?)", events())
+        groups = {name:(n, valid, latest) for name, n, valid, latest in db.execute(
+            "SELECT part, count(*), count(event), max(event) FROM events GROUP BY part")}
+    for name, (maximum, closed) in windows.items():
+        _label(name)
+        if type(closed) is not bool or type(maximum) is not int or not 0 <= maximum < 2**32:
+            raise ValueError("expected maximum age in seconds and a closure flag")
+        n, valid, latest = groups.get(name, (0, 0, None))
+        entries.append(dict(name=name, rows=n, valid=valid, latest_s=latest,
+                            maximum_s=maximum, closed=closed))
+    return dict(revision=revision, dataset=dataset, schema=schema, complete=True, rows=rows,
+                event=event, partition=partition, clock_s=now, count=len(entries), entries=entries)

@@ -307,6 +307,7 @@ fn compares_reports(row: &Row) -> bool {
         row.id.0,
         "constraint-coverage"
             | "broken-data-rules"
+            | "data-freshness"
             | "iso-25012-data-quality"
             | "functional-dependency-g3"
             | "queries-off-schema"

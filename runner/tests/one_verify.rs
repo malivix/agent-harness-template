@@ -1429,6 +1429,51 @@ fn load(root: &Path) -> Vec<String> {
     /// A staged run reads a copy that is gone afterwards. A person needs the file in the project, and
     /// the line that is staged.
     #[test]
+    fn a_linter_shows_the_column_and_line_from_the_tree_it_checked() {
+        let gates = GATES
+            .replacen(
+                "echo lint >> .harness/runs",
+                "echo 'src/a.txt:2:5: unknown name'; exit 1",
+                1,
+            )
+            .replacen(
+                "parser = \"exit-code\"",
+                r#"parser = "lines"
+pattern = "^(?P<path>[^:]+):(?P<line>[0-9]+):[0-9]+: (?P<msg>.+)$""#,
+                1,
+            );
+        let root = project_of(&gates, |quality| quality);
+        write(&root, "src/a.txt", "first\n    in_index()\n");
+        git(&root, &["add", "src/a.txt"]);
+        write(&root, "src/a.txt", "first\n    on_disk()\n");
+        for (args, present, absent) in [
+            (&["lint", "--staged"][..], "in_index()", "on_disk()"),
+            (&["lint"], "on_disk()", "in_index()"),
+        ] {
+            let (code, text, _) = verify(&root, args);
+            assert_eq!(code, Some(1), "{text}");
+            let frame = format!("  --> src/a.txt:2:5\n  |\n2 |     {present}\n  |     ^\n");
+            assert!(text.contains(&frame) && !text.contains(absent), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_broken_staged_link_marks_the_target_after_unicode_text() {
+        let root = project();
+        write(&root, "README.md", "# Demo\n\nÉ [guide](gone.md)\n");
+        git(&root, &["add", "README.md"]);
+        write(&root, "README.md", "# Demo\n");
+        let (code, text, _) = verify(&root, &["links", "--staged"]);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(
+            text.contains(
+                "  --> README.md:3:11\n  |\n3 | É [guide](gone.md)\n  |           ^^^^^^^\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn a_wrong_staged_setting_names_the_file_of_the_project() {
         let root = project();
         write(

@@ -82,7 +82,9 @@ fn row(step: &Step, ending: &render::Ending, tail: &[&str]) -> Row {
 
 fn finding(qm: &str, place: Option<(&str, u32)>, message: &str, fix: &str) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
+        columns: None,
         qm: qm.to_owned(),
         path: place.map(|(path, _)| PathBuf::from(path)),
         line: place.map(|(_, line)| line).filter(|line| *line > 0),
@@ -206,12 +208,20 @@ fn a_pass_with_checks_that_did_not_run() {
 fn one_finding() {
     let clippy = program("clippy", &["cargo", "clippy"]);
     let place = Some(("src/lib.rs", 14));
-    let one = finding("QM-01", place, "unneeded `return` statement", HINT);
+    let mut one = finding(
+        "QM-01",
+        place,
+        "clippy::needless_return: unneeded `return` statement",
+        HINT,
+    );
+    one.columns = Some((5, 19));
     let mut rows = vec![row(&clippy, &exited(Some(101), 1, vec![one]), &[])];
     rows.extend(passed(&["fmt", "links"]));
     rows.push(silent("commits", RowKind::Skip, "no merge base"));
     rows.push(silent("test-all", RowKind::Defer, "runs in CI"));
-    assert_golden("02", &run(&[], &rows, 20));
+    let mut text = text_of(&[], &rows, (Measured::default(), 20));
+    text.blocks[0].problems[0].source = Some("    return words[0];".to_owned());
+    assert_golden("02", &golden(&text.lines(), render::code_of(&rows)));
 }
 
 #[test]

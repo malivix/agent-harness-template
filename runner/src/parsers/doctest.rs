@@ -104,7 +104,9 @@ fn taken_out(path: PathBuf) -> CheckOutput {
         unread: Vec::new(),
         examined: 0,
         findings: vec![Finding {
+            promoted_warning: false,
             test_id: None,
+            columns: None,
             qm: QM.to_owned(),
             path: Some(path),
             line: None,
@@ -167,7 +169,9 @@ fn failed(context: &ParseContext<'_>, line: &str) -> Option<Finding> {
         .and_then(|(_, rest)| rest.strip_suffix(')'))
         .and_then(|number| number.parse().ok());
     Some(Finding {
+        promoted_warning: false,
         test_id: None,
+        columns: None,
         qm: QM.to_owned(),
         path: Some(relative(context.root, path)),
         line: number,

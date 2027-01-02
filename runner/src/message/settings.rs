@@ -95,7 +95,7 @@ fn unknown_key(fact: &str) -> Option<(&str, Vec<&str>)> {
 }
 
 /// The columns of `word` in `line`, from 1.
-fn columns(line: &str, word: &str) -> Option<(u32, u32)> {
+pub(crate) fn columns(line: &str, word: &str) -> Option<(u32, u32)> {
     let before = line.get(..line.find(word)?)?.chars().count();
     let first = u32::try_from(before + 1).ok()?;
     let length = u32::try_from(word.chars().count()).ok()?;

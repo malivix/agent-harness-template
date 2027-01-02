@@ -1,5 +1,7 @@
 error[lint]: the price is negative
   --> src/a.txt:1
+  |
+1 | two
 
 error[other-heavy]: `sh` ended with exit code 3
   | cannot open the database

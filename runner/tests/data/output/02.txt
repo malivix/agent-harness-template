@@ -1,6 +1,10 @@
 error[clippy]: unneeded `return` statement
-  --> src/lib.rs:14
-  = help: remove `return`
+  --> src/lib.rs:14:5
+   |
+14 |     return words[0];
+   |     ^^^^^^^^^^^^^^^
+   = note: rule `clippy::needless_return`
+   = help: remove `return`
 
 note: did not run: commits (nothing to compare with: you are on `main`, and origin/HEAD is not set)
 note: only CI runs: test-all

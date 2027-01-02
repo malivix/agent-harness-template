@@ -55,7 +55,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             if is_unsafe && reported != Some(part.line) {
                 reported = Some(part.line);
                 output.findings.push(Finding {
+                    promoted_warning: false,
                     test_id: None,
+                    columns: None,
                     qm: "QM-33".to_owned(),
                     path: Some(path.clone()),
                     line: Some(part.line),

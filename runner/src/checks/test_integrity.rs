@@ -228,7 +228,9 @@ fn findings(lost: &[&Located], new: &[Located]) -> impl Iterator<Item = Finding>
             lines.get(&(path, test)).copied()
         };
         Finding {
+            promoted_warning: false,
             test_id: None,
+            columns: None,
             qm: QM.to_owned(),
             path: Some(path.clone()),
             line,

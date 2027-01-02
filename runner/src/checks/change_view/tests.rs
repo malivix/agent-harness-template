@@ -663,7 +663,9 @@ fn a_test_after_the_fix_counts() {
 
 fn record(qm: &str, count: usize) -> StepRecord {
     let finding = |at: usize| Finding {
+        promoted_warning: false,
         test_id: None,
+        columns: None,
         qm: qm.to_owned(),
         path: Some(PathBuf::from("a\nb.rs")),
         line: Some(1),

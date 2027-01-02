@@ -660,7 +660,9 @@ impl Copy {
             ""
         };
         Finding {
+            promoted_warning: false,
             test_id: None,
+            columns: None,
             qm: QM.to_owned(),
             path: Some(files[self.new.file].path.clone()),
             line: Some(first),

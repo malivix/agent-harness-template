@@ -62,7 +62,9 @@ pub(super) fn finding(
     message: String,
 ) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
+        columns: None,
         qm: qm.to_owned(),
         path,
         line,
@@ -225,7 +227,9 @@ fn read_junit(text: &str, qm: &str, context: &ParseContext<'_>) -> Option<CheckO
                 _ => (file, line),
             };
             Finding {
+                promoted_warning: false,
                 test_id: evidence::test_id(&class, &name),
+                columns: None,
                 fix: TEST_FIX.to_owned(),
                 ..finding(qm, file, line, test.message())
             }
@@ -321,7 +325,13 @@ fn sarif_finding(result: &serde_json::Value, qm: &str, root: &Path) -> Finding {
         .and_then(|place| place.pointer("/region/startLine"))
         .and_then(serde_json::Value::as_u64)
         .and_then(|line| u32::try_from(line).ok());
-    finding(qm, path, line, message)
+    let mut item = finding(qm, path, line, message);
+    item.columns = location
+        .and_then(|place| place.get("region"))
+        .and_then(|region| {
+            super::columns(region, ["startLine", "endLine", "startColumn", "endColumn"])
+        });
+    item
 }
 
 /// The `lines` parser.
@@ -380,10 +390,30 @@ fn matches(
             let number = found
                 .name("line")
                 .and_then(|number| number.as_str().parse().ok());
-            findings.push(finding(qm, path, number, message));
+            let mut item = finding(qm, path, number, message);
+            item.columns = line_column(line, &found).map(|column| (column, column));
+            findings.push(item);
         }
     }
     Ok(findings)
+}
+
+/// Older patterns consume the column without a capture. Only read digits
+/// between the line and message, never a number from the message itself.
+fn line_column(line: &str, found: &regex::Captures<'_>) -> Option<u32> {
+    let number = found.name("line")?;
+    let explicit = found.name("column").or_else(|| found.name("col"));
+    let value = if let Some(column) = explicit {
+        column.as_str()
+    } else {
+        let until = found.name("msg").map_or(line.len(), |msg| msg.start());
+        let tail = line.get(number.end()..until)?.strip_prefix([':', ','])?;
+        let end = tail
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(tail.len());
+        tail.get(..end)?
+    };
+    value.parse().ok().filter(|n| *n > 0)
 }
 
 #[cfg(test)]
@@ -707,6 +737,13 @@ mod tests {
         assert_eq!(found.findings[0].message, "F401: `os` imported but unused");
         assert_eq!(found.findings[0].path, Some(PathBuf::from("a.py")));
         assert_eq!(found.findings[0].line, Some(1));
+        let ranged = SARIF.replace(
+            r#""startLine":1"#,
+            r#""startLine":1,"startColumn":2,"endColumn":7"#,
+        );
+        let marked = sarif(&sample::output(1, ranged.as_bytes(), b""), &ctx).unwrap();
+        let problem = crate::verify::render::problem_of("lint", &marked.findings[0]);
+        assert_eq!(problem.place.unwrap().columns, Some((2, 6)));
         let clean = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}"#;
         let ok = sarif(&sample::output(0, clean.as_bytes(), b""), &ctx).unwrap();
         assert_eq!((ok.examined, ok.findings.len()), (1, 0));
@@ -751,6 +788,26 @@ mod tests {
     }
 
     #[test]
+    fn line_columns_are_positive_and_never_come_from_the_message() {
+        let pattern = regex::Regex::new(r"^(?P<line>\d+)(?:[:,]\d+)?: (?P<msg>.*)$").unwrap();
+        for (text, expect) in [
+            ("1,7: bad", Some(7)),
+            ("1:0: bad", None),
+            ("1: 42 errors", None),
+            ("1:4294967296: bad", None),
+        ] {
+            assert_eq!(
+                line_column(text, &pattern.captures(text).unwrap()),
+                expect,
+                "{text}"
+            );
+        }
+        let named = regex::Regex::new(r"^(?P<line>\d+) at (?P<column>\d+)").unwrap();
+        let text = "8 at 16";
+        assert_eq!(line_column(text, &named.captures(text).unwrap()), Some(16));
+    }
+
+    #[test]
     fn lines_matches_named_groups() {
         let pattern = r"^(?P<path>[^:]+):(?P<line>\d+):\d+: (?P<msg>.+)$";
         let spec = spec("lines", None, Some(pattern));
@@ -762,6 +819,8 @@ mod tests {
         assert_eq!(found.findings[0].path, Some(PathBuf::from("src/a.py")));
         assert_eq!(found.findings[0].line, Some(3));
         assert_eq!(found.findings[0].message, "E501 line too long");
+        let problem = crate::verify::render::problem_of("lint", &found.findings[0]);
+        assert_eq!(problem.place.unwrap().columns, Some((1, 1)));
         let clean = lines(&sample::output(0, b"All checks passed!\n", b""), &ctx).unwrap();
         assert_eq!((clean.examined, clean.findings.len()), (1, 0));
         let crashed = lines(&sample::output(2, b"", b"panic\n"), &ctx).unwrap();

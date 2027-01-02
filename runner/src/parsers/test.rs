@@ -510,7 +510,9 @@ fn failure(context: &ParseContext<'_>, case: &TestCase<'_>) -> Finding {
         message = format!("{message}: {}", cause.reason);
     }
     Finding {
+        promoted_warning: false,
         test_id: evidence::test_id(&binary, &name),
+        columns: None,
         qm: QM.to_owned(),
         path: cause.path,
         line: cause.line,

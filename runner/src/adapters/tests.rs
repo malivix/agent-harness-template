@@ -227,6 +227,20 @@ fn prepared_queries_do_not_share_the_constraint_inventory() {
 }
 
 #[test]
+fn snapshots_report_rules_required_cells_and_consistency() {
+    let catalog = crate::measures::Catalog::load().unwrap();
+    for row in [
+        "broken-data-rules",
+        "iso-25012-data-quality",
+        "functional-dependency-g3",
+    ] {
+        assert!(catalog.find(row).unwrap().is_built(), "{row}");
+        assert!(super::can_read(row, "run.data-rows.json"));
+        assert!(!super::can_read(row, "run.constraints.json"));
+    }
+}
+
+#[test]
 fn new_database_constraints_use_their_own_inventory() {
     let catalog = crate::measures::Catalog::load().unwrap();
     let row = "constraint-coverage";

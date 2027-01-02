@@ -14,9 +14,17 @@ fn fixture() -> (Scratch, String, String) {
 }
 
 fn configured(input: &str, declared: &str) -> (Scratch, String, String) {
+    configured_for("service_rig", input, declared)
+}
+
+pub(super) fn configured_for(
+    adapter: &str,
+    input: &str,
+    declared: &str,
+) -> (Scratch, String, String) {
     let root = project();
     let gates = GATES
-        .replace("tool_reports", "service_rig")
+        .replace("tool_reports", adapter)
         .replace("lint.sarif", input);
     write(&root, "harness/gates.toml", &gates);
     if !declared.is_empty() {
@@ -49,7 +57,7 @@ fn profile(root: &std::path::Path, data: &Value) -> Value {
     results(root, "run.load.json", data, &["fast", "--ci", "--rerun"])
 }
 
-fn results(root: &std::path::Path, input: &str, data: &Value, args: &[&str]) -> Value {
+pub(super) fn results(root: &std::path::Path, input: &str, data: &Value, args: &[&str]) -> Value {
     write(root, &format!("in/{input}"), &data.to_string());
     let (path, log) = profile_of(root, args);
     let report: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();

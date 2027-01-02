@@ -21,6 +21,9 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 /// One name identifies both a planted example and its report suffix.
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
+        "broken-data-rules" | "functional-dependency-g3" | "iso-25012-data-quality" => {
+            "run.data-rows.json"
+        }
         "constraint-coverage" => "run.constraints.json",
         "queries-off-schema" => "run.prepared.json",
         "old-release-new-schema" => "run.compatibility.json",

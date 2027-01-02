@@ -197,6 +197,7 @@ tool = "harness"
         end_of_record\n";
 
     mod constraints;
+    mod data_rows;
     mod queries;
     mod service;
 

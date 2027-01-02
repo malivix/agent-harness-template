@@ -1,0 +1,19 @@
+[any.fault]
+found = ["items / floor = 1"]
+[any.fault.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":3}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]}]}'''
+
+[any.beyond]
+found = ["items / floor = 1"]
+[any.beyond.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":1}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"floor","column":"price","check":{"minimum":0},"broken":0}]}]}'''

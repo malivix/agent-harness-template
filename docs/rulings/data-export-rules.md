@@ -1,0 +1,1 @@
+- data-export-rules: **Proposed.** Compare complete counts for the same named dataset, schema and rules at every best base. Count a missing required field once per row. Keep empty text separate from a missing value. Leave consistency unresolved if either side of a dependency contains a missing value. Keep the original records out of the report.

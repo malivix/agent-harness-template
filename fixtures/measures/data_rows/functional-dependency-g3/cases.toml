@@ -1,0 +1,19 @@
+[any.fault]
+found = ["items / mapping = 0.05"]
+[any.fault.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":1}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]}]}'''
+
+[any.lookalike]
+found = ["items / mapping = 0"]
+[any.lookalike.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":20,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]}]}'''
+
+[any.beyond]
+found = ["items / mapping = 0.01"]
+[any.beyond.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":1}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]}]}'''
+
+[any.within]
+found = ["items / mapping = 0"]
+[any.within.files]
+'run.data-rows.json' = '''{"format":1,"producer":"example","version":"1","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"rows":100,"count":1,"rules":[{"name":"mapping","column":"city","check":{"depends_on":"zone"},"broken":0}]}]}'''

@@ -80,6 +80,8 @@ Run `harness verify --list` in a project to see what the current change selects,
 
 On a terminal, `harness verify` shows the active checks and how long they have run. It prints failures as checks finish when there is room. Read the last line for the result of the entire run. Progress goes to stderr. A redirected log gets one notice when a running check passes a minute.
 
+When many checks fail, the report can drop repeated log paths to stay within 40 lines and 6,000 bytes. It keeps the first finding for each failed check and names all failed checks in the last line, even if those details exceed the limit.
+
 Use `harness verify --color never` for plain output. The default `auto` respects `NO_COLOR`. Use `--color always` to override that setting in a terminal. Redirected output stays plain in every mode.
 
 ### Read a marked line
@@ -273,7 +275,12 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.17.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [work records](work-records.md), [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
+In 0.18.0, a finding can span several lines. If your scripts read the old text, use the exit code for success or failure. In an ordinary local run, a required check you name that gives no result now returns 1. If only tools are missing, the command returns 4.
+
+- For ordinary local verification, read `quality/<check>.json` in the run folder under `.artifacts/verify/`.
+- For `--report-only`, read `<scratch>/quality-report/<check>.json`. The run folder can still contain results from an earlier ordinary run. Find `scratch` under `[paths]` in `harness/project.toml`. When omitted, it defaults to `target` if the project root has a `Cargo.toml`, otherwise `.harness/out`.
+
+Update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [work records](work-records.md), [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
 
 An existing scheduled `measures` step also picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can run `harness verify measures` to see them on demand.
 

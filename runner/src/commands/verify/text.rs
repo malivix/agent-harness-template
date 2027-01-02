@@ -139,7 +139,7 @@ pub(super) fn early(
         .iter()
         .filter(|block| block.level == Level::Error)
     {
-        crate::output::live::failed(block);
+        crate::output::live::failed(block, &text.verdict.failed);
     }
 }
 

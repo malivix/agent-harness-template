@@ -574,7 +574,7 @@ fn a_run_that_only_reports_ends_with_0() {
 /// its first finding and its name in the last line, also when that is longer.
 #[test]
 fn a_run_is_short_and_names_every_failed_check() {
-    for number in [1, 2, 3, 7, 12, 19, 30] {
+    for number in [1, 2, 3, 7, 12, 13, 19, 30] {
         for each in [1, 2, 6, 7, 200] {
             let rows = failing(number, each);
             let lines = text_of(&[], &rows, (Measured::default(), 1)).lines();
@@ -583,7 +583,7 @@ fn a_run_is_short_and_names_every_failed_check() {
             let last = lines.last().unwrap();
             assert!(last.starts_with("error: verify failed: "), "{case}");
             // The error and its place, for each check, and the last line.
-            if number * 2 < RUN_LINES - 2 {
+            if number * 2 < RUN_LINES {
                 assert!(lines.len() <= RUN_LINES && bytes <= RUN_BYTES, "{case}");
             }
             for at in 1..=number {

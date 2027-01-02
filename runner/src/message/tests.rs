@@ -212,7 +212,7 @@ fn no_known_token_is_on_the_screen() {
 #[test]
 fn streamed_facts_reserve_bytes_for_non_ascii_text() {
     let mut run = RunText::default();
-    let mut prefix = Vec::new();
+    let mut prefix = Prefix::default();
     for (index, fact) in ["é".repeat(300), "界".repeat(400), "界".repeat(400)]
         .into_iter()
         .enumerate()
@@ -221,7 +221,14 @@ fn streamed_facts_reserve_bytes_for_non_ascii_text() {
         run.verdict.failed.push((id.clone(), "failed".into()));
         let one = Problem::new(&id, fact).at(Some(Place::new(Path::new("one.txt"), Some(1))));
         let block = Block::error(vec![one; if index == 0 { 6 } else { 1 }]);
-        prefix.extend(block.early(&prefix, 2_usize.saturating_sub(index)).unwrap());
+        prefix
+            .send(
+                &block,
+                2_usize.saturating_sub(index),
+                &run.verdict.failed[index..],
+                |_| Ok(()),
+            )
+            .unwrap();
     }
     let lines = run.with_prefix(&prefix);
     assert!(
@@ -240,12 +247,12 @@ fn streamed_facts_reserve_bytes_for_non_ascii_text() {
 
 #[test]
 fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
-    for size in [4, 380] {
+    for (checks, size) in [(10, 4), (10, 380), (19, 4)] {
         let mut run = RunText {
             folder: Some("runs/1".into()),
             ..RunText::default()
         };
-        for index in 0..10 {
+        for index in 0..checks {
             let id = format!("check-{index}");
             let problem = Problem::new(&id, "x".repeat(size))
                 .at(Some(Place::new(Path::new("one.txt"), Some(1))));
@@ -253,14 +260,16 @@ fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
             run.blocks.push(Block::error(vec![problem; count]));
             run.verdict.failed.push((id, "failed".into()));
         }
-        let mut printed = Vec::new();
-        for left in (0..10).rev() {
-            if let Some(lines) = run.blocks[0].early(&printed, left) {
-                printed.extend(lines);
-                drop(run.blocks.drain(..1));
-            } else {
-                break;
-            }
+        let mut printed = Prefix::default();
+        for (index, block) in run.blocks.drain(..).enumerate() {
+            printed
+                .send(
+                    &block,
+                    checks - index - 1,
+                    &run.verdict.failed[index..=index],
+                    |_| Ok(()),
+                )
+                .unwrap();
         }
         let lines = run.with_prefix(&printed);
         assert!(
@@ -269,6 +278,76 @@ fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
             lines.len(),
             lines.join("\n").len()
         );
-        assert!(lines.last().unwrap().contains("check-9"));
+        let verdict = lines.last().unwrap();
+        for index in 0..checks {
+            assert!(verdict.contains(&format!("check-{index} (")));
+            let label = format!("error[check-{index}]:");
+            let at = lines
+                .iter()
+                .position(|line| line.starts_with(&label))
+                .unwrap();
+            assert!(lines[at + 1].contains("one.txt:1"));
+        }
+    }
+}
+
+#[test]
+fn streamed_failures_keep_a_path_to_hidden_findings() {
+    let run = RunText {
+        folder: Some("runs/1".into()),
+        verdict: Verdict {
+            failed: vec![("lint".into(), "2 findings".into())],
+            ..Verdict::default()
+        },
+        ..RunText::default()
+    };
+    let mut block = Block::error(vec![Problem::new("lint", "bad name"); 2]);
+    block.log = Some("runs/1/lint.log".into());
+    let mut prefix = Prefix::default();
+    prefix
+        .send(&block, 3, &run.verdict.failed, |_| Ok(()))
+        .unwrap();
+    let lines = run.with_prefix(&prefix);
+    assert!(
+        lines.iter().any(|line| line.contains("runs/1/")),
+        "{lines:?}"
+    );
+    assert!(lines.last().unwrap().contains("lint (2 findings)"));
+}
+
+#[test]
+fn streamed_reports_reserve_the_names_already_owed_in_the_verdict() {
+    let mut run = RunText {
+        folder: Some("runs/1".into()),
+        ..RunText::default()
+    };
+    let mut prefix = Prefix::default();
+    for index in 0..26 {
+        let id = format!("check-{index:03}");
+        let (fact, count, label) = if index < 25 {
+            ("x".to_owned(), 1, "1 finding")
+        } else {
+            ("é".repeat(400), 6, "6 findings")
+        };
+        let block = Block::error(vec![Problem::new(&id, fact); count]);
+        run.verdict.failed.push((id, label.into()));
+        prefix
+            .send(&block, 25 - index, &run.verdict.failed[index..], |_| Ok(()))
+            .unwrap();
+    }
+    let lines = run.with_prefix(&prefix);
+    assert!(
+        shape::Shape::fits(&lines),
+        "{} bytes",
+        lines.join("\n").len() + 1
+    );
+    let verdict = lines.last().unwrap();
+    for (id, label) in &run.verdict.failed {
+        assert!(verdict.contains(&format!("{id} ({label})")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with(&format!("error[{id}]:")))
+        );
     }
 }

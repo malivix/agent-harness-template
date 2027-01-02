@@ -4,7 +4,7 @@ members = ["."]
 
 [package]
 name = "harness-runner"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "MIT OR Apache-2.0"
@@ -44,8 +44,11 @@ opt-level = 0
 strip = "symbols"
 
 # Even stripped, the x86 Linux build exceeds the 16 MiB archive limit.
-# Shrink the regex engine while the other dependencies build.
+# Shrink the regex engine and parser while the other dependencies build.
 [profile.harness-ci.package.regex-automata]
+opt-level = "s"
+
+[profile.harness-ci.package.regex-syntax]
 opt-level = "s"
 
 [profile.dev]

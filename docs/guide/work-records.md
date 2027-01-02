@@ -164,6 +164,22 @@ When a new public name, command, route, setting, table or dependency appears, ch
 
 Read the relevant sentence with the reviewer and cite the change or supporting rule in the answer. A different task invalidates the answer. The report uses declarations, known calls with literal names and supported file formats. It does not infer which features the owner authorized.
 
+### Decisions that pass both ways
+
+The report asks whether the task or a rule calls for a new choice when the same test passed with two alternatives. A complete mutation report for this change can supply a reversed condition that tests reached and missed. It must match the clean tree, function, source line and replacement. Coverage by itself cannot answer this question.
+
+For other comparisons, record the test you ran on the original code and on a disposable copy with just that choice changed. Add `decisions` to the same local work record. Here the second line of `app.py` is `    return n < 100`. Replace the short tree ID with the result of `git rev-parse HEAD^{tree}`.
+
+```json
+{"repo":"demo","decisions":{"tree":"aa","complete":true,"trials":[["app.py",2,16,"limit","100","99","suite","pass","pass"]]}}
+```
+
+Each entry gives a file, line and byte column starting at one, then the kind, original text, alternative, test or suite ID and both results. Use `branch`, `limit`, `order`, `rounding` or `default`. The original must pass. Record `pass` or `assertion` for the alternative. Keep interrupted work incomplete. The runner checks source positions and trusts the recorder about the trial. It never runs the supplied text. Use only non-sensitive examples.
+
+Use one kind for each choice. Leave out comparisons already in the mutation report. The runner cannot distinguish duplicate accounts of the same edit on one line.
+
+Quote the relevant sentence during the review. To cite it without copying the task into the report, use `$task` in the answer's file field and the line of the sentence. A rule in the project can be cited by file and line. Changing the task invalidates the answer.
+
 ### Can one call change the result of the next?
 
 When an edit writes a module variable, a Rust static or a captured value, the reviewer can check repeated or concurrent calls against a call in isolation. The report points to the first changed write for each value in the function. It recognizes direct assignments and familiar operations such as appending to a list. A method name can mislead it, and it can miss aliases, writes through other files and indirect updates.

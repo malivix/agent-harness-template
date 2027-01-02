@@ -143,8 +143,11 @@ fn work_report(
     .into_iter()
     .any(enabled);
     let effort = enabled("owner-effort");
-    let questions =
-        enabled("design-questions") || enabled("hidden-state") || enabled("unasked-surface");
+    let decisions = enabled("unasked-decisions");
+    let questions = decisions
+        || enabled("design-questions")
+        || enabled("hidden-state")
+        || enabled("unasked-surface");
     let outcomes = [
         "pass-at-k",
         "reviewer-calibration",
@@ -170,10 +173,17 @@ fn work_report(
     if !questions {
         report.review = None;
     }
-    if (report.session.is_some() || report.reviews.is_some() || report.review.is_some())
+    if !decisions {
+        report.decisions = None;
+    }
+    if (report.session.is_some()
+        || report.reviews.is_some()
+        || report.review.is_some()
+        || report.decisions.is_some())
         && !git::head_and_clean(checkout).is_ok_and(|(_, clean)| clean)
     {
         report.session = None;
+        report.decisions = None;
         report.reviews = None;
         report.review = None;
     }

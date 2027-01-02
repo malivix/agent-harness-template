@@ -26,7 +26,7 @@ fn key(view: &View<'_>, row: MeasureId, hit: &Finding) -> Result<String, Reason>
         &hit.text,
     );
     let mut bytes = serde_json::to_vec(&fields).map_err(|_error| Reason::NotText)?;
-    if row == super::SURFACE {
+    if matches!(row, super::SURFACE | super::DECISIONS) {
         let task = &view.task()?.text;
         view.work().draw(task.len() as u64)?;
         bytes.extend(crate::sha256::hex(task.as_bytes()).as_bytes());
@@ -43,6 +43,17 @@ fn answer(view: &View<'_>, row: MeasureId, id: &str, prompt: &Prompt) -> Result<
     let (_, by, yes, file, line) = matching.next().ok_or(Reason::NoReview)?;
     if matching.next().is_some() || !matches!(by.as_str(), "reviewer" | "owner") || *line == 0 {
         return Err(Reason::NoReview);
+    }
+    let word = if *yes { "Yes" } else { "No" };
+    if row == super::DECISIONS && file == "$task" {
+        let task = &view.task()?.text;
+        view.work().draw(task.len() as u64)?;
+        return task
+            .lines()
+            .nth((*line - 1) as usize)
+            .filter(|s| !s.trim().is_empty())
+            .map(|_| format!("{word} (task line {line})"))
+            .ok_or(Reason::NoReview);
     }
     view.work().draw(view.sources().files.len() as u64)?;
     let indexed = view.indexed_files(SideSet::HEAD);
@@ -68,7 +79,6 @@ fn answer(view: &View<'_>, row: MeasureId, id: &str, prompt: &Prompt) -> Result<
         let expected = if *yes { "pass" } else { "assertion" };
         crate::measures::people_records::test_result(view, file, *line, expected)?;
     }
-    let word = if *yes { "Yes" } else { "No" };
     Ok(format!("{word} ({file}:{line})"))
 }
 

@@ -159,6 +159,43 @@ report_only = true
     }
 
     #[test]
+    fn a_decision_answer_follows_the_task_sentence() {
+        let root = project("true");
+        write(&root, "src/a.py", "def limit(n):\n    return n < 100\n");
+        git(&root, &["commit", "-qam", "feat: limit results"]);
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        write(
+            &root,
+            ".harness/task.md",
+            "Return prices.\nLimit results to 100.",
+        );
+        let file = ".harness/ledger/work.jsonl";
+        let mut data = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "decisions":{"tree":tree,"complete":true,"trials":[["src/a.py",2,16,"limit","100","99","suite","pass","pass"]]}
+        });
+        write(&root, file, &data.to_string());
+        let current = || scheduled_row(&root, "unasked-decisions")["found"][0]["question"].clone();
+        let key = current()["key"]
+            .as_str()
+            .expect("a question about the limit")
+            .to_owned();
+        data["review"] =
+            serde_json::json!({"tree":tree,"answers":[[key,"reviewer",true,"$task",2]]});
+        write(&root, file, &data.to_string());
+        assert_eq!(current()["status"], "Yes (task line 2)");
+        data["review"]["answers"][0][4] = serde_json::json!(3);
+        write(&root, file, &data.to_string());
+        assert_eq!(current()["status"], "Open");
+        write(
+            &root,
+            ".harness/task.md",
+            "Return prices.\nLimit results to 50.",
+        );
+        assert_ne!(current()["key"], key);
+    }
+
+    #[test]
     fn public_additions_are_questions_about_one_specific_task() {
         let root = project("true");
         write(

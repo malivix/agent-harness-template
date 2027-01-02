@@ -104,6 +104,8 @@ pub struct Case {
     /// What tests said to changes of the code.
     #[serde(default)]
     pub mutants: Vec<Mutant>,
+    /// Full report for cases that need the checked tree and test counts.
+    pub mutation_report: Option<MutantReport>,
     /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
     /// of the case.
     #[serde(default)]
@@ -341,7 +343,9 @@ impl Case {
             reviews: self.reviews.clone(),
             steps: self.ways.clone(),
             evidence: vec![evidence],
-            mutants: if self.mutants.is_empty() {
+            mutants: if let Some(report) = &self.mutation_report {
+                Ok(report.clone())
+            } else if self.mutants.is_empty() {
                 Err(Reason::ToolAbsent)
             } else {
                 Ok(mutants)

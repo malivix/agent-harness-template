@@ -60,17 +60,18 @@ lookalike = "A new private helper for the asked fix."
 proof = "smoke"
 
 [unasked-decisions]
-name = "Unasked decisions **(own)**"
+name = "Decisions a test did not distinguish"
 area = "Code written by agents"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["task", "change", "evidence"]
+facts = ["task", "change", "base", "text", "tree", "sessions", "evidence"]
 trust = "heuristic: a judgment; finding 79 found 43 to 52 % worth reading"
-computes = "Question for each new branch, limit, default, order or rounding whose reversal fails no test: is it named in the task or a rule, yes or no, quote the sentence; one model call."
+computes = "Ask whether the task or a rule calls for a new branch, limit, default, order or rounding choice when a recorded test passed both ways. Use a task or project line as evidence in the existing review."
 threshold = "each one is answered: wanted, or removed"
 unknown_when = "no task text; tool absent"
 fault = "New silent limit of 100 rows, not in the task"

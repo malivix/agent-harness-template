@@ -5,6 +5,9 @@ use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
 use crate::engine::facts::{FileText, RowRef};
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod decision_tests;
+mod decisions;
 mod evidence;
 mod state;
 #[cfg(test)]
@@ -18,6 +21,7 @@ const NAME: UnitName = UnitName("questions");
 const DESIGN: MeasureId = MeasureId("design-questions");
 const STATE: MeasureId = MeasureId("hidden-state");
 const SURFACE: MeasureId = MeasureId("unasked-surface");
+const DECISIONS: MeasureId = MeasureId("unasked-decisions");
 const LIMIT: usize = 3;
 
 #[derive(Debug)]
@@ -28,7 +32,7 @@ impl Unit for Questions {
         NAME
     }
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, DESIGN | STATE | SURFACE)
+        matches!(row, DESIGN | STATE | SURFACE | DECISIONS)
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         forward::note(file, notes)?;
@@ -55,6 +59,9 @@ impl Unit for Questions {
         });
         out.answer_due(&[SURFACE], |rows| {
             view.remaining(|local| surface::answer(local, rows, &mut prompts))
+        });
+        out.answer_due(&[DECISIONS], |rows| {
+            view.remaining(|local| decisions::answer(local, rows, &mut prompts))
         });
         prompts.show(view, out);
         Ok(())

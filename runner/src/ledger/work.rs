@@ -21,7 +21,35 @@ pub struct Report {
     pub reviews: Option<Reviews>,
     /// Answers from an existing review of this change.
     pub review: Option<Review>,
+    /// Matched tests of an original choice and its alternative.
+    pub decisions: Option<Decisions>,
 }
+
+/// Completed comparisons on the same clean Git tree.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Decisions {
+    /// Tree whose source positions were compared.
+    pub tree: String,
+    /// Whether all the selected comparisons finished.
+    pub complete: bool,
+    /// Matched trials, one per named test and alternative.
+    pub trials: Vec<DecisionTrial>,
+}
+
+/// File, line, byte column, kind, original, alternative, test, original result, alternative result.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+pub struct DecisionTrial(
+    pub String,
+    pub u32,
+    pub u32,
+    pub String,
+    pub String,
+    pub String,
+    pub String,
+    pub String,
+    pub String,
+);
 
 /// Evidence for the questions in the extended report.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]

@@ -1323,7 +1323,8 @@ mod tests {
                 )),
                 "{text}"
             );
-            assert!(text.contains(&format!("name: tests-{shard}\n")), "{text}");
+            let name = format!("name: tests-{shard}{}\n", comment_suffix());
+            assert!(text.contains(&name), "{text}");
             assert!(text.contains("key: \"build-tests-"), "{text}");
             assert_eq!(text.contains(SAVE), shard == 1, "{text}");
         }
@@ -1512,8 +1513,9 @@ mod tests {
             project.ci.rerun_on_review = own;
             let text = include_str!("../../../template/harness/policy.toml");
             let mut policy = crate::policy::Policy::parse(text, std::path::Path::new("p")).unwrap();
-            if rule {
-                policy.deny_content.push(toml::Table::new());
+            assert_eq!(policy.deny_content.len(), 1);
+            if !rule {
+                policy.deny_content.clear();
             }
             let raw = toml::Table::new();
             let written = ci(&Inputs {

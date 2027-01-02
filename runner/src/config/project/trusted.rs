@@ -358,7 +358,7 @@ mod tests {
         let after = fixture.commit("merged");
         let merged = merge(fixture.root(), &new, Some(&after), &[]).unwrap();
         assert_eq!(merged.project.harness.runner_rev, "b".repeat(40));
-        assert!(merged.held.is_empty());
+        assert_eq!(merged.held, Vec::<String>::new());
     }
 
     /// Even a well-formed replacement of a copied install line waits for the merge.

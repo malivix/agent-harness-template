@@ -842,8 +842,8 @@ mod tests {
             let path = "docs/decisions/api/choice.md";
             fixture.write(path, "Status: Proposed\n");
             let proposed = fixture.commit("propose");
-            let output = run(&context(&fixture, &base, None)).unwrap();
-            assert!(output.findings.is_empty(), "{:?}", output.findings);
+            let proposal = run(&context(&fixture, &base, None)).unwrap();
+            assert_eq!(proposal.findings.len(), 0, "{:?}", proposal.findings);
             fixture.write(path, "Status: Accepted\n");
             let head = fixture.commit("accept");
             for (who, commit, expected) in [

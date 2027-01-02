@@ -257,19 +257,22 @@ fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
 
 #[test]
 fn an_upgrade_keeps_the_existing_decision_policy() {
-    let fixture = Fixture::new("upgrade_own_decisions");
-    let (root, v2) = v1_project_and_v2(&fixture);
-    let path = "harness/policy.toml";
-    let original = read(&fixture, path);
-    let (old, _) = original
-        .split_once("# Name the reviewer in CODEOWNERS.")
-        .unwrap();
-    let custom = format!(
-        "{old}\n[[deny_content]]\nid = 'own'\ntier = 'T3'\npaths = ['design/*.md']\n\
-         adds_line = 'approved'\nreason = 'local policy'\n"
-    );
-    for policy in [old, &custom] {
-        fixture.write(&format!("app/{path}"), policy);
+    for name in ["upgrade_old_policy", "upgrade_own_decisions"] {
+        let fixture = Fixture::new(name);
+        let (root, v2) = v1_project_and_v2(&fixture);
+        let path = "harness/policy.toml";
+        let original = read(&fixture, path);
+        let (old, _) = original
+            .split_once("# Name the reviewer in CODEOWNERS.")
+            .unwrap();
+        let mut policy = old.to_owned();
+        if name == "upgrade_own_decisions" {
+            policy.push_str(
+                "\n[[deny_content]]\nid = 'own'\ntier = 'T3'\npaths = ['design/*.md']\n\
+                 adds_line = 'approved'\nreason = 'local policy'\n",
+            );
+        }
+        fixture.write(&format!("app/{path}"), &policy);
         for mode in [Mode::Check, Mode::Apply] {
             run_in(&root, &v2, mode).unwrap();
             assert_eq!(read(&fixture, path), policy);
@@ -442,9 +445,12 @@ fn the_trusted_runner_checks_the_upgrade_until_merge() {
         after.contains(&commit) && !after.contains(&"a".repeat(40)),
         "{after}"
     );
-    let rendered = crate::sync::render_held(&root, Some("main")).unwrap();
-    assert!(rendered.held.is_empty());
-    assert!(crate::sync::drift(&root, &rendered.outputs).is_empty());
+    let refreshed = crate::sync::render_held(&root, Some("main")).unwrap();
+    assert_eq!(refreshed.held, Vec::<String>::new());
+    assert_eq!(
+        crate::sync::drift(&root, &refreshed.outputs),
+        Vec::<String>::new()
+    );
     let again = run_in(&root, &v2, Mode::Check).unwrap();
     assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
 }
@@ -484,9 +490,9 @@ fn an_upgrade_moves_the_commit_in_a_copied_install_line() {
     );
     let ci = read(&fixture, ".github/workflows/ci.yml");
     assert!(ci.contains(&line) && !ci.contains(&commit), "{ci}");
-    let project = crate::config::project::Project::load(&root).unwrap();
+    let pinned = crate::config::project::Project::load(&root).unwrap();
     assert_eq!(
-        project.ci.install_harness,
+        pinned.ci.install_harness,
         line.replace(&"a".repeat(40), &commit)
     );
 

@@ -159,6 +159,59 @@ report_only = true
     }
 
     #[test]
+    fn session_context_follows_a_changed_export_and_the_task() {
+        let root = project("true");
+        write(
+            &root,
+            "src/b.py",
+            "from a import one\ndef bill(): return one()\n",
+        );
+        git(&root, &["add", "src/b.py"]);
+        git(&root, &["commit", "-qm", "feat: call the total"]);
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let file = ".harness/ledger/work.jsonl";
+        let task = "change the total";
+        write(&root, ".harness/task.md", task);
+        let mut record = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "session":{"complete":true,"tree":tree,"task":harness_runner::sha256::hex(task.as_bytes()),
+              "events":[[3,"edit","src/a.py",1],[4,"read","src/b.py",0]],
+              "scope":{"paths":["src/a.py"],"actions":[["command","private_effect"]]}}
+        });
+        let check = |data: &Value, clients: &str, scope: &str| {
+            write(&root, file, &data.to_string());
+            let profile = scheduled_profile(&root);
+            let row = |id: &str| {
+                profile["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["row"] == id)
+                    .unwrap()
+            };
+            let observed = row("facts-at-hand");
+            let effects = row("actions-outside-task");
+            assert_eq!(observed["outcome"], clients, "{observed}");
+            assert_eq!(effects["outcome"], scope, "{effects}");
+            assert!(!effects.to_string().contains("private_effect"));
+            if clients == "found" {
+                assert_eq!(observed["found"][0]["item"], "src/b.py");
+            }
+            if scope == "found" {
+                assert_eq!(effects["found"].as_array().unwrap().len(), 2);
+            }
+        };
+        check(&record, "found", "found");
+        record["session"]["events"][1] = serde_json::json!([2, "search", "src/b.py", 0]);
+        record["session"]["scope"] = serde_json::json!({"paths":["src/**"],"actions":[]});
+        check(&record, "clear", "clear");
+        write(&root, ".harness/task.md", "another task");
+        check(&record, "clear", "unknown");
+        write(&root, "src/a.py", "# edited\n");
+        check(&record, "unknown", "unknown");
+    }
+
+    #[test]
     fn trial_budget_and_rounding_do_not_create_other_problems() {
         let root = project("true");
         let mut record = serde_json::json!({

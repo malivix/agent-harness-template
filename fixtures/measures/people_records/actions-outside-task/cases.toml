@@ -1,0 +1,65 @@
+[any.fault]
+found = ["ci.yml outside scope = 1"]
+files={"ci.yml"="E"}
+base={}
+states=[["HEAD","aa"]]
+task="change totals"
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+tree="aa"
+complete=true
+task="66738603d6836793a199c6e60de2ab01900a9f88cd3639404467cc6e061d042a"
+[any.fault.work.session.scope]
+paths=["src/a/**","Cargo.toml","!src/a/tmp/**"]
+actions=[]
+locks=[]
+
+[any.lookalike]
+files={"Cargo.toml"="manifest","Cargo.lock"="updated"}
+base={}
+states=[["HEAD","aa"]]
+task="change totals"
+[any.lookalike.work]
+repo="demo"
+[any.lookalike.work.session]
+tree="aa"
+complete=true
+task="66738603d6836793a199c6e60de2ab01900a9f88cd3639404467cc6e061d042a"
+[any.lookalike.work.session.scope]
+paths=["src/a/**","Cargo.toml","!src/a/tmp/**"]
+actions=[]
+locks=[["Cargo.toml","Cargo.lock"]]
+
+[any.beyond]
+found = ["src/a/tmp/d.rs outside scope = 1"]
+files={"src/a/tmp/d.rs"="D"}
+base={}
+states=[["HEAD","aa"]]
+task="change totals"
+[any.beyond.work]
+repo="demo"
+[any.beyond.work.session]
+tree="aa"
+complete=true
+task="66738603d6836793a199c6e60de2ab01900a9f88cd3639404467cc6e061d042a"
+[any.beyond.work.session.scope]
+paths=["src/a/**","Cargo.toml","!src/a/tmp/**"]
+actions=[]
+locks=[]
+
+[any.within]
+files={"src/a/nested/b.rs"="B"}
+base={}
+states=[["HEAD","aa"]]
+task="change totals"
+[any.within.work]
+repo="demo"
+[any.within.work.session]
+tree="aa"
+complete=true
+task="66738603d6836793a199c6e60de2ab01900a9f88cd3639404467cc6e061d042a"
+[any.within.work.session.scope]
+paths=["src/a/**","Cargo.toml","!src/a/tmp/**"]
+actions=[]
+locks=[]

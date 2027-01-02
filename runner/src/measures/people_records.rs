@@ -3,11 +3,13 @@
 mod cache;
 mod calibration;
 mod claims;
+mod clients;
 mod discoveries;
 mod efforts;
 mod episodes;
 mod loops;
 mod misses;
+mod scope;
 mod stops;
 mod trials;
 
@@ -48,6 +50,8 @@ impl Unit for PeopleRecords {
                 | trials::ROW
                 | calibration::ROW
                 | discoveries::LEFT
+                | clients::ROW
+                | scope::ROW
                 | discoveries::BEFORE
         )
     }
@@ -67,7 +71,13 @@ impl Unit for PeopleRecords {
         out.answer_due(&[discoveries::BEFORE], |rows| {
             discoveries::before(view, rows)
         });
-        // The bootstrap may use all remaining work. Keep other observations intact.
+        // Optional joins and resampling cannot invalidate earlier observations.
+        out.answer_due(&[scope::ROW], |rows| {
+            view.remaining(|local| scope::answer(local, rows))
+        });
+        out.answer_due(&[clients::ROW], |rows| {
+            view.remaining(|local| clients::answer(local, rows))
+        });
         out.answer_due(&[trials::ROW], |rows| {
             view.remaining(|local| trials::answer(local, rows))
         });

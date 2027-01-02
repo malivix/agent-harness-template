@@ -1,0 +1,1 @@
+- facts-at-hand: **Proposed.** Compare the first recorded edit of a public function with earlier file reads and search results in a complete local session. Ask about direct clients that did not appear before the edit. Doubtful links stay open. This cannot establish what a person knew.

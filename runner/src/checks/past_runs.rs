@@ -132,9 +132,15 @@ fn work_report(
     checkout: &Path,
     enabled: &impl Fn(&'static str) -> bool,
 ) -> Result<ledger::work::Report, Reason> {
-    let events = ["copied-oracle", "seen-red", "right-code-lost"]
-        .into_iter()
-        .any(enabled);
+    let events = [
+        "copied-oracle",
+        "seen-red",
+        "right-code-lost",
+        "actions-outside-task",
+        "facts-at-hand",
+    ]
+    .into_iter()
+    .any(enabled);
     let effort = enabled("owner-effort");
     let outcomes = [
         "pass-at-k",

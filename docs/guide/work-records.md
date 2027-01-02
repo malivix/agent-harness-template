@@ -133,3 +133,25 @@ Use two completed, independent reviews of the same clean Git tree and scope. Agr
 ```
 
 The two reviews found four distinct faults. Only one was in both lists. The Chapman estimate suggests one more. Consider another review when the estimate reaches one. The runner never starts it. No overlap leaves the estimate open. Shared methods and common blind spots can reduce the estimate, and even zero cannot rule out missed faults.
+
+## Which callers did the edit take into account?
+
+A complete `session` can also give `events` for changed public functions. Record an increasing position, the event kind, the project path and a line number. For an edit, give the declaration's one-based line on the final tree. For a read or a search result that showed the file, use zero. Use distinct positions even if two events share a second.
+
+```json
+{"repo":"demo","session":{"tree":"aa","complete":true,"events":[[1,"search","src/b.py",0],[2,"edit","src/a.py",4],[3,"read","src/c.py",0]]}}
+```
+
+If both b and c call the changed function, the report asks about c. The first read of c came after the edit. A search that showed b beforehand counts as a read. Use the actual Git tree ID in place of `aa`. Only the first recorded edit to a function matters. A question identifies a file to check. It cannot say what someone knew.
+
+## Did the change stay within the task?
+
+Include the task digest and a `scope` in the same complete session. Copy agreed project-relative path patterns into `paths`. A star matches within one part of a path. A double star matches across folders. A question mark matches one character. A leading exclamation mark excludes a path even if another pattern includes it.
+
+```json
+{"repo":"demo","session":{"tree":"aa","complete":true,"task":"dd","scope":{"paths":["src/a/**","!src/a/tmp/**","Cargo.toml"],"actions":[["setting","ci.yml"]],"locks":[["Cargo.toml","Cargo.lock"]]}}}
+```
+
+Replace the short IDs with the final Git tree and lowercase SHA-256 digest of the task text. Supply the complete list of recorded effects, including temporary changes. Use `edit`, `setting` or `command` and the affected path. Omit command text and arguments. For an action outside the final diff, the report refers to the action by its position in the list. The example asks about the setting in the first action.
+
+The runner also examines changed paths, including deletions, both ends of a move and the destination of a copy. For a generated lock update, list the changed manifest and lock together only when the former caused the latter. The files must belong to the same folder and the task must allow the manifest. Explicit exclusions still apply. The report asks about an exception once per path. It grants no permissions.

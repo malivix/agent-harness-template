@@ -412,6 +412,80 @@ runs=[[3,"{digest}","env","assertion"],[1,"{digest}","env","assertion"],[2,"{oth
 }
 
 #[test]
+fn session_scope_covers_both_changed_paths_and_recorded_actions() {
+    let task = crate::sha256::hex(b"change totals");
+    let data = format!(
+        r#"files={{"src/a/a.py"="x = 2"}}
+base={{"src/a/a.py"="x = 1"}}
+task="change totals"
+states=[["HEAD","aa"]]
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+complete=true
+tree="aa"
+task="{task}"
+[any.fault.work.session.scope]
+paths=["src/a/**","!src/a/tmp/**"]
+actions=[["command","src/a/a.py"]]
+"#
+    );
+    let read = |s: &str| said("actions-outside-task", s);
+    assert_eq!(read(&data), ["clear"]);
+    assert_eq!(
+        read(&data.replace("src/a/a.py", "src/ab/a.py")),
+        ["outside scope = 1"]
+    );
+    assert_eq!(
+        read(&data.replace("src/a/a.py", "src/a/tmp/a.py")),
+        ["outside scope = 1"]
+    );
+    assert_eq!(
+        read(&data.replace("command\",\"src/a/a.py", "setting\",\"ci.yml")),
+        ["action 1 = 1"]
+    );
+    assert_eq!(
+        read(&data.replace("change totals", "other")),
+        why(Reason::NoTaskText)
+    );
+    assert_eq!(
+        read(&data.replace("src/a/**", "../src/a/**")),
+        why(Reason::NotRecorded)
+    );
+}
+
+#[test]
+fn session_clients_count_only_observations_before_the_edit() {
+    let data = r#"files={"a.py"="def total(a): return a + 1\n"}
+base={"a.py"="def total(a): return a\n"}
+both={"b.py"="from a import total\ndef bill(): return total(1)\n"}
+states=[["HEAD","aa"]]
+[any.fault.work]
+repo="demo"
+[any.fault.work.session]
+complete=true
+tree="aa"
+events=[[4,"edit","a.py",1],[5,"read","b.py",0]]
+"#;
+    let read = |s: &str| said("facts-at-hand", s);
+    assert_eq!(read(data), ["b.py = 1"]);
+    assert_eq!(
+        read(&data.replace("def bill(): return total(1)", "")),
+        ["b.py = 1"]
+    );
+    assert_eq!(read(&data.replace("5,\"read", "3,\"read")), ["clear"]);
+    assert_eq!(read(&data.replace("5,\"read", "3,\"search")), ["clear"]);
+    assert_eq!(
+        read(&data.replace("5,\"read", "4,\"read")),
+        why(Reason::NotRecorded)
+    );
+    assert_eq!(
+        read(&data.replace("complete=true", "complete=false")),
+        why(Reason::NotRecorded)
+    );
+}
+
+#[test]
 fn outcomes_need_comparable_attempts_for_every_task() {
     let data = r#"work={repo="demo",trials={complete=true,k=2,setups=["current","old"],tasks=[["A",2,2,1,2],["B",0,4,4,4]]}}"#;
     let read = |s: &str| said("pass-at-k", s);

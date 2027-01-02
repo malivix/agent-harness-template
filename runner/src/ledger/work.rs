@@ -116,6 +116,24 @@ pub struct Session {
     /// Observations of file content on comparable runs.
     #[serde(default)]
     pub files: Vec<FileHistory>,
+    /// Ordered read, search and edit observations keyed by file and declaration line.
+    #[serde(default)]
+    pub events: Vec<(u64, String, String, u32)>,
+    /// Paths allowed by this task and recorded effects.
+    pub scope: Option<Scope>,
+}
+
+/// A task declaration and its effects. No command text is collected.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Scope {
+    /// Included and explicitly excluded project paths.
+    pub paths: Vec<String>,
+    /// Operation kind and affected project path, including transient edits.
+    pub actions: Vec<(String, String)>,
+    /// Changes to a lock file caused by its manifest.
+    #[serde(default)]
+    pub locks: Vec<(String, String)>,
 }
 
 /// Ordered attempts for a named test, identified at its final location.

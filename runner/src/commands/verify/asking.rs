@@ -54,6 +54,7 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
             | "database_rig"
             | "data_rows"
             | "operations"
+            | "browser"
             | "service_rig"
             | "bench"
     ) {
@@ -156,6 +157,7 @@ fn requested_rows(
                     | "database_rig"
                     | "data_rows"
                     | "operations"
+                    | "browser"
                     | "service_rig"
                     | "bench"
             ) || row.is_built())

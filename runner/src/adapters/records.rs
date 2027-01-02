@@ -21,6 +21,9 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 /// One name identifies both a planted example and its report suffix.
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
+        "target-size" => "run.targets.json",
+        "new-accessibility-findings" => "run.accessibility.json",
+        "keyboard-tasks" => "run.keys.json",
         "lead-time-frequency" | "change-fail-rate" | "failed-deploy-recovery" => {
             "run.releases.json"
         }

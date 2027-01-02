@@ -315,6 +315,9 @@ fn compares_reports(row: &Row) -> bool {
     matches!(
         row.id.0,
         "constraint-coverage"
+            | "target-size"
+            | "new-accessibility-findings"
+            | "keyboard-tasks"
             | "broken-data-rules"
             | "consumer-lag-slope"
             | "laplace-trend"

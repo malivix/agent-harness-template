@@ -81,6 +81,7 @@ use crate::git;
 
 /// Its place.
 const FILE: &str = "harness/declared.toml";
+const BASE_FILE: &str = "harness/declared.toml (at the merge base)";
 
 /// One evidenced item in the project's machine learning checklist.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -267,14 +268,39 @@ impl Declared {
     ///
     /// For an unknown key or a file that cannot be read.
     pub fn load(root: &Path, bases: &[String]) -> Result<Self, HarnessError> {
+        Self::load_pair(root, bases).0
+    }
+
+    /// Keep the original bases for questions about earlier limits, even when
+    /// the current file is invalid. Equal bytes can share a successful parse.
+    pub(crate) fn load_pair(
+        root: &Path,
+        bases: &[String],
+    ) -> (Result<Self, HarnessError>, Result<Vec<Self>, HarnessError>) {
         let path = root.join(FILE);
-        let text = super::present(&path, std::fs::read_to_string(&path))?;
-        let head = Self::parse(text.as_deref(), &path)?;
-        let bases: Vec<Self> = bases
+        let current = super::present(&path, std::fs::read_to_string(&path)).and_then(|text| {
+            let head = Self::parse(text.as_deref(), &path)?;
+            Ok((text, head))
+        });
+        let read = |base: &str| {
+            let old = git::show(root, base, FILE)?;
+            if let Ok((text, head)) = &current
+                && &old == text
+            {
+                return Ok(head.clone());
+            }
+            Self::parse(old.as_deref(), Path::new(BASE_FILE))
+        };
+        let old = bases
             .iter()
-            .map(|base| Self::load_at(root, base))
-            .collect::<Result<_, _>>()?;
-        Ok(head.beside(&bases))
+            .map(|base| read(base))
+            .collect::<Result<Vec<_>, _>>();
+        let merged = current.and_then(|(_, head)| {
+            old.as_deref()
+                .map(|all| head.beside(all))
+                .map_err(Clone::clone)
+        });
+        (merged, old)
     }
 
     /// Reads the file as it stands at the commit `base`, to tell what the change adds. No file is
@@ -285,13 +311,12 @@ impl Declared {
     /// As [`Declared::load`].
     pub fn load_at(root: &Path, base: &str) -> Result<Self, HarnessError> {
         let text = git::show(root, base, FILE)?;
-        Self::parse(
-            text.as_deref(),
-            Path::new("harness/declared.toml (at the merge base)"),
-        )
+        Self::parse(text.as_deref(), Path::new(BASE_FILE))
     }
 
     fn parse(text: Option<&str>, path: &Path) -> Result<Self, HarnessError> {
+        #[cfg(test)]
+        tests::PARSES.set(tests::PARSES.get() + 1);
         let declared: Self = super::parse_toml(text.unwrap_or_default(), path)?;
         match declared.fault()? {
             None => Ok(declared),

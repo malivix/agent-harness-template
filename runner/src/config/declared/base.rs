@@ -111,12 +111,14 @@ fn local_limits(
     limits: Vec<super::DeclaredLimit>,
     bases: &[Declared],
 ) -> Vec<super::DeclaredLimit> {
-    let is_for_all = |row: &str| {
-        let mut prior = bases.iter().flat_map(|base| &base.limits);
-        prior.any(|limit| limit.row == row && limit.place == "*")
-    };
+    let covered: BTreeSet<_> = bases
+        .iter()
+        .flat_map(|base| &base.limits)
+        .filter(|limit| limit.place == "*")
+        .map(|limit| limit.row.as_str())
+        .collect();
     let mut own_limits = limits;
-    own_limits.retain(|limit| !is_for_all(&limit.row));
+    own_limits.retain(|limit| !covered.contains(limit.row.as_str()));
     own_limits
 }
 

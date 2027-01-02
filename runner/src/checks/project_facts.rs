@@ -1,7 +1,5 @@
 //! The `ProjectFacts` type.
 
-use std::path::Path;
-
 use super::measures::is_due;
 use crate::config::declared::Declared;
 use crate::config::measures as settings;
@@ -57,19 +55,15 @@ impl ProjectFacts {
             rows.any(|row| is_due(row, when) && row.facts.has(group))
         };
         let needs_declared = is_needed(FactGroup::Declared);
-        let declared = if needs_declared {
-            read_declared(root, &bases)
+        let (declared, base_declared) = if needs_declared {
+            let (now, old) = Declared::load_pair(root, &bases);
+            let earlier = match &set.change.bases {
+                Err(reason) => Err(*reason),
+                Ok(_) => old.map_err(|error| reason_of(&error)),
+            };
+            (now.map_err(|error| reason_of(&error)), earlier)
         } else {
-            Err(Reason::UndeclaredFact)
-        };
-        let base_declared = match &set.change.bases {
-            _ if !needs_declared => Err(Reason::UndeclaredFact),
-            Err(reason) => Err(*reason),
-            Ok(_) => {
-                let old = bases.iter().map(|base| Declared::load_at(root, base));
-                let old: Result<Vec<_>, _> = old.collect();
-                old.map_err(|error| reason_of(&error))
-            }
+            (Err(Reason::UndeclaredFact), Err(Reason::UndeclaredFact))
         };
         let task = if is_needed(FactGroup::Task) {
             let task = task::task(root).map_err(|_error| Reason::Unreadable);
@@ -86,10 +80,6 @@ impl ProjectFacts {
             task,
         }
     }
-}
-
-fn read_declared(root: &Path, bases: &[String]) -> Result<Declared, Reason> {
-    Declared::load(root, bases).map_err(|error| reason_of(&error))
 }
 
 fn reason_of(error: &HarnessError) -> Reason {

@@ -61,7 +61,26 @@ reason = "deletes or replaces what the forge cannot bring back"
 id = "gh-api-write"
 tier = "T3"
 decision = "deny"
-patterns = ["gh api -X|--method POST|PUT|PATCH|DELETE", "gh api -f|-F|--input"]
+# Both agents match literal words. List each spelling so older runners can also
+# generate the rules. The policy tests check every combination of letter case.
+patterns = [
+    "gh api -X|--method POST|POSt|POsT|POst|PoST|PoSt|PosT|Post",
+    "gh api -X|--method pOST|pOSt|pOsT|pOst|poST|poSt|posT|post",
+    "gh api -X|--method PUT|PUt|PuT|Put|pUT|pUt|puT|put",
+    "gh api -X|--method PATCH|PATCh|PATcH|PATch|PAtCH|PAtCh|PAtcH|PAtch",
+    "gh api -X|--method PaTCH|PaTCh|PaTcH|PaTch|PatCH|PatCh|PatcH|Patch",
+    "gh api -X|--method pATCH|pATCh|pATcH|pATch|pAtCH|pAtCh|pAtcH|pAtch",
+    "gh api -X|--method paTCH|paTCh|paTcH|paTch|patCH|patCh|patcH|patch",
+    "gh api -X|--method DELETE|DELETe|DELEtE|DELEte|DELeTE|DELeTe|DELetE|DELete",
+    "gh api -X|--method DElETE|DElETe|DElEtE|DElEte|DEleTE|DEleTe|DEletE|DElete",
+    "gh api -X|--method DeLETE|DeLETe|DeLEtE|DeLEte|DeLeTE|DeLeTe|DeLetE|DeLete",
+    "gh api -X|--method DelETE|DelETe|DelEtE|DelEte|DeleTE|DeleTe|DeletE|Delete",
+    "gh api -X|--method dELETE|dELETe|dELEtE|dELEte|dELeTE|dELeTe|dELetE|dELete",
+    "gh api -X|--method dElETE|dElETe|dElEtE|dElEte|dEleTE|dEleTe|dEletE|dElete",
+    "gh api -X|--method deLETE|deLETe|deLEtE|deLEte|deLeTE|deLeTe|deLetE|deLete",
+    "gh api -X|--method delETE|delETe|delEtE|delEte|deleTE|deleTe|deletE|delete",
+    "gh api -f|-F|--input",
+]
 reason = "a call that writes can change every setting of the forge"
 
 [[command]]

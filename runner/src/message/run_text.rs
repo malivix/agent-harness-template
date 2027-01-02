@@ -2,7 +2,7 @@
 
 use super::clean::short;
 use super::shape::Shape;
-use super::{Block, CHANGE, Level, Verdict, count};
+use super::{Block, CHANGE, Level, Prefix, Verdict, count};
 
 /// The whole text of a run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -35,10 +35,10 @@ impl RunText {
     /// failed check may disappear.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
-        self.with_prefix(&[])
+        self.with_prefix(&Prefix::default())
     }
 
-    pub(crate) fn with_prefix(&self, prefix: &[String]) -> Vec<String> {
+    pub(crate) fn with_prefix(&self, prefix: &Prefix) -> Vec<String> {
         let mut last = Vec::new();
         for shape in Shape::ALL {
             last = self.in_shape(shape, prefix);
@@ -51,7 +51,7 @@ impl RunText {
         text.lines().map(str::to_owned).collect()
     }
 
-    fn in_shape(&self, shape: Shape, prefix: &[String]) -> Vec<String> {
+    fn in_shape(&self, shape: Shape, prefix: &Prefix) -> Vec<String> {
         // After a failure the warnings are one line, so the failure is seen.
         let has_failed = !self.verdict.failed.is_empty();
         let least = if !has_failed && shape < Shape::NoWarnings {
@@ -60,14 +60,14 @@ impl RunText {
             Level::Error
         };
         let is_shown = |block: &&Block| block.level == Level::Error || block.level == least;
-        let mut lines = prefix.to_vec();
+        let mut lines = prefix.lines.clone();
         for block in self.blocks.iter().filter(is_shown) {
             if !lines.is_empty() && shape < Shape::NoHelp {
                 lines.push(String::new());
             }
             lines.extend(block.lines(shape));
         }
-        let end = self.end(shape, least);
+        let end = self.end(shape, least, prefix.shared_log);
         if !lines.is_empty() && !end.is_empty() && shape < Shape::NoHelp {
             lines.push(String::new());
         }
@@ -83,7 +83,7 @@ impl RunText {
 
     /// The lines between the problems and the last line. `least` is the lowest level that has
     /// its blocks.
-    fn end(&self, shape: Shape, least: Level) -> Vec<String> {
+    fn end(&self, shape: Shape, least: Level, shared_log: bool) -> Vec<String> {
         let mut lines = Vec::new();
         if shape < Shape::NoNotes {
             lines.extend(self.not_run(shape));
@@ -99,7 +99,7 @@ impl RunText {
             lines.extend(warnings.map(|warning| format!("warning: {}", short(warning))));
             lines.extend(self.warned(least));
         }
-        if (Shape::NoWarnings..Shape::Bare).contains(&shape) {
+        if (shared_log || shape >= Shape::NoWarnings) && shape < Shape::Bare {
             let folder = self.folder.iter();
             lines.extend(folder.map(|at| {
                 format!("note: this text is cut; each check has its log: {at}/<check>.log")

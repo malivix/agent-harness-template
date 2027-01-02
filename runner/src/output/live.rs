@@ -5,14 +5,14 @@ use std::io::{IsTerminal, Write};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
-use crate::message::{Block, RunText, plain};
+use crate::message::{Block, Prefix, RunText, plain};
 
 #[derive(Default)]
 struct Live {
     total: usize,
     finished: usize,
     active: Vec<(String, Instant, u64)>,
-    printed: Vec<String>,
+    printed: Prefix,
     sent: Vec<(String, String)>,
     visible: bool,
 }
@@ -133,7 +133,7 @@ impl Live {
 }
 
 /// Show only confirmed failures. Keep a share of the display budget for later checks.
-pub(crate) fn failed(block: &Block) {
+pub(crate) fn failed(block: &Block, labels: &[(String, String)]) {
     let Some(state) = LIVE.get() else { return };
     let Some(first) = block.problems.first() else {
         return;
@@ -141,16 +141,14 @@ pub(crate) fn failed(block: &Block) {
     let Some(id) = &first.check else { return };
     let mut live = state.lock().unwrap_or_else(PoisonError::into_inner);
     let remaining = live.total.saturating_sub(live.finished);
-    let Some(lines) = block.early(&live.printed, remaining) else {
-        return;
-    };
     live.clear();
-    for line in &lines {
-        if super::result_line(line).is_err() {
-            return;
-        }
+    if live
+        .printed
+        .send(block, remaining, labels, super::result_line)
+        .is_err()
+    {
+        return;
     }
-    live.printed.extend(lines);
     live.sent.push((id.clone(), first.fact.clone()));
     live.refresh();
 }
@@ -182,7 +180,7 @@ pub(crate) fn final_lines(text: &RunText) -> (Vec<String>, usize) {
     });
     let prefix = std::mem::take(&mut live.printed);
     live.sent.clear();
-    (rest.with_prefix(&prefix), prefix.len())
+    (rest.with_prefix(&prefix), prefix.lines.len())
 }
 
 pub(crate) fn enabled() -> bool {

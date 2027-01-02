@@ -1,0 +1,1 @@
+- forge-method-case: **Proposed.** For R-4, the template lists each spelling of POST, PUT, PATCH and DELETE after `gh api -X` or `gh api --method`. Both agents match literal words. Keeping the alternatives in policy data lets older runners generate the same rules. Upgrades name the missing rule and leave the project's policy with its owner.

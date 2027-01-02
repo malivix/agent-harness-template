@@ -244,17 +244,46 @@ mod tests {
         assert_eq!(missing(&[]), Vec::<String>::new());
     }
 
+    fn compare_api_patterns(text: &str, patterns: &[&str]) -> Vec<String> {
+        let mut older = policy(text);
+        let rule = older
+            .commands
+            .iter_mut()
+            .find(|rule| rule.id == "gh-api-write")
+            .unwrap();
+        rule.patterns = patterns
+            .iter()
+            .map(|pattern| (*pattern).to_owned())
+            .collect();
+        compare(&older, &policy(TEMPLATE), &["rust".to_owned()], "main")
+    }
+
+    #[test]
+    fn an_uppercase_only_policy_gets_the_write_rule_notice() {
+        let lines = compare_api_patterns(
+            TEMPLATE,
+            &[
+                "gh api -X|--method POST|PUT|PATCH|DELETE",
+                "gh api -f|-F|--input",
+            ],
+        );
+        assert_eq!(lines.len(), 1);
+        assert!(
+            lines[0].contains("rules to copy: gh-api-write."),
+            "{lines:?}"
+        );
+    }
+
     /// The short list of the template is inside that of 0.5.0, so an upgrade asks for no rule.
     #[test]
     fn the_longer_list_of_an_older_project_is_enough() {
         let older = edited(
-            "\"gh api -X|--method POST|PUT|PATCH|DELETE\", \"gh api -f|-F|--input\"",
-            "\"gh api -X|--method|-f|-F|--input\"",
-        )
-        .replace(
             "\"gh auth login\"",
             "\"gh auth login|logout|refresh|switch\"",
         );
-        assert_eq!(compare_to_template(&older), Vec::<String>::new());
+        assert_eq!(
+            compare_api_patterns(&older, &["gh api -X|--method|-f|-F|--input"]),
+            Vec::<String>::new()
+        );
     }
 }

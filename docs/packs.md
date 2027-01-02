@@ -34,7 +34,7 @@ version = 1
 
 [pack]
 name = "python"                    # equals the folder name
-version = "0.18.0"
+version = "0.19.0"
 description = "One sentence."
 detect = ["pyproject.toml"]        # marks the folder of a unit
 per_unit = true

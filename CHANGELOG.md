@@ -2,6 +2,11 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.19.0 (2027-01-02)
+
+- New projects require an owner’s approval to accept a decision under `docs/decisions/`, even without the docs pack. Upgrades keep your existing policy.
+- The previous runner checks a change to its replacement. After the change merges, regenerate CI and add any settings the old runner could not read. See the [upgrade steps](docs/guide/README.md#upgrade-the-runner) when coming from 0.18.0.
+
 ## 0.18.0 (2027-01-02)
 
 - Scripts now get exit code 1 when a required check you name cannot run, even if another check passes. A missing tool still gives 4 unless a check fails.

@@ -629,6 +629,13 @@ report_only = true
         let settings = format!("{settings}[forge]\nkind = \"none\"\n");
         write(&root, "harness/project.toml", &settings);
         git(&root, &["commit", "-q", "-a", "-m", "chore: no forge"]);
+        let (_, preview, _) = verify(&root, &["--list"]);
+        assert!(
+            preview
+                .lines()
+                .any(|line| line.starts_with("protected-diff ") && line.contains("needs CI")),
+            "{preview}"
+        );
         let (code, text, _) = verify(&root, &[]);
         assert_eq!(code, Some(0), "{text}");
         assert!(!text.contains("only CI runs"), "{text}");
@@ -1044,6 +1051,56 @@ report_only = true
         );
         let (wrong, _, unexpected) = verify(&root, &["--list", "lint"]);
         assert_eq!((wrong, unexpected.len()), (Some(2), 0));
+    }
+
+    #[test]
+    fn a_reserved_check_name_needs_the_explicit_option_in_a_suggestion() {
+        let root = project();
+        let (code, text, ran) = verify(&root, &["fas"]);
+        assert_eq!((code, ran.len()), (Some(2), 0), "{text}");
+        assert!(text.contains("`harness verify --step fast`"), "{text}");
+    }
+
+    #[test]
+    fn a_check_covered_by_another_is_not_offered_for_manual_execution() {
+        let root = project();
+        let gates = GATES.replacen(
+            "id = \"lint\"",
+            "id = \"lint\"\nuses = [\"!other.toml\"]",
+            1,
+        );
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "other.toml", "");
+        let (code, text, ran) = verify(&root, &["--list"]);
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        assert!(
+            text.contains("lint  Run sh  [another check covers it]"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn preview_keeps_required_checks_from_the_default_branch() {
+        let root = project();
+        let gates = GATES
+            .replace("[[full]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n", "")
+            .replace("[[full]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\ndefer_to_ci = true\n", "")
+            .replace("id = \"lint\"", "id = \"lint-2\"");
+        write(&root, "harness/gates.toml", &gates);
+        let (code, text, ran) = verify(&root, &["--list"]);
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        for (id, when) in [
+            ("test-integrity", "selected locally"),
+            ("protected-diff", "CI"),
+            ("lint", "removed on this branch"),
+        ] {
+            let lines: Vec<_> = text
+                .lines()
+                .filter(|line| line.split_whitespace().next() == Some(id))
+                .collect();
+            assert_eq!(lines.len(), 1, "{id}: {text}");
+            assert!(lines[0].contains(when), "{id}: {text}");
+        }
     }
 
     #[test]

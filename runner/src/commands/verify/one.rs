@@ -308,7 +308,7 @@ pub(super) fn waits_for_ci(root: &Path, options: &Options) -> bool {
 }
 
 /// True for the check that reads approvals on a forge.
-fn forge_only(step: &Step) -> bool {
+pub(super) fn forge_only(step: &Step) -> bool {
     matches!(&step.action, Action::Check(id) if id == "protected-diff")
 }
 

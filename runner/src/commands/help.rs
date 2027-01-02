@@ -136,7 +136,8 @@ Example: cargo xtask workon feat/retry
 Options
   --from <ref>     Start from this revision
   --list           List existing work folders
-  --remove <name>  Remove the work folder for a branch
+  --remove <type>/<name>         Remove a branch's work folder
+  --remove <repo> <type>/<name>  Remove it from a workspace
   -h, --help  Show this help",
     ),
     (

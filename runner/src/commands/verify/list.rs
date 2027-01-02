@@ -6,6 +6,7 @@ use std::path::Path;
 use super::{ExitCode, HarnessError, PlannedStep, Report, Verdict, one, text};
 use crate::config::gates::{Action, Step};
 use crate::message::plain;
+use crate::verify::uses::{Uses, uses};
 use crate::workspace::Workspace;
 
 pub(super) fn show() -> Result<Report, HarnessError> {
@@ -34,14 +35,18 @@ fn project(root: &Path, vars: &[(OsString, OsString)]) -> Result<Vec<String>, Ha
     let planned = one::plan(root, &inputs, &options)?;
     let down = super::ci_is_down(inputs.place, vars);
     let rest = one::ci_plan(root, &inputs, &options)?;
-    let ci = if down || inputs.snapshot.is_some() || inputs.project.forge.kind == "none" {
-        "no CI, run by name"
-    } else {
-        "CI"
-    };
+    let has_ci = !down && inputs.snapshot.is_none() && inputs.project.forge.kind != "none";
     let mut lines = Vec::new();
     let candidates: Vec<_> = one::candidates(&inputs.branch).collect();
-    for step in &candidates {
+    // The planner can restore a required check from the base, even after its
+    // declaration was removed. A check moved between local and CI still appears once.
+    let extra = planned.iter().chain(&rest).map(|p| &p.step);
+    let mut seen = std::collections::BTreeSet::new();
+    for step in candidates
+        .iter()
+        .chain(extra)
+        .filter(|s| seen.insert(&s.id))
+    {
         let own = |p: &&PlannedStep| p.step.id == step.id && p.verdict != Verdict::Removed;
         let local = planned.iter().find(own);
         let remote = rest.iter().find(own);
@@ -49,10 +54,18 @@ fn project(root: &Path, vars: &[(OsString, OsString)]) -> Result<Vec<String>, Ha
         let reason = if let Some(entry) = selected {
             let when = if local.is_some() {
                 "selected locally"
+            } else if has_ci {
+                "CI"
+            } else if one::forge_only(&entry.step) {
+                "needs CI with access to approvals"
             } else {
-                ci
+                "no CI, run by name"
             };
             selection(entry, inputs.first_run.as_deref(), when)
+        } else if !candidates.iter().any(|s| s.id == step.id) {
+            "removed on this branch".to_owned()
+        } else if uses(root, step) == Uses::Covered {
+            text::reason("another step covers it", None)
         } else if inputs.branch.scheduled.iter().any(|s| s.id == step.id) {
             "scheduled".to_owned()
         } else {
@@ -69,20 +82,6 @@ fn project(root: &Path, vars: &[(OsString, OsString)]) -> Result<Vec<String>, Ha
             step.id,
             purpose(actual)
         )));
-    }
-    for gone in planned
-        .iter()
-        .chain(&rest)
-        .filter(|p| p.verdict == Verdict::Removed)
-    {
-        let id = &gone.step.id;
-        let present = candidates.iter().any(|s| s.id == *id);
-        if !present {
-            lines.push(plain(&format!(
-                "{id}  {}  [removed on this branch]",
-                purpose(&gone.step)
-            )));
-        }
     }
     Ok(lines)
 }

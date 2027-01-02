@@ -210,6 +210,35 @@ fn no_known_token_is_on_the_screen() {
 }
 
 #[test]
+fn streamed_facts_reserve_bytes_for_non_ascii_text() {
+    let mut run = RunText::default();
+    let mut prefix = Vec::new();
+    for (index, fact) in ["é".repeat(300), "界".repeat(400), "界".repeat(400)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = format!("check-{index}");
+        run.verdict.failed.push((id.clone(), "failed".into()));
+        let one = Problem::new(&id, fact).at(Some(Place::new(Path::new("one.txt"), Some(1))));
+        let block = Block::error(vec![one; if index == 0 { 6 } else { 1 }]);
+        prefix.extend(block.early(&prefix, 2_usize.saturating_sub(index)).unwrap());
+    }
+    let lines = run.with_prefix(&prefix);
+    assert!(
+        shape::Shape::fits(&lines),
+        "{} bytes",
+        lines.join("\n").len()
+    );
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains(&"界".repeat(400)))
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn streamed_groups_leave_space_for_later_locations_and_the_verdict() {
     for size in [4, 380] {
         let mut run = RunText {

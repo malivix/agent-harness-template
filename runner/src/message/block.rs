@@ -32,7 +32,7 @@ impl Block {
         let rows = prefix.len() + 4 + remaining.saturating_mul(3);
         let bytes = prefix.iter().map(|line| line.len() + 1).sum::<usize>()
             + 500
-            + remaining.saturating_mul(600);
+            + remaining.saturating_mul(super::clean::FACT_BYTES + 600);
         for shape in Shape::ALL {
             let mut lines = Vec::new();
             if !prefix.is_empty() && shape < Shape::Bare {

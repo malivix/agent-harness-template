@@ -3,6 +3,9 @@
 /// The most characters of a line that the harness did not write alone.
 const LINE: usize = 400;
 
+/// One full fact may use four UTF-8 bytes per character.
+pub(super) const FACT_BYTES: usize = LINE * char::MAX.len_utf8();
+
 /// Avoid moving a marker by shortening or sanitising the text before it.
 pub(crate) fn fits_source(line: &str) -> bool {
     line.chars().count() <= LINE && line.split('\t').all(|part| plain(part) == part)

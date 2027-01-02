@@ -182,6 +182,7 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
     }
 }
 
+#[derive(Clone, Copy)]
 enum Detail {
     Full,
     Quiet,

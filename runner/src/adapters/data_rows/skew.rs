@@ -46,25 +46,23 @@ impl Export {
         if self.count > 127 || self.served.max(self.recomputed) > 1_000_000 {
             return Err(Reason::TooLarge);
         }
-        super::inventory(
-            (&self.dataset, &self.key, self.count),
-            (&head.dataset, &head.key, head.count),
-        )?;
-        let mut map = BTreeMap::new();
         for f in &self.features {
             if f.different > self.paired
                 || f.tolerance_nano >= 1 << 62
-                || ![&f.name, &f.unit, &f.definition]
-                    .iter()
-                    .all(|s| records::label(s))
+                || !records::label(&f.definition)
             {
                 return Err(Reason::UnknownForm);
             }
-            if self.key == f.name || map.insert(f.name.as_str(), f).is_some() {
+            if self.key == f.name {
                 return Err(Reason::UnclearLink);
             }
         }
-        Ok(map)
+        super::inventory(
+            (&self.dataset, &self.key, self.count),
+            (&head.dataset, &head.key, head.count),
+            &self.features,
+            |f| (&f.name, &f.unit),
+        )
     }
 }
 

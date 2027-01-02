@@ -1,6 +1,21 @@
 //! Reconstruct the simulated boundary from one split of the pooled bin counts.
 use super::{Deserialize, Feature, Reading, Reason, digest};
 
+#[test]
+fn the_order_of_identical_terms_does_not_change_the_score() {
+    let b = Bins {
+        scheme: "a".repeat(64),
+        seed: 0,
+        draws: 100,
+        percentile: 95,
+        reference: vec![0, 0, 0, 0, 2],
+        current: vec![2, 2, 2, 2, 0],
+        boundary: vec![0, 2, 0, 0, 0],
+    };
+    let (observed, cut) = b.compare(&b, 2, 8, 1.0).unwrap();
+    assert_eq!(observed.to_bits(), cut.to_bits());
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Bins {
@@ -46,7 +61,8 @@ impl Bins {
             let difference = (p - q).abs();
             difference * (difference / p.min(q)).ln_1p()
         };
-        let (mut value, mut limit) = (0.0, 0.0);
+        let mut scores = Vec::with_capacity(size);
+        let mut limits = Vec::with_capacity(size);
         let (mut left, mut right) = (0u32, 0u32);
         for ((&a, &b), &x) in self.reference.iter().zip(&self.current).zip(&self.boundary) {
             // The largest gap over all values also bounds the gap at each cut point.
@@ -57,10 +73,15 @@ impl Bins {
                 return Err(Reason::UnknownForm);
             }
             let y = (a + b).checked_sub(x).ok_or(Reason::UnknownForm)?;
-            value += term(a, b);
-            limit += term(x, y);
+            scores.push(term(a, b));
+            limits.push(term(x, y));
         }
-        Ok((value, limit))
+        // A permutation of the same terms must give the same floating-point sum.
+        let sum = |mut terms: Vec<f64>| {
+            terms.sort_unstable_by(f64::total_cmp);
+            terms.into_iter().sum::<f64>()
+        };
+        Ok((sum(scores), sum(limits)))
     }
 
     pub(super) fn reading(

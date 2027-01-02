@@ -11,6 +11,118 @@ pub(crate) fn history_item(id: MeasureId, name: &str) -> std::borrow::Cow<'_, st
     }
 }
 
+/// Read the ledger once for all requested names. A malformed or repeated value
+/// interrupts only that series, even when other quantities share the same run.
+#[derive(Default)]
+pub(super) struct History<'a> {
+    items: std::collections::BTreeMap<std::borrow::Cow<'a, str>, Series>,
+}
+
+#[derive(Default)]
+struct Series {
+    values: Vec<f64>,
+    last: Option<usize>,
+    invalid: bool,
+}
+
+impl Series {
+    fn record(&mut self, index: usize, data: &serde_json::Value) {
+        if self.last == Some(index) {
+            self.invalid = true;
+        } else if !self.finished() {
+            self.last = Some(index);
+            match data["number"].as_f64() {
+                Some(n) if data["bound"] == "exact" => self.values.push(n),
+                _ => self.invalid = true,
+            }
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.invalid || self.values.len() == 20
+    }
+}
+
+impl<'a> History<'a> {
+    pub(super) fn read(
+        id: MeasureId,
+        view: &View<'_>,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Self, Reason> {
+        let mut out = Self::default();
+        for name in names {
+            out.items.entry(history_item(id, name)).or_default();
+        }
+        let mut pending = out.items.len();
+        if pending == 0 {
+            return Ok(out);
+        }
+        let Some(history) = view
+            .runs()
+            .ok()
+            .and_then(|runs| runs.past.as_ref().ok())
+            .and_then(|past| past.values.as_ref().ok())
+        else {
+            return Ok(out);
+        };
+        for (index, run) in history.iter().rev().enumerate() {
+            view.work().draw(1 + run.values.len() as u64)?;
+            if run.kind != "value" || run.check != "scheduled" {
+                continue;
+            }
+            for (row, item, data) in &run.values {
+                if row != id.0 {
+                    continue;
+                }
+                let Some(series) = out.items.get_mut(item.as_str()) else {
+                    continue;
+                };
+                let complete = series.finished();
+                series.record(index, data);
+                if !complete && series.finished() {
+                    pending -= 1;
+                }
+            }
+            if pending == 0 {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    fn recent(
+        &self,
+        id: MeasureId,
+        name: &str,
+        range: std::ops::RangeInclusive<f64>,
+    ) -> Option<&[f64]> {
+        let series = self.items.get(history_item(id, name).as_ref())?;
+        (!series.invalid
+            && series.values.len() == 20
+            && series.values.iter().all(|n| range.contains(n)))
+        .then_some(series.values.as_slice())
+    }
+
+    pub(super) fn with_spread(
+        &self,
+        id: MeasureId,
+        name: &str,
+        range: std::ops::RangeInclusive<f64>,
+        now: f64,
+    ) -> String {
+        let Some(prior) = self.recent(id, name, range) else {
+            return String::new();
+        };
+        let mean = prior.iter().sum::<f64>() / 20.0;
+        let variance = prior.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 20.0;
+        format!(
+            " Mean of 20 earlier values {mean:.4}, change {:+.4}, standard deviation {:.4}.",
+            now - mean,
+            variance.sqrt()
+        )
+    }
+}
+
 /// Use only the most recent twenty exact readings of the same quantity.
 pub(super) fn comparison(
     id: MeasureId,
@@ -19,81 +131,16 @@ pub(super) fn comparison(
     name: &str,
     now: f64,
 ) -> Result<String, Reason> {
-    summary(id, range, view, (name, now), Detail::Change)
-}
-
-/// Include the observed population spread for distribution comparisons.
-pub(super) fn with_spread(
-    id: MeasureId,
-    range: std::ops::RangeInclusive<f64>,
-    view: &View<'_>,
-    name: &str,
-    now: f64,
-) -> Result<String, Reason> {
-    summary(id, range, view, (name, now), Detail::Spread)
-}
-
-#[derive(Clone, Copy)]
-enum Detail {
-    Change,
-    Spread,
-}
-
-fn summary(
-    id: MeasureId,
-    range: std::ops::RangeInclusive<f64>,
-    view: &View<'_>,
-    (name, now): (&str, f64),
-    detail: Detail,
-) -> Result<String, Reason> {
-    let Some(history) = view
-        .runs()
-        .ok()
-        .and_then(|runs| runs.past.as_ref().ok())
-        .and_then(|past| past.values.as_ref().ok())
-    else {
+    let history = History::read(id, view, [name])?;
+    let Some(prior) = history.recent(id, name, range) else {
         return Ok(String::new());
     };
-    let (mut sum, mut count) = (0.0, 0);
-    let key = history_item(id, name);
-    let mut prior = [0.0; 20];
-    for run in history.iter().rev() {
-        view.work().draw(1 + run.values.len() as u64)?;
-        if run.kind != "value" || run.check != "scheduled" {
-            continue;
-        }
-        let mut matches = run
-            .values
-            .iter()
-            .filter(|(row, item, _)| row == id.0 && item == key.as_ref());
-        let Some((_, _, data)) = matches.next() else {
-            continue;
-        };
-        let Some(value) = data["number"].as_f64() else {
-            break;
-        };
-        if matches.next().is_some() || data["bound"] != "exact" || !range.contains(&value) {
-            break;
-        }
-        sum += value;
-        prior[count] = value;
-        count += 1;
-        if count == 20 {
-            let mean = sum / 20.0;
-            if !mean.is_finite() || !(now - mean).is_finite() {
-                return Ok(String::new());
-            }
-            let extra = if matches!(detail, Detail::Spread) {
-                let variance = prior.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 20.0;
-                format!(", standard deviation {:.4}", variance.sqrt())
-            } else {
-                String::new()
-            };
-            return Ok(format!(
-                " Mean of 20 earlier values {mean:.4}, change {:+.4}{extra}.",
-                now - mean
-            ));
-        }
+    let mean = prior.iter().sum::<f64>() / 20.0;
+    if !mean.is_finite() || !(now - mean).is_finite() {
+        return Ok(String::new());
     }
-    Ok(String::new())
+    Ok(format!(
+        " Mean of 20 earlier values {mean:.4}, change {:+.4}.",
+        now - mean
+    ))
 }

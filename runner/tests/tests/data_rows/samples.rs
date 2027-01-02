@@ -91,7 +91,37 @@ fn exchanging_equal_sized_samples_does_not_break_a_tie() {
 }
 
 #[test]
+fn moving_the_same_terms_between_bins_preserves_a_tie() {
+    let (root, mut data) = fixture();
+    for path in ["/head", "/bases/0"] {
+        let run = data.pointer_mut(path).unwrap();
+        run["n"] = json!(2);
+        run["m"] = json!(8);
+        let feature = &mut run["features"][0];
+        feature["ks"] = json!(1.0);
+        feature["w1"] = json!(2.5);
+        let bins = &mut feature["bins"];
+        bins["seed"] = json!(0);
+        bins["draws"] = json!(100);
+        bins["reference"] = json!([0, 0, 0, 0, 2]);
+        bins["current"] = json!([2, 2, 2, 2, 0]);
+        bins["boundary"] = json!([0, 2, 0, 0, 0]);
+    }
+    let r = read(&root, &data);
+    assert_eq!(r[STABILITY]["found"][0]["worse"], "no", "{}", r[STABILITY]);
+}
+
+#[test]
 fn scheduled_profile_keeps_both_distances_for_eleven_features() {
+    scheduled_features(11);
+}
+
+#[test]
+fn scheduled_profile_handles_the_largest_supported_inventory() {
+    scheduled_features(128);
+}
+
+fn scheduled_features(count: usize) {
     let (root, mut data) = fixture();
     let gates = root.join("harness/gates.toml");
     let steps = std::fs::read_to_string(&gates).unwrap();
@@ -105,11 +135,11 @@ fn scheduled_profile_keeps_both_distances_for_eleven_features() {
     .unwrap();
     for path in ["/head", "/bases/0"] {
         let run = data.pointer_mut(path).unwrap();
-        run["count"] = json!(11);
+        run["count"] = json!(count);
         let mut feature = run["features"][0].clone();
         feature["bins"] = Value::Null;
         run["features"] = Value::Array(
-            (0..11)
+            (0..count)
                 .map(|i| {
                     feature["name"] = json!(format!("{}_{}", "x".repeat(80), i));
                     feature.clone()
@@ -121,7 +151,7 @@ fn scheduled_profile_keeps_both_distances_for_eleven_features() {
     let first = run();
     assert_eq!(
         first[DISTANCE]["found"].as_array().map(Vec::len),
-        Some(22),
+        Some(count * 2),
         "{}",
         first[DISTANCE]
     );
@@ -134,10 +164,16 @@ fn scheduled_profile_keeps_both_distances_for_eleven_features() {
         .iter()
         .filter(|v| v[0] == DISTANCE)
         .count();
-    assert_eq!(saved, 22);
+    assert_eq!(saved, count * 2);
     // Reuse the recorded values in this disposable project to exercise the history reader.
     std::fs::write(&path, actual.repeat(20)).unwrap();
     let next = run();
+    assert_eq!(
+        next[DISTANCE]["found"].as_array().map(Vec::len),
+        Some(count * 2),
+        "{}",
+        next[DISTANCE]["why"]
+    );
     for reading in next[DISTANCE]["found"].as_array().unwrap() {
         assert!(
             reading["text"].as_str().unwrap().contains("change +0.0000"),

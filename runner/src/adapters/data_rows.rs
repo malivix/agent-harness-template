@@ -11,11 +11,23 @@ mod samples;
 mod skew;
 
 /// The name, reference or key, and number of columns identify one feature inventory.
-fn inventory(current: (&str, &str, usize), expected: (&str, &str, usize)) -> Result<(), Reason> {
+fn inventory<'a, T>(
+    current: (&str, &str, usize),
+    expected: (&str, &str, usize),
+    features: &'a [T],
+    labels: impl Fn(&T) -> (&str, &str),
+) -> Result<BTreeMap<&'a str, &'a T>, Reason> {
     if current != expected || !records::label(current.0) || !records::label(current.1) {
         return Err(Reason::UnclearLink);
     }
-    Ok(())
+    let mut map = BTreeMap::new();
+    for feature in features {
+        let (name, unit) = labels(feature);
+        if !records::label(name) || !records::label(unit) || map.insert(name, feature).is_some() {
+            return Err(Reason::UnclearLink);
+        }
+    }
+    Ok(map)
 }
 
 pub(super) const ADAPTER: Data = Data;

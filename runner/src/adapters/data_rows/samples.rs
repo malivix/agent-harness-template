@@ -47,17 +47,8 @@ impl Export {
         if self.n != head.n {
             return Err(Reason::UnclearLink);
         }
-        super::inventory(
-            (&self.dataset, &self.reference, self.count),
-            (&head.dataset, &head.reference, head.count),
-        )?;
-        let mut map = BTreeMap::new();
         for f in &self.features {
-            if !records::label(&f.name)
-                || !records::label(&f.unit)
-                || !digest(&f.signature)
-                || map.insert(f.name.as_str(), f).is_some()
-            {
+            if !digest(&f.signature) {
                 return Err(Reason::UnclearLink);
             }
             if !(0.0..=1.0).contains(&f.ks)
@@ -67,7 +58,12 @@ impl Export {
                 return Err(Reason::UnknownForm);
             }
         }
-        Ok(map)
+        super::inventory(
+            (&self.dataset, &self.reference, self.count),
+            (&head.dataset, &head.reference, head.count),
+            &self.features,
+            |f| (&f.name, &f.unit),
+        )
     }
 }
 

@@ -16,7 +16,17 @@ type Simulation = (usize, u32, u32, u32, f64);
 type Payload = (u32, u32, Vec<f64>, Option<Simulation>);
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
-    for fact in tool_reports::observations(view, out, row, NAME.0)? {
+    let facts = tool_reports::observations(view, out, row, NAME.0)?.collect::<Vec<_>>();
+    let history = if row == DISTANCE {
+        trends::History::read(
+            row,
+            view,
+            facts.iter().filter_map(|fact| fact.name.as_deref()),
+        )?
+    } else {
+        trends::History::default()
+    };
+    for fact in facts {
         let (name, place) = tool_reports::named_place(fact)?;
         let (n, m, old, simulation): Payload =
             serde_json::from_str(tool_reports::payload(view, fact)?)
@@ -52,7 +62,7 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                     9_223_372_037.0,
                 )
             };
-            let change = trends::with_spread(row, 0.0..=max, view, name, fact.value)?;
+            let change = history.with_spread(row, name, 0.0..=max, fact.value);
             format!("{description}{change}")
         };
         out.completed_test(row, name, counts);

@@ -134,7 +134,7 @@ mod tests {
         assert!(text.contains("verify passed: 2 checks in "), "{text}");
     }
 
-    /// `last` is quick and `first` slow, and the rows still stand in plan order.
+    /// Failures appear as steps finish. The verdict keeps the plan order.
     #[test]
     fn a_step_without_the_key_waits_and_runs_alone() {
         let step = |time: &str| {
@@ -162,7 +162,14 @@ mod tests {
             .filter_map(|line| line.strip_prefix("error["))
             .filter_map(|line| line.split(']').next())
             .collect();
-        assert_eq!(rows, ["first", "second", "alone", "last"], "{text}");
+        let finished: Vec<_> = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("end "))
+            .collect();
+        assert_eq!(rows, finished, "{text}");
+        let verdict = text.lines().last().unwrap();
+        let order = ["first", "second", "alone", "last"].map(|name| verdict.find(name).unwrap());
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
     }
 
     /// [`project`] with the built-in check `id` after the step `after`, or first.
@@ -200,9 +207,7 @@ mod tests {
         assert!(text.contains("verify passed: "), "{text}");
     }
 
-    /// `duplicates` starts beside `make`, which then writes a copy. What it found before is old.
-    #[test]
-    fn a_check_beside_a_program_that_edits_a_file_looks_again() {
+    fn duplicates(root: &Path) -> &'static str {
         let body = "    total = 0\n    for name, price in sorted(orders.items()):\n        \
                     if price < minimum or name in skipped:\n            continue\n        \
                     rate = rates.get(name, default_rate)\n        \
@@ -210,14 +215,42 @@ mod tests {
                     while total > limit:\n            total -= discount(name)\n    \
                     report.append({'total': total, 'count': len(orders)})\n    \
                     return total if total else None\n";
+        let rows = read(root, "harness/quality.toml");
+        let row = "[[row]]\nqm = \"QM-22\"\nstep = \"duplicates\"\ntier = \"fast\"\nmode = \"gate\"\n\
+                   stage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"harness\"\n";
+        write(root, "harness/quality.toml", &format!("{rows}{row}"));
+        write(root, "src/a.py", &format!("def one():\n{body}"));
+        body
+    }
+
+    #[test]
+    fn a_confirmed_parallel_check_is_visible_to_the_next_step() {
+        let save = "grep -F \"error[duplicates]\" .harness/output > .harness/early";
+        let steps = [("make", "true", PARALLEL), ("save", save, "")];
+        let root = with_check(&steps, "duplicates", 1, "");
+        let body = duplicates(&root);
+        write(&root, "src/b.py", &format!("def two():\n{body}"));
+        let file = std::fs::File::create(root.join(".harness/output")).unwrap();
+        let result = command(&root, &["make", "duplicates", "save"])
+            .stdout(file)
+            .output()
+            .unwrap();
+        let text = read(&root, ".harness/output");
+        assert_eq!(result.status.code(), Some(1), "{text}");
+        assert_eq!(text.matches("error[duplicates]").count(), 1, "{text}");
+        assert!(
+            read(&root, ".harness/early").contains("error[duplicates]"),
+            "{text}"
+        );
+    }
+
+    /// `duplicates` starts beside `make`, which then writes a copy. What it found before is old.
+    #[test]
+    fn a_check_beside_a_program_that_edits_a_file_looks_again() {
         let make = "sleep 1; [ -e .harness/copy ] && cp .harness/copy src/b.py; exit 0";
         let steps = [("make", make, "reuse = false\nparallel = true\n")];
         let root = with_check(&steps, "duplicates", 1, "");
-        let rows = read(&root, "harness/quality.toml");
-        let row = "[[row]]\nqm = \"QM-22\"\nstep = \"duplicates\"\ntier = \"fast\"\nmode = \"gate\"\n\
-                   stage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"harness\"\n";
-        write(&root, "harness/quality.toml", &format!("{rows}{row}"));
-        write(&root, "src/a.py", &format!("def one():\n{body}"));
+        let body = duplicates(&root);
         write(&root, "src/b.py", "def two():\n    pass\n");
         let both = ["make", "duplicates"];
         let before = verify(&root, &both);

@@ -27,10 +27,12 @@ pub struct Block {
 impl Block {
     /// Leave space for the result, rerun help and at least one cause per remaining check.
     pub(crate) fn early(&self, prefix: &[String], remaining: usize) -> Option<Vec<String>> {
-        let rows = prefix.len() + 4 + remaining.saturating_mul(2);
+        // A compact group still has a heading, the first place and a count.
+        // Reserve a full fact, a short location and the log reference too.
+        let rows = prefix.len() + 4 + remaining.saturating_mul(3);
         let bytes = prefix.iter().map(|line| line.len() + 1).sum::<usize>()
-            + 350
-            + remaining.saturating_mul(160);
+            + 500
+            + remaining.saturating_mul(600);
         for shape in Shape::ALL {
             let mut lines = Vec::new();
             if !prefix.is_empty() && shape < Shape::Bare {
@@ -38,7 +40,9 @@ impl Block {
             }
             lines.extend(self.lines(shape));
             let text = crate::checks::secrets::hidden(&lines.join("\n"));
-            if rows + lines.len() <= super::RUN_LINES && bytes + text.len() < super::RUN_BYTES {
+            if shape == Shape::Bare
+                || (rows + lines.len() <= super::RUN_LINES && bytes + text.len() < super::RUN_BYTES)
+            {
                 return Some(text.lines().map(str::to_owned).collect());
             }
         }

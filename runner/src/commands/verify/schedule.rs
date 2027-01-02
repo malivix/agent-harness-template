@@ -477,6 +477,16 @@ impl Runner<'_> {
     fn still_valid(&self, early: Early) -> Vec<Done> {
         let is_same = early.before.is_some() && early.before == early.after;
         if is_same && early.done.iter().all(|done| done.ended.is_ok()) {
+            if let Some(show) = self.observe {
+                for step in early
+                    .done
+                    .iter()
+                    .filter_map(|done| done.ended.as_ref().ok())
+                {
+                    crate::output::live::accepted(&step.time.step, step.time.wall_ms);
+                    show(&step.row);
+                }
+            }
             return early.done;
         }
         if let Some(cell) = self.input.context.reading {

@@ -43,9 +43,18 @@ pub(crate) fn started(name: &str) {
 pub(crate) fn ended(name: &str) {
     let Some(state) = LIVE.get() else { return };
     let mut live = state.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(at) = live.active.iter().position(|(id, _, _)| id == &plain(name)) {
-        drop(live.active.drain(at..=at));
-        live.finished += 1;
+    let notices = live.finish(name, Instant::now());
+    Live::say(&notices);
+    live.refresh();
+}
+
+/// A result from a concurrent check only counts once its inputs are confirmed.
+pub(crate) fn accepted(name: &str, wall_ms: u128) {
+    let Some(state) = LIVE.get() else { return };
+    let mut live = state.lock().unwrap_or_else(PoisonError::into_inner);
+    live.finished += 1;
+    if wall_ms >= 60_000 {
+        Live::say(&[format!("Checking {} ({} s)", plain(name), wall_ms / 1000)]);
     }
     live.refresh();
 }
@@ -64,6 +73,15 @@ pub(crate) fn tick() {
 }
 
 impl Live {
+    fn finish(&mut self, name: &str, now: Instant) -> Vec<String> {
+        let notices = self.notices(now);
+        if let Some(at) = self.active.iter().position(|(id, _, _)| id == &plain(name)) {
+            drop(self.active.drain(at..=at));
+            self.finished += 1;
+        }
+        notices
+    }
+
     fn clear(&mut self) {
         if self.visible {
             let _cleared = write!(super::stderr(), "\r\x1b[2K");
@@ -83,13 +101,18 @@ impl Live {
         lines
     }
 
-    fn refresh(&mut self) {
-        let now = Instant::now();
-        let notices = self.notices(now);
+    fn say(notices: &[String]) {
         if !super::stderr().is_terminal() {
             for line in notices {
-                let _said = super::error_line(&line);
+                let _said = super::error_line(line);
             }
+        }
+    }
+
+    fn refresh(&mut self) {
+        let notices = self.notices(Instant::now());
+        Self::say(&notices);
+        if !super::stderr().is_terminal() {
             return;
         }
         self.clear();
@@ -189,6 +212,18 @@ pub(crate) fn section(text: &RunText) {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_long_check_without_a_child_poll_still_gets_a_notice() {
+        let mut live = Live::default();
+        let start = Instant::now();
+        live.active.push(("scan".to_owned(), start, 0));
+        let end = start + Duration::from_secs(65);
+        assert_eq!(live.finish("scan", end), ["Checking scan (65 s)"]);
+        assert_eq!(live.notices(end), Vec::<String>::new());
+        assert_eq!(live.finished, 1);
+        assert_eq!(live.active, Vec::new());
+    }
 
     #[test]
     fn each_slow_check_gets_one_notice_on_a_pipe() {

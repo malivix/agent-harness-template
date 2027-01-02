@@ -1,41 +1,31 @@
 ---
 name: verify
-description: Choose a check, read its result and find the cause of a failure. Use when a test or `harness verify` fails, or when a check gave no result or did not run.
+description: Diagnose a failed, missing or inconclusive check or test.
 ---
 
 # Verify a change
 
-While you work, run the smallest check that can fail: one test, or steps from `harness/gates.toml`, such as `harness verify test clippy`. Before handover, run `harness verify` once.
+Run the smallest relevant test or check. Use `harness verify` with `--list` to find checks. For Rust try `harness verify test clippy`. Read the last line first.
 
-## Read the result
+- `error[<check>]` blocks. Read the location, reason and fix below it.
+- A `warning` leaves the run unblocked.
+- Treat `no result` as failure.
+- For `did not run`, fix the cause and retry or report why. Without CI run the printed command.
+- Install project dependencies for missing imports in a new worktree. Isolate folders, ports and data if tests fail only together.
+- If the sandbox refuses a command, retry outside if allowed. If denied, report the omission and continue.
 
-The last line gives the result and names each failed check.
+## Diagnose
 
-- **`error[<check>]`**: it blocks. The lines below say where, why and what to do.
-- **`warning`**: it does not block.
-- **`no result`**: it checked nothing. Treat it as failed.
-- **`did not run`**: the reason follows. Fix it and repeat, or report it. Without CI, run the printed command.
-- **Import error in a new worktree**: run the project's install command.
-- **Passes alone, fails together**: give each test its own folder, port and data.
-- **Permission denied by the sandbox**: run it outside. If that is refused, report it as not run.
-
-`--rerun` ignores reused passes.
-
-## Find the cause
-
-1. Read the first error, then its log. Repeat only that check or test (for `lint@api`, use `lint`).
-2. State one cause and the result you expect. Change one thing. Undo it if the result differs.
-3. Fix the cause, not the check.
-4. Did your change cause it? Repeat in a clean copy of the merge base. If it fails there too, report it and continue.
-
-After three wrong causes, read the code path from its start and list what you ruled out.
+1. Read the first error and its log. Repeat just that test or step. For `lint@api` use `lint`. Use `--rerun` to ignore reused passes.
+2. Predict one outcome. Change one thing. Undo it if wrong. After three misses, trace the path from its start and list causes ruled out.
+3. Fix the cause. To check for an older fault, repeat on a clean merge base. Report an existing failure and continue.
 
 ## Clean copy
 
-Use one after a timeout, a killed run or a result that changes. Install the dependencies in the printed folder, repeat the check, then run `git worktree remove` on it.
+Use after a timeout, interruption or inconsistent result. For the merge base replace `HEAD` with `"$(git merge-base <default-branch> HEAD)"`.
 
 ```sh
 copy=$(mktemp -d "${TMPDIR:-/tmp}/copy.XXXXXX") && git worktree add --detach "$copy/repo" HEAD && echo "$copy/repo"
 ```
 
-For the merge base, write `"$(git merge-base <default-branch> HEAD)"` in place of `HEAD`.
+Install dependencies there, repeat the check, then run `git worktree remove "$copy/repo"`.

@@ -54,6 +54,19 @@ pub struct Report {
 }
 
 impl Report {
+    /// Keep a final path usable by scripts even if it includes tabs or the
+    /// project command name. A line break must not create another answer.
+    fn with_path(mut self, path: &std::path::Path) -> Self {
+        let name = path.to_string_lossy();
+        let line = if name.chars().any(|c| c.is_control() && c != '\t') {
+            crate::message::plain(&name)
+        } else {
+            name.into_owned()
+        };
+        self.messages.push(crate::message::Message::Data(line));
+        self
+    }
+
     fn text(lines: Vec<String>, code: ExitCode) -> Self {
         Self {
             messages: lines

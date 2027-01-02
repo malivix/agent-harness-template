@@ -79,10 +79,7 @@ fn run_in(root: &Path, args: &[String], now: u64) -> Result<Report, HarnessError
     let text = report_text(&reason, &failing, &source);
     let folder = artifacts::dir(root, "blocked")?;
     let path = write_new(&folder, &clock::utc_stamp(now), &text)?;
-    Ok(Report::text(
-        vec![path.display().to_string()],
-        ExitCode::Success,
-    ))
+    Ok(Report::text(Vec::new(), ExitCode::Success).with_path(&path))
 }
 
 /// `reason` on one line, with each `#` escaped, so it stays inside its heading.
@@ -321,6 +318,16 @@ mod tests {
 
     fn args(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_report_path_keeps_tabs_and_command_names() {
+        let fixture = Fixture::new("literal_report_path");
+        let root = fixture.root().join("cargo xtask\tdemo");
+        std::fs::create_dir(&root).unwrap();
+        let report = run_in(&root, &args(&["disagreement"]), NOW).unwrap();
+        let lines = report.lines();
+        assert!(Path::new(lines.last().unwrap()).is_file(), "{lines:?}");
     }
 
     #[test]

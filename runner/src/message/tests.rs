@@ -55,6 +55,31 @@ fn a_wrong_command_line() {
 }
 
 #[test]
+fn protected_changes_keep_every_distinct_action_in_view() {
+    let mut files: Vec<_> = (0..7)
+        .map(|i| {
+            Problem::new("protected-diff", "a protected file changed")
+                .at(Some(Place::new(Path::new(&format!("file-{i}.md")), None)))
+                .help("ask an owner to review the change")
+        })
+        .collect();
+    files.push(
+        Problem::new("protected-diff", "a local file is in the change")
+            .at(Some(Place::new(Path::new("local.txt"), None)))
+            .help("remove the local file"),
+    );
+    let text = Block::error(files).lines(shape::Shape::Full).join("\n");
+    for wanted in [
+        "file-0.md",
+        "local.txt",
+        "ask an owner",
+        "remove the local file",
+    ] {
+        assert_eq!(text.matches(wanted).count(), 1, "{text}");
+    }
+}
+
+#[test]
 fn protected_changes_with_the_same_action_print_it_once() {
     let problem = |name| {
         Problem::new("protected-diff", "a protected file changed")

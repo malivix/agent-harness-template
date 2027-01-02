@@ -156,7 +156,10 @@ pub(crate) fn run_entries(
         messages.push(Message::Line("harness: ok".to_owned()));
         ExitCode::Success
     } else {
-        messages.push(Message::Line(format!("harness: {problems} problems")));
+        messages.push(Message::Line(format!(
+            "harness: {}",
+            crate::message::count(problems, "problem")
+        )));
         ExitCode::Failed
     };
     Ok(Report { messages, code })

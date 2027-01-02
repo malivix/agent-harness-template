@@ -182,10 +182,15 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
     }
 }
 
+enum Detail {
+    Full,
+    Quiet,
+}
+
 /// The report lines, each with true when it names a problem, and true when a line is a
 /// blocker. A problem is a blocker, a runner other than the pinned version, git hooks in a
 /// tracked folder or a plain Git worktree of a jj repository.
-fn entries(facts: &DoctorFacts, quiet: bool) -> (Vec<(String, bool)>, bool) {
+fn entries(facts: &DoctorFacts, detail: Detail) -> (Vec<(String, bool)>, bool) {
     let mut lines = Vec::new();
     lines.extend(
         facts
@@ -204,7 +209,7 @@ fn entries(facts: &DoctorFacts, quiet: bool) -> (Vec<(String, bool)>, bool) {
     for fact in &facts.tools {
         let (line, blocker) = tool_line(fact);
         blocked |= blocker;
-        if blocker && !quiet {
+        if blocker && matches!(detail, Detail::Full) {
             lines.push((format!("error[doctor]: {line}"), true));
             lines.push((format!("  = help: run `{INSTALL_TOOLS}`"), false));
         } else {
@@ -225,7 +230,7 @@ fn entries(facts: &DoctorFacts, quiet: bool) -> (Vec<(String, bool)>, bool) {
 /// Turns the facts into report lines and the exit code. A blocker gives exit 4.
 #[must_use]
 pub fn report(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
-    let (entries, blocked) = entries(facts, false);
+    let (entries, blocked) = entries(facts, Detail::Full);
     let mut lines: Vec<String> = entries.into_iter().map(|(line, _)| line).collect();
     if blocked {
         lines.push("doctor: blocked".to_owned());
@@ -241,7 +246,7 @@ pub fn report(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
 /// [`report`].
 #[must_use]
 pub fn quiet(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
-    let (entries, blocked) = entries(facts, true);
+    let (entries, blocked) = entries(facts, Detail::Quiet);
     let problems: Vec<String> = entries
         .into_iter()
         .filter(|(_, problem)| *problem)

@@ -193,8 +193,7 @@ fn create_at(
         lines.push("workon: has the build output of the main checkout".to_owned());
     }
     lines.extend(run_setup(root, path));
-    lines.push(path.display().to_string());
-    Ok(Report::text(lines, ExitCode::Success))
+    Ok(Report::text(lines, ExitCode::Success).with_path(path))
 }
 
 /// How long the setup may run before `workon` stops it.

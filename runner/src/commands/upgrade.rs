@@ -162,13 +162,13 @@ fn run_with(
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(hooks_notice(root, source, &lock));
         lines.extend(notice);
-        lines.extend(preview_end(copies.err(), due, !settings.held.is_empty()));
-        super::sync::note_held(&mut lines, &settings.held);
         let code = if due {
             ExitCode::Failed
         } else {
             ExitCode::Success
         };
+        lines.extend(preview_end(copies.err(), code, &settings.held));
+        super::sync::note_held(&mut lines, &settings.held);
         return Ok(Report::text(lines, code));
     }
     copies?;
@@ -662,7 +662,7 @@ fn queue_notice(root: &Path) -> Option<String> {
 }
 
 /// Keep a pending copy and its help on the same lines as an actual upgrade.
-fn preview_end(error: Option<HarnessError>, due: bool, held: bool) -> Vec<String> {
+fn preview_end(error: Option<HarnessError>, code: ExitCode, held: &[String]) -> Vec<String> {
     if let Some(error) = error {
         let mut lines = error.message().lines();
         if let Some(first) = lines.first_mut() {
@@ -670,9 +670,9 @@ fn preview_end(error: Option<HarnessError>, due: bool, held: bool) -> Vec<String
         }
         return lines;
     }
-    let result = if due {
+    let result = if code == ExitCode::Failed {
         "upgrade: an upgrade is due; run harness upgrade"
-    } else if held {
+    } else if !held.is_empty() {
         "upgrade: no template changes due"
     } else {
         "upgrade: up to date"

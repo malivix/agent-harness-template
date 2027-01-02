@@ -315,7 +315,10 @@ fn removed(input: &PlanInput<'_>) -> Vec<Step> {
 /// Puts each harness check of `registry` first, once. It runs in the branch form of the step
 /// under the check's own ID, else as a plain check step. A step that names a harness check
 /// under another ID runs after it as a report, so it adds no second gate of that check.
-fn harness_first(registry: &[CheckEntry], steps: Vec<(Step, bool)>) -> Vec<(Step, bool)> {
+pub(crate) fn harness_first(
+    registry: &[CheckEntry],
+    steps: Vec<(Step, bool)>,
+) -> Vec<(Step, bool)> {
     let harness_of = |step: &Step| match &step.action {
         Action::Check(id) => checks::find(registry, id).filter(|entry| entry.harness),
         Action::Program { .. } => None,

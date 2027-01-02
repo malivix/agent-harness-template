@@ -2,6 +2,10 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## Next
+
+- Scripts now get exit code 1 when a required check you name cannot run, even if another check passes. A missing tool still gives 4 unless a check fails.
+
 ## 0.17.0 (2027-01-02)
 
 Run `harness verify measures` for the [optional checks](docs/guide/work-records.md). They start at low confidence. Ordinary verification starts no extra review or trial.

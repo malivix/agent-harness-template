@@ -169,7 +169,13 @@ mod tests {
         git(&root, &["symbolic-ref", "refs/remotes/origin/HEAD", tip]);
         let names = ["verify", "test-integrity", "test-lists", "protected-diff"];
         let clean = harness(&root, &names);
-        assert_eq!(clean.status.code(), Some(0), "{clean:?}");
+        assert_eq!(clean.status.code(), Some(1), "{clean:?}");
+        let clean_text = String::from_utf8_lossy(&clean.stdout);
+        assert!(
+            clean_text.contains("nothing to compare with")
+                && clean_text.contains("error: verify incomplete: 3 checks did not run"),
+            "{clean_text}"
+        );
 
         write(&root, "tests/sum.rs", "#[test]\nfn adds() {}\n");
         // The list of the change is not the one that judges it.

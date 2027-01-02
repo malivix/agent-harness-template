@@ -702,14 +702,25 @@ report_only = true
         let gates = GATES.replacen("[[fast]]\nid = \"lint\"", "[[fast]]\nid = \"lint-2\"", 1);
         write(&root, "harness/gates.toml", &gates);
         let (code, text, ran) = verify(&root, &["lint"]);
-        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        assert_eq!((code, ran.len()), (Some(1), 0), "{text}");
         let reason = "note: did not run: lint (this branch removed it)";
         assert!(
             text.contains(reason)
-                && text.contains("\nverify incomplete: 1 check did not run (lint); "),
+                && text.contains("\nerror: verify incomplete: 1 check did not run (lint); "),
             "{text}"
         );
         assert!(!text.contains("verify passed"), "{text}");
+        assert!(!text.contains("only this check ran"), "{text}");
+        let run = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(run.join("gate.json")).unwrap()).unwrap();
+        assert_eq!(saved["code"], 1, "{saved}");
+        assert!(saved["lines"].to_string().contains("lint"), "{saved}");
 
         for (args, said) in [
             // The check skips itself after it started: this project has no policy file.
@@ -722,12 +733,27 @@ report_only = true
                 "did not run: heavy (`--pre-commit` leaves it out)",
             ),
         ] {
-            let (_, output, _) = verify(&root, args);
+            let (status, output, _) = verify(&root, args);
+            assert_eq!(status, Some(1), "{output}");
             assert!(
                 output.contains(said) && !output.contains("verify passed"),
                 "{output}"
             );
         }
+    }
+
+    #[test]
+    fn a_pass_does_not_hide_an_unanswered_request() {
+        let root = project();
+        let (status, report, ran) = verify(&root, &["lint", "generated-drift"]);
+        assert_eq!(ran, ["lint"], "{report}");
+        assert_eq!(status, Some(1), "{report}");
+        assert!(
+            report.contains(
+                "error: verify incomplete: 1 check did not run (generated-drift); 1 check passed"
+            ),
+            "{report}"
+        );
     }
 
     /// The tool of a report-only step broke. Its row fails no run, and it is no pass either.

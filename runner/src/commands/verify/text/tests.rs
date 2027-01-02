@@ -505,8 +505,12 @@ fn a_named_check_that_did_not_run_is_no_pass() {
     let not_run = [("test".to_owned(), "no changed path matches".to_owned())];
     let mut text = of_rows(Path::new(RUN), &options, &rows, (&not_run, None));
     text.verdict.wall = Duration::from_millis(300);
-    let code = render::code_of(&rows);
+    text.verdict.required_unanswered = true;
+    let code = super::super::one::gate_code(&rows, &text.verdict);
     assert_golden("incomplete", &golden(&text.lines(), code));
+    text.verdict.required_unanswered = false;
+    let optional = super::super::one::gate_code(&rows, &text.verdict);
+    assert_golden("incomplete-report", &golden(&text.lines(), optional));
 }
 
 #[test]

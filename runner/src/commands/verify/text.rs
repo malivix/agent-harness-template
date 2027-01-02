@@ -440,7 +440,10 @@ pub(super) fn add_end(text: &mut RunText, options: &Options, code: ExitCode, ste
         text.notes
             .push(format!("slowest checks: {}", named.join(", ")));
     }
-    if options.names_steps() && options.selection == Selection::Tier {
+    if options.names_steps()
+        && options.selection == Selection::Tier
+        && text.verdict.not_run.is_empty()
+    {
         let these = match options.filter.iter().collect::<BTreeSet<_>>().len() {
             1 => "this check".to_owned(),
             number => format!("these {number} checks"),

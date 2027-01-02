@@ -130,7 +130,60 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             sections.push((checkout.name, section));
         }
     }
-    Ok(render(&sections, &options.filter))
+    Ok(render(&sections, &options, &workspace))
+}
+
+/// A failed check takes priority over a missing tool in a local run. Other errors and
+/// compatibility tiers retain the usual ordering.
+fn workspace_code(
+    sections: &[(String, Section)],
+    options: &Options,
+    workspace: &Workspace,
+) -> ExitCode {
+    if options.names_steps()
+        && options.rows == super::Rows::Gate
+        && sections.iter().all(|(_, section)| section.text.is_none())
+        && idle_gate(workspace, &options.filter)
+    {
+        return ExitCode::Failed;
+    }
+    let failed = options.form == super::Form::One
+        && sections.iter().any(|(_, section)| {
+            section.code == ExitCode::Failed
+                && section
+                    .text
+                    .as_ref()
+                    .is_some_and(|text| !text.verdict.failed.is_empty())
+        });
+    let codes = sections.iter().filter_map(|(_, section)| {
+        let missing = section.code == ExitCode::Environment
+            && section
+                .text
+                .as_ref()
+                .is_some_and(|text| text.verdict.has_missing_tools);
+        (!(failed && missing)).then_some(section.code)
+    });
+    codes.fold(ExitCode::Success, worst)
+}
+
+/// With no run there is no plan to tell a required check from an optional report.
+fn idle_gate(workspace: &Workspace, named: &[String]) -> bool {
+    let mut reports = std::collections::BTreeSet::new();
+    for repo in workspace.repos() {
+        let Ok(file) = GatesFile::load(&repo.dir) else {
+            continue;
+        };
+        let Ok(quality) = super::QualityFile::load(&repo.dir) else {
+            continue;
+        };
+        for step in super::one::candidates(&file).filter(|step| named.contains(&step.id)) {
+            if !crate::verify::render::only_reports(&step, &quality) {
+                return true;
+            }
+            reports.insert(step.id);
+        }
+    }
+    named.iter().any(|id| !reports.contains(id))
 }
 
 /// The checkouts of `repo`: its main checkout, then each linked worktree of a git repo, named
@@ -204,11 +257,11 @@ fn worst(left: ExitCode, right: ExitCode) -> ExitCode {
     }
 }
 
-/// The report: a heading and the text of each repo that ran, then the last line. `named` are the
-/// steps that somebody asked for.
-fn render(sections: &[(String, Section)], named: &[String]) -> Report {
+/// The report: a heading and the text of each repo that ran, then the last line.
+fn render(sections: &[(String, Section)], options: &Options, workspace: &Workspace) -> Report {
+    let named = &options.filter;
     let mut lines = Vec::new();
-    let mut code = ExitCode::Success;
+    let code = workspace_code(sections, options, workspace);
     let mut unchanged = Vec::new();
     let (mut failed, mut incomplete, mut warned) = (Vec::new(), Vec::new(), Vec::new());
     for (name, section) in sections {
@@ -219,7 +272,6 @@ fn render(sections: &[(String, Section)], named: &[String]) -> Report {
         lines.push(format!("== repo {name} =="));
         lines.extend(text.lines());
         lines.push(String::new());
-        code = worst(code, section.code);
         let verdict = &text.verdict;
         match &verdict.ending {
             Ending::DidNotRun(why) | Ending::DidNotFinish(why) => {
@@ -254,12 +306,12 @@ fn render(sections: &[(String, Section)], named: &[String]) -> Report {
     } else if ran == 0 && !named.is_empty() {
         lines.push("help: name a repo to run them there: `--repo <name>`".to_owned());
         format!(
-            "verify incomplete: no repo changed, so these checks did not run: {}",
+            "{start}verify incomplete: no repo changed, so these checks did not run: {}",
             named.join(", ")
         )
     } else if !incomplete.is_empty() {
         format!(
-            "verify incomplete: did not run: {}; {of_all}",
+            "{start}verify incomplete: did not run: {}; {of_all}",
             incomplete.join("; ")
         )
     } else if !warned.is_empty() {
@@ -278,6 +330,55 @@ fn render(sections: &[(String, Section)], named: &[String]) -> Report {
 mod tests {
     use super::*;
     use crate::message::Verdict;
+
+    fn sample(name: &str, sections: &[(String, Section)], args: &[&str]) -> Report {
+        let fixture = crate::fixture::Fixture::new(name);
+        fixture.write(
+            "harness/workspace.toml",
+            "[[repo]]\npath = \"a\"\n[[repo]]\npath = \"b\"\n",
+        );
+        fixture.write(
+            "b/harness/gates.toml",
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n",
+        );
+        fixture.write(
+            "a/harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "lint"
+program = "sh"
+parser = "exit-code"
+measure = "QM-01"
+[[full]]
+id = "audit"
+program = "sh"
+parser = "exit-code"
+measure = "QM-01"
+report_only = true
+[[fast]]
+id = "generated-drift"
+check = "generated-drift"
+report_only = true
+"#,
+        );
+        let quality = r#"version = 1
+[[row]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "sh"
+"#;
+        fixture.write("a/harness/quality.toml", quality);
+        fixture.write("b/harness/quality.toml", quality);
+        let workspace = Workspace::load(fixture.root()).unwrap();
+        render(sections, &parse_options(&words(args)).unwrap(), &workspace)
+    }
 
     fn words(list: &[&str]) -> Vec<String> {
         list.iter().map(|word| (*word).to_owned()).collect()
@@ -324,7 +425,8 @@ mod tests {
             code: ExitCode::Success,
         };
         let broken = Verdict::did_not_run("harness/gates.toml is not valid");
-        let report = render(
+        let report = sample(
+            "workspace_failed",
             &[
                 section(failed, ExitCode::Failed),
                 section(warned, ExitCode::Success),
@@ -360,11 +462,72 @@ mod tests {
             text: None,
             code: ExitCode::Success,
         };
-        let report = render(&[("a".to_owned(), idle())], &["lint".to_owned()]);
+        let report = sample("workspace_idle", &[("a".to_owned(), idle())], &["lint"]);
         assert_eq!(
             report.lines.last().unwrap(),
-            "verify incomplete: no repo changed, so these checks did not run: lint"
+            "error: verify incomplete: no repo changed, so these checks did not run: lint"
         );
-        assert_eq!(report.code, ExitCode::Success);
+        assert_eq!(report.code, ExitCode::Failed);
+        // Repo A only reports it, but B has the ordinary required built-in.
+        let mixed = sample(
+            "workspace_idle",
+            &[("a".to_owned(), idle()), ("b".to_owned(), idle())],
+            &["generated-drift"],
+        );
+        assert_eq!(mixed.code, ExitCode::Failed);
+        for args in [
+            &["lint", "--report-only"][..],
+            &["fast", "--step", "lint"],
+            &["audit"],
+            &["mutants"],
+            &["agents-md"],
+        ] {
+            let optional = sample("workspace_idle", &[("a".to_owned(), idle())], args);
+            assert_eq!(optional.code, ExitCode::Success, "{args:?}");
+            assert!(
+                optional
+                    .lines
+                    .last()
+                    .unwrap()
+                    .starts_with("verify incomplete")
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_check_takes_precedence_over_a_missing_tool_in_another_repo() {
+        let missing = || {
+            section(
+                Verdict {
+                    has_missing_tools: true,
+                    not_run: words(&["lint"]),
+                    ..Verdict::default()
+                },
+                ExitCode::Environment,
+            )
+        };
+        let failed = section(
+            Verdict {
+                failed: vec![("test".to_owned(), "1 finding".to_owned())],
+                ..Verdict::default()
+            },
+            ExitCode::Failed,
+        );
+        let alone = sample("workspace_missing_tool", &[missing()], &[]);
+        assert_eq!(alone.code, ExitCode::Environment);
+        assert!(
+            alone
+                .lines
+                .last()
+                .unwrap()
+                .starts_with("error: verify incomplete")
+        );
+        let mixed = [failed, missing()];
+        let both = sample("workspace_missing_tool", &mixed, &[]);
+        assert_eq!(both.code, ExitCode::Failed);
+        assert_eq!(
+            sample("workspace_missing_tool", &mixed, &["fast"]).code,
+            ExitCode::Environment
+        );
     }
 }

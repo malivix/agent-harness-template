@@ -87,7 +87,7 @@ Use `run.vitals.json`. Set `source` to `lab` or `field`, `device` to `desktop` o
 
 Record the final largest contentful paint time in milliseconds. Use a local interaction number and a duration in milliseconds for each event. Keep the longest event per positive number and discard one of the slowest interactions per 50, up to nine. For layout shifts record time in milliseconds, shift value and the browser's recent-input flag. Skip recent inputs. Use the largest session total, starting another session after a gap of at least one second or five seconds from its start.
 
-The reader takes the nearest-rank 75th percentile across at least four eligible views per reading. Missing interactions leave that reading open without discarding the other two. The default good boundaries are 2,500 ms for paint, 200 ms for interaction and 0.1 for layout shift. A laboratory result cannot tell you what real visitors experienced.
+The reader adds shift fractions in decimal, keeping up to 30 places, then takes the nearest-rank 75th percentile across at least four eligible views per reading. Missing interactions leave that reading open without discarding the other two. The default good boundaries are 2,500 ms for paint, 200 ms for interaction and 0.1 for layout shift. A laboratory result cannot tell you what real visitors experienced.
 
 ## Lighthouse
 

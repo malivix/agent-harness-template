@@ -24,12 +24,28 @@ fn rank(mut data: Vec<f64>) -> Option<f64> {
     data.sort_unstable_by(f64::total_cmp);
     Some(data[(3 * data.len()).div_ceil(4) - 1])
 }
+// Add the reported decimal fractions before converting the session total
+// back to a floating point reading. Up to 100,000 values in [0,1] fit.
+fn shift_units(amount: f64) -> Result<u128, Reason> {
+    if amount >= 1.0 {
+        return Ok(10_u128.pow(30));
+    }
+    if amount == 0.0 {
+        return Ok(0);
+    }
+    let text = amount.to_string();
+    let digits = text.strip_prefix("0.").ok_or(Reason::UnknownForm)?;
+    let mut units = 0_u128;
+    for digit in digits.bytes().chain(std::iter::repeat(b'0')).take(30) {
+        units = units * 10 + u128::from(digit - b'0');
+    }
+    Ok(units)
+}
 impl Visit {
     fn stability(&self) -> Result<f64, Reason> {
         let (mut first, mut last, mut previous) = (0, 0, 0);
-        let mut peak = 0.0_f64;
-        let mut session = 0.0;
-        let mut correction = 0.0;
+        let mut peak = 0_u128;
+        let mut session = 0_u128;
         for &(ms, amount, recent) in &self.shifts {
             if ms < previous || !(0.0..=1.0).contains(&amount) {
                 return Err(Reason::ReportCut);
@@ -38,20 +54,17 @@ impl Visit {
             if recent {
                 continue;
             }
-            if session == 0.0 || ms - last >= 1000 || ms - first >= 5000 {
+            if session == 0 || ms - last >= 1000 || ms - first >= 5000 {
                 first = ms;
-                session = 0.0;
-                correction = 0.0;
+                session = 0;
             }
             last = ms;
-            // Carry the lost low bits through a long session of small shifts.
-            let term = amount - correction;
-            let next = session + term;
-            correction = (next - session) - term;
-            session = next;
+            session += shift_units(amount)?;
             peak = peak.max(session);
         }
-        Ok(peak)
+        format!("{peak}e-30")
+            .parse()
+            .map_err(|_error| Reason::UnknownForm)
     }
     fn latency(&self) -> Option<f64> {
         let mut groups = BTreeMap::new();

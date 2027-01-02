@@ -67,6 +67,37 @@ fn repeated_shifts_exactly_on_the_good_boundary_are_not_over_it() {
     assert_eq!(cls["worse"], "no");
 }
 #[test]
+fn mixed_shifts_tie_at_one_tenth_but_a_real_increase_is_visible() {
+    let file = "run.vitals.json";
+    let (root, mut d) = reports(file, visits(1000), visits(1000));
+    for (end, expected) in [(0.007, 0.1), (0.007001, 0.100001)] {
+        for v in d["head"]["states"][0]["observation"]["views"]
+            .as_array_mut()
+            .unwrap()
+        {
+            v["shifts"] = json!([
+                [0, 0.001, false],
+                [100, 0.007, false],
+                [200, 0.085, false],
+                [300, end, false]
+            ]);
+        }
+        for v in d["bases"][0]["states"][0]["observation"]["views"]
+            .as_array_mut()
+            .unwrap()
+        {
+            v["shifts"] = json!([]);
+        }
+        let rows = read(&root, file, &d);
+        let cls = hit(&rows[VITALS], "home / lab desktop CLS");
+        assert_eq!(cls["value"]["number"], expected);
+        assert_eq!(
+            cls["worse"],
+            if expected > 0.1 { "only counted" } else { "no" }
+        );
+    }
+}
+#[test]
 fn history_belongs_to_the_same_browser_and_viewport() {
     check_history(1);
 }

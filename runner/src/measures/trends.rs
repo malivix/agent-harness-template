@@ -96,13 +96,7 @@ impl<'a> History<'a> {
                     continue;
                 }
                 if row == "lighthouse-score" {
-                    let Some(group) = data.as_object() else {
-                        continue;
-                    };
-                    view.work().draw(group.len() as u64)?;
-                    for (metric, value) in group {
-                        pending -= out.record(index, &format!("{item} / {metric}"), value.as_f64());
-                    }
+                    pending -= out.page(view, index, item, data)?;
                 } else {
                     pending -= out.record(
                         index,
@@ -116,6 +110,24 @@ impl<'a> History<'a> {
             }
         }
         Ok(out)
+    }
+
+    fn page(
+        &mut self,
+        view: &View<'_>,
+        index: usize,
+        item: &str,
+        data: &serde_json::Value,
+    ) -> Result<usize, Reason> {
+        let Some(group) = data.as_object() else {
+            return Ok(0);
+        };
+        view.work().draw(group.len() as u64)?;
+        let mut finished = 0;
+        for (metric, value) in group {
+            finished += self.record(index, &format!("{item} / {metric}"), value.as_f64());
+        }
+        Ok(finished)
     }
 
     /// Return the number of series that became complete at this reading.

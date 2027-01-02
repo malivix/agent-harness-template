@@ -97,7 +97,8 @@ fn bad_side(row: &Row) -> Direction {
     let limit = &row.text.limit;
     let is_below = limit.under.is_some()
         || limit.up_to.is_some()
-        || (limit.kind == LimitKind::Declared && row.id.0 == "availability-bound");
+        || (limit.kind == LimitKind::Declared
+            && matches!(row.id.0, "availability-bound" | "iso-25012-data-quality"));
     let of_edge = if is_below {
         Direction::Below
     } else {

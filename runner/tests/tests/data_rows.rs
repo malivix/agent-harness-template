@@ -65,6 +65,47 @@ fn report_each_rule_and_separate_completeness_from_consistency() {
 }
 
 #[test]
+fn a_drop_in_filled_cells_is_worse_and_an_increase_is_not() {
+    let (root, mut data) = setup();
+    let before = check(&root, &data);
+    assert_eq!(
+        before[FILLED]["found"][0]["worse"], "only counted",
+        "{}",
+        before[FILLED]
+    );
+    data["bases"][0]["rules"][1]["broken"] = json!(4);
+    assert_eq!(check(&root, &data)[FILLED]["found"][0]["worse"], "no");
+}
+
+#[test]
+fn missing_columns_leave_only_their_dependencies_open() {
+    let (root, mut data) = setup();
+    for column in ["city", "zone"] {
+        for side in ["/head", "/bases/0"] {
+            let rules = &mut data.pointer_mut(side).unwrap()["rules"];
+            rules[1]["column"] = json!(column);
+            rules[1]["name"] = json!("z_required");
+            rules[2]["broken"] = json!(0);
+        }
+        let rows = check(&root, &data);
+        assert_eq!(rows[G3]["outcome"], "unknown", "{}", rows[G3]);
+        assert_eq!(rows[FILLED]["found"][0]["value"]["number"], 0.95);
+        assert_eq!(rows[RULES]["found"].as_array().map(Vec::len), Some(2));
+    }
+}
+
+#[test]
+fn disjoint_failures_must_fit_the_snapshot() {
+    let (root, mut data) = setup();
+    for side in ["/head", "/bases/0"] {
+        let rules = &mut data.pointer_mut(side).unwrap()["rules"];
+        rules[0] = json!({"name":"text","column":"code","check":"nonempty","broken":20});
+    }
+    let rows = check(&root, &data);
+    assert_eq!(rows[RULES]["outcome"], "unknown", "{}", rows[RULES]);
+}
+
+#[test]
 fn a_missing_group_value_is_not_a_zero_conflict_rate() {
     let (root, mut data) = setup();
     data["head"]["rules"][2]["broken"] = Value::Null;

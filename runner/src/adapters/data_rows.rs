@@ -61,6 +61,14 @@ type Counts = Option<[u32; 2]>;
 type Inventory<'a> = BTreeMap<&'a str, &'a Rule>;
 
 impl Snapshot {
+    fn missing(&self) -> BTreeMap<&str, u32> {
+        self.rules
+            .iter()
+            .filter(|r| r.check == Check::Required)
+            .filter_map(|r| Some((r.column.as_str(), r.broken?)))
+            .collect()
+    }
+
     fn inventory(&self) -> Result<Inventory<'_>, Reason> {
         if !self.complete || self.rules.len() != self.count || self.count == 0 {
             return Err(Reason::ReportCut);
@@ -79,6 +87,7 @@ impl Snapshot {
         }
         let mut identities = BTreeSet::new();
         let mut inventory = BTreeMap::new();
+        let absent = self.missing();
         for rule in &self.rules {
             if !records::label(&rule.name)
                 || !records::label(&rule.column)
@@ -94,8 +103,17 @@ impl Snapshot {
                 {
                     return Err(Reason::UnknownForm);
                 }
-            } else if rule.broken.is_none_or(|n| n > self.rows) {
-                return Err(Reason::ReportCut);
+            } else {
+                let n = rule.broken.ok_or(Reason::ReportCut)?;
+                // Empty strings and out-of-range values are always present.
+                if n > self.rows
+                    || (rule.check != Check::Required
+                        && absent
+                            .get(rule.column.as_str())
+                            .is_some_and(|absent| *absent > self.rows - n))
+                {
+                    return Err(Reason::ReportCut);
+                }
             }
         }
         Ok(inventory)
@@ -119,6 +137,8 @@ impl Snapshot {
 
     fn observations(&self, row: &str, inventory: &Inventory<'_>) -> BTreeMap<String, Counts> {
         let mut data = BTreeMap::new();
+        let absent = self.missing();
+        let incomplete = |column: &str| absent.get(column).is_some_and(|n| *n > 0);
         let (mut required, mut missing) = (0, 0);
         for rule in inventory.values() {
             let dependency = matches!(rule.check, Check::DependsOn(_));
@@ -128,9 +148,13 @@ impl Snapshot {
                     missing += rule.broken.unwrap_or_default();
                 }
             } else if dependency == (row == "functional-dependency-g3") {
+                let count = match &rule.check {
+                    Check::DependsOn(key) if incomplete(key) || incomplete(&rule.column) => None,
+                    _ => rule.broken,
+                };
                 data.insert(
                     format!("{} / {}", self.dataset, rule.name),
-                    rule.broken.map(|n| [n, self.rows]),
+                    count.map(|n| [n, self.rows]),
                 );
             }
         }

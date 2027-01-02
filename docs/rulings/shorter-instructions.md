@@ -1,0 +1,1 @@
+- shorter-instructions: **Proposed.** Keep one verification per unchanged handover. Open the pull request before review so CI can overlap it (R-368). An ordinary save needs no second agent (R-364). Check old inputs and other callers, repeat verification after edits and report each feature with its effect and merge state. This repository keeps its own review rules.

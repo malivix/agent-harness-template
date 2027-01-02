@@ -203,7 +203,14 @@ fn a_new_map_is_one_page_with_the_rules_that_work() {
         "The owner decides on new dependencies",
         "turns on auto-merge",
         "Run `harness verify` once before handover.",
-        "`review-change` skill, even if you cannot commit, only for changes to security",
+        "Check old inputs still work.",
+        "open a pull request before review",
+        "No reviewer by default.",
+        "Use `review-change` for security, money, concurrency",
+        "Review these even if you cannot commit.",
+        "Repeat after edits.",
+        "one line per feature",
+        "what did not run and why",
         "code that deletes, migrates or replaces stored data in bulk (no ordinary save).",
         "Review nothing else unless asked.",
         "Start the next task while CI runs.",
@@ -247,9 +254,19 @@ fn the_ship_skill_neither_waits_nor_turns_on_auto_merge() {
         "{text}"
     );
     assert!(
-        text.contains("auto-merge only when the owner asked for it"),
+        text.contains("Only the owner enables auto-merge where branch rules require CI."),
         "{text}"
     );
+    for rule in [
+        "Reuse the pass on unchanged files.",
+        "After edits run `harness verify` again.",
+        "configured CI job (`required` by default) passes on the current head",
+        "any required review is complete",
+        "no blocker remains",
+        "--match-head-commit",
+    ] {
+        assert!(text.contains(rule), "{rule}: {text}");
+    }
     for gone in ["--watch", "--auto", "Test-change", "owner-queue"] {
         assert!(!text.contains(gone), "{gone}: {text}");
     }

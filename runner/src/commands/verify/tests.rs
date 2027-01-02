@@ -664,7 +664,7 @@ fn assert_no_completed_stop(run: &RunInput<'_>, rows: &[Row]) {
     ledger_rows::record(&facts, rows, |_, entry, _| {
         if entry.kind == "run" {
             seen = true;
-            assert!(entry.completed_stops.is_empty());
+            assert_eq!(entry.completed_stops, Vec::<String>::new());
         }
         Ok(())
     });

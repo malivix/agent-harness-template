@@ -2,7 +2,7 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.18.0 (2027-01-02)
 
 - Scripts now get exit code 1 when a required check you name cannot run, even if another check passes. A missing tool still gives 4 unless a check fails.
 - Use `harness help verify` for examples and `harness verify --list` to see which checks apply before running them. Mistyped names now suggest the closest command or check.
@@ -14,7 +14,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 **Before you upgrade**
 
-If a script reads the old one-line findings, use the exit code for success or failure. For individual findings, run `harness verify` and read the check's saved JSON. The new display puts the path on a separate line.
+If a script reads the old one-line findings, use the exit code for success or failure. For individual findings, read `quality/<check>.json` in the verification run folder. The new display puts the path on a separate line.
 
 ## 0.17.0 (2027-01-02)
 

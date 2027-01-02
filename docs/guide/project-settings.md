@@ -16,7 +16,7 @@ The block shows each default. A key in a comment has none, and the comment gives
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = ""
 runner = "harness"                   # the command agents type
-# runner_version = "0.17.0"           # another version gives one warning
+# runner_version = "0.18.0"           # another version gives one warning
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
 

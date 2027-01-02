@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / slow precision / 1000 ms = 0.5","tasks / slow recall / 1000 ms = 0.5","tasks / slow detection ms / 1000 ms = 10","tasks / slow reset ms / 1000 ms = 10"]
+[any.fault.files]
+'run.alerts.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[300,310]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}}]}'''
+
+[any.lookalike]
+found = ["tasks / slow precision / 1000 ms = 1","tasks / slow recall / 1000 ms = 1","tasks / slow detection ms / 1000 ms = 10","tasks / slow reset ms / 1000 ms = 10"]
+[any.lookalike.files]
+'run.alerts.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}}]}'''
+
+[any.beyond]
+found = ["tasks / slow precision / 1000 ms = 1","tasks / slow recall / 1000 ms = 1","tasks / slow detection ms / 1000 ms = 11","tasks / slow reset ms / 1000 ms = 11"]
+[any.beyond.files]
+'run.alerts.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[212,312]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}}]}'''
+
+[any.within]
+found = ["tasks / slow precision / 1000 ms = 1","tasks / slow recall / 1000 ms = 1","tasks / slow detection ms / 1000 ms = 10","tasks / slow reset ms / 1000 ms = 10"]
+[any.within.files]
+'run.alerts.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"rule":"slow","tested":true,"events":[[10,100],[200,300]],"alerts":[[20,110],[210,310]]}}]}'''

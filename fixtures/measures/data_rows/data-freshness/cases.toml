@@ -1,0 +1,19 @@
+[any.fault]
+found = ["items / east = 1440"]
+[any.fault.files]
+'run.freshness.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":113600,"maximum_s":3600,"closed":false}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":199400,"maximum_s":3600,"closed":false}]}]}'''
+
+[any.lookalike]
+found = ["items / east = 1440"]
+[any.lookalike.files]
+'run.freshness.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":113600,"maximum_s":3600,"closed":true}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":199400,"maximum_s":3600,"closed":false}]}]}'''
+
+[any.beyond]
+found = ["items / east = 61"]
+[any.beyond.files]
+'run.freshness.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":196340,"maximum_s":3600,"closed":false}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":199400,"maximum_s":3600,"closed":false}]}]}'''
+
+[any.within]
+found = ["items / east = 60"]
+[any.within.files]
+'run.freshness.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":196400,"maximum_s":3600,"closed":false}]},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","schema":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"partition":"region","event":"updated","rows":2,"count":1,"clock_s":200000,"entries":[{"name":"east","rows":2,"valid":2,"latest_s":199400,"maximum_s":3600,"closed":false}]}]}'''

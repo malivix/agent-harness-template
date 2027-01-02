@@ -1,0 +1,19 @@
+[any.fault]
+found = ["home / save = 1"]
+[any.fault.files]
+'run.keys.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":false,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]}]}'''
+
+[any.lookalike]
+found = []
+[any.lookalike.files]
+'run.keys.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]}]}'''
+
+[any.beyond]
+found = ["home / save = 1"]
+[any.beyond.files]
+'run.keys.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",false],["Enter","go",true],["Tab","next",true]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]}]}'''
+
+[any.within]
+found = []
+[any.within.files]
+'run.keys.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":true,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","goal":false,"exit":"next","count":3,"steps":[["Tab","go",true],["Enter","go",true],["Tab","next",true]]}}]}]}'''

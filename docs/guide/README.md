@@ -124,6 +124,9 @@ flowchart LR
 | [Compare two stores](store-totals.md) | Check whether totals still agree after a local failure and delayed delivery. |
 | [Test dependency failures](dependency-failures.md) | Check missing fault tests, optional fallbacks and local alerts. |
 | [Check record deletion](record-deletion.md) | Look for a fictitious record in disposable stores after deletion. |
+| [Check a data export](data-rows.md) | Count broken rules, missing required values and conflicting records. |
+| [Check the latest event](data-rows.md#how-old-is-the-latest-event) | See which partitions are late even after a new import. |
+| [Check a queue](operations.md) | See whether delays keep growing or a temporary backlog drains. |
 | [Read completed test reports](named-tests.md) | Set up the optional step and run `harness verify named-tests measures`. |
 | Check for [unfinished changes](project-settings.md#check-for-unfinished-changes) | `harness verify measures` runs the extra checks once. |
 | Doubt the tests of a change | `harness verify mutants`. It [changes your changed lines](#what-no-test-notices) one by one and names those that no test notices. |
@@ -235,7 +238,7 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 ## 7. Upgrade a project
 
-For 0.15.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
+For 0.16.0, update the runner locally and in CI before adding new settings. Older runners may reject the new declarations. The [page](pages.md), [data](data-rows.md), [operations](operations.md), [database](database-checks.md) and [service](service-load.md) checks read optional reports. Run the trusted test step, its report step and `measures` together. The runner never starts a database or sends service requests.
 
 An existing scheduled `measures` step also picks up the [structure checks](../measure-engine.md#which-parts-of-the-structure-changed). You can run `harness verify measures` to see them on demand.
 

@@ -7,6 +7,36 @@ mod joined;
 
 pub(super) use joined::{evidence, findings, for_grouping, gap, place_of, shares, whole_number};
 
+/// Preserve ordered base readings for a complete numeric observation.
+pub(super) fn series(current: f64, old: Vec<f64>) -> crate::engine::answer::Sides {
+    use crate::engine::answer::{Amount, BaseValue, Value};
+    let exact = |x| Value::exact(Amount::Number(x));
+    crate::engine::answer::Sides {
+        head: exact(current),
+        bases: old.into_iter().map(|x| BaseValue::same(exact(x))).collect(),
+    }
+}
+
+/// Visit individual observations after accounting for missing reports and read cost.
+pub(super) fn observations<'a>(
+    view: &View<'a>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+    adapter: &str,
+) -> Result<impl Iterator<Item = &'a crate::adapters::EvidenceFact> + use<'a>, Reason> {
+    Ok(for_grouping(view, out, row, adapter)?
+        .into_iter()
+        .flat_map(move |report| report.facts_of(row.0)))
+}
+
+/// A report with per-item counts needs a stable name for each place.
+pub(super) fn named_place(
+    fact: &crate::adapters::EvidenceFact,
+) -> Result<(&str, crate::engine::answer::Place), Reason> {
+    let name = fact.name.as_deref().ok_or(Reason::UnknownForm)?;
+    Ok((name, place_of(fact)))
+}
+
 /// The unit.
 pub(super) const UNIT: ToolReports = ToolReports;
 

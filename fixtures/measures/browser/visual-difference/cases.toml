@@ -1,0 +1,9 @@
+[any.fault]
+found = ["home / unexpected page = 1"]
+[any.fault.files]
+'run.pixels.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"width":2,"height":1,"stable":true,"expected":false,"tolerance":2,"pixels":[255,0]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"width":2,"height":1,"stable":true,"expected":false,"tolerance":2,"pixels":[0,0]}}]}]}'''
+
+[any.lookalike]
+found = ["home / unexpected page = 0"]
+[any.lookalike.files]
+'run.pixels.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"width":2,"height":1,"stable":true,"expected":false,"tolerance":2,"pixels":[2,0]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"width":2,"height":1,"stable":true,"expected":false,"tolerance":2,"pixels":[0,0]}}]}]}'''

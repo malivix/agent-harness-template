@@ -2,6 +2,20 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.16.0 (2027-01-02)
+
+Run the trusted test and its report step with `measures`. These checks start at low confidence. Ordinary verification starts no browser or data collection.
+
+- Find [crowded controls, new accessibility issues and keyboard barriers](docs/guide/pages.md) in recorded page states.
+- Compare screenshots, brightness changes, task times, page performance and Lighthouse audits.
+- Check [records](docs/guide/data-rows.md) for missing fields, broken rules, conflicting values and stale updates.
+- Compare feature values and distributions in recorded samples.
+- Check probability estimates, group differences and group sizes in synthetic exports.
+- Find matching examples across training and test samples.
+- See [queue growth, response delays and downtime](docs/guide/operations.md) from recorded service windows.
+- Compare deployments, failed changes, recovery, build waits and alert accuracy.
+- Check replica freshness, staged rollouts, failure trends and forecasts.
+
 ## 0.15.0 (2027-01-02)
 
 These optional checks read local test results. Run the trusted test, the report step and `measures` together. Ordinary verification starts no experiments.

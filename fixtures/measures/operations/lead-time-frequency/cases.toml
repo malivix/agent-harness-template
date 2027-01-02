@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / median hours / 86400 s = 480","tasks / P90 hours / 86400 s = 480","tasks / per day / 86400 s = 2"]
+[any.fault.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",-1724400]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.lookalike]
+found = ["tasks / median hours / 86400 s = 1","tasks / P90 hours / 86400 s = 1","tasks / per day / 86400 s = 2"]
+[any.lookalike.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.beyond]
+found = ["tasks / median hours / 86400 s = 11","tasks / P90 hours / 86400 s = 11","tasks / per day / 86400 s = 2"]
+[any.beyond.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",-36000]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.within]
+found = ["tasks / median hours / 86400 s = 10","tasks / P90 hours / 86400 s = 10","tasks / per day / 86400 s = 2"]
+[any.within.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",-32400]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''

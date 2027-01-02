@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / failed / 86400 s = 0.5","tasks / rework / 86400 s = 0.5"]
+[any.fault.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"rework"]],"incidents":[["one","first",7200]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.lookalike]
+found = ["tasks / failed / 86400 s = 0","tasks / rework / 86400 s = 0"]
+[any.lookalike.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.beyond]
+found = ["tasks / failed / 86400 s = 0.5","tasks / rework / 86400 s = 0"]
+[any.beyond.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[["one","first",7200]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''
+
+[any.within]
+found = ["tasks / failed / 86400 s = 0","tasks / rework / 86400 s = 0"]
+[any.within.files]
+'run.releases.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"changes":[["code",0]],"runs":[["first",3600,["code"],"live"],["last",5400,["code"],"live"]],"incidents":[]}}]}'''

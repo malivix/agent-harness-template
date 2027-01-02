@@ -1,0 +1,19 @@
+[python.fault]
+found = ["items / rank / ECE = 0.3", "items / rank / Brier = 0.33", "items / rank / expected ECE = 0.0237"]
+[python.fault.files]
+'run.calibration.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":100,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":30000000000,"brier":0.33,"simulated_total_nano":474000000000,"limit_nano":6000000000},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":100,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":0,"brier":0.09,"simulated_total_nano":474000000000,"limit_nano":6000000000}]}'''
+
+[python.lookalike]
+found = ["items / rank / ECE = 0.08", "items / rank / Brier = 0.25", "items / rank / expected ECE = 0.057"]
+[python.lookalike.files]
+'run.calibration.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":50,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":4000000000,"brier":0.25,"simulated_total_nano":570000000000,"limit_nano":7000000000},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":50,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":0,"brier":0.25,"simulated_total_nano":570000000000,"limit_nano":7000000000}]}'''
+
+[python.beyond]
+found = ["items / rank / ECE = 0.05", "items / rank / Brier = 0.25", "items / rank / expected ECE = 0.01926"]
+[python.beyond.files]
+'run.calibration.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":400,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":20000000000,"brier":0.25,"simulated_total_nano":1541000000000,"limit_nano":19000000000},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":400,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":0,"brier":0.25,"simulated_total_nano":1541000000000,"limit_nano":19000000000}]}'''
+
+[python.within]
+found = ["items / rank / ECE = 0.0475", "items / rank / Brier = 0.25", "items / rank / expected ECE = 0.01926"]
+[python.within.files]
+'run.calibration.json' = '''{"format":1,"producer":"sqlite","version":"3.55.0","complete":true,"head":{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":400,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":19000000000,"brier":0.25,"simulated_total_nano":1541000000000,"limit_nano":19000000000},"bases":[{"revision":"0000000000000000000000000000000000000000","dataset":"items","model":"rank","forecast":"p","outcome":"y","complete":true,"rows":400,"bins":5,"seed":7,"draws":200,"percentile":95,"occupied":1,"error_nano":0,"brier":0.25,"simulated_total_nano":1541000000000,"limit_nano":19000000000}]}'''

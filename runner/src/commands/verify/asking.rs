@@ -52,6 +52,9 @@ fn requested_tree(adapter: &str, set: &SourceSet) -> String {
             | "formal"
             | "runtime_checkers"
             | "database_rig"
+            | "data_rows"
+            | "operations"
+            | "browser"
             | "service_rig"
             | "bench"
     ) {
@@ -90,6 +93,7 @@ fn requested_rows(
     project: &crate::checks::ProjectFacts,
     adapter: &str,
     when: crate::measures::RunWhen,
+    step: &Step,
 ) -> Vec<MeasureId> {
     let rows = project.catalog.rows().iter();
     let selected = |id: &str| {
@@ -127,7 +131,15 @@ fn requested_rows(
             .clone()
             .any(|row| row.unit.0 == adapter && row.is_built() && selected(row.id.0));
     let is_asked = |row: &&Row| {
-        row.unit.0 == adapter
+        // An optional sample report supplements the separate Python source scan.
+        let split = adapter == "data_rows"
+            && row.id.0 == "test-data-leakage"
+            && step
+                .parse
+                .reports
+                .iter()
+                .any(|path| can_read(row.id.0, path));
+        (row.unit.0 == adapter || split)
             && (adapter != "proof_files" || row.id.0 == "honest-proof")
             && run::is_due(row, when)
             && (!(adapter == "named_tests"
@@ -143,6 +155,9 @@ fn requested_rows(
                     | "formal"
                     | "runtime_checkers"
                     | "database_rig"
+                    | "data_rows"
+                    | "operations"
+                    | "browser"
                     | "service_rig"
                     | "bench"
             ) || row.is_built())
@@ -175,7 +190,7 @@ pub(super) fn ask<'a>(
     let when = when_of(input.context);
     let project = cell.project(when).map_err(fault)?;
     let set = cell.sources().map_err(fault)?;
-    let rows = requested_rows(project, adapter, when);
+    let rows = requested_rows(project, adapter, when, step);
     let packages = if matches!(adapter, "outside_lists" | "licences") && !rows.is_empty() {
         Some(cell.for_run(when).map_err(fault)?)
     } else {

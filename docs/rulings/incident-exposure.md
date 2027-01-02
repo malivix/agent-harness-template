@@ -1,0 +1,1 @@
+- incident-exposure: **Proposed.** Merge continuous outage intervals before excluding planned maintenance. Count an outage spanning maintenance once. Keep means open for an ongoing incident. Use only observed eligible requests for the service objective.

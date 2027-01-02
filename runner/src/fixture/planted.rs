@@ -17,6 +17,7 @@ type Rows = &'static [(&'static str, &'static str)];
 
 /// Each folder of `fixtures/measures/`. A test names the ones that are missing here.
 const CASES: &[(&str, Rows)] = &[
+    cases!("browser": "target-size", "new-accessibility-findings", "keyboard-tasks","flashing","visual-difference","keystroke-model","web-vitals","lighthouse-score"),
     cases!("builds": "shipped-size", "script-size", "builds-per-target", "reproducible-build", "undeclared-build-inputs", "setup-idempotence", "destroyed-stateful-parts", "infrastructure-drift"),
     cases!("calls": "error-collapse","banned-types-and-calls","card-glass","kind-of-coupling","connascence","henry-kafura","log-density","metric-label-series","pass-through-and-lone-interface","function-written-again","never-varying-parameter","swapped-arguments","used-share-of-options"),
     cases!("cases": "catch-all-over-closed-type", "new-variant-probe", "reach-of-new-value", "silent-paths","state-event-table"),
@@ -36,6 +37,8 @@ const CASES: &[(&str, Rows)] = &[
     cases!("declared_tables": "decision-table-complete", "iso-25010-cover", "option-pair-coverage", "privacy-loss", "queue-drain-time", "quorum-overlap", "t-way-coverage"),
     cases!("database_rig": "constraint-coverage", "queries-off-schema","old-release-new-schema","calls-per-item","query-config-mutants","planner-q-error","pages-per-row","query-time","business-rule-under-parallel","db-lock-order-cycles","isolation-anomalies","replication-lag","restore-drill"),
     cases!("service_rig": "latency-percentile", "throughput", "littles-law-check","broken-traces","fan-out-tail","undeclared-service-links","answers-off-contract","wrong-success-answers","operation-coverage","linearizability","cross-service-rule","dependency-fault-coverage","optional-became-critical","fault-visibility","goodput-under-overload","resource-saturation","erasure-completeness"),
+    cases!("operations": "consumer-lag-slope", "apdex","error-budget-burn","availability-mttr","dead-letter-share","cache-hit-ratio","lead-time-frequency","change-fail-rate","failed-deploy-recovery","ci-wait-time","broken-main-time","alert-precision-recall","canary-evidence","bounded-staleness","laplace-trend","exponential-growth-models","log-power-growth-models","forecast-quality"),
+    cases!("data_rows": "broken-data-rules", "iso-25012-data-quality", "functional-dependency-g3", "data-freshness", "training-serving-skew", "population-stability-index", "distribution-distance", "calibration-error", "k-anonymity", "worst-slice-gap", "test-data-leakage"),
     cases!("dependencies":
         "audited-dependencies",
         "dependency-graph-counts",

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / within 1 versions = 0.25"]
+[any.fault.files]
+'run.replicas-pbs.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":1,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":4,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}}]}'''
+
+[any.lookalike]
+found = ["tasks / within 1 versions = 1"]
+[any.lookalike.files]
+'run.replicas-pbs.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":4,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":4,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}}]}'''
+
+[any.beyond]
+found = ["tasks / within 1 versions = 0.725"]
+[any.beyond.files]
+'run.replicas-pbs.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":40,"read":1,"write":29,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":4,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}}]}'''
+
+[any.within]
+found = ["tasks / within 1 versions = 0.75"]
+[any.within.files]
+'run.replicas-pbs.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":40,"read":1,"write":30,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"replicas":4,"read":1,"write":4,"versions":1,"goal_ppm":750000,"uniform":true,"repair":false,"time":null}}]}'''

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / T 10 ms / 1000 ms = 0.5"]
+[any.fault.files]
+'run.responses.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":50,"tolerating":0,"total":100,"errors":0}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":100,"tolerating":0,"total":100,"errors":0}}]}'''
+
+[any.lookalike]
+found = ["tasks / T 10 ms / 1000 ms = 1"]
+[any.lookalike.files]
+'run.responses.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":100,"tolerating":0,"total":100,"errors":0}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":100,"tolerating":0,"total":100,"errors":0}}]}'''
+
+[any.beyond]
+found = ["tasks / T 10 ms / 1000 ms = 0.89"]
+[any.beyond.files]
+'run.responses.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":89,"tolerating":0,"total":100,"errors":0}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":100,"tolerating":0,"total":100,"errors":0}}]}'''
+
+[any.within]
+found = ["tasks / T 10 ms / 1000 ms = 0.9"]
+[any.within.files]
+'run.responses.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":90,"tolerating":0,"total":100,"errors":0}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":1000,"observation":{"target_ms":10,"satisfied":100,"tolerating":0,"total":100,"errors":0}}]}'''

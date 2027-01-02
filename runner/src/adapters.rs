@@ -21,6 +21,7 @@ mod room;
 
 mod bench;
 mod browser;
+pub(crate) use browser::PageResult;
 mod builds;
 pub(crate) use builds::Observation;
 mod counted_copy;

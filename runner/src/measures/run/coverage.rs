@@ -208,6 +208,15 @@ impl<'a> Scopes<'a> {
             }
         }
         let links = self.links(row, project, &mut gaps);
+        // A verified sample comparison can be the only input on a data-only change.
+        // Preserve every source gap and never replace coverage of a changed script.
+        if row.id.0 == "test-data-leakage"
+            && !report.test_runs.is_empty()
+            && expected.is_empty()
+            && links.is_clear()
+        {
+            return SideCoverage::of_run(gaps);
+        }
         SideCoverage::new(expected, read, gaps, links)
     }
 
@@ -306,6 +315,42 @@ fn compares_reports(row: &Row) -> bool {
     matches!(
         row.id.0,
         "constraint-coverage"
+            | "target-size"
+            | "web-vitals"
+            | "lighthouse-score"
+            | "flashing"
+            | "visual-difference"
+            | "keystroke-model"
+            | "new-accessibility-findings"
+            | "keyboard-tasks"
+            | "broken-data-rules"
+            | "consumer-lag-slope"
+            | "laplace-trend"
+            | "exponential-growth-models"
+            | "log-power-growth-models"
+            | "forecast-quality"
+            | "alert-precision-recall"
+            | "canary-evidence"
+            | "bounded-staleness"
+            | "lead-time-frequency"
+            | "change-fail-rate"
+            | "failed-deploy-recovery"
+            | "ci-wait-time"
+            | "broken-main-time"
+            | "dead-letter-share"
+            | "cache-hit-ratio"
+            | "apdex"
+            | "error-budget-burn"
+            | "availability-mttr"
+            | "data-freshness"
+            | "training-serving-skew"
+            | "calibration-error"
+            | "k-anonymity"
+            | "worst-slice-gap"
+            | "distribution-distance"
+            | "population-stability-index"
+            | "iso-25012-data-quality"
+            | "functional-dependency-g3"
             | "queries-off-schema"
             | "old-release-new-schema"
             | "calls-per-item"

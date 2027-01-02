@@ -21,6 +21,41 @@ pub(super) fn experiment_text(path: &Path) -> Result<String, Reason> {
 /// One name identifies both a planted example and its report suffix.
 pub(super) fn experiment(row: &str) -> Option<&'static str> {
     Some(match row {
+        "target-size" => "run.targets.json",
+        "web-vitals" => "run.vitals.json",
+        "lighthouse-score" => "run.lighthouse.json",
+        "flashing" => "run.flash.json",
+        "visual-difference" => "run.pixels.json",
+        "keystroke-model" => "run.actions.json",
+        "new-accessibility-findings" => "run.accessibility.json",
+        "keyboard-tasks" => "run.keys.json",
+        "lead-time-frequency" | "change-fail-rate" | "failed-deploy-recovery" => {
+            "run.releases.json"
+        }
+        "ci-wait-time" | "broken-main-time" => "run.checks.json",
+        "alert-precision-recall" => "run.alerts.json",
+        "canary-evidence" => "run.canary.json",
+        "bounded-staleness" => "run.replicas-pbs.json",
+        "laplace-trend"
+        | "exponential-growth-models"
+        | "log-power-growth-models"
+        | "forecast-quality" => "run.failures.json",
+        "consumer-lag-slope" => "run.lag.json",
+        "dead-letter-share" => "run.letters.json",
+        "cache-hit-ratio" => "run.cache.json",
+        "apdex" => "run.responses.json",
+        "error-budget-burn" => "run.burn.json",
+        "availability-mttr" => "run.incidents.json",
+        "data-freshness" => "run.freshness.json",
+        "training-serving-skew" => "run.skew.json",
+        "calibration-error" => "run.calibration.json",
+        "k-anonymity" => "run.privacy.json",
+        "worst-slice-gap" => "run.slices.json",
+        "test-data-leakage" => "run.split.json",
+        "distribution-distance" | "population-stability-index" => "run.samples.json",
+        "broken-data-rules" | "functional-dependency-g3" | "iso-25012-data-quality" => {
+            "run.data-rows.json"
+        }
         "constraint-coverage" => "run.constraints.json",
         "queries-off-schema" => "run.prepared.json",
         "old-release-new-schema" => "run.compatibility.json",
@@ -88,6 +123,28 @@ pub(super) fn revision(request: &Request) -> &str {
 pub(super) enum Layout {
     Inventory,
     Separate,
+}
+
+/// A complete inventory has exactly one report per requested question.
+#[derive(Debug)]
+pub(super) struct InventoryReader {
+    pub(super) name: &'static str,
+    pub(super) read: Reader,
+}
+impl super::Adapter for InventoryReader {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn reads_reports(&self) -> bool {
+        true
+    }
+    fn run(
+        &self,
+        request: &Request,
+        _room: &super::Room,
+    ) -> Result<Evidence, crate::exit::HarnessError> {
+        Ok(collect(request, Layout::Inventory, self.read, example))
+    }
 }
 
 type Reader = fn(&str, &Path, &str, &str, &[String]) -> Result<Vec<EvidenceFact>, Reason>;

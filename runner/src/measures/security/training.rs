@@ -138,13 +138,55 @@ impl Before {
     }
 }
 
+fn samples(view: &View<'_>, out: &mut Answers<'_>) -> Result<bool, Reason> {
+    use crate::measures::tool_reports;
+    if let Some(report) = view.optional_evidence("data_rows")?
+        && let Some(missing) = report.left_out_of(ROW.0).next()
+    {
+        out.unknown(ROW, Gap::whole(missing.reason()));
+        return Ok(false);
+    }
+    let completed = tool_reports::completed(view, "data_rows", ROW.0)?;
+    let [fact] = completed.as_slice() else {
+        return Ok(false);
+    };
+    let (name, place) = tool_reports::named_place(fact)?;
+    let ([training, testing, shared], prior): ([u32; 3], Vec<u32>) =
+        serde_json::from_str(tool_reports::payload(view, fact)?)
+            .map_err(|_error| Reason::UnknownForm)?;
+    if prior.len() != tool_reports::expected_bases(view) {
+        return Err(Reason::NoBaseReport);
+    }
+    out.looked(ROW, 1);
+    out.completed_test(
+        ROW,
+        name,
+        std::collections::BTreeMap::from([
+            ("training", training as usize),
+            ("testing", testing as usize),
+            ("shared", shared as usize),
+        ]),
+    );
+    if shared > 0 {
+        let mut hit = Finding::new(
+            place,
+            format!(
+                "The training and test exports share {shared} distinct rows. Keep each complete record on one side of the split."
+            ),
+        );
+        hit.at_base = prior.iter().map(|&n| BaseMatch::from(n > 0)).collect();
+        out.finding(ROW, hit);
+    }
+    Ok(true)
+}
+
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
     let now = Scan::side(view, view.head(), SideSet::HEAD, out)?;
     out.looked(ROW, now.examined);
     for gap in now.gaps {
         out.unknown(ROW, gap);
     }
-    if now.examined > 0 {
+    if !samples(view, out)? && now.examined > 0 {
         // Code cannot establish whether the two samples contain repeated rows.
         out.unknown(ROW, Gap::whole(Reason::NoSamples));
     }

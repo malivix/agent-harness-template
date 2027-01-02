@@ -1,0 +1,9 @@
+[typescript.fault]
+found = ["home / image-alt / icon = 1"]
+[typescript.fault.files]
+'run.accessibility.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"engine":"axe_4","count":1,"issues":[["image-alt","icon"]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"engine":"axe_4","count":0,"issues":[]}}]}]}'''
+
+[typescript.lookalike]
+found = []
+[typescript.lookalike.files]
+'run.accessibility.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"engine":"axe_4","count":0,"issues":[]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"engine":"axe_4","count":0,"issues":[]}}]}]}'''

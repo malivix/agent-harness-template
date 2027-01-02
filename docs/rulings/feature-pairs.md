@@ -1,0 +1,1 @@
+- feature-pairs: **Proposed.** Compare numeric features by unique text key with a fixed absolute tolerance per feature. Count a missing value against a number as a mismatch. Show each unmatched count and leave coverage open. Use only a complete pairing as a baseline.

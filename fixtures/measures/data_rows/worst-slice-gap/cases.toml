@@ -1,0 +1,19 @@
+[python.fault]
+found = ["items / recall / east = 0.6","items / recall / west = 0.9","items / recall / largest gap = 0.3"]
+[python.fault.files]
+'run.slices.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[60,100]},{"name":"west","counts":[90,100]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[90,100]},{"name":"west","counts":[90,100]}]}]}'''
+
+[python.lookalike]
+found = ["items / recall / east = 0.625","items / recall / west = 0.875","items / recall / largest gap = 0.25"]
+[python.lookalike.files]
+'run.slices.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[5,8]},{"name":"west","counts":[7,8]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[7,8]},{"name":"west","counts":[7,8]}]}]}'''
+
+[python.beyond]
+found = ["items / recall / east = 0.75","items / recall / west = 0.9","items / recall / largest gap = 0.15"]
+[python.beyond.files]
+'run.slices.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[75,100]},{"name":"west","counts":[90,100]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[90,100]},{"name":"west","counts":[90,100]}]}]}'''
+
+[python.within]
+found = ["items / recall / east = 0.76","items / recall / west = 0.9","items / recall / largest gap = 0.14"]
+[python.within.files]
+'run.slices.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[76,100]},{"name":"west","counts":[90,100]}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","metric":"recall","partition":"region","outcome":"hit","minimum":5,"count":2,"groups":[{"name":"east","counts":[90,100]},{"name":"west","counts":[90,100]}]}]}'''

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / requests = 0.998","tasks / uptime = 0.9972","tasks / downtime hours = 2","tasks / MTTF hours = 359","tasks / MTTR hours = 1","tasks / MTBF hours = 360"]
+[any.fault.files]
+'run.incidents.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[20,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[0,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}}]}'''
+
+[any.lookalike]
+found = ["tasks / requests = 1","tasks / uptime = 1","tasks / downtime hours = 0"]
+[any.lookalike.files]
+'run.incidents.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[0,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[[3600000,7200000],[18000000,21600000]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[0,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[[3600000,7200000],[18000000,21600000]]}}]}'''
+
+[any.beyond]
+found = ["tasks / requests = 0.9989","tasks / uptime = 0.9972","tasks / downtime hours = 2","tasks / MTTF hours = 359","tasks / MTTR hours = 1","tasks / MTBF hours = 360"]
+[any.beyond.files]
+'run.incidents.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[11,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[0,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}}]}'''
+
+[any.within]
+found = ["tasks / requests = 0.999","tasks / uptime = 0.9972","tasks / downtime hours = 2","tasks / MTTF hours = 359","tasks / MTTR hours = 1","tasks / MTBF hours = 360"]
+[any.within.files]
+'run.incidents.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[10,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":2592000000,"observation":{"requests":[0,10000],"goal_ppm":999000,"incidents":[[3600000,7200000],[18000000,21600000]],"maintenance":[]}}]}'''

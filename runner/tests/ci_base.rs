@@ -207,6 +207,41 @@ mod tests {
         repo
     }
 
+    #[test]
+    fn a_document_edit_needs_no_index_listing_for_new_tests() {
+        let repo = workspace("docs_only", &format!("{HEAD}{CORE}"));
+        repo.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+        repo.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: explain setup");
+        let trace = repo.runner_temp.join("docs.jsonl");
+        let out = repo.xtask(
+            &["verify", "fast", "--step", "test-integrity"],
+            &[("GIT_TRACE2_EVENT", trace.to_str().unwrap())],
+        );
+        let text = stdout(&out);
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("no compared code changed"), "{text}");
+        let events = std::fs::read_to_string(trace).unwrap();
+        let mut starts = events
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|event| event["event"] == "start")
+            .peekable();
+        assert!(starts.peek().is_some());
+        for event in starts {
+            let args = event["argv"].as_array().unwrap();
+            assert!(
+                !args.ends_with(&["ls-files".into(), "-z".into(), "--".into()]),
+                "unexpected full index listing: {args:?}"
+            );
+        }
+    }
+
     /// Gives each run of `repo` `seconds`, the only limit of a step that gates.
     fn limit_run(repo: &Repo, seconds: u64) {
         let path = repo.root.join("harness/project.toml");

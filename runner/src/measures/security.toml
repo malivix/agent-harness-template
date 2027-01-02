@@ -143,8 +143,8 @@ limit = { kind = "new" }
 run = "schedule"
 languages = ["python"]
 facts = ["def-use", "links", "evidence", "base"]
-trust = "Python code can miss pipelines across files. The check cannot yet compare training and test rows for duplicates."
-computes = "In each script or notebook order fit, fit_transform and select calls against the split by def-use, report fits on data before the split; duplicate rows by hashing if data is given; O(nodes + N)."
+trust = "Python code can miss pipelines across files. Duplicate counts cover only exact matches in the supplied training and test exports."
+computes = "Trace fit, fit_transform and select calls before a split in scripts and notebooks. Count shared distinct records with SQLite INTERSECT for supplied samples. O(nodes + N log N) at fixed record width."
 threshold = "0"
 unknown_when = "no data given; doubtful links"
 fault = "scaler.fit(X) then train_test_split(X)"

@@ -1,0 +1,19 @@
+[any.fault]
+found = ["items / k = 1","items / l = 1","items / t = 0.75"]
+[any.fault.files]
+'run.privacy.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":4,"k":1,"l":1,"t":[3,4]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]}]}'''
+
+[any.lookalike]
+found = ["items / k = 20","items / l = 2","items / t = 0"]
+[any.lookalike.files]
+'run.privacy.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]}]}'''
+
+[any.beyond]
+found = ["items / k = 19","items / l = 2","items / t = 0"]
+[any.beyond.files]
+'run.privacy.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":38,"k":19,"l":2,"t":[0,1]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]}]}'''
+
+[any.within]
+found = ["items / k = 20","items / l = 2","items / t = 0"]
+[any.within.files]
+'run.privacy.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","keys":["postcode","year"],"category":"kind","minimum_k":20,"minimum_l":2,"maximum_t_nano":500000000,"groups":2,"rows":40,"k":20,"l":2,"t":[0,1]}]}'''

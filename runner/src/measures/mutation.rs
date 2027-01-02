@@ -89,7 +89,7 @@ fn interval(view: &View<'_>, answers: &mut Answers<'_>, row: MeasureId) {
 }
 
 /// The interval of Wilson for `part` of `all`.
-fn wilson(part: f64, all: f64) -> (f64, f64) {
+pub(super) fn wilson(part: f64, all: f64) -> (f64, f64) {
     let share = part / all;
     let square = DEVIATION * DEVIATION;
     let below = 1.0 + square / all;

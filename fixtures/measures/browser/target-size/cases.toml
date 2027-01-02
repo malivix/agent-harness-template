@@ -1,0 +1,9 @@
+[typescript.fault]
+found = ["home / link = 1","home / save = 1"]
+[typescript.fault.files]
+'run.targets.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"count":2,"targets":[["save",0,0,16,16,"none"],["link",16,0,16,16,"none"]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"count":2,"targets":[["save",0,0,16,16,"none"],["link",24,0,16,16,"none"]]}}]}]}'''
+
+[typescript.lookalike]
+found = ["home / link = 0","home / save = 0"]
+[typescript.lookalike.files]
+'run.targets.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"count":2,"targets":[["save",0,0,16,16,"inline"],["link",16,0,16,16,"inline"]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"count":2,"targets":[["save",0,0,16,16,"none"],["link",24,0,16,16,"none"]]}}]}]}'''

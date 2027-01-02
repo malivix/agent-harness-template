@@ -1,0 +1,19 @@
+[any.fault]
+found = ["home / save ms = 1000"]
+[any.fault.files]
+'run.actions.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",4],["P",16,16]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",1],["P",16,16]]}}]}]}'''
+
+[any.lookalike]
+found = ["home / save ms (rare) = 1000"]
+[any.lookalike.files]
+'run.actions.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":false,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",4],["P",16,16]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":false,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",1],["P",16,16]]}}]}]}'''
+
+[any.beyond]
+found = ["home / save ms = 4200"]
+[any.beyond.files]
+'run.actions.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",20],["P",16,16]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",19],["P",16,16]]}}]}]}'''
+
+[any.within]
+found = ["home / save ms = 4000"]
+[any.within.files]
+'run.actions.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",19],["P",16,16]]}}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"browser":"chromium_159","viewport":[640,480],"scale":1,"states":[{"state":"home","settled":true,"observation":{"task":"save","frequent":true,"count":2,"key_ms":200,"a_ms":100,"b_ms":100,"ops":[["K",19],["P",16,16]]}}]}]}'''

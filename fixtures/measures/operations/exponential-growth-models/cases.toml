@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / GO and basic Musa remaining / 820 s = 6.983","tasks / JM remaining / 820 s = 5"]
+[any.fault.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,28,36,45,55,66,78,91,105,120,136,153,171,190,210,231,253,276,300,325,351,378,406,435,465,496,528,561,595,630,666,703,741,780,820]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}}]}'''
+
+[any.lookalike]
+found = ["tasks / GO and basic Musa remaining / 820 s = 6.209","tasks / JM remaining / 820 s = 5"]
+[any.lookalike.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}}]}'''
+
+[any.beyond]
+found = ["tasks / GO and basic Musa remaining / 820 s = 5.525","tasks / JM remaining / 820 s = 4"]
+[any.beyond.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,14,20,27,35,43,53,63,75,87,101,115,131,147,164,182,202,222,243,265,288,312,337,363,390,418,446,476,507,539,571,605,639,675,711,749,787]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}}]}'''
+
+[any.within]
+found = ["tasks / GO and basic Musa remaining / 820 s = 6.209","tasks / JM remaining / 820 s = 5"]
+[any.within.files]
+'run.failures.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":820000,"observation":{"clock":"execution","model":"constant_rate","grouped":true,"times_s":[1,3,6,10,15,21,27,35,44,54,65,76,89,103,118,133,150,168,186,206,226,248,270,294,319,344,370,398,426,456,486,517,550,583,617,653,689,726,764,804]}}]}'''

@@ -195,6 +195,94 @@ impl<'a> Answers<'a> {
         }
     }
 
+    /// Keep a boundary derived from the observation unless the project supplied its own limit.
+    pub(super) fn derived_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        result: super::Crossing,
+    ) {
+        if let Some((due, report)) = self.find(row)
+            && !due.text.has_own_limit
+            && due.text.limit.kind == super::LimitKind::Fixed
+        {
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
+    /// A raw factor threshold cannot be applied to a logarithm.
+    pub(super) fn log_factor(&mut self, row: MeasureId, place: &Place, crossed: super::Crossing) {
+        if let Some((due, report)) = self.find(row) {
+            let result = if due.text.has_own_limit {
+                super::Crossing::NotComparable
+            } else {
+                crossed
+            };
+            report.declared_results.insert(place.clone(), result);
+        }
+    }
+
+    /// A partial observation can supply a number but cannot settle the comparison.
+    pub(super) fn incomplete_comparison(&mut self, row: MeasureId, place: &Place) {
+        if let Some((_, report)) = self.find(row) {
+            report
+                .declared_results
+                .insert(place.clone(), super::Crossing::NotComparable);
+        }
+    }
+
+    /// A comparison still needs separated intervals after a project sets an edge.
+    pub(super) fn overlapping_rates(&mut self, row: MeasureId, place: &Place, sides: &Sides) {
+        if let Some((due, report)) = self.find(row)
+            && matches!(
+                due.text.limit.kind,
+                super::LimitKind::Worse | super::LimitKind::New
+            )
+            && due.text.limit.crossing(sides, &[]) == super::Crossing::Beyond
+        {
+            report
+                .declared_results
+                .insert(place.clone(), super::Crossing::NotComparable);
+        }
+    }
+
+    /// An owner can replace the numeric limit without separating a paired test.
+    pub(super) fn paired_result(
+        &mut self,
+        row: MeasureId,
+        place: &Place,
+        rates: [f64; 2],
+        default: super::Crossing,
+    ) -> Option<String> {
+        use super::Crossing;
+        let (due, report) = self.find(row)?;
+        let limit = &due.text.limit;
+        let edges = rates.map(|n| limit.edge(Value::exact(Amount::Number(n))));
+        let custom = due.text.has_own_limit && !edges.contains(&Crossing::ByUnit);
+        let result = if !custom {
+            default
+        } else if edges.contains(&Crossing::Within) {
+            Crossing::Within
+        } else if edges == [Crossing::Beyond; 2] {
+            Crossing::Beyond
+        } else {
+            Crossing::NotComparable
+        };
+        report.declared_results.insert(place.clone(), result);
+        custom.then(|| limit.to_string())
+    }
+
+    /// Project limits on the gap do not apply to the individual success rates.
+    pub(super) fn group_result(&mut self, row: MeasureId, place: &Place, result: super::Crossing) {
+        if let Some((due, report)) = self.find(row) {
+            if due.text.has_own_limit {
+                report.informational.insert(place.clone());
+            } else {
+                report.declared_results.insert(place.clone(), result);
+            }
+        }
+    }
+
     /// One undecidable item cannot invalidate a different item on the same line.
     pub(super) fn unresolved_item(&mut self, row: MeasureId, gap: Gap) {
         if let Some((_, report)) = self.find(row) {

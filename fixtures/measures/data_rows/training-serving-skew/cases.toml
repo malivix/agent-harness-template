@@ -1,0 +1,19 @@
+[python.fault]
+found = ["items / weight = 0.5"]
+[python.fault.files]
+'run.skew.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":2,"recomputed":2,"paired":2,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":1}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":2,"recomputed":2,"paired":2,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]}]}'''
+
+[python.lookalike]
+found = ["items / weight = 0"]
+[python.lookalike.files]
+'run.skew.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":2,"recomputed":2,"paired":2,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":2,"recomputed":2,"paired":2,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]}]}'''
+
+[python.beyond]
+found = ["items / weight = 0.01"]
+[python.beyond.files]
+'run.skew.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":100,"recomputed":100,"paired":100,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":1}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":100,"recomputed":100,"paired":100,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]}]}'''
+
+[python.within]
+found = ["items / weight = 0"]
+[python.within.files]
+'run.skew.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":100,"recomputed":100,"paired":100,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"dataset":"items","key":"id","served":100,"recomputed":100,"paired":100,"count":1,"features":[{"name":"weight","unit":"kg","definition":"v1","tolerance_nano":100,"different":0}]}]}'''

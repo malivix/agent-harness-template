@@ -1,0 +1,1 @@
+- response-history: **Proposed.** Keep the Apdex target and observation duration in the series identity. Count failed requests as frustrated regardless of time. Compare only readings of the same service under the same settings.

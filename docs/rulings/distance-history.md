@@ -1,0 +1,1 @@
+- distance-history: **Proposed.** Keep both scheduled distances for each of the 128 supported numeric features. The ordinary cutoff for long file lists still applies to other rows. Use a digest for item names longer than 64 bytes in this local history so large exports fit more readings in the existing ledger window. Keep full labels in reports.

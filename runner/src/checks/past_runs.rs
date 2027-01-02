@@ -142,6 +142,7 @@ fn work_report(
     .into_iter()
     .any(enabled);
     let effort = enabled("owner-effort");
+    let questions = enabled("design-questions");
     let outcomes = [
         "pass-at-k",
         "reviewer-calibration",
@@ -150,7 +151,7 @@ fn work_report(
     ]
     .into_iter()
     .any(enabled);
-    if !events && !effort && !outcomes {
+    if !events && !effort && !outcomes && !questions {
         return Err(Reason::UndeclaredFact);
     }
     let mut reports =
@@ -164,11 +165,15 @@ fn work_report(
     if !events {
         report.session = None;
     }
-    if (report.session.is_some() || report.reviews.is_some())
+    if !questions {
+        report.review = None;
+    }
+    if (report.session.is_some() || report.reviews.is_some() || report.review.is_some())
         && !git::head_and_clean(checkout).is_ok_and(|(_, clean)| clean)
     {
         report.session = None;
         report.reviews = None;
+        report.review = None;
     }
     if !effort
         || (report.period.is_some()
@@ -262,6 +267,40 @@ fn way(step: &Step) -> StepWay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reviewed(test: &str) -> crate::fixture::Fixture {
+        let project = crate::fixture::Fixture::new(test);
+        project.git_init();
+        project.write(".gitignore", ".harness/\n");
+        project.write("a.py", "x = 1\n");
+        project.commit("feat: start");
+        let tree = git::tree_id(project.root(), "HEAD").unwrap();
+        let record = serde_json::json!({"repo":"demo","review":{"tree":tree,"answers":[["key","owner",true,"a.py",1]]}});
+        project.write(".harness/ledger/work.jsonl", &record.to_string());
+        project
+    }
+
+    #[test]
+    fn design_questions_can_read_answers_without_unrelated_rows() {
+        let project = reviewed("isolated_design_review");
+        let root = project.root();
+        let report = work_report(root, "demo", root, &|id| id == "design-questions").unwrap();
+        assert!(report.review.is_some());
+        let other = work_report(root, "demo", root, &|id| id == "owner-effort").unwrap();
+        assert!(other.review.is_none());
+    }
+
+    #[test]
+    fn a_staged_change_invalidates_review_even_if_the_working_file_matches_head() {
+        let project = reviewed("staged_design_review");
+        project.write("a.py", "x = 2\n");
+        project.git(&["add", "a.py"]);
+        project.write("a.py", "x = 1\n");
+        let root = project.root();
+        assert!(!git::head_and_clean(root).unwrap().1);
+        let report = work_report(root, "demo", root, &|_| true).unwrap();
+        assert!(report.review.is_none());
+    }
 
     #[test]
     fn a_step_that_only_builds_is_told_by_its_first_words() {

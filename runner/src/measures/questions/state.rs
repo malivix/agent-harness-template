@@ -46,10 +46,11 @@ pub(super) fn answer(
             continue;
         };
         let function = head.function(f.row).ok_or(Reason::PartUnread)?;
-        let item = head
-            .record(f.row.file)
-            .and_then(|r| r.items.get(function.item as usize))
-            .ok_or(Reason::PartUnread)?;
+        let writer = RowRef {
+            file: f.row.file,
+            row: function.item,
+        };
+        let item = head.item(writer).ok_or(Reason::PartUnread)?;
         if item.is_local
             || function.flags.has(FunctionFlags::TEST)
             || !change.touches(function.lines)
@@ -84,10 +85,6 @@ pub(super) fn answer(
             );
             let mut hit = Finding::new(place, text);
             hit.at_base.push(BaseMatch::NotThere);
-            let writer = RowRef {
-                file: f.row.file,
-                row: function.item,
-            };
             prompts.add(STATE, hit, Some(writer));
         }
     }

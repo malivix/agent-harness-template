@@ -148,9 +148,12 @@ impl Snapshot {
                     missing += rule.broken.unwrap_or_default();
                 }
             } else if dependency == (row == "functional-dependency-g3") {
-                let count = match &rule.check {
-                    Check::DependsOn(key) if incomplete(key) || incomplete(&rule.column) => None,
-                    _ => rule.broken,
+                let count = if let Check::DependsOn(key) = &rule.check
+                    && (incomplete(key) || incomplete(&rule.column))
+                {
+                    None
+                } else {
+                    rule.broken
                 };
                 data.insert(
                     format!("{} / {}", self.dataset, rule.name),

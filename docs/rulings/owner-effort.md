@@ -1,0 +1,1 @@
+- owner-effort: **Proposed.** Divide messages and output tokens separately by confirmed merges in one complete period. Only read an optional local snapshot in the extended report. No estimate of time or individual performance follows.

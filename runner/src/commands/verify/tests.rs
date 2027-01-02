@@ -639,12 +639,36 @@ fn check_past_the_deadline_fails_with_timeout() {
     let mut run = input(fixture.root(), &planned, &context, &quality, &registry);
     run.deadline = Some(Duration::from_secs(1));
     let result = run_steps(&run).unwrap();
+    assert_no_completed_stop(&run, &result.rows);
     assert_eq!(result.rows[0].kind, RowKind::Fail);
     assert!(
         result.rows[0].lines[0].contains("timeout"),
         "{:?}",
         result.rows[0].lines
     );
+}
+
+fn assert_no_completed_stop(run: &RunInput<'_>, rows: &[Row]) {
+    let records = RecordPaths::new(run.root, run.context.project);
+    let facts = ledger_rows::RunFacts {
+        paths: &records,
+        tier: "fast",
+        run,
+        now: 0,
+        wall: Some(Duration::from_secs(1)),
+        started: Instant::now(),
+        head: None,
+        tree: None,
+    };
+    let mut seen = false;
+    ledger_rows::record(&facts, rows, |_, entry, _| {
+        if entry.kind == "run" {
+            seen = true;
+            assert_eq!(entry.completed_stops, Vec::<String>::new());
+        }
+        Ok(())
+    });
+    assert!(seen);
 }
 
 #[test]
@@ -1022,6 +1046,7 @@ fn one_finding(qm: &str) -> crate::checks::CheckOutput {
     crate::checks::CheckOutput {
         examined: 1,
         findings: vec![crate::record::Finding {
+            test_id: None,
             qm: qm.to_owned(),
             path: Some(PathBuf::from("harness/quality.toml")),
             line: None,
@@ -1806,6 +1831,7 @@ fn deadline_before_start_reports_no_tool_run_and_keeps_failures() {
     run.started = Instant::now().checked_sub(Duration::from_secs(2)).unwrap();
     run.deadline = Some(Duration::from_secs(1));
     let result = run_steps(&run).unwrap();
+    assert_no_completed_stop(&run, &result.rows);
     assert_eq!(result.rows.len(), 2);
     for row in &result.rows {
         assert_eq!(row.kind, RowKind::Fail);

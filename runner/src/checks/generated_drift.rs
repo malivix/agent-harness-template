@@ -53,6 +53,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     let findings = edited
         .into_iter()
         .map(|path| Finding {
+            test_id: None,
             qm: QM.to_owned(),
             path: Some(PathBuf::from(&path)),
             line: None,

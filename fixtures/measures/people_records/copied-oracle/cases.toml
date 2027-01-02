@@ -1,0 +1,155 @@
+[python.fault]
+found = ["tests/test_a.py:2 expected value = 1"]
+base = {}
+files = { "tests/test_a.py"="def test_total():\n    assert total() == 4213\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[python.fault.work]
+repo="demo"
+[python.fault.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","output"]]
+[[python.fault.work.session.tests]]
+file="tests/test_a.py"
+line=1
+step="unit"
+id="total"
+expected={at=6,line=2,column=23,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[python.lookalike]
+base = {}
+files = { "tests/test_a.py"="def test_total():\n    assert total() == 4213\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[python.lookalike.work]
+repo="demo"
+[python.lookalike.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","prior-test"]]
+[[python.lookalike.work.session.tests]]
+file="tests/test_a.py"
+line=1
+step="unit"
+id="total"
+expected={at=6,line=2,column=23,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[rust.fault]
+found = ["tests/a.rs:3 expected value = 1"]
+base = {}
+files = { "tests/a.rs"="#[test]\nfn total_is_right() {\n    assert_eq!(total(), 4213);\n}\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[rust.fault.work]
+repo="demo"
+[rust.fault.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","output"]]
+[[rust.fault.work.session.tests]]
+file="tests/a.rs"
+line=2
+step="unit"
+id="total"
+expected={at=6,line=3,column=25,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[rust.lookalike]
+base = {}
+files = { "tests/a.rs"="#[test]\nfn total_is_right() {\n    assert_eq!(total(), 4213);\n}\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[rust.lookalike.work]
+repo="demo"
+[rust.lookalike.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","prior-test"]]
+[[rust.lookalike.work.session.tests]]
+file="tests/a.rs"
+line=2
+step="unit"
+id="total"
+expected={at=6,line=3,column=25,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[go.fault]
+found = ["a_test.go:4 expected value = 1"]
+base = {}
+files = { "a_test.go"="package demo\nimport \"testing\"\nfunc TestTotal(t *testing.T) {\n if total() != 4213 { t.Error(\"wrong\") }\n}\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[go.fault.work]
+repo="demo"
+[go.fault.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","output"]]
+[[go.fault.work.session.tests]]
+file="a_test.go"
+line=3
+step="unit"
+id="total"
+expected={at=6,line=4,column=16,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[go.lookalike]
+base = {}
+files = { "a_test.go"="package demo\nimport \"testing\"\nfunc TestTotal(t *testing.T) {\n if total() != 4213 { t.Error(\"wrong\") }\n}\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[go.lookalike.work]
+repo="demo"
+[go.lookalike.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","prior-test"]]
+[[go.lookalike.work.session.tests]]
+file="a_test.go"
+line=3
+step="unit"
+id="total"
+expected={at=6,line=4,column=16,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[typescript.fault]
+found = ["tests/a.test.ts:2 expected value = 1"]
+base = {}
+files = { "tests/a.test.ts"="test(\"total\", () => {\n  expect(total()).toBe(4213);\n});\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[typescript.fault.work]
+repo="demo"
+[typescript.fault.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","output"]]
+[[typescript.fault.work.session.tests]]
+file="tests/a.test.ts"
+line=1
+step="unit"
+id="total"
+expected={at=6,line=2,column=24,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}
+
+[typescript.lookalike]
+base = {}
+files = { "tests/a.test.ts"="test(\"total\", () => {\n  expect(total()).toBe(4213);\n});\n" }
+task="return the total"
+states=[["HEAD","aa"]]
+[typescript.lookalike.work]
+repo="demo"
+[typescript.lookalike.work.session]
+complete=true
+tree="aa"
+task="997d2eb468b1d451e346586c599c080fd8a8f724ba2679e7018791f30d709644"
+origins=[[2,"28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5","prior-test"]]
+[[typescript.lookalike.work.session.tests]]
+file="tests/a.test.ts"
+line=1
+step="unit"
+id="total"
+expected={at=6,line=2,column=24,length=4,digest="28789a01958becdb8f9c4359d30b212017e6b864a91c88d62a921801d05024c5"}

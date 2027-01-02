@@ -41,7 +41,7 @@ pub use claim::Claim;
 pub use comparison::Comparison;
 pub use coverage::Coverage;
 pub use direction::Direction;
-pub use finding::Finding;
+pub use finding::{Finding, ReviewQuestion};
 pub use gap::Gap;
 pub use judge::judge;
 pub use line_range::LineRange;

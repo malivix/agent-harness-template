@@ -2,6 +2,23 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## 0.17.0 (2027-01-02)
+
+Run `harness verify measures` for the [optional checks](docs/guide/work-records.md). They start at low confidence. Ordinary verification starts no extra review or trial.
+
+- See which failures the fast checks missed and which stops the owner found unnecessary.
+- Compare claims in a commit with the code and recorded test results.
+- Check whether a reused pass held up on a fresh run.
+- See how much input and output a completed change took.
+- Find new tests worth trying on earlier code and expected results that need independent evidence.
+- Check whether reverting a file lost a fix.
+- Compare repeated attempts, reviewer accuracy and faults found before release.
+- Find callers that may need a closer look and recorded work outside the task.
+- Ask about extra layers, shared state and public additions during an existing review.
+- Check whether the task calls for a choice when a test passed both ways.
+- Ask whether a new database column stores an existing fact.
+- See machine learning checks and unanswered items by section.
+
 ## 0.16.0 (2027-01-02)
 
 Run the trusted test and its report step with `measures`. These checks start at low confidence. Ordinary verification starts no browser or data collection.

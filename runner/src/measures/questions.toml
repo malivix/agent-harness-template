@@ -4,12 +4,13 @@
 name = "Design questions for the reviewer"
 area = "Architecture, graphs and modularity"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["change", "imports", "links", "items"]
+facts = ["change", "imports", "links", "items", "types", "base", "tree", "sessions"]
 trust = "heuristic: a judgment; findings 66 and 74 show that a model misses most faults and must not stop a change"
 computes = "The skill review-change asks at most 3 yes or no questions per change, only where the engine has evidence for one; no extra call. An answer without file and line counts as cannot tell."
 threshold = "each 'no' with evidence needs a repair or a reason"
@@ -23,12 +24,13 @@ tried = "80, 84"
 name = "Hidden state"
 area = "Architecture, graphs and modularity"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "def-use", "change", "evidence"]
+facts = ["items", "def-use", "flow", "text", "change", "base", "sessions", "tree", "links", "imports"]
 trust = "heuristic: the engine only names units with changeable state; the proof is a test that someone writes"
 computes = "List changed units that write a module variable, static or captured value; question: do two uses at once or in turn give the result of one use alone? Yes or no with the run test; O(tokens) for the list. Finding 69: no check saw hidden state."
 threshold = "each yes is answered"
@@ -39,18 +41,18 @@ proof = "smoke"
 tried = "69"
 
 [unasked-surface]
-name = "Unasked surface **(variant)**"
+name = "Public additions outside the task wording"
 area = "Architecture, graphs and modularity"
 claim = "presence"
 looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["items", "base", "settings", "formats", "task", "change"]
+facts = ["items", "types", "base", "settings", "formats", "task", "change", "sessions", "tree", "text"]
 trust = "heuristic: implied is a judgment; without the task text it is unknown"
-computes = "Set difference of public surface head minus base (names, commands, routes, settings, tables, dependencies), drop those whose words are in the task, ask one yes or no with the task sentence for the rest; O(surface), then one call."
+computes = "Compare public names, literal commands, routes, settings, tables and direct dependencies with the base. Ask an existing reviewer about additions whose words are missing from the task. Include these in the shared limit of three questions."
 threshold = "each item is answered or removed"
 unknown_when = "no task text; SQL built at run time"
 fault = "A new admin route in a change that was asked to fix a date format."
@@ -58,17 +60,18 @@ lookalike = "A new private helper for the asked fix."
 proof = "smoke"
 
 [unasked-decisions]
-name = "Unasked decisions **(own)**"
+name = "Decisions a test did not distinguish"
 area = "Code written by agents"
 claim = "presence"
+looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "each" }
-run = "ci"
+run = "schedule"
 languages = ["rust", "python", "typescript", "go"]
-facts = ["task", "change", "evidence"]
+facts = ["task", "change", "base", "text", "tree", "sessions", "evidence"]
 trust = "heuristic: a judgment; finding 79 found 43 to 52 % worth reading"
-computes = "Question for each new branch, limit, default, order or rounding whose reversal fails no test: is it named in the task or a rule, yes or no, quote the sentence; one model call."
+computes = "Ask whether the task or a rule calls for a new branch, limit, default, order or rounding choice when a recorded test passed both ways. Use a task or project line as evidence in the existing review."
 threshold = "each one is answered: wanted, or removed"
 unknown_when = "no task text; tool absent"
 fault = "New silent limit of 100 rows, not in the task"
@@ -77,18 +80,18 @@ proof = "smoke"
 tried = "79"
 
 [normal-form]
-name = "Normal form"
+name = "Facts stored twice"
 area = "Databases"
 claim = "presence"
 looks_at = "both"
 scope = "run"
 level = "weak"
-limit = { kind = "new" }
-run = "ci"
+limit = { kind = "each" }
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
+facts = ["formats", "declared", "base", "sessions", "change", "text", "tree"]
 trust = "heuristic: dependencies live in people's heads; mining them needs data"
-computes = "Question for each new column: is this fact already stored elsewhere, yes or no, name table and column; declared dependencies allow a 3NF test by attribute closure, exponential in key size."
+computes = "Ask whether a new column stores a fact a second time. Compare named pairs of columns and check third normal form under complete declared dependencies."
 threshold = "ask for each new duplicated fact; no share"
 unknown_when = "nothing declared"
 fault = "customer_city added to orders beside customer_id"
@@ -141,9 +144,9 @@ level = "weak"
 limit = { kind = "worse", bad = "below" }
 run = "schedule"
 languages = ["python"]
-facts = ["declared", "base"]
+facts = ["declared", "base", "text"]
 trust = "heuristic: self-assessment"
-computes = "28 yes or no questions with evidence, points for each section, print sections and missing items; O(28)."
+computes = "Show each of four sections with its seven answers. Count one point for an automatic check and half for a documented manual check. Compare complete sections with the same applicable items."
 threshold = "no section worse than before"
 unknown_when = "nothing declared"
 fault = "No test that the model can be rolled back"

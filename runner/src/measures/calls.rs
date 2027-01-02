@@ -7,7 +7,7 @@ mod complexity;
 mod coupling;
 mod density;
 mod flow;
-mod forward;
+pub(super) mod forward;
 mod glass;
 mod meaning;
 mod options;

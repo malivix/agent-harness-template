@@ -72,6 +72,19 @@ pub struct Case {
     /// The runs before, oldest first.
     #[serde(default)]
     pub runs: Vec<CaseRun>,
+    /// Review decisions about a check and a tree.
+    #[serde(default)]
+    pub judgments: Vec<crate::ledger::verdicts::CheckJudgment>,
+    /// Explicit work records and synthetic task for this reading.
+    pub work: Option<crate::ledger::work::Report>,
+    /// Synthetic task text.
+    pub task: Option<String>,
+    /// Reused passes and fresh controls.
+    #[serde(default)]
+    pub probes: Vec<crate::ledger::CacheProbe>,
+    /// Completed tests of one tree and one step.
+    #[serde(default)]
+    pub receipts: Vec<crate::ledger::TestReceipt>,
     /// Lines of the ledger that do not parse.
     #[serde(default)]
     pub damaged: usize,
@@ -91,6 +104,10 @@ pub struct Case {
     /// What tests said to changes of the code.
     #[serde(default)]
     pub mutants: Vec<Mutant>,
+    /// Full report for cases that need the checked tree and test counts.
+    pub mutation_report: Option<MutantReport>,
+    /// The confirmed clean tree for a decision comparison, if known.
+    pub clean_tree: Option<String>,
     /// The files that `harness sync` writes stand there too. One that it writes whole keeps the text
     /// of the case.
     #[serde(default)]
@@ -120,6 +137,9 @@ impl Case {
         let mut units = vec![unit];
         if row.id == architecture::ROW {
             architecture::add_sources(&mut rows, &mut units)?;
+        }
+        if matches!(row.id.0, "seen-red" | "copied-oracle") {
+            units.push(crate::measures::test_reader());
         }
         let needs = rows
             .iter()
@@ -161,6 +181,7 @@ impl Case {
         } else {
             Err(Reason::UndeclaredFact)
         };
+        let task = self.fixture_task();
         let parts = ViewParts {
             catalog: catalog.as_ref().map_err(|why| *why),
             reading: &reading,
@@ -182,7 +203,7 @@ impl Case {
             evidence: &evidence,
             runs: Ok(&runs),
             marks: Err(Reason::NotBuilt),
-            task: Err(Reason::NoTaskText),
+            task: task.as_ref().ok_or(Reason::NoTaskText),
             fixtures: beside.fixtures,
         };
         let judged = run_units(&units, &parts, &rows, &limits)?;
@@ -274,6 +295,13 @@ impl Case {
         }
     }
 
+    fn fixture_task(&self) -> Option<crate::ledger::task::Task> {
+        self.task.as_ref().map(|text| crate::ledger::task::Task {
+            text: text.clone(),
+            source: "fixture".to_owned(),
+        })
+    }
+
     fn past(&self) -> PastRuns {
         let fact = |(name, tries, failed): &(String, u32, u32)| EvidenceFact {
             row: String::new(),
@@ -300,13 +328,30 @@ impl Case {
             .partition(|entry| entry.kind == "value");
         PastRuns {
             runs,
+            judgments: Ok(self.judgments.clone()),
+            work_report: self.work.clone().ok_or(Reason::NotRecorded),
+            probes: Ok(self.probes.clone()),
+            receipts: Ok(self.receipts.clone()),
+            claim_bases: self.with_base(
+                self.states
+                    .iter()
+                    .filter(|(key, _)| key == "base")
+                    .map(|(_, tree)| tree.clone())
+                    .collect(),
+            ),
             values: Ok(values),
             damaged: self.damaged,
             states: self.states.clone(),
             reviews: self.reviews.clone(),
             steps: self.ways.clone(),
             evidence: vec![evidence],
-            mutants: if self.mutants.is_empty() {
+            mutants_clean: self
+                .mutation_report
+                .as_ref()
+                .is_some_and(|report| self.clean_tree.as_ref() == Some(&report.tree)),
+            mutants: if let Some(report) = &self.mutation_report {
+                Ok(report.clone())
+            } else if self.mutants.is_empty() {
                 Err(Reason::ToolAbsent)
             } else {
                 Ok(mutants)

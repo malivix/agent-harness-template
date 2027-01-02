@@ -131,7 +131,10 @@ pub fn selects(globs: &[String], path: &str) -> bool {
         glob.strip_prefix('!')
             .is_some_and(|glob| glob_matches(glob, path))
     };
-    globs.iter().any(|glob| glob_matches(glob, path)) && !globs.iter().any(excluded)
+    globs
+        .iter()
+        .any(|glob| !glob.starts_with('!') && glob_matches(glob, path))
+        && !globs.iter().any(excluded)
 }
 
 fn match_parts(pattern: &[&str], parts: &[&str]) -> bool {

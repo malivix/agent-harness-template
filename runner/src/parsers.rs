@@ -214,6 +214,7 @@ pub(crate) fn exit_finding(
                 .map(str::to_owned)
         })?;
     Some(Finding {
+        test_id: None,
         qm: qm.to_owned(),
         path: None,
         line: None,

@@ -1,0 +1,1 @@
+- claims-with-proof: **Proposed.** Compare explicit claims in the last paragraph of the checked commit only in the extended report. A clean checkout is needed. A suite pass cannot establish a named test result. A function claim concerns the stated file and requires a single matching declaration at every merge base. Conflicting observations remain open. No new trailer is required.

@@ -23,12 +23,13 @@ pub(super) fn system_reads(record: &FileRecord) -> u64 {
         .count() as u64
 }
 pub(super) fn sites(record: &FileRecord) -> impl Iterator<Item = &Note> {
-    record.notes_of(NAME).iter().filter(|n| {
-        matches!(
-            n.kind & !CONFIG,
-            KEY | DEFAULT | DEFERRED | DEFERRED_DEFAULT
-        )
-    })
+    record.notes_of(NAME).iter().filter(|n| is_site(n))
+}
+pub(super) fn is_site(n: &Note) -> bool {
+    matches!(
+        n.kind & !CONFIG,
+        KEY | DEFAULT | DEFERRED | DEFERRED_DEFAULT
+    )
 }
 pub(super) fn owner(record: &FileRecord, n: &Note) -> Result<RowRef, Reason> {
     Ok(RowRef {

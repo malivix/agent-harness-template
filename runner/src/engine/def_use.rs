@@ -13,7 +13,7 @@ use super::facts::{KeptFunction, NodeKind};
 use super::flow::{Act, Layout, WriteForm};
 use super::{BitSet, FlowGraph, Work};
 use reaching::{Writes, reaching};
-use variables::{Variables, variables};
+use variables::{ScopeUse, Variables, variables};
 
 /// Where names of a function are written and read.
 ///
@@ -185,7 +185,7 @@ impl Finder<'_> {
             if own.reads {
                 self.read(block, token, variable);
             }
-            if own.is_captured && self.names.assigned.contains(&token) {
+            if own.scope != ScopeUse::Direct && self.names.assigned.contains(&token) {
                 self.define(block, token, variable, Taken::None);
             }
         }
@@ -205,7 +205,7 @@ impl Finder<'_> {
             variable,
             block,
             token,
-            is_captured: self.names.uses[token as usize].is_captured,
+            is_captured: self.names.uses[token as usize].scope != ScopeUse::Direct,
         });
     }
 }
@@ -237,14 +237,13 @@ impl DefUse {
 mod tests;
 
 impl FlowGraph {
-    /// Names outside the current function, paired with whether the
-    /// operation assigns the name itself. Only requested by measures
-    /// that inspect module data. A field name alone is not a read.
-    pub(crate) fn outer_names(
+    /// Token, direct assignment and whether a nested function uses a
+    /// binding of the outer one. A field name alone is not a read.
+    pub(crate) fn outer_names<const CLOSURES: bool>(
         &self,
         function: &KeptFunction,
         work: &Work,
-    ) -> Result<Vec<(u32, bool)>, Reason> {
+    ) -> Result<Vec<(u32, bool, bool)>, Reason> {
         use super::facts::TokenKind;
         if self.function != function.row {
             return Err(Reason::UnknownForm);
@@ -259,8 +258,11 @@ impl FlowGraph {
             }
             let used = names.uses[token as usize];
             let assigned = names.assigned.contains(&token);
-            if used.variable.is_none() && !used.is_captured && (used.reads || assigned) {
-                outer.push((token, assigned));
+            let captured = CLOSURES && used.scope == ScopeUse::Captured;
+            if (captured || (used.variable.is_none() && used.scope == ScopeUse::Direct))
+                && (used.reads || assigned)
+            {
+                outer.push((token, assigned, captured && used.variable.is_some()));
             }
         }
         Ok(outer)

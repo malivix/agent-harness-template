@@ -1,0 +1,103 @@
+[rust.fault]
+found = ["app.rs:2 limit at column 9 531108927edb = 1"]
+states=[["HEAD","aa"]]
+files={"app.rs"="fn choose(n:i32)->bool {\n    n < 100\n}\n"}
+base={"app.rs"=""}
+task="Change the output"
+[rust.fault.work]
+repo="demo"
+[rust.fault.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.rs", 2, 9, "limit", "100", "99", "suite", "pass", "pass"]]
+
+[rust.lookalike]
+found = []
+states=[["HEAD","aa"]]
+files={"app.rs"="fn choose(n:i32)->bool {\n    n < 100\n}\n"}
+base={"app.rs"=""}
+task="Change the output"
+[rust.lookalike.work]
+repo="demo"
+[rust.lookalike.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.rs", 2, 9, "limit", "100", "99", "suite", "pass", "assertion"]]
+
+[python.fault]
+found = ["app.py:2 limit at column 16 531108927edb = 1"]
+states=[["HEAD","aa"]]
+files={"app.py"="def choose(n):\n    return n < 100\n"}
+base={"app.py"=""}
+task="Change the output"
+[python.fault.work]
+repo="demo"
+[python.fault.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.py", 2, 16, "limit", "100", "99", "suite", "pass", "pass"]]
+
+[python.lookalike]
+found = []
+states=[["HEAD","aa"]]
+files={"app.py"="def choose(n):\n    return n < 100\n"}
+base={"app.py"=""}
+task="Change the output"
+[python.lookalike.work]
+repo="demo"
+[python.lookalike.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.py", 2, 16, "limit", "100", "99", "suite", "pass", "assertion"]]
+
+[go.fault]
+found = ["app.go:3 limit at column 16 531108927edb = 1"]
+states=[["HEAD","aa"]]
+files={"app.go"="package example\nfunc choose(n int) bool {\n    return n < 100\n}\n"}
+base={"app.go"="package example\n"}
+task="Change the output"
+[go.fault.work]
+repo="demo"
+[go.fault.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.go", 3, 16, "limit", "100", "99", "suite", "pass", "pass"]]
+
+[go.lookalike]
+found = []
+states=[["HEAD","aa"]]
+files={"app.go"="package example\nfunc choose(n int) bool {\n    return n < 100\n}\n"}
+base={"app.go"="package example\n"}
+task="Change the output"
+[go.lookalike.work]
+repo="demo"
+[go.lookalike.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.go", 3, 16, "limit", "100", "99", "suite", "pass", "assertion"]]
+
+[typescript.fault]
+found = ["app.ts:2 limit at column 16 531108927edb = 1"]
+states=[["HEAD","aa"]]
+files={"app.ts"="function choose(n:number){\n    return n < 100;\n}\n"}
+base={"app.ts"=""}
+task="Change the output"
+[typescript.fault.work]
+repo="demo"
+[typescript.fault.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.ts", 2, 16, "limit", "100", "99", "suite", "pass", "pass"]]
+
+[typescript.lookalike]
+found = []
+states=[["HEAD","aa"]]
+files={"app.ts"="function choose(n:number){\n    return n < 100;\n}\n"}
+base={"app.ts"=""}
+task="Change the output"
+[typescript.lookalike.work]
+repo="demo"
+[typescript.lookalike.work.decisions]
+tree="aa"
+complete=true
+trials=[["app.ts", 2, 16, "limit", "100", "99", "suite", "pass", "assertion"]]

@@ -359,6 +359,7 @@ mod tests {
             unread: Vec::new(),
             state: StepState::Fail,
             findings: vec![Finding {
+                test_id: None,
                 qm: "QM-31".to_owned(),
                 path: Some("crates/a/Cargo.toml".into()),
                 line: Some(4),

@@ -36,6 +36,7 @@ mod tests {
             unread: vec![PathBuf::from("crates/broken/Cargo.toml")],
             state: StepState::Fail,
             findings: vec![Finding {
+                test_id: None,
                 qm: "QM-31".to_owned(),
                 path: Some(PathBuf::from("crates/acme-api/Cargo.toml")),
                 line: Some(12),

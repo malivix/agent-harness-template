@@ -1,0 +1,39 @@
+[python.fault]
+found = ["app.py:3 data = 1"]
+base={"app.py"="data = []\n"}
+files={"app.py"="data = []\ndef keep():\n    data.append(1)\n"}
+
+[python.lookalike]
+found = []
+base={"app.py"=""}
+files={"app.py"="data = []\ndef edit(data): data.append(1)\n"}
+
+[rust.fault]
+found = ["app.rs:4 DATA = 1"]
+base={"app.rs"="use std::sync::atomic::{AtomicU32,Ordering};\nstatic DATA: AtomicU32=AtomicU32::new(0);\n"}
+files={"app.rs"="use std::sync::atomic::{AtomicU32,Ordering};\nstatic DATA: AtomicU32=AtomicU32::new(0);\nfn keep(){\n DATA.fetch_add(1,Ordering::Relaxed);\n}\n"}
+
+[rust.lookalike]
+found = []
+base={"app.rs"="use std::sync::atomic::{AtomicU32,Ordering};\n"}
+files={"app.rs"="use std::sync::atomic::{AtomicU32,Ordering};\nstatic DATA: AtomicU32=AtomicU32::new(0);\nfn edit(mut data:Vec<u32>){data.push(1);}\n"}
+
+[go.fault]
+found = ["app.go:4 data = 1"]
+base={"app.go"="package demo\nvar data int\n"}
+files={"app.go"="package demo\nvar data int\nfunc keep(){\n data += 1\n}\n"}
+
+[go.lookalike]
+found = []
+base={"app.go"="package demo\n"}
+files={"app.go"="package demo\nvar data int\nfunc edit(data int){data++}\n"}
+
+[typescript.fault]
+found = ["app.ts:3 data = 1"]
+base={"app.ts"="let data=0;\n"}
+files={"app.ts"="let data=0;\nfunction keep(){\n data += 1;\n}\n"}
+
+[typescript.lookalike]
+found = []
+base={"app.ts"=""}
+files={"app.ts"="let data=0;\nfunction edit(data:number){data++;}\n"}

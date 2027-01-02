@@ -1,0 +1,21 @@
+[any.fault]
+runs = [
+  {tree="a", wall_ms=2, steps=[["unit","fail"]], completed_stops=["unit"]},
+  {tree="b", wall_ms=1, steps=[["unit","clean"]]}
+]
+judgments = [
+  {repo="demo", tree="a", check="unit", by="owner", right=true},
+  {repo="demo", tree="b", check="unit", by="owner", right=true}
+]
+found = ["unit = 0.5"]
+
+[any.lookalike]
+runs = [
+  {tree="a", wall_ms=2, steps=[["unit","fail"]], completed_stops=["unit"]},
+  {tree="b", wall_ms=1, steps=[["unit","clean"]]}
+]
+judgments = [
+  {repo="demo", tree="a", check="unit", by="owner", right=false},
+  {repo="demo", tree="b", check="unit", by="owner", right=true}
+]
+found = ["unit = 0"]

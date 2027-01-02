@@ -111,7 +111,17 @@ fn sql(code: &Code<'_>, at: u32, notes: &mut Notes<'_>) -> Result<(), Reason> {
     )
 }
 
-pub(super) fn read(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
+fn command(group: &str, word: &str) -> bool {
+    matches!(
+        group,
+        "cli" | "parser" | "program" | "app" | "command" | "subparsers"
+    ) && matches!(word, "command" | "subcommand" | "addparser" | "addcommand")
+}
+
+pub(super) fn read<const SURFACE: bool>(
+    file: &FileText<'_>,
+    notes: &mut Notes<'_>,
+) -> Result<(), Reason> {
     if file.file.class != PathClass::Product {
         return Ok(());
     }
@@ -160,8 +170,28 @@ pub(super) fn read(file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Rea
             "db" | "cursor" | "sql" | "conn" | "connection" | "tx" | "pool"
         ) {
             sql(&code, at, notes)?;
+        } else if SURFACE && command(&group, &word) {
+            let key = literal(&code, at + 2).filter(|value| super::identifier(value));
+            notes.add(super::COMMAND, code.line(at), key, 0)?;
         } else if let Some((kind, side)) = call(&group, &word) {
-            save(&code, at, (kind, side), literal(&code, at + 2), notes)?;
+            let key = literal(&code, at + 2);
+            if SURFACE
+                && kind == Route
+                && side == Write
+                && matches!(word.as_str(), "get" | "post" | "put" | "delete" | "patch")
+            {
+                let route = key
+                    .filter(|path| path.starts_with('/') && super::identifier(path))
+                    .map(|path| format!("{} {path}", word.to_ascii_uppercase()));
+                notes.add(
+                    START + 2 * (Route as u16) + 1,
+                    code.line(at),
+                    route.as_deref(),
+                    0,
+                )?;
+            } else {
+                save(&code, at, (kind, side), key, notes)?;
+            }
         }
     }
     Ok(())

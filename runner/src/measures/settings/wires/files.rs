@@ -68,16 +68,7 @@ impl Names {
             self.add(Kind::Column, side, None, at);
         }
     }
-    pub(super) fn embedded(&mut self, view: &View<'_>, sql: &str, at: &Place) {
-        let path = Arc::from(Path::new("inline.sql"));
-        let mut parsed = Formats::default();
-        parsed.read(
-            &FormatFile {
-                path: &path,
-                text: sql,
-            },
-            view.work(),
-        );
+    pub(super) fn embedded(&mut self, parsed: &Formats, at: &Place) {
         if !parsed.gaps.is_empty() {
             self.incomplete_sql(at);
         }

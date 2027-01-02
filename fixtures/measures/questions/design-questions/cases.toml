@@ -1,0 +1,39 @@
+[python.fault]
+found = ["app.py:3 wrapA = 1"]
+base={"app.py"="def join(x,y): return x-y\ndef convert(x): return x+2\n"}
+files={"app.py"="def join(x,y): return x-y\ndef convert(x): return x+2\ndef wrapA(x,y): return join(x,y)\n"}
+
+[python.lookalike]
+found = []
+base={"app.py"="def join(x,y): return x-y\ndef convert(x): return x+2\n"}
+files={"app.py"="def join(x,y): return x-y\ndef convert(x): return x+2\ndef wrapI(x,y): return join(x,y)+1\n"}
+
+[rust.fault]
+found = ["app.rs:3 wrapA = 1"]
+base={"app.rs"="fn join(x:i32,y:i32)->i32{x-y}\nfn convert(x:i32)->i32{x+2}\n"}
+files={"app.rs"="fn join(x:i32,y:i32)->i32{x-y}\nfn convert(x:i32)->i32{x+2}\nfn wrapA(x:i32,y:i32)->i32{join(x,y)}\n"}
+
+[rust.lookalike]
+found = []
+base={"app.rs"="fn join(x:i32,y:i32)->i32{x-y}\nfn convert(x:i32)->i32{x+2}\n"}
+files={"app.rs"="fn join(x:i32,y:i32)->i32{x-y}\nfn convert(x:i32)->i32{x+2}\nfn wrapI(x:i32,y:i32)->i32{join(x,y)+1}\n"}
+
+[go.fault]
+found = ["app.go:4 wrapA = 1"]
+base={"app.go"="package demo\nfunc join(x,y int) int {return x-y}\nfunc convert(x int) int {return x+2}\n"}
+files={"app.go"="package demo\nfunc join(x,y int) int {return x-y}\nfunc convert(x int) int {return x+2}\nfunc wrapA(x,y int) int {return join(x,y)}\n"}
+
+[go.lookalike]
+found = []
+base={"app.go"="package demo\nfunc join(x,y int) int {return x-y}\nfunc convert(x int) int {return x+2}\n"}
+files={"app.go"="package demo\nfunc join(x,y int) int {return x-y}\nfunc convert(x int) int {return x+2}\nfunc wrapI(x,y int) int {return join(x,y)+1}\n"}
+
+[typescript.fault]
+found = ["app.ts:3 wrapA = 1"]
+base={"app.ts"="function join(x:number,y:number){return x-y;}\nfunction convert(x:number){return x+2;}\n"}
+files={"app.ts"="function join(x:number,y:number){return x-y;}\nfunction convert(x:number){return x+2;}\nfunction wrapA(x:number,y:number){return join(x,y);}\n"}
+
+[typescript.lookalike]
+found = []
+base={"app.ts"="function join(x:number,y:number){return x-y;}\nfunction convert(x:number){return x+2;}\n"}
+files={"app.ts"="function join(x:number,y:number){return x-y;}\nfunction convert(x:number){return x+2;}\nfunction wrapI(x:number,y:number){return join(x,y)+1;}\n"}

@@ -1,0 +1,1 @@
+- false-stops: **Proposed.** Only an explicit local owner judgment of the same repository, step and tree can establish that a stop rejected a valid change. Count a tree once per step. A later pass alone cannot explain the stop. Conflicting judgments stay open. The result changes no gate or confidence level.

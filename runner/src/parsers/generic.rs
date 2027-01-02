@@ -62,6 +62,7 @@ pub(super) fn finding(
     message: String,
 ) -> Finding {
     Finding {
+        test_id: None,
         qm: qm.to_owned(),
         path,
         line,
@@ -209,8 +210,7 @@ fn read_junit(text: &str, qm: &str, context: &ParseContext<'_>) -> Option<CheckO
         .filter(|case| case.failure.is_some())
         .map(|case| {
             let tag = case.tag;
-            let name = attribute(tag, "name").unwrap_or_default();
-            let class = attribute(tag, "classname").unwrap_or_default();
+            let [class, name] = super::test::case_identity(tag).map(Option::unwrap_or_default);
             let file = attribute(tag, "file").map(|file| relative(context.root, &file));
             let line = attribute(tag, "line").and_then(|line| line.parse().ok());
             let cause = evidence::cause_in(context, &class, (&case.said(), &case.words()));
@@ -225,6 +225,7 @@ fn read_junit(text: &str, qm: &str, context: &ParseContext<'_>) -> Option<CheckO
                 _ => (file, line),
             };
             Finding {
+                test_id: evidence::test_id(&class, &name),
                 fix: TEST_FIX.to_owned(),
                 ..finding(qm, file, line, test.message())
             }

@@ -14,9 +14,16 @@
 //! Writing a record never changes the outcome of the command that writes it: the callers
 //! ignore the error of [`append`] (report-first, design D-7).
 
+mod cache_probe;
+pub use cache_probe::CacheProbe;
 pub mod classify;
 pub mod task;
+mod test_failures;
+pub use test_failures::TestFailures;
+mod test_receipt;
+pub use test_receipt::TestReceipt;
 pub mod verdicts;
+pub mod work;
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -87,6 +94,13 @@ pub struct Entry {
     /// has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub step_ms: Vec<(String, u64)>,
+    /// Named tests that failed during a completed full run, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failures: Option<TestFailures>,
+    /// Failed checks that finished and examined their inputs. A failure
+    /// alone can also mean the step never ran or did not finish.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub completed_stops: Vec<String>,
     /// Whether a build folder came into being during the run. `None` when the runner knows none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cold: Option<bool>,
@@ -119,6 +133,8 @@ impl Entry {
             wall_ms: None,
             tree: None,
             step_ms: Vec::new(),
+            failures: None,
+            completed_stops: Vec::new(),
             cold: None,
             tool: None,
             values: Vec::new(),
@@ -354,6 +370,43 @@ pub fn read_all(root: &Path) -> Vec<Line> {
         });
     }
     found
+}
+
+/// Read an explicitly supplied local snapshot. A partial input must never
+/// make a missing judgment or test look conclusive.
+pub(crate) fn snapshot<T: serde::de::DeserializeOwned>(
+    root: &Path,
+    name: &str,
+    bytes: u64,
+    keep: impl Fn(&T) -> bool,
+) -> Result<Vec<T>, crate::engine::answer::Reason> {
+    use crate::engine::answer::Reason;
+    let path = root.join(FOLDER).join(name);
+    match path.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Ok(info) if info.is_file() => (),
+        _ => return Err(Reason::Unreadable),
+    }
+    let file = std::fs::File::open(path).map_err(|_io| Reason::Unreadable)?;
+    let mut data = Vec::new();
+    let size = file
+        .take(bytes.saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(|_io| Reason::Unreadable)?;
+    if size as u64 > bytes {
+        return Err(Reason::TooLarge);
+    }
+    let mut all = Vec::new();
+    for line in data
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let item: T = serde_json::from_slice(line).map_err(|_json| Reason::PartUnread)?;
+        if keep(&item) {
+            all.push(item);
+        }
+    }
+    Ok(all)
 }
 
 #[cfg(test)]

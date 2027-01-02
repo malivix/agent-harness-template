@@ -45,3 +45,42 @@ use room::Room;
 pub use run::{Ask, run};
 pub use tries::Tries;
 pub use words::{Words, words};
+
+/// Identify the same reversible conditions the mutation runner would try.
+/// Reading the source does not build or run a mutant.
+pub(crate) fn decisions(
+    language: crate::engine::facts::SourceLanguage,
+    text: &str,
+) -> Result<Vec<Decision>, crate::engine::answer::Reason> {
+    let places = places::find(language, text.as_bytes(), &|_| true)?;
+    Ok(places
+        .into_iter()
+        .filter(|p| {
+            matches!(
+                p.kind,
+                MutantKind::Edge | MutantKind::AndOr | MutantKind::TurnedCondition
+            )
+        })
+        .filter_map(|p| {
+            Some(Decision {
+                span: p.edit.ok()?.whole,
+                line: p.line,
+                kind: p.kind,
+                function: p.function,
+                was: p.was,
+                now: p.now,
+            })
+        })
+        .collect())
+}
+
+/// A possible test comparison at a specific condition.
+#[derive(Debug)]
+pub(crate) struct Decision {
+    pub(crate) span: std::ops::Range<usize>,
+    pub(crate) line: u32,
+    pub(crate) kind: MutantKind,
+    pub(crate) function: String,
+    pub(crate) was: String,
+    pub(crate) now: String,
+}

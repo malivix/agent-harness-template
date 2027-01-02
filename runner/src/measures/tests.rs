@@ -3,6 +3,8 @@
 //! One pass over the tokens of a file with test code gives the tests, their checks and their skips.
 //! All rows use it. It knows checks by their words and not by their types.
 
+mod added;
+pub(super) use added::{Added, added, expected_positions};
 mod facts;
 mod heirs;
 mod knows;
@@ -64,6 +66,78 @@ impl Unit for Tests {
 
 #[cfg(test)]
 mod proof;
+
+/// Keep the declaration and only the calls made directly in its body.
+pub(super) fn note_tests(
+    file: &FileText<'_>,
+    notes: &mut Notes<'_>,
+    test: u16,
+    direct: u16,
+) -> Result<(), Reason> {
+    use crate::engine::facts::{NodeKind, SideSet};
+    use std::collections::HashMap;
+    if !file.file.side.has(SideSet::HEAD) {
+        return Ok(());
+    }
+    let mut cases = HashMap::new();
+    for block in reader::blocks(file, reader::Detail::Short) {
+        if block.role == reader::Role::Test && !block.name.is_empty() {
+            let start = file
+                .tokens
+                .start
+                .get(block.span.0 as usize)
+                .ok_or(Reason::PartUnread)?;
+            let line = file.tokens.line_of(*start);
+            notes.add(test, line, None, 0)?;
+            cases.insert(block.span.0, (block.span.1, line));
+        }
+    }
+    if cases.is_empty() {
+        return Ok(());
+    }
+    let tree = &file.tree;
+    let mut bodies = HashMap::new();
+    for f in &tree.functions {
+        if let Some(&(last, line)) = cases.get(&f.span.first)
+            && last == f.span.last
+        {
+            bodies.insert(f.node.0, line);
+        }
+    }
+    // A script test owns its callback, not every closure in the call.
+    let mut callbacks = HashMap::new();
+    let mut calls = HashMap::new();
+    for (row, call) in (0u32..).zip(&tree.calls) {
+        calls.insert(call.node.0, row);
+        let names = call.callee.of(&tree.segments);
+        if let Some(&(end, line)) = names.first().and_then(|at| cases.get(at))
+            && let Some(arg) = call.arguments.of(&tree.arguments).get(1)
+            && arg.value.last < end
+        {
+            callbacks.insert(arg.value, line);
+        }
+    }
+    for c in &tree.closures {
+        if let Some(&line) = callbacks.get(&c.span) {
+            bodies.insert(c.node.0, line);
+        }
+    }
+    let mut scopes = Vec::new();
+    for (at, node) in (0u32..).zip(&tree.nodes) {
+        while matches!(scopes.last(), Some(&(end,_)) if end < at) {
+            scopes.pop();
+        }
+        if matches!(node.kind, NodeKind::Function | NodeKind::Closure) {
+            scopes.push((at + node.size, at));
+        } else if let Some(&(_, owner)) = scopes.last()
+            && let Some(&line) = bodies.get(&owner)
+            && let Some(&row) = calls.get(&at)
+        {
+            notes.add(direct, line, None, i64::from(row))?;
+        }
+    }
+    Ok(())
+}
 
 /// Test titles and the functions the tests call. A script test can be an
 /// anonymous callback, so it need not have an entry in the function list.

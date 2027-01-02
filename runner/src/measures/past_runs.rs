@@ -13,6 +13,16 @@ use crate::mutants::MutantReport;
 pub struct PastRuns {
     /// The runs, oldest first. A field that a record does not have is not known for that run.
     pub runs: Vec<Entry>,
+    /// Explicit owner decisions, separate from marks on individual findings.
+    pub judgments: Result<Vec<crate::ledger::verdicts::CheckJudgment>, Reason>,
+    /// Merge-base trees for the clean revision whose commit makes the claims.
+    pub claim_bases: Result<Vec<String>, Reason>,
+    /// Optional aggregate period and minimized task observations.
+    pub work_report: Result<crate::ledger::work::Report, Reason>,
+    /// Recorded local reuse samples, separate from ordinary runs.
+    pub probes: Result<Vec<crate::ledger::CacheProbe>, Reason>,
+    /// Explicit results of individual named tests.
+    pub receipts: Result<Vec<crate::ledger::TestReceipt>, Reason>,
     /// Separate scheduled readings, available only for the extended report.
     pub values: Result<Vec<Entry>, Reason>,
     /// Lines of the ledger that do not parse, such as one that a full disk cut.
@@ -28,4 +38,6 @@ pub struct PastRuns {
     pub evidence: Vec<Evidence>,
     /// What tests said to changes of the code.
     pub mutants: Result<MutantReport, Reason>,
+    /// The checkout was clean at the same revision when reading decision evidence.
+    pub mutants_clean: bool,
 }

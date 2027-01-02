@@ -1,0 +1,59 @@
+[any.fault]
+found = ["false reuse = 1", "reuse share = 0.5"]
+[[any.fault.probes]]
+repo = "demo"
+seed = 41
+group = "group-0"
+tree = "aa"
+inputs = "env1"
+tool = "cc1"
+steps = [["unit",true],["other",false]]
+fresh = [
+  {attempt="r1",tree="aa",inputs="env1",tool="cc1",step="unit",result="fail",reused=false},
+  {attempt="r2",tree="aa",inputs="env1",tool="cc1",step="unit",result="fail",reused=false}
+]
+
+[any.lookalike]
+found = ["false reuse = 0", "reuse share = 0.5"]
+[[any.lookalike.probes]]
+repo = "demo"
+seed = 41
+group = "group-1"
+tree = "aa"
+inputs = "env1"
+tool = "cc1"
+steps = [["lint",true],["other",false]]
+fresh = [
+  {attempt="r1",tree="aa",inputs="env1",tool="cc1",step="lint",result="clean",reused=false},
+  {attempt="r2",tree="aa",inputs="env1",tool="cc1",step="lint",result="clean",reused=false}
+]
+
+[any.beyond]
+found = ["false reuse = 1", "reuse share = 0.5"]
+[[any.beyond.probes]]
+repo = "demo"
+seed = 41
+group = "group-2"
+tree = "aa"
+inputs = "env1"
+tool = "cc1"
+steps = [["sum",true],["other",false]]
+fresh = [
+  {attempt="r1",tree="aa",inputs="env1",tool="cc1",step="sum",result="fail",reused=false},
+  {attempt="r2",tree="aa",inputs="env1",tool="cc1",step="sum",result="fail",reused=false}
+]
+
+[any.within]
+found = ["false reuse = 0", "reuse share = 0.5"]
+[[any.within.probes]]
+repo = "demo"
+seed = 41
+group = "group-2"
+tree = "aa"
+inputs = "env1"
+tool = "cc1"
+steps = [["sum",true],["other",false]]
+fresh = [
+  {attempt="r1",tree="aa",inputs="env1",tool="cc1",step="sum",result="clean",reused=false},
+  {attempt="r2",tree="aa",inputs="env1",tool="cc1",step="sum",result="clean",reused=false}
+]

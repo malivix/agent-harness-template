@@ -33,12 +33,7 @@ impl Declared {
                 |one| [&one.path, one.kind.word()],
             ),
             log_wrappers: functions(self.log_wrappers, bases, |of| &of.log_wrappers),
-            services: counted(
-                self.services,
-                bases,
-                |of| &of.services,
-                |one| [&one.name, ""],
-            ),
+            services: counted(self.services, bases, |d| &d.services, |s| [&s.name, ""]),
             call_alerts: call_alerts(self.call_alerts, bases),
             tables: counted(self.tables, bases, |of| &of.tables, |one| [&one.name, ""]),
             queues: models(self.queues, bases, |d| &d.queues),
@@ -46,6 +41,8 @@ impl Declared {
             // The reader compares the whole current history with each base.
             privacy_ledgers: self.privacy_ledgers,
             combinations: self.combinations,
+            column_rules: self.column_rules,
+            ml_checks: self.ml_checks,
             messages: counted(self.messages, bases, |d| &d.messages, |m| [&m.name, ""]),
             databases: counted(self.databases, bases, |d| &d.databases, |db| [&db.name, ""]),
             small_tables: shared_entries(bases, |d| &d.small_tables),
@@ -114,12 +111,14 @@ fn local_limits(
     limits: Vec<super::DeclaredLimit>,
     bases: &[Declared],
 ) -> Vec<super::DeclaredLimit> {
-    let is_for_all = |row: &str| {
-        let mut prior = bases.iter().flat_map(|base| &base.limits);
-        prior.any(|limit| limit.row == row && limit.place == "*")
-    };
+    let covered: BTreeSet<_> = bases
+        .iter()
+        .flat_map(|base| &base.limits)
+        .filter(|limit| limit.place == "*")
+        .map(|limit| limit.row.as_str())
+        .collect();
     let mut own_limits = limits;
-    own_limits.retain(|limit| !is_for_all(&limit.row));
+    own_limits.retain(|limit| !covered.contains(limit.row.as_str()));
     own_limits
 }
 

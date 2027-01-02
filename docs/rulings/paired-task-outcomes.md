@@ -1,0 +1,1 @@
+- paired-task-outcomes: **Proposed.** Compare only complete paired trials. Average the two success probabilities separately with equal weight per task. Resample paired tasks together for the interval on each change. Only the extended report reads these records.

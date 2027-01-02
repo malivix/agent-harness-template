@@ -1,0 +1,53 @@
+[any.fault]
+found = ["before release = 0.9"]
+[any.fault.work]
+repo = "demo"
+[any.fault.work.release]
+complete = true
+id = "v1"
+start = 1
+shipped = 5
+end = 10
+through = 10
+faults = [["0","v1",3,"test"],["1","v1",3,"test"],["2","v1",3,"test"],["3","v1",3,"test"],["4","v1",3,"test"],["5","v1",3,"test"],["6","v1",3,"test"],["7","v1",3,"test"],["8","v1",3,"test"],["9","v1",6,"test"]]
+
+[any.lookalike]
+is_unknown = true
+[any.lookalike.work]
+repo = "demo"
+[any.lookalike.work.release]
+complete = true
+id = "v1"
+start = 1
+shipped = 5
+end = 10
+through = 10
+faults = [["0","v1",3,"test"],["1","v1",3,"test"],["2","v1",3,"test"],["3","v1",3,"test"]]
+
+[any.beyond]
+runs = [{times=10, values=[["defect-removal-efficiency","before release",{bound="exact",number=0.25}]]},{times=10,values=[["defect-removal-efficiency","before release",{bound="exact",number=0.35}]]}]
+found = ["before release = 0.55"]
+[any.beyond.work]
+repo = "demo"
+[any.beyond.work.release]
+complete = true
+id = "v1"
+start = 1
+shipped = 5
+end = 10
+through = 10
+faults = [["0","v1",3,"test"],["1","v1",3,"test"],["2","v1",3,"test"],["3","v1",3,"test"],["4","v1",3,"test"],["5","v1",3,"test"],["6","v1",3,"test"],["7","v1",3,"test"],["8","v1",3,"test"],["9","v1",3,"test"],["10","v1",3,"test"],["11","v1",6,"test"],["12","v1",6,"test"],["13","v1",6,"test"],["14","v1",6,"test"],["15","v1",6,"test"],["16","v1",6,"test"],["17","v1",6,"test"],["18","v1",6,"test"],["19","v1",6,"test"]]
+
+[any.within]
+runs = [{times=10, values=[["defect-removal-efficiency","before release",{bound="exact",number=0.25}]]},{times=10,values=[["defect-removal-efficiency","before release",{bound="exact",number=0.35}]]}]
+found = ["before release = 0.5"]
+[any.within.work]
+repo = "demo"
+[any.within.work.release]
+complete = true
+id = "v1"
+start = 1
+shipped = 5
+end = 10
+through = 10
+faults = [["0","v1",3,"test"],["1","v1",3,"test"],["2","v1",3,"test"],["3","v1",3,"test"],["4","v1",3,"test"],["5","v1",3,"test"],["6","v1",3,"test"],["7","v1",3,"test"],["8","v1",3,"test"],["9","v1",3,"test"],["10","v1",6,"test"],["11","v1",6,"test"],["12","v1",6,"test"],["13","v1",6,"test"],["14","v1",6,"test"],["15","v1",6,"test"],["16","v1",6,"test"],["17","v1",6,"test"],["18","v1",6,"test"],["19","v1",6,"test"]]

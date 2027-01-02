@@ -49,6 +49,12 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     if rows.iter().any(|(row, _)| row.id == architecture::ROW) && all.len() + 9 < MOST {
         all.extend(structure(rows));
     }
+    if all.len() + 27 < MOST && rows.iter().any(|(row, _)| row.unit.0 == "people_records") {
+        let work = work_records(rows);
+        if all.len() + work.len() + 9 < MOST {
+            all.extend(work);
+        }
+    }
     if all.len() + 20 < MOST {
         let summaries: Vec<_> = rows
             .iter()
@@ -86,6 +92,65 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
     all
+}
+
+fn work_records(rows: &Rows<'_>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (row, judged) in rows {
+        if let Some(summary) = claim_summary(row, judged) {
+            lines.extend(heading("Commit claims"));
+            lines.push(summary);
+        }
+        let title = match row.id.0 {
+            "owner-effort" => Some("Work per merged change"),
+            "pass-at-k" => Some("Success on repeated attempts"),
+            "reviewer-calibration" => Some("Blind review accuracy"),
+            "faults-left-estimate" => Some("What two reviews may have missed"),
+            "defect-removal-efficiency" => Some("Faults found before release"),
+            _ => None,
+        };
+        if let Some(title) = title
+            && let Outcome::Found {
+                rows: observations, ..
+            } = &judged.outcome
+        {
+            lines.extend(heading(title));
+            for (finding, _) in observations.iter().take(2) {
+                let item = finding.place.name.as_deref().unwrap_or_default();
+                lines.push(format!(
+                    "- {} {}. {}",
+                    finding.sides.head,
+                    escaped(item),
+                    cell(&finding.text)
+                ));
+            }
+        }
+        if row.id.0 == "cache-false-reuse"
+            && let Some(counts) = judged.test_runs.get("cache")
+            && counts.get("paired") == Some(&0)
+            && let (Some(hits), Some(steps)) = (counts.get("reused"), counts.get("steps"))
+            && *steps > 0
+        {
+            lines.extend(heading("Cache hits and false reuse"));
+            lines.push(format!(
+                "- Reused {hits} of {steps} steps. No comparable pair of fresh runs."
+            ));
+        }
+    }
+    lines
+}
+
+fn claim_summary(row: &Row, judged: &Judged) -> Option<String> {
+    if row.id.0 != "claims-with-proof" {
+        return None;
+    }
+    let counts = judged.test_runs.get("claims")?;
+    Some(format!(
+        "- {} proven, {} contradicted, {} open.",
+        counts.get("proven")?,
+        counts.get("contradicted")?,
+        counts.get("open")?
+    ))
 }
 
 fn database_summary(row: &Row, judged: &Judged) -> Option<String> {
@@ -526,6 +591,10 @@ fn values(rows: &Rows<'_>, room: usize) -> Vec<String> {
         };
         let now = if row.id.0 == "reach-acd" {
             cell(&format!("{} ({})", finding.sides.head, what(row, finding)))
+        } else if row.id.0 == "cache-false-reuse" || finding.question.is_some() {
+            cell(&what(row, finding))
+        } else if matches!(row.id.0, "missed-by-fast-check" | "false-stops") {
+            cell(&format!("{} · {}", finding.sides.head, finding.text))
         } else if row.text.claim == Claim::Value {
             finding.sides.head.to_string()
         } else {

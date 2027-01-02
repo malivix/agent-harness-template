@@ -19,6 +19,19 @@ pub struct Finding {
     pub text: String,
     /// Optional diagnosis at the same site, separate from the text used to match saved reviews.
     pub also_reported_by: Option<&'static str>,
+    /// Optional answer to an existing review question. Kept apart from its identity.
+    pub question: Option<Box<ReviewQuestion>>,
+}
+
+/// A prompt in the selected review, independent of any approval or grade.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewQuestion {
+    /// The comparison, topic and location the answer belongs to.
+    pub key: String,
+    /// Open, or an answer with its supporting location.
+    pub status: String,
+    /// Additional sites outside the shared limit, shown on one question only.
+    pub remaining: usize,
 }
 
 impl Finding {
@@ -32,6 +45,7 @@ impl Finding {
             at_base: Vec::new(),
             text: text.into(),
             also_reported_by: None,
+            question: None,
         }
     }
 }

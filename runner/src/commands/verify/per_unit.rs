@@ -17,6 +17,11 @@ use super::{RunInput, expansion};
 /// The separator of a per-unit row ID.
 const UNIT_SEPARATOR: char = '@';
 
+/// Configured step ID, before the unit was added.
+pub(super) fn base(id: &str) -> &str {
+    id.split_once(UNIT_SEPARATOR).map_or(id, |(step, _)| step)
+}
+
 /// Keep the selected units separate from the configured command until launch.
 pub(super) struct Invocation<'a> {
     pub(super) planned: PlannedStep,

@@ -100,9 +100,20 @@ pub(crate) fn findings(
     Some((found, seen))
 }
 
+/// Separate class and name before formatting the diagnostic. A missing
+/// test name cannot identify a failure, even when the class is known.
+pub(super) fn test_id(class: &str, name: &str) -> Option<String> {
+    if name.trim().is_empty() {
+        return None;
+    }
+    let key = format!("{}:{class}{name}", class.len());
+    Some(crate::sha256::hex(key.as_bytes()))
+}
+
 /// The finding of one failed test.
 fn finding(test: &FailedTest, qm: &str) -> Finding {
     Finding {
+        test_id: test_id("", &test.name),
         qm: qm.to_owned(),
         path: test.cause.path.clone(),
         line: test.cause.line,

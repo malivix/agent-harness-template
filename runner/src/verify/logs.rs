@@ -466,6 +466,7 @@ mod tests {
             unread: Vec::new(),
             state: StepState::Fail,
             findings: vec![Finding {
+                test_id: None,
                 qm: "QM-01".to_owned(),
                 path: None,
                 line: None,

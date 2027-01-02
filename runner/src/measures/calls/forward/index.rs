@@ -1,7 +1,7 @@
 //! Explicit implementation lists and Go method sets.
 use super::{
-    Arc, FileRecord, HashMap, HashSet, NAME, NameId, Path, Project, Reason, RowRef, SourceLanguage,
-    TypeForm, Work, syntax,
+    Arc, FileRecord, HashMap, HashSet, NameId, Path, Project, Reason, RowRef, SourceLanguage,
+    TypeForm, UnitName, Work, syntax,
 };
 use crate::engine::facts::{Call, Function, FunctionFlags, ItemKind, ParameterKind, TypeDecl};
 pub(super) use crate::measures::types::interface;
@@ -52,9 +52,9 @@ fn concrete(path: &Arc<Path>, record: &FileRecord, name: NameId) -> Concrete {
 }
 
 impl Index {
-    fn local_fields(&mut self, record: &FileRecord) {
+    fn local_fields(&mut self, record: &FileRecord, unit: UnitName) {
         let mut field = None;
-        for note in record.notes_of(NAME) {
+        for note in record.notes_of(unit) {
             if note.kind == syntax::FIELD {
                 field = note.name;
             }
@@ -71,7 +71,7 @@ impl Index {
         project: &Project,
         path: &Arc<Path>,
         record: &FileRecord,
-        work: &Work,
+        super::Scan { unit, work }: super::Scan<'_>,
     ) -> Result<(), Reason> {
         work.draw(
             (record.items.len()
@@ -113,7 +113,7 @@ impl Index {
                 }
             }
         }
-        self.local_fields(record);
+        self.local_fields(record, unit);
         for f in &record.functions {
             let Some(owner) = f.owner else { continue };
             let id = key(record, owner.row());

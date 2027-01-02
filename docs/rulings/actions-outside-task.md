@@ -1,0 +1,1 @@
+- actions-outside-task: **Proposed.** Bind the supplied scope to the task text and checked tree. Compare the changed paths and separately recorded effects. Include both ends of a move and only the new copy. Recognize declared companion lock updates for a changed allowed manifest unless the lock was explicitly excluded. Start weak and never replay an action.

@@ -103,6 +103,7 @@ pub(crate) fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding>
 
 fn merge(commit: &Commit) -> Finding {
     Finding {
+        test_id: None,
         qm: commit_message::QM.to_owned(),
         path: None,
         line: None,
@@ -130,6 +131,7 @@ fn type_against_paths(commit: &Commit, policy: &Commits) -> Option<Finding> {
         policy.code_globs.join(", ")
     );
     Some(Finding {
+        test_id: None,
         qm: commit_message::QM.to_owned(),
         path: Some(file.clone()),
         line: None,
@@ -155,6 +157,7 @@ fn harness_change(
         .iter()
         .any(|value| !value.trim().is_empty());
     (!has).then(|| Finding {
+        test_id: None,
         qm: commit_message::QM.to_owned(),
         path: Some(file.clone()),
         line: None,

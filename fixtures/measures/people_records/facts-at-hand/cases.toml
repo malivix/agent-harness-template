@@ -1,0 +1,91 @@
+[python.fault]
+found = ["a.py:1 b.py = 1"]
+files={"a.py"="def total(a): return a + 1\n","b.py"="from a import total\ndef bill(): return total(1)\n"}
+base={"a.py"="def total(a): return a\n","b.py"="from a import total\ndef bill(): return total(1)\n"}
+states=[["HEAD","aa"]]
+[python.fault.work]
+repo="demo"
+[python.fault.work.session]
+tree="aa"
+complete=true
+events=[[1,"edit","a.py",1]]
+
+[python.lookalike]
+files={"a.py"="def total(a): return a + 1\n","b.py"="from a import total\ndef bill(): return total(1)\n"}
+base={"a.py"="def total(a): return a\n","b.py"="from a import total\ndef bill(): return total(1)\n"}
+states=[["HEAD","aa"]]
+[python.lookalike.work]
+repo="demo"
+[python.lookalike.work.session]
+tree="aa"
+complete=true
+events=[[2,"edit","a.py",1],[1,"search","b.py",0]]
+
+[go.fault]
+found = ["a.go:2 b.go = 1"]
+files={"go.mod"="module demo\n","a.go"="package cart\nfunc Total(a int) int { return a + 1 }\n","b.go"="package cart\nfunc Bill() int { return Total(1) }\n"}
+base={"go.mod"="module demo\n","a.go"="package cart\nfunc Total(a int) int { return a }\n","b.go"="package cart\nfunc Bill() int { return Total(1) }\n"}
+states=[["HEAD","aa"]]
+[go.fault.work]
+repo="demo"
+[go.fault.work.session]
+tree="aa"
+complete=true
+events=[[1,"edit","a.go",2]]
+
+[go.lookalike]
+files={"go.mod"="module demo\n","a.go"="package cart\nfunc Total(a int) int { return a + 1 }\n","b.go"="package cart\nfunc Bill() int { return Total(1) }\n"}
+base={"go.mod"="module demo\n","a.go"="package cart\nfunc Total(a int) int { return a }\n","b.go"="package cart\nfunc Bill() int { return Total(1) }\n"}
+states=[["HEAD","aa"]]
+[go.lookalike.work]
+repo="demo"
+[go.lookalike.work.session]
+tree="aa"
+complete=true
+events=[[2,"edit","a.go",2],[1,"search","b.go",0]]
+
+[rust.fault]
+found = ["src/lib.rs:1 src/b.rs = 1"]
+files={"Cargo.toml"="[package]\nname=\"demo\"\nversion=\"1.0.0\"\n","src/lib.rs"="pub fn total(a: i32) -> i32 { a + 1 }\nmod b;\n","src/b.rs"="use crate::total;\npub fn bill() -> i32 { total(1) }\n"}
+base={"Cargo.toml"="[package]\nname=\"demo\"\nversion=\"1.0.0\"\n","src/lib.rs"="pub fn total(a: i32) -> i32 { a }\nmod b;\n","src/b.rs"="use crate::total;\npub fn bill() -> i32 { total(1) }\n"}
+states=[["HEAD","aa"]]
+[rust.fault.work]
+repo="demo"
+[rust.fault.work.session]
+tree="aa"
+complete=true
+events=[[1,"edit","src/lib.rs",1]]
+
+[rust.lookalike]
+files={"Cargo.toml"="[package]\nname=\"demo\"\nversion=\"1.0.0\"\n","src/lib.rs"="pub fn total(a: i32) -> i32 { a + 1 }\nmod b;\n","src/b.rs"="use crate::total;\npub fn bill() -> i32 { total(1) }\n"}
+base={"Cargo.toml"="[package]\nname=\"demo\"\nversion=\"1.0.0\"\n","src/lib.rs"="pub fn total(a: i32) -> i32 { a }\nmod b;\n","src/b.rs"="use crate::total;\npub fn bill() -> i32 { total(1) }\n"}
+states=[["HEAD","aa"]]
+[rust.lookalike.work]
+repo="demo"
+[rust.lookalike.work.session]
+tree="aa"
+complete=true
+events=[[2,"edit","src/lib.rs",1],[1,"search","src/b.rs",0]]
+
+[typescript.fault]
+found = ["a.ts:1 b.ts = 1"]
+files={"a.ts"="export function total(a: number) { return a + 1; }\n","b.ts"="import {total} from \"./a\";\nexport function bill() { return total(1); }\n"}
+base={"a.ts"="export function total(a: number) { return a; }\n","b.ts"="import {total} from \"./a\";\nexport function bill() { return total(1); }\n"}
+states=[["HEAD","aa"]]
+[typescript.fault.work]
+repo="demo"
+[typescript.fault.work.session]
+tree="aa"
+complete=true
+events=[[1,"edit","a.ts",1]]
+
+[typescript.lookalike]
+files={"a.ts"="export function total(a: number) { return a + 1; }\n","b.ts"="import {total} from \"./a\";\nexport function bill() { return total(1); }\n"}
+base={"a.ts"="export function total(a: number) { return a; }\n","b.ts"="import {total} from \"./a\";\nexport function bill() { return total(1); }\n"}
+states=[["HEAD","aa"]]
+[typescript.lookalike.work]
+repo="demo"
+[typescript.lookalike.work.session]
+tree="aa"
+complete=true
+events=[[2,"edit","a.ts",1],[1,"search","b.ts",0]]

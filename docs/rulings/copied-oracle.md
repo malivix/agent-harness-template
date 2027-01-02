@@ -1,0 +1,1 @@
+- copied-oracle: **Proposed.** Ask about a sole expected literal when the earliest supplied sighting was program output before the assertion and the task does not contain the value. Check the task digest and the source bytes. Never quote the value.

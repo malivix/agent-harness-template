@@ -70,6 +70,68 @@ fn an_unknown_key_is_an_error() {
     assert!(error(&extra).contains("retry"));
 }
 
+thread_local! {
+    pub(super) static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn unchanged_declarations_need_one_parse_and_a_new_edit_is_visible() {
+    let fixture = Fixture::new("same_declarations");
+    let limit = "[[limit]]\nrow='test-time'\nplace='*'\nunit='s'\nvalue=2\n";
+    fixture.write(super::FILE, limit);
+    fixture.git_init();
+    let bases = [fixture.commit("chore: record a limit")];
+    PARSES.set(0);
+    let before = Declared::load(fixture.root(), &bases).unwrap();
+    assert_eq!(before.limits.len(), 1);
+    assert_eq!(PARSES.get(), 1);
+    fixture.write(
+        super::FILE,
+        &format!("{limit}[[critical]]\npath='a.rs'\nfunction='work'\n"),
+    );
+    let after = Declared::load(fixture.root(), &bases).unwrap();
+    assert_eq!(after.limits, before.limits);
+    assert_eq!(after.criticals.len(), 1);
+}
+
+#[test]
+fn a_broken_change_still_exposes_the_unmerged_base_declarations() {
+    let fixture = Fixture::new("declarations_separate_errors");
+    fixture.write(super::FILE, "[[critical]]\npath='a.rs'\nfunction='read'\n");
+    fixture.git_init();
+    let good = fixture.commit("chore: mark a function");
+    fixture.write(super::FILE, "wrong_key=1\n");
+    let (now, old) = Declared::load_pair(fixture.root(), &[good]);
+    assert!(now.unwrap_err().to_string().contains("wrong_key"));
+    assert_eq!(old.unwrap()[0].criticals[0].function, "read");
+    let bad = fixture.commit("chore: record a mistake");
+    fixture.write(super::FILE, "");
+    let (merged, bases) = Declared::load_pair(fixture.root(), &[bad]);
+    let problem = bases.unwrap_err().to_string();
+    assert!(problem.contains("merge base"));
+    assert_eq!(merged.unwrap_err().to_string(), problem);
+}
+
+#[test]
+fn a_wildcard_from_any_base_covers_only_its_own_row() {
+    let limit = |row: &str, place: &str| {
+        format!("[[limit]]\nrow='{row}'\nplace='{place}'\nunit='s'\nvalue=2\n")
+    };
+    let base = |row: &str, place: &str| toml::from_str::<Declared>(&limit(row, place)).unwrap();
+    let head: Declared =
+        toml::from_str(&(limit("one", "x") + &limit("two", "x") + &limit("one", "z"))).unwrap();
+    let got = head.beside(&[base("one", "y"), base("two", "*")]);
+    let places: Vec<_> = got
+        .limits
+        .iter()
+        .map(|l| (l.row.as_str(), l.place.as_str()))
+        .collect();
+    assert_eq!(
+        places,
+        [("one", "y"), ("two", "*"), ("one", "x"), ("one", "z")]
+    );
+}
+
 /// The file at the merge base, and the file that the change writes.
 fn counted(base: &str, change: &str) -> Declared {
     let name = std::thread::current().name().unwrap().replace("::", "_");

@@ -4,7 +4,7 @@ use super::{Answers, ML, Reason, View};
 use crate::config::declared::MlCheck;
 use crate::engine::answer::{Amount, BaseValue, Bound, Place, Rests, Sides, Value};
 use crate::engine::facts::SideSet;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const SECTIONS: [&str; 4] = ["data", "model", "infra", "monitor"];
@@ -122,15 +122,14 @@ fn read(view: &View<'_>, side: SideSet, items: &[MlCheck]) -> Result<Checklist, 
             continue;
         };
         let hash = crate::sha256::hex(text.as_bytes());
+        view.work().draw(text.len() as u64)?;
+        let wanted: BTreeSet<_> = checks.iter().map(|(_, _, item)| item.line).collect();
+        let present: BTreeSet<_> = (1_u32..)
+            .zip(text.lines())
+            .filter_map(|(n, line)| (wanted.contains(&n) && !line.trim().is_empty()).then_some(n))
+            .collect();
         for (section, index, item) in checks {
-            view.work().draw(text.len() as u64)?;
-            if hash != item.sha256
-                || item.line == 0
-                || text
-                    .lines()
-                    .nth((item.line - 1) as usize)
-                    .is_none_or(|line| line.trim().is_empty())
-            {
+            if hash != item.sha256 || !present.contains(&item.line) {
                 continue;
             }
             list[section].0[index] = match item.answer.as_str() {

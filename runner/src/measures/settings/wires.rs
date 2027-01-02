@@ -23,10 +23,19 @@ pub(in crate::measures) fn note_surface(
     reader::read::<true>(file, notes)
 }
 
-pub(in crate::measures) fn surface_kind(n: &crate::engine::facts::Note) -> Option<&'static str> {
+pub(in crate::measures) fn surface_kind(
+    n: &crate::engine::facts::Note,
+    name: &str,
+) -> Option<&'static str> {
     match n.kind {
         COMMAND => Some("command"),
         QUERY => Some("query"),
+        _ if keys::is_site(n)
+            && !keys::config(n)
+            && matches!(name, "USERPROFILE" | "RUNNER_TEMP") =>
+        {
+            None
+        }
         _ if keys::is_site(n) => Some("setting"),
         _ => {
             let tag = n.kind.checked_sub(START)?;

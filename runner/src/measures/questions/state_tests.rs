@@ -6,6 +6,23 @@ fn state(old: &str, now: &str) -> Outcome {
 }
 
 #[test]
+fn package_initialization_is_not_a_repeatable_call() {
+    let old = "package counter\nvar total int\n";
+    let now = format!("{old}func init() {{ total = 2 }}\nfunc reset() {{ total = 3 }}\n");
+    let got = judged(
+        "hidden-state",
+        &[("counter.go", &now)],
+        Some(&[("counter.go", old)]),
+    )
+    .outcome;
+    let Outcome::Found { rows, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].0.text.contains("reset"));
+}
+
+#[test]
 fn ask_for_the_edited_write_even_if_the_binding_is_old() {
     let old = "data = []\ndef log(): data.append(1)\n";
     let now = format!("{old}def clear():\n    data.clear()\n    data.append(2)\n");

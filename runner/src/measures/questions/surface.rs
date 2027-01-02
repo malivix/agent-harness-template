@@ -42,16 +42,20 @@ impl Surface {
                 self.gaps.push(Place::lines(&file.path, LineRange::one(1)));
                 continue;
             }
-            let extensions: HashSet<_> = record
+            let extensions: HashMap<_, _> = record
                 .types
                 .iter()
                 .filter(|t| t.form == TypeForm::Extension)
-                .map(|t| t.item)
+                .map(|t| (t.item, !t.bases.is_empty()))
                 .collect();
             for (row, item) in (0u32..).zip(&record.items) {
                 if item.is_local
                     || item.visibility != Visibility::Public
-                    || extensions.contains(&row)
+                    || extensions.contains_key(&row)
+                    // A Rust trait supplies the public name. Implementing
+                    // its method adds no new declaration of that name.
+                    || (record.language == SourceLanguage::Rust
+                        && item.owner.is_some_and(|parent| extensions.get(&parent.row())==Some(&true)))
                 {
                     continue;
                 }
@@ -76,11 +80,11 @@ impl Surface {
             }
             let mut source = None;
             for n in record.notes_of(NAME) {
-                let Some(kind) = settings::surface_kind(n) else {
+                let name = n.name.map_or("", |id| project.name(id));
+                let Some(kind) = settings::surface_kind(n, name) else {
                     continue;
                 };
                 if kind != "query" {
-                    let name = n.name.map_or("", |id| project.name(id));
                     self.add(kind, name, &file.path, n.line);
                     continue;
                 }
@@ -237,15 +241,13 @@ mod tests {
     }
 
     fn compare(old: &str, text: &str, task: Option<&str>) -> Outcome {
+        compare_file("app.py", old, text, task)
+    }
+
+    fn compare_file(path: &str, old: &str, text: &str, task: Option<&str>) -> Outcome {
         let case = Case {
-            files: [("app.py".to_owned(), text.to_owned())]
-                .into_iter()
-                .collect(),
-            base: Some(
-                [("app.py".to_owned(), old.to_owned())]
-                    .into_iter()
-                    .collect(),
-            ),
+            files: [(path.to_owned(), text.to_owned())].into_iter().collect(),
+            base: Some([(path.to_owned(), old.to_owned())].into_iter().collect()),
             task: task.map(str::to_owned),
             ..Case::default()
         };
@@ -258,6 +260,34 @@ mod tests {
         case.judge(row, entry.unit, Beside::NOTHING)
             .unwrap()
             .outcome
+    }
+
+    #[test]
+    fn implementing_a_trait_adds_no_public_method_of_its_own() {
+        let old = "pub struct Paint;\npub trait Brush { fn draw(&self); }\n";
+        let now = format!(
+            "{old}impl Brush for Paint {{ fn draw(&self) {{}} }}\nimpl Paint {{ pub fn rinse(&self) {{}} }}\n"
+        );
+        let got = compare_file("lib.rs", old, &now, Some("tune colors"));
+        let Outcome::Found { rows, .. } = got else {
+            panic!("{got:?}")
+        };
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].0.place.name.as_deref(), Some("Paint.rinse"));
+    }
+
+    #[test]
+    fn system_directories_are_not_new_project_settings() {
+        for key in ["USERPROFILE", "RUNNER_TEMP"] {
+            let code = format!("fn path() {{ std::env::var_os(\"{key}\"); }}\n");
+            let got = compare_file("lib.rs", "", &code, Some("fix display"));
+            assert!(!matches!(got, Outcome::Found { .. }), "{got:?}");
+            let custom = code.replace(key, "PROJECT_TEMP");
+            assert!(matches!(
+                compare_file("lib.rs", "", &custom, Some("fix display")),
+                Outcome::Found { .. }
+            ));
+        }
     }
 
     #[test]

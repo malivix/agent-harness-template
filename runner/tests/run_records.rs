@@ -303,6 +303,78 @@ report_only = true
     }
 
     #[test]
+    fn a_review_answer_does_not_depend_on_history_checks() {
+        use std::fmt::Write;
+        let root = project("true");
+        let mut settings = String::new();
+        let catalog = harness_runner::measures::Catalog::load().unwrap();
+        for r in catalog.rows() {
+            if matches!(r.unit.0, "run_records" | "people_records") {
+                writeln!(settings, "[{}]\nlevel = 'off'", r.id.0).unwrap();
+            }
+        }
+        write(&root, "harness/measures.toml", &settings);
+        git(&root, &["add", "harness"]);
+        git(&root, &["commit", "-qm", "chore: select checks"]);
+        git(&root, &["branch", "-f", "main", "HEAD"]);
+        write(
+            &root,
+            "src/a.py",
+            "def one():\n    return 2\ndef call():\n    return one()\n",
+        );
+        git(&root, &["commit", "-qam", "feat: wrap one"]);
+        let row = || scheduled_row(&root, "design-questions")["found"][0]["question"].clone();
+        let question = row();
+        let key = question["key"].as_str().unwrap();
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let data = serde_json::json!({
+            "repo":root.file_name().unwrap().to_str().unwrap(),
+            "review":{"tree":tree,"answers":[[key,"reviewer",true,"src/a.py",3]]}
+        });
+        write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+        assert_eq!(row()["status"], "Yes (src/a.py:3)");
+    }
+
+    #[test]
+    fn a_shared_document_can_support_all_checklist_items() {
+        use std::fmt::Write;
+        let root = project("true");
+        let proof = format!(
+            "{}{}",
+            "verified by hand\n".repeat(28),
+            "notes\n".repeat(1400)
+        );
+        let hash = harness_runner::sha256::hex(proof.as_bytes());
+        let mut settings = String::new();
+        let mut line = 0;
+        for name in ["data", "model", "infra", "monitor"] {
+            for id in 1..=7 {
+                line += 1;
+                writeln!(settings,"[[ml_check]]\nitem='{name}-{id}'\nanswer='manual'\nfile='proof.md'\nline={line}\nsha256='{hash}'").unwrap();
+            }
+        }
+        write(&root, "proof.md", &proof);
+        write(&root, "harness/declared.toml", &settings);
+        git(&root, &["add", "harness", "proof.md"]);
+        git(&root, &["commit", "-qm", "test: record checks"]);
+        git(&root, &["branch", "-f", "main", "HEAD"]);
+        write(&root, "src/a.py", "def one(): return 3\n");
+        git(&root, &["commit", "-qam", "feat: change one"]);
+        let report = scheduled_row(&root, "ml-test-score");
+        let found = report["found"]
+            .as_array()
+            .unwrap_or_else(|| panic!("missing checklist results: {report}"));
+        assert_eq!(found.len(), 4, "{report}");
+        for section in found {
+            assert_eq!(
+                section["text"].as_str().unwrap().matches("manual").count(),
+                7,
+                "{section}"
+            );
+        }
+    }
+
+    #[test]
     fn a_large_key_search_preserves_the_answer_to_an_existing_question() {
         use std::fmt::Write;
         let root = project("true");

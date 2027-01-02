@@ -1,7 +1,9 @@
 //! Edits that can leave a value behind between calls.
 use super::{Answers, Finding, Place, Prompts, Reason, STATE, View};
 use crate::engine::answer::{BaseMatch, LineRange};
-use crate::engine::facts::{FileId, FunctionFlags, Link, NameId, PathClass, RowRef};
+use crate::engine::facts::{
+    FileId, FunctionFlags, Link, NameId, PathClass, RowRef, SourceLanguage,
+};
 use crate::measures::changed::{change_of, changed};
 use crate::measures::data_flow::state::{Writers, bindings, shared};
 use std::collections::{HashMap, HashSet};
@@ -38,11 +40,11 @@ pub(super) fn answer(
             .filter(|item| shared(head, record.language, item))
             .map(|item| item.name)
             .collect();
-        files.insert(record.file, (change, names));
+        files.insert(record.file, (change, names, record.language));
     }
     out.looked(STATE, 0);
     for f in head.kept(work)? {
-        let Some((change, names)) = files.get(&f.row.file) else {
+        let Some((change, names, language)) = files.get(&f.row.file) else {
             continue;
         };
         let function = head.function(f.row).ok_or(Reason::PartUnread)?;
@@ -52,6 +54,9 @@ pub(super) fn answer(
         };
         let item = head.item(writer).ok_or(Reason::PartUnread)?;
         if item.is_local
+            || (*language == SourceLanguage::Go
+                && function.owner.is_none()
+                && head.name(function.name) == "init")
             || function.flags.has(FunctionFlags::TEST)
             || !change.touches(function.lines)
         {

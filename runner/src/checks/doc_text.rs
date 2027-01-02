@@ -54,6 +54,7 @@ pub(crate) struct Says<'a> {
 /// A finding at `path` and `line`, with no value and no limit.
 pub(crate) fn finding(path: &Path, line: Option<u32>, says: Says<'_>) -> Finding {
     Finding {
+        test_id: None,
         qm: says.qm.to_owned(),
         path: Some(PathBuf::from(path)),
         line,

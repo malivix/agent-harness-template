@@ -106,6 +106,7 @@ fn counted_errors(fields: &Value) -> Vec<Finding> {
             let count = counts["errors"].as_u64().filter(|count| *count > 0)?;
             let noun = if count == 1 { "error" } else { "errors" };
             Some(Finding {
+                test_id: None,
                 qm: QM.to_owned(),
                 path: None,
                 line: None,
@@ -138,6 +139,7 @@ fn error_log(fields: &Value) -> Option<Finding> {
     }
     let message = fields["message"].as_str()?.lines().next()?.trim();
     Some(Finding {
+        test_id: None,
         qm: QM.to_owned(),
         path: None,
         line: None,
@@ -197,6 +199,7 @@ fn diagnostic(fields: &Value) -> Option<Finding> {
         ),
     };
     Some(Finding {
+        test_id: None,
         qm: QM.to_owned(),
         path: Some(PathBuf::from(path)),
         line,

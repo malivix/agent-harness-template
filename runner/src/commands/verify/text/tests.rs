@@ -82,6 +82,7 @@ fn row(step: &Step, ending: &render::Ending, tail: &[&str]) -> Row {
 
 fn finding(qm: &str, place: Option<(&str, u32)>, message: &str, fix: &str) -> Finding {
     Finding {
+        test_id: None,
         qm: qm.to_owned(),
         path: place.map(|(path, _)| PathBuf::from(path)),
         line: place.map(|(_, line)| line).filter(|line| *line > 0),

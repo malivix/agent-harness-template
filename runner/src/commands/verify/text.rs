@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::per_unit::base;
 use super::{
     ExitCode, Form, Options, PlannedStep, Row, RowKind, Rows, Selection, StepTime, Tier, unchecked,
 };
@@ -42,11 +43,6 @@ pub(super) struct Measured {
     pub(super) count: usize,
     /// Why nobody can say what the change made worse.
     pub(super) unknown: Option<String>,
-}
-
-/// The configured name of a step, without the unit.
-fn base(id: &str) -> &str {
-    id.split_once('@').map_or(id, |(id, _)| id)
 }
 
 /// True when a step that needs a commit to compare with says that there is none.

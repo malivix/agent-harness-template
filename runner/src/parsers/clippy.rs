@@ -121,6 +121,7 @@ fn finding(context: &ParseContext<'_>, message: &Value) -> Option<Finding> {
         .and_then(|code| LINT_ROWS.iter().find(|(lint, _)| *lint == code))
         .map_or(QM_WARNINGS, |(_, qm)| qm);
     Some(Finding {
+        test_id: None,
         qm: qm.to_owned(),
         path: primary
             .and_then(|span| text(span, "file_name"))

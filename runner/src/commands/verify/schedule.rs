@@ -186,7 +186,7 @@ struct Stretch {
 
 impl Stretch {
     fn add(&mut self, root: &Path, place: usize, step: &Step) {
-        let (id, shared) = (base(&step.id), Shared::of(root, step));
+        let (id, shared) = (super::per_unit::base(&step.id), Shared::of(root, step));
         let mut files = self.files.iter();
         let meets = files.any(|(other, earlier)| other != id && earlier.meets(&shared));
         if meets || self.programs.is_empty() {
@@ -244,14 +244,9 @@ fn not_run(planned: &PlannedStep, quality: &QualityFile) -> Option<Row> {
     Some(render::broken_row(&row.id, why))
 }
 
-/// The configured ID of a step, which all its units share.
-fn base(id: &str) -> &str {
-    id.split_once('@').map_or(id, |(id, _)| id)
-}
-
 /// The units of one step are one job.
 fn jobs_of<'q>(steps: &'q [Waiting<'q>]) -> Vec<&'q [Waiting<'q>]> {
-    let id = |step: &Waiting<'q>| base(&step.1.planned.step.id);
+    let id = |step: &Waiting<'q>| super::per_unit::base(&step.1.planned.step.id);
     steps.chunk_by(|a, b| id(a) == id(b)).collect()
 }
 

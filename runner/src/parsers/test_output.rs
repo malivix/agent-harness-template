@@ -102,6 +102,7 @@ pub fn parse(
             .and_then(|hit| hit.as_str().lines().last())
     {
         parsed.findings.push(Finding {
+            test_id: None,
             qm: qm.clone(),
             path: None,
             line: None,

@@ -40,6 +40,7 @@ fn step(id: &str) -> Step {
 
 fn finding(qm: &str) -> Finding {
     Finding {
+        test_id: None,
         qm: qm.to_owned(),
         path: Some(PathBuf::from("src/lib.rs")),
         line: Some(4),

@@ -431,7 +431,7 @@ fn decoded_field(value: &str) -> Option<Cow<'_, str>> {
 }
 
 /// Use the same binary and name in the count and the diagnostic.
-fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
+pub(super) fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
     fields(tag, ["classname", "name"])
         .unwrap_or_default()
         .map(|field| field.and_then(decoded_field))
@@ -510,6 +510,7 @@ fn failure(context: &ParseContext<'_>, case: &TestCase<'_>) -> Finding {
         message = format!("{message}: {}", cause.reason);
     }
     Finding {
+        test_id: evidence::test_id(&binary, &name),
         qm: QM.to_owned(),
         path: cause.path,
         line: cause.line,

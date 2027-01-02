@@ -233,6 +233,7 @@ fn finding(
         "add"
     };
     Finding {
+        test_id: None,
         qm: QM.to_owned(),
         path: Some(path.to_path_buf()),
         line,

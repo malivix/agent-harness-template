@@ -131,8 +131,7 @@ report_only = true
         records(root).pop().unwrap()
     }
 
-    #[test]
-    fn a_full_run_identifies_repeated_test_failures_without_copying_the_message() {
+    fn suite_project() -> Scratch {
         let root = project("true");
         let full = r#"
 [[full]]
@@ -164,6 +163,12 @@ tool = "sh"
         );
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "test: exercise the sum"]);
+        root
+    }
+
+    #[test]
+    fn a_full_run_identifies_repeated_test_failures_without_copying_the_message() {
+        let root = suite_project();
         let (fast_code, fast_text) = verify(&root, &["fast", "--rerun"]);
         assert_eq!(fast_code, Some(0), "{fast_text}");
         let fast = last(&root);
@@ -193,6 +198,63 @@ tool = "sh"
         let page = page_of(&root);
         assert!(page.contains("1 of 1 fast passes"), "{page}");
         assert!(page.contains("95% Wilson upper limit 1.0000"), "{page}");
+    }
+
+    #[test]
+    fn a_test_name_is_independent_of_the_displayed_failure() {
+        let root = suite_project();
+        let run = |name: &str, reason: &str| {
+            let script = format!(
+                r#"echo '<testsuite><testcase classname="calc" name="{name}"><failure message="{reason}"/></testcase></testsuite>' > "$1""#
+            );
+            write(&root, "write.sh", &script);
+            let (code, text) = verify(&root, &["full", "--rerun"]);
+            assert_eq!(code, Some(1), "{text}");
+            last(&root)["failures"]["tests"][0][1].clone()
+        };
+        let first = run("payment failed: retry", "one");
+        assert!(first.is_string());
+        assert_ne!(first, run("payment failed: abort", "one"));
+        assert_eq!(first, run("payment failed: retry", "two"));
+        assert!(run("", "one").is_null());
+    }
+
+    #[test]
+    fn a_full_run_keeps_the_unit_of_a_failing_test() {
+        let root = suite_project();
+        let layout = r#"version = 1
+[workspace]
+layout = "monorepo"
+vcs = "git"
+[[unit]]
+name = "first"
+path = "src"
+[[unit]]
+name = "second"
+path = "other"
+"#;
+        write(&root, "harness/project.toml", layout);
+        write(&root, "other/b.py", "x = 2\n");
+        let steps = std::fs::read_to_string(root.join("harness/gates.toml")).unwrap();
+        let per_unit = steps.replace(
+            r#"args = ["write.sh", "{junit}"]"#,
+            r#"args = ["write.sh", "{junit}", "{packages}"]
+scope = "changed-units""#,
+        );
+        write(&root, "harness/gates.toml", &per_unit);
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "test: split the units"]);
+        let attempt = || {
+            let (code, text) = verify(&root, &["full", "--all-units", "--rerun"]);
+            assert_eq!(code, Some(1), "{text}");
+            let entry = last(&root);
+            let tests = &entry["failures"]["tests"];
+            assert_eq!(tests[0][0], "suite@first", "{entry} {text}");
+            assert_eq!(tests[1][0], "suite@second", "{entry} {text}");
+            assert_eq!(tests[0][1], tests[1][1]);
+            tests.clone()
+        };
+        assert_eq!(attempt(), attempt());
     }
 
     #[test]

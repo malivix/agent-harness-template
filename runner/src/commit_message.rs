@@ -226,6 +226,7 @@ fn trailer_finding(message: String, fix: &str) -> Finding {
 
 fn finding(message: String, fix: &str) -> Finding {
     Finding {
+        test_id: None,
         qm: QM.to_owned(),
         path: None,
         line: None,

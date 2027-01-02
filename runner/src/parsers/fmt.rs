@@ -72,6 +72,7 @@ fn diff_finding(context: &ParseContext<'_>, line: &str) -> Option<Finding> {
     let place = line.strip_prefix("Diff in ")?.strip_suffix(':')?;
     let (path, number) = place.rsplit_once(':')?;
     Some(Finding {
+        test_id: None,
         qm: QM.to_owned(),
         path: Some(relative(context.root, path)),
         line: number.parse().ok(),

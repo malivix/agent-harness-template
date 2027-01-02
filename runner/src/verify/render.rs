@@ -31,15 +31,6 @@ pub(crate) use shown::{of_mutants, result_of};
 
 mod tested;
 
-/// Name from a test result, excluding generic errors and unnamed failures.
-pub(crate) fn failed_test_name(finding: &Finding) -> Option<&str> {
-    if finding.fix != crate::parsers::generic::TEST_FIX {
-        return None;
-    }
-    let (name, _) = tested::parts(&finding.message)?;
-    (!name.trim().is_empty()).then_some(name)
-}
-
 mod step_end;
 pub use step_end::StepEnd;
 

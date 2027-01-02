@@ -396,17 +396,14 @@ fn named_tests(record: &StepRecord, tests: &mut Vec<(String, String)>) {
     if record.state != StepState::Fail || record.examined == 0 || !record.unread.is_empty() {
         return;
     }
-    let names = record
-        .findings
-        .iter()
-        .map(crate::verify::render::failed_test_name);
+    let names = record.findings.iter().map(|one| one.test_id.as_ref());
     let Some(names) = names.collect::<Option<BTreeSet<_>>>() else {
         return;
     };
     tests.extend(
         names
             .into_iter()
-            .map(|name| (record.step.clone(), crate::sha256::hex(name.as_bytes()))),
+            .map(|name| (record.step.clone(), name.clone())),
     );
 }
 
@@ -416,7 +413,7 @@ fn failure(facts: &RunFacts<'_>, row: &Row, tests: &mut Vec<(String, String)>) -
         .run
         .planned
         .iter()
-        .find(|planned| planned.step.id == row.id)
+        .find(|planned| planned.step.id == super::per_unit::base(&row.id))
         .map(|planned| &planned.step);
     let parser = step.map_or("", |step| match &step.action {
         Action::Check(_) => "check",

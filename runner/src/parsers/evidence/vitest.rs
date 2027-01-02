@@ -9,11 +9,12 @@ const FAIL: &str = " FAIL  ";
 
 /// The test in ` FAIL  src/a.test.ts > adds`, or the file that could not be loaded.
 fn failure(line: &str) -> Option<(&str, &str)> {
-    let mut own = line.strip_prefix(FAIL)?.trim();
-    // The name of a project of a workspace.
-    if let Some((_, rest)) = own.strip_prefix('|').and_then(|it| it.split_once("| ")) {
-        own = rest.trim_start();
-    }
+    let name = line.strip_prefix(FAIL)?.trim();
+    // The project belongs in the test name but not in the file path.
+    let own = name
+        .strip_prefix('|')
+        .and_then(|it| it.split_once("| "))
+        .map_or(name, |(_, rest)| rest.trim_start());
     if let Some((file, _)) = own.split_once(" [ ") {
         return Some((file, file));
     }
@@ -23,7 +24,7 @@ fn failure(line: &str) -> Option<(&str, &str)> {
         Some((path, number)) if number.parse::<u32>().is_ok() => path,
         _ => file,
     };
-    Some((own, file))
+    Some((name, file))
 }
 
 /// The number in `Tests  1 failed | 2 passed (3)`: those that failed or passed, and those that
@@ -85,16 +86,30 @@ pub(super) fn read(lines: &mut Lines<'_>, places: &Places<'_>, seen: &mut TestsS
     failed.extend(block.close(places));
     // The progress line and the later explanation name the same test.
     // A partial summary may still leave other failures without an explanation.
-    let detailed = failed.len();
-    for progress in marked(lines) {
-        if !failed[..detailed]
-            .iter()
-            .any(|test| test.name == progress.name)
-        {
-            failed.push(progress);
+    combine(&mut failed, marked(lines));
+    seen.failed.extend(failed);
+}
+
+/// Match each progress line to at most one explanation, in occurrence order.
+fn combine(failed: &mut Vec<FailedTest>, progress: Vec<FailedTest>) {
+    let mut reasons = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for test in failed.iter_mut().rev() {
+        reasons
+            .entry(test.name.as_str())
+            .or_default()
+            .push(&mut test.cause);
+    }
+    let mut rest = Vec::new();
+    for test in progress {
+        if let Some(cause) = reasons.get_mut(test.name.as_str()).and_then(Vec::pop) {
+            if cause.reason.is_empty() {
+                cause.reason = test.cause.reason;
+            }
+        } else {
+            rest.push(test);
         }
     }
-    seen.failed.extend(failed);
+    failed.extend(rest);
 }
 
 /// The failed tests of a run that was stopped before it told the failures: a file, below it

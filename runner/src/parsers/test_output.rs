@@ -218,6 +218,13 @@ mod tests {
         assert!(findings[0].message.contains("expected 5 to be 6"));
         assert_eq!(findings[0].line, Some(3));
         assert_eq!(findings[1].message, "separate build");
+        let overlap = text
+            .replace("3ms", "3ms\n   → unexpected build failure")
+            .replace("FAIL separate build", "FAIL build");
+        let mixed = sample::output(1, overlap.as_bytes(), b"");
+        let kept = parse(&mixed, &context).unwrap().findings;
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert_eq!(kept[1].message, "build");
     }
 
     #[test]

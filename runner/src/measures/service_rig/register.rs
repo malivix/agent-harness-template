@@ -6,10 +6,7 @@ use std::collections::BTreeMap;
 pub(super) const ROW: MeasureId = MeasureId("linearizability");
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let Some(report) = tool_reports::for_grouping(view, out, ROW, NAME.0)? else {
-        return Ok(());
-    };
-    for fact in report.facts_of(ROW.0) {
+    for fact in tool_reports::observations(view, out, ROW, NAME.0)? {
         let (key, place) = tool_reports::named_place(fact)?;
         let operations: usize = super::decode(view, fact)?;
         let result = match fact.unit.as_deref() {

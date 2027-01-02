@@ -43,10 +43,7 @@ fn previous(old: &[Option<[u32; 2]>]) -> Vec<BaseValue> {
 }
 
 fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
-    let Some(report) = tool_reports::for_grouping(view, out, row, NAME.0)? else {
-        return Ok(());
-    };
-    for fact in report.facts_of(row.0) {
+    for fact in tool_reports::observations(view, out, row, NAME.0)? {
         let (name, place) = tool_reports::named_place(fact)?;
         let (column, counts): History = serde_json::from_str(tool_reports::payload(view, fact)?)
             .map_err(|_error| Reason::UnknownForm)?;

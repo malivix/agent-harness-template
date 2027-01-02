@@ -83,6 +83,8 @@ use crate::git;
 const FILE: &str = "harness/declared.toml";
 const BASE_FILE: &str = "harness/declared.toml (at the merge base)";
 
+type Reading<T> = Result<T, HarnessError>;
+
 /// One evidenced item in the project's machine learning checklist.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -273,10 +275,7 @@ impl Declared {
 
     /// Keep the original bases for questions about earlier limits, even when
     /// the current file is invalid. Equal bytes can share a successful parse.
-    pub(crate) fn load_pair(
-        root: &Path,
-        bases: &[String],
-    ) -> (Result<Self, HarnessError>, Result<Vec<Self>, HarnessError>) {
+    pub(crate) fn load_pair(root: &Path, bases: &[String]) -> (Reading<Self>, Reading<Vec<Self>>) {
         let path = root.join(FILE);
         let current = super::present(&path, std::fs::read_to_string(&path)).and_then(|text| {
             let head = Self::parse(text.as_deref(), &path)?;

@@ -102,13 +102,14 @@ fn a_broken_change_still_exposes_the_unmerged_base_declarations() {
     let good = fixture.commit("chore: mark a function");
     fixture.write(super::FILE, "wrong_key=1\n");
     let (now, old) = Declared::load_pair(fixture.root(), &[good]);
-    assert!(now.is_err());
+    assert!(now.unwrap_err().to_string().contains("wrong_key"));
     assert_eq!(old.unwrap()[0].criticals[0].function, "read");
     let bad = fixture.commit("chore: record a mistake");
     fixture.write(super::FILE, "");
-    let (now, old) = Declared::load_pair(fixture.root(), &[bad]);
-    assert!(now.is_err());
-    assert!(old.unwrap_err().to_string().contains("merge base"));
+    let (merged, bases) = Declared::load_pair(fixture.root(), &[bad]);
+    let problem = bases.unwrap_err().to_string();
+    assert!(problem.contains("merge base"));
+    assert_eq!(merged.unwrap_err().to_string(), problem);
 }
 
 #[test]

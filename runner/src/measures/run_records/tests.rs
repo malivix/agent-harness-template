@@ -102,6 +102,94 @@ fn false_stops_need_owner_judgment_of_the_same_step_and_files() {
 }
 
 #[test]
+fn a_claim_needs_matching_evidence_for_the_checked_files() {
+    let row = "claims-with-proof";
+    let check = |claim: &str, data: &str| {
+        let text = format!(
+            r#"
+          commits = ["feat: check the sum\n\n{claim}"]
+          states = [["HEAD","aa"],["base","bb"]]
+          {data}"#
+        );
+        said(row, &text)
+    };
+    let pass = "Check-passed: unit";
+    let good = r#"base={}
+      runs=[{tree="aa",wall_ms=1,steps=[["unit","clean"]]}]"#;
+    assert_eq!(check(pass, good), ["clear"]);
+    assert_eq!(
+        check(pass, &good.replace("aa", "cc")),
+        why(Reason::NotRecorded)
+    );
+    let failed = good
+        .replace("clean", "fail")
+        .replace("wall_ms", r#"completed_stops=["unit"],wall_ms"#);
+    assert_eq!(check(pass, &failed), ["unit = 1"]);
+    let removed = "Function-removed: demo.py total";
+    let source = r#"base = { "demo.py" = "def total(): return 1" }
+                    files = { "demo.py" = "def total(): return 2" }"#;
+    assert_eq!(check(removed, source), ["total = 1"]);
+    assert_eq!(
+        check(removed, &source.replace("def total(): return 2", "# total")),
+        ["clear"]
+    );
+    let digest = "a".repeat(64);
+    let fixed = format!("Test-fixed: unit {digest}");
+    let reports = format!(
+        r#"base = {{}}
+      receipts = [
+        {{repo="demo",tree="bb",step="unit",test="{digest}",result="failed"}},
+        {{repo="demo",tree="aa",step="unit",test="{digest}",result="passed"}}
+      ]"#
+    );
+    assert_eq!(check(&fixed, &reports), ["clear"]);
+    assert_eq!(
+        check(&fixed, &reports.replace("passed", "failed")),
+        ["unit test 1 = 1"]
+    );
+    assert_eq!(check(&fixed, good), why(Reason::NotRecorded));
+}
+
+#[test]
+fn a_removal_claim_is_scoped_to_the_file_and_its_declarations() {
+    for (ext, function, comment) in [
+        ("py", "def total(): return 1", "# total"),
+        ("rs", "fn total() -> i32 { 1 }", "// total"),
+        ("ts", "function total() { return 1; }", "// total"),
+        (
+            "go",
+            "package sums\nfunc total() int { return 1 }",
+            "package sums\n// total",
+        ),
+    ] {
+        let run = |before: &str, after: &str| {
+            let text = format!(
+                r#"commits = ["feat: retire a name\n\nFunction-removed: demo.{ext} total"]
+                states = [["HEAD","aa"],["base","bb"]]
+                base = {{ "demo.{ext}" = {before:?} }}
+                files = {{ "demo.{ext}" = {after:?}, "other/another.{ext}" = {function:?} }}"#
+            );
+            said("claims-with-proof", &text)
+        };
+        for current in [
+            function.to_owned(),
+            function.replace('1', "2"),
+            format!("{function}\n{}", comment.lines().last().unwrap()),
+        ] {
+            assert_eq!(run(function, &current), ["total = 1"], "{ext} {current}");
+        }
+        for current in [
+            comment.to_owned(),
+            function.replace("total", "subtotal"),
+            function.replace("total", "another"),
+        ] {
+            assert_eq!(run(function, &current), ["clear"], "{ext}");
+        }
+        assert_eq!(run(comment, comment), why(Reason::NotRecorded), "{ext}");
+    }
+}
+
+#[test]
 fn a_usual_wait_needs_twenty_runs() {
     let runs = |count: usize| {
         let text = format!("runs = [{{ times = {count}, wall_ms = 1000 }}, {{ times = 9 }}]");

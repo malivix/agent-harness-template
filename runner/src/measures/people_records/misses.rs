@@ -65,11 +65,7 @@ impl<'a> Tree<'a> {
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
-    out.looked(ROW, past.runs.len() as u64);
-    if past.damaged != 0 {
-        return Err(Reason::PartUnread);
-    }
+    let past = super::history(view, out, ROW)?;
     let mut trees = HashMap::<&str, Tree<'_>>::new();
     for run in &past.runs {
         let size = run.failures.as_ref().map_or(0, |ids| ids.tests.len());

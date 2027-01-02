@@ -15,6 +15,10 @@ pub struct PastRuns {
     pub runs: Vec<Entry>,
     /// Explicit owner decisions, separate from marks on individual findings.
     pub judgments: Result<Vec<crate::ledger::verdicts::CheckJudgment>, Reason>,
+    /// Merge-base trees for the clean revision whose commit makes the claims.
+    pub claim_bases: Result<Vec<String>, Reason>,
+    /// Explicit results of individual named tests.
+    pub receipts: Result<Vec<crate::ledger::TestReceipt>, Reason>,
     /// Separate scheduled readings, available only for the extended report.
     pub values: Result<Vec<Entry>, Reason>,
     /// Lines of the ledger that do not parse, such as one that a full disk cut.

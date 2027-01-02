@@ -1,5 +1,6 @@
 //! The unit `people_records`. Its rows stand in `measures/people_records.toml`.
 
+mod claims;
 mod misses;
 mod stops;
 
@@ -19,12 +20,26 @@ impl Unit for PeopleRecords {
     }
 
     fn builds(&self, row: MeasureId) -> bool {
-        matches!(row, misses::ROW | stops::ROW)
+        matches!(row, misses::ROW | stops::ROW | claims::ROW)
     }
 
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         out.answer_due(&[misses::ROW], |rows| misses::answer(view, rows));
         out.answer_due(&[stops::ROW], |rows| stops::answer(view, rows));
+        out.answer_due(&[claims::ROW], |rows| claims::answer(view, rows));
         Ok(())
     }
+}
+
+fn history<'a>(
+    view: &View<'a>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+) -> Result<&'a super::PastRuns, Reason> {
+    let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
+    out.looked(row, past.runs.len() as u64);
+    if past.damaged != 0 {
+        return Err(Reason::PartUnread);
+    }
+    Ok(past)
 }

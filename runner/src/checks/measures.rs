@@ -323,11 +323,12 @@ pub(crate) fn judge_after<'a>(
     };
     let rows: Vec<&Row> = catalog.rows().iter().filter(is_late).collect();
     let asks_past = |row: &&Row| {
-        (row.unit.0 == RUN_RECORDS || matches!(row.id.0, "missed-by-fast-check" | "false-stops"))
+        (row.unit.0 == RUN_RECORDS
+            || (row.unit.0 == "people_records" && row.facts.has(FactGroup::Runs)))
             && is_due(row, when)
     };
     let past = if rows.iter().any(asks_past) {
-        past_runs::read(ctx, cell, project)
+        past_runs::read(ctx, cell, project, &shared.reading.sources.change)
     } else {
         Err(Reason::UndeclaredFact)
     };

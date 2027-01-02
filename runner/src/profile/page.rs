@@ -49,6 +49,14 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     if rows.iter().any(|(row, _)| row.id == architecture::ROW) && all.len() + 9 < MOST {
         all.extend(structure(rows));
     }
+    if all.len() + 16 < MOST
+        && let Some(summary) = rows
+            .iter()
+            .find_map(|(row, judged)| claim_summary(row, judged))
+    {
+        all.extend(heading("Commit claims"));
+        all.push(summary);
+    }
     if all.len() + 20 < MOST {
         let summaries: Vec<_> = rows
             .iter()
@@ -86,6 +94,19 @@ pub(super) fn lines(rows: &Rows<'_>, results: Results<'_>) -> Vec<String> {
     let room = MOST.saturating_sub(all.len());
     all.extend(values(rows, room));
     all
+}
+
+fn claim_summary(row: &Row, judged: &Judged) -> Option<String> {
+    if row.id.0 != "claims-with-proof" {
+        return None;
+    }
+    let counts = judged.test_runs.get("claims")?;
+    Some(format!(
+        "- {} proven, {} contradicted, {} open.",
+        counts.get("proven")?,
+        counts.get("contradicted")?,
+        counts.get("open")?
+    ))
 }
 
 fn database_summary(row: &Row, judged: &Judged) -> Option<String> {

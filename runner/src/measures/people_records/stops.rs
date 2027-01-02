@@ -42,11 +42,7 @@ impl Counts {
 }
 
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
-    let past = view.runs()?.past.as_ref().map_err(|why| *why)?;
-    out.looked(ROW, past.runs.len() as u64);
-    if past.damaged != 0 {
-        return Err(Reason::PartUnread);
-    }
+    let past = super::history(view, out, ROW)?;
     let decisions = past.judgments.as_ref().map_err(|why| *why)?;
     let mut right = HashSet::new();
     let mut repair = HashSet::new();

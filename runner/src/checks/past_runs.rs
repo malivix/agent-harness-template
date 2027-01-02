@@ -7,6 +7,7 @@ use std::path::Path;
 use super::{CheckContext, ProjectFacts, ReadingCell};
 use crate::config::gates::{Action, GatesFile, Overlap, Step};
 use crate::engine::answer::Reason;
+use crate::engine::facts::Change;
 use crate::ledger::{self, verdicts::Marker};
 use crate::measures::{PastRuns, StepWay};
 use crate::mutants::MutantReport;
@@ -40,6 +41,7 @@ pub(super) fn read(
     ctx: &CheckContext<'_>,
     cell: &ReadingCell,
     project: &ProjectFacts,
+    change: &Change,
 ) -> Result<PastRuns, Reason> {
     let unreadable = |_error: HarnessError| Reason::Unreadable;
     let root = ctx.root;
@@ -58,19 +60,31 @@ pub(super) fn read(
         Err(Reason::UndeclaredFact)
     };
     let values = if cell.includes_scheduled {
-        ledger::recent(&ledger_root, "value", BYTES)
-            .map_err(unreadable)
-            .and_then(|(mut values, broken)| {
-                if broken != 0 {
-                    return Err(Reason::PartUnread);
-                }
-                values.retain(|v| v.repo == repo && v.kind == "value" && v.check == "scheduled");
-                Ok(values)
-            })
+        scheduled_values(&ledger_root, &repo)
     } else {
         Err(Reason::UndeclaredFact)
     };
     let head = git::tree_id(root, "HEAD");
+    let claims = cell.includes_scheduled
+        && project
+            .catalog
+            .find("claims-with-proof")
+            .is_some_and(|row| !row.text.off);
+    let claim_bases = if claims {
+        claim_trees(root, change, head.as_deref())
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
+    let receipts = if claim_bases.is_ok() {
+        ledger::snapshot(
+            &ledger_root,
+            "test-results.jsonl",
+            BYTES,
+            |item: &ledger::TestReceipt| item.repo == repo,
+        )
+    } else {
+        Err(Reason::UndeclaredFact)
+    };
     let open = cell.tree().and_then(git::FilesTree::at_start);
     let open = open.filter(|open| head.as_deref() != Some(open));
     let states = [
@@ -97,6 +111,8 @@ pub(super) fn read(
     Ok(PastRuns {
         runs,
         judgments,
+        claim_bases,
+        receipts,
         values,
         damaged,
         states: states.collect(),
@@ -105,6 +121,46 @@ pub(super) fn read(
         evidence: cell.evidence(),
         mutants: mutants.and_then(|folder| MutantReport::read(&folder.join(MutantReport::FILE))),
     })
+}
+
+fn scheduled_values(root: &Path, repo: &str) -> Result<Vec<ledger::Entry>, Reason> {
+    let (mut values, broken) =
+        ledger::recent(root, "value", BYTES).map_err(|_io| Reason::Unreadable)?;
+    if broken != 0 {
+        return Err(Reason::PartUnread);
+    }
+    values.retain(|v| v.repo == repo && v.kind == "value" && v.check == "scheduled");
+    Ok(values)
+}
+
+/// A claim about a commit cannot be checked against a later edit or a different checkout.
+fn claim_trees(root: &Path, change: &Change, head: Option<&str>) -> Result<Vec<String>, Reason> {
+    let id = change.head.as_deref().ok_or(Reason::NotRecorded)?;
+    if !change.commits.iter().any(|commit| {
+        commit.sha == id
+            && commit.message.lines().any(|line| {
+                line.split_once(':').is_some_and(|(key, _)| {
+                    ["Check-passed", "Function-removed", "Test-fixed"]
+                        .iter()
+                        .any(|field| key.trim().eq_ignore_ascii_case(field))
+                })
+            })
+    }) {
+        return Err(Reason::NotRecorded);
+    }
+    let (current, clean) = git::head_and_clean(root).map_err(|_git| Reason::Unreadable)?;
+    if !clean
+        || current.as_deref() != Some(id)
+        || head.is_none()
+        || git::tree_id(root, id).as_deref() != head
+    {
+        return Err(Reason::OtherTree);
+    }
+    let bases = change.bases.as_ref().map_err(|why| *why)?;
+    bases
+        .iter()
+        .map(|base| git::tree_id(root, base).ok_or(Reason::NoMergeBase))
+        .collect()
 }
 
 /// How the steps of `harness verify` run beside each other.

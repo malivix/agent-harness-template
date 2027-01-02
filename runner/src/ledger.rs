@@ -18,6 +18,8 @@ pub mod classify;
 pub mod task;
 mod test_failures;
 pub use test_failures::TestFailures;
+mod test_receipt;
+pub use test_receipt::TestReceipt;
 pub mod verdicts;
 
 use std::ffi::OsString;
@@ -365,6 +367,43 @@ pub fn read_all(root: &Path) -> Vec<Line> {
         });
     }
     found
+}
+
+/// Read an explicitly supplied local snapshot. A partial input must never
+/// make a missing judgment or test look conclusive.
+pub(crate) fn snapshot<T: serde::de::DeserializeOwned>(
+    root: &Path,
+    name: &str,
+    bytes: u64,
+    keep: impl Fn(&T) -> bool,
+) -> Result<Vec<T>, crate::engine::answer::Reason> {
+    use crate::engine::answer::Reason;
+    let path = root.join(FOLDER).join(name);
+    match path.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Ok(info) if info.is_file() => (),
+        _ => return Err(Reason::Unreadable),
+    }
+    let file = std::fs::File::open(path).map_err(|_io| Reason::Unreadable)?;
+    let mut data = Vec::new();
+    let size = file
+        .take(bytes.saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(|_io| Reason::Unreadable)?;
+    if size as u64 > bytes {
+        return Err(Reason::TooLarge);
+    }
+    let mut all = Vec::new();
+    for line in data
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let item: T = serde_json::from_slice(line).map_err(|_json| Reason::PartUnread)?;
+        if keep(&item) {
+            all.push(item);
+        }
+    }
+    Ok(all)
 }
 
 #[cfg(test)]

@@ -131,6 +131,83 @@ report_only = true
         records(root).pop().unwrap()
     }
 
+    fn claim_report(root: &Path) -> Value {
+        let (code, text) = verify(root, &["scheduled", "--rerun"]);
+        assert_eq!(code, Some(0), "{text}");
+        let log = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("profile.json"))
+            .filter(|file| file.is_file())
+            .max()
+            .unwrap();
+        let profile: Value = serde_json::from_slice(&std::fs::read(log).unwrap()).unwrap();
+        profile["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["row"] == "claims-with-proof")
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn commit_claims_use_the_checked_tree_and_keep_unrelated_doubts_separate() {
+        let root = project("true");
+        write(&root, "src/a.py", "def one():\n    return 3\n");
+        let message = "feat: change the result\n\nFunction-removed: src/a.py one\nCheck-passed: lint\nCheck-passed: unrelated\n";
+        git(&root, &["commit", "-qam", message]);
+        let (code, text) = verify(&root, &["fast", "--rerun"]);
+        assert_eq!(code, Some(0), "{text}");
+        let report = claim_report(&root);
+        assert_eq!(
+            report["test_runs"]["claims"],
+            serde_json::json!({"proven":1,"contradicted":1,"open":1}),
+            "{report}"
+        );
+        assert_eq!(report["found"][0]["path"], "src/a.py", "{report}");
+        assert_eq!(report["found"][0]["new"], "yes", "{report}");
+        assert!(page_of(&root).contains("1 proven, 1 contradicted, 1 open."));
+        write(&root, "src/a.py", "# one used to be here\n");
+        let edited = claim_report(&root);
+        assert_eq!(edited["outcome"], "unknown", "{edited}");
+        assert!(edited["test_runs"].is_null(), "{edited}");
+    }
+
+    #[test]
+    fn only_a_named_test_on_both_trees_can_confirm_a_fix() {
+        let root = project("true");
+        let digest = "f".repeat(64);
+        let message = format!("fix: handle zero\n\nTest-fixed: unit {digest}");
+        write(&root, "src/a.py", "def one():\n    return 0\n");
+        git(&root, &["commit", "-qam", &message]);
+        let repo = root.file_name().unwrap().to_str().unwrap();
+        let base = git(&root, &["rev-parse", "main^{tree}"]);
+        let head = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        let receipt = |name: &str, tree: &str, result: &str| {
+            serde_json::json!({"repo":name,"step":"unit","test":digest,"tree":tree,"result":result})
+                .to_string()
+        };
+        let red = receipt(repo, &base, "failed");
+        let pass = receipt(repo, &head, "passed");
+        let check = |extra: &str, expected: &str| {
+            write(
+                &root,
+                ".harness/ledger/test-results.jsonl",
+                &format!("{red}\n{extra}\n"),
+            );
+            let report = claim_report(&root);
+            assert_eq!(report["test_runs"]["claims"][expected], 1, "{report}");
+        };
+        check(&receipt("other", &head, "passed"), "open");
+        check(&receipt(repo, &base, "passed"), "open");
+        check(&pass, "proven");
+        let fail = receipt(repo, &head, "failed");
+        check(&fail, "contradicted");
+        check(&format!("{fail}\n{pass}"), "open");
+        check(&format!("{pass}\n{fail}"), "open");
+        check(&format!("{pass}\nbroken"), "open");
+    }
+
     #[test]
     fn a_stop_needs_a_decision_about_this_repository_and_tree() {
         let root = project("false");

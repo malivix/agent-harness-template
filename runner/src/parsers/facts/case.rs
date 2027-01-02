@@ -75,6 +75,9 @@ pub struct Case {
     /// Review decisions about a check and a tree.
     #[serde(default)]
     pub judgments: Vec<crate::ledger::verdicts::CheckJudgment>,
+    /// Completed tests of one tree and one step.
+    #[serde(default)]
+    pub receipts: Vec<crate::ledger::TestReceipt>,
     /// Lines of the ledger that do not parse.
     #[serde(default)]
     pub damaged: usize,
@@ -304,6 +307,14 @@ impl Case {
         PastRuns {
             runs,
             judgments: Ok(self.judgments.clone()),
+            receipts: Ok(self.receipts.clone()),
+            claim_bases: self.with_base(
+                self.states
+                    .iter()
+                    .filter(|(key, _)| key == "base")
+                    .map(|(_, tree)| tree.clone())
+                    .collect(),
+            ),
             values: Ok(values),
             damaged: self.damaged,
             states: self.states.clone(),

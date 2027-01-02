@@ -27,3 +27,27 @@ Run `harness verify measures`. Each check counts a tree once. A stop still count
 The snapshot must fit in 1 MiB. A malformed line leaves the comparison unknown. Keep it private and out of version control.
 
 The runner counts a stop only when the step finished and examined its inputs. A failure from an older runner without completion evidence cannot establish a stop. A timeout or a missing tool does not count.
+
+## What supports a claim in a commit?
+
+Run `harness verify measures` on a clean branch. The extended report compares optional statements in the last paragraph of the checked commit with the files and local results for that commit. It shows how many claims the evidence supports, contradicts or leaves open. You can still write ordinary commit messages.
+
+For example, a commit might end with these lines.
+
+```text
+Check-passed: unit
+Function-removed: src/report.py old_total
+Test-fixed: unit 1111111111111111111111111111111111111111111111111111111111111111
+```
+
+- A check needs a completed result for the exact step and files. A timeout supplies no answer.
+- A removal needs a single declaration of that name in that file at every merge base. A declaration still present there contradicts the claim. An ambiguous declaration or a file rename leaves it open.
+- A test fix needs a failure at every merge base and a pass for that same test on the checked files. A passing suite alone leaves it open. Copy the digest of the test name from the recorded failure.
+
+A local test recorder can supply named results in `.harness/ledger/test-results.jsonl`, beside the run record. Write one JSON object per line. Use the repository name, Git tree ID, step ID and test digest from the run records. Use `passed` or `failed` only for completed tests.
+
+```json
+{"repo":"demo","tree":"2222222222222222222222222222222222222222","step":"unit","test":"1111111111111111111111111111111111111111111111111111111111111111","result":"passed"}
+```
+
+Keep the snapshot private and within 1 MiB. The runner trusts the supplied records. Conflicting results stay open. Claims only inform the report.

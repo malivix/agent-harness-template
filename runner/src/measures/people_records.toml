@@ -45,9 +45,9 @@ looks_at = "both"
 scope = "run"
 level = "weak"
 limit = { kind = "new" }
-run = "verify"
+run = "schedule"
 languages = ["any"]
-facts = ["runs", "history", "links", "base"]
+facts = ["runs", "change", "links", "base", "tree"]
 trust = "heuristic: only fixed claim forms are read; free text stays open"
 computes = "Parse claims from fixed trailer-like forms; map each to one fact by the commit tree hash (run record passed, name absent from the head index, red then green record); count proven, contradicted, open; O(claims) hash lookups."
 threshold = "0 contradicted; open ones are printed"

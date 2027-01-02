@@ -1,0 +1,12 @@
+[any.fault]
+commits = ["feat: retire a helper\n\nFunction-removed: demo.py total"]
+states = [["HEAD","aa"], ["base","bb"]]
+base = { "demo.py" = "def total(): return 1" }
+files = { "demo.py" = "def total(): return 2" }
+found = ["demo.py:1 total = 1"]
+
+[any.lookalike]
+commits = ["feat: retire a helper\n\nFunction-removed: demo.py total"]
+states = [["HEAD","aa"], ["base","bb"]]
+base = { "demo.py" = "def total(): return 1" }
+files = { "demo.py" = "# total was removed" }

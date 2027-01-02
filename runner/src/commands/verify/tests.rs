@@ -1440,7 +1440,7 @@ fn worktree_runs_the_tools_of_the_main_checkout() {
     let report = run_in(&worktree, &options, &env, Instant::now())
         .unwrap()
         .report();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     assert!(!worktree.join(".harness").join("tools").exists());
 }
 
@@ -1638,7 +1638,7 @@ fn a_failing_step_names_the_missing_environment() {
     let step = "[[fast]]\nid = \"t\"\nprogram = \"pytest\"\nparser = \"exit-code\"\n\
                 measure = \"QM-38\"\ntimeout_s = 9\n";
     let fixture = branch_project("verify_no_environment", step, &[("uv.lock", "")]);
-    let text = fast(&fixture).lines.join("\n");
+    let text = fast(&fixture).lines().join("\n");
     assert!(
         text.contains(
             "\n  = note: the environment of the project is not installed, which can be the cause\n  \
@@ -1648,7 +1648,7 @@ fn a_failing_step_names_the_missing_environment() {
     );
     assert!(!text.contains("install pytest"), "{text}");
     fixture.write(".venv/pyvenv.cfg", "");
-    let installed = fast(&fixture).lines.join("\n");
+    let installed = fast(&fixture).lines().join("\n");
     assert!(!installed.contains("not installed"), "{installed}");
 }
 
@@ -1672,7 +1672,7 @@ fn a_change_cannot_drop_what_a_step_needs() {
     ] {
         fixture.write("package.json", now);
         let report = fast(&fixture);
-        let text = report.lines.join("\n");
+        let text = report.lines().join("\n");
         assert_eq!(report.code, ExitCode::Failed, "{now}: {text}");
         assert!(text.contains("error[t]: no result: "), "{now}: {text}");
         assert!(text.contains("package.json#scripts.test"), "{now}: {text}");
@@ -1702,7 +1702,7 @@ fn a_step_never_set_up_is_skipped_on_a_branch() {
                 measure = \"QM-38\"\nuses = [\"package.json#scripts.test\"]\ntimeout_s = 9\n";
     let fixture = branch_project("verify_never_set_up", step, &[]);
     let report = fast(&fixture);
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
 }
 
 #[cfg(unix)]

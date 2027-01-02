@@ -161,7 +161,7 @@ fn an_added_pack_keeps_an_update_to_an_installed_pack_at_the_same_version() {
     assert!(local.contains("id = \"extra\""));
     assert!(!local.contains("id = \"new-core\""));
     let copy = "harness/gates.toml.harness-new";
-    assert!(root.join(copy).exists(), "{:?}", added.lines);
+    assert!(root.join(copy).exists(), "{:?}", added.lines());
     let offered = read(&fixture, copy);
     assert!(offered.contains("id = \"extra\""));
     assert!(offered.contains("id = \"new-core\""));
@@ -277,8 +277,12 @@ fn preview_detects_only_the_pack_defaults_changed() {
     let lock = read(&fixture, "harness/harness.lock");
     let copy = "harness/gates.toml.harness-new";
     let check = run_in(&root, &source, Mode::Check).unwrap();
-    assert_eq!(check.code, ExitCode::Failed, "{:?}", check.lines);
-    assert!(check.lines.join("\n").contains(copy), "{:?}", check.lines);
+    assert_eq!(check.code, ExitCode::Failed, "{:?}", check.lines());
+    assert!(
+        check.lines().join("\n").contains(copy),
+        "{:?}",
+        check.lines()
+    );
     assert!(!root.join(copy).exists());
     assert_eq!(read(&fixture, "harness/harness.lock"), lock);
     run_in(&root, &source, Mode::Apply).unwrap();
@@ -309,13 +313,13 @@ fn an_upgrade_replaces_gates_that_nobody_edited() {
         }
         let before = read(&fixture, "harness/gates.toml");
         let check = run_in(&root, &source, Mode::Check).unwrap();
-        let planned = check.lines.join("\n");
+        let planned = check.lines().join("\n");
         let line = "harness/gates.toml, which nobody edited; new steps: second-links";
         assert_eq!(planned.contains(line), edited.is_none(), "{planned}");
         assert_eq!(read(&fixture, "harness/gates.toml"), before);
         let done = run_in(&root, &source, Mode::Apply)
             .unwrap()
-            .lines
+            .lines()
             .join("\n");
         assert_eq!(done.contains(line), edited.is_none(), "{done}");
         let after = read(&fixture, "harness/gates.toml");
@@ -324,7 +328,7 @@ fn an_upgrade_replaces_gates_that_nobody_edited() {
         let copy = root.join("harness/gates.toml.harness-new");
         assert_eq!(copy.exists(), edited.is_some());
         let again = run_in(&root, &source, Mode::Check).unwrap();
-        assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+        assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
     }
 }
 
@@ -349,8 +353,8 @@ fn preview_reports_a_lock_only_pack_update_without_a_copy() {
     let next = seeds(&root, &source, &lock, None).unwrap();
     fixture.write("app/harness/gates.toml", &next.gates);
     let preview = run_in(&root, &source, Mode::Check).unwrap();
-    assert_eq!(preview.code, ExitCode::Failed, "{:?}", preview.lines);
-    let lines = preview.lines.join("\n");
+    assert_eq!(preview.code, ExitCode::Failed, "{:?}", preview.lines());
+    let lines = preview.lines().join("\n");
     assert!(lines.contains("harness/gates.toml"), "{lines}");
     assert!(!lines.contains("gates.toml.harness-new"));
     run_in(&root, &source, Mode::Apply).unwrap();
@@ -448,9 +452,9 @@ fn a_link_to_matching_bytes_cannot_stand_in_for_a_pack_copy() {
     std::os::unix::fs::symlink("../elsewhere", &copy).unwrap();
     let check = run_in(&root, &source, Mode::Check).unwrap();
     assert!(
-        check.lines.join("\n").contains("move it aside"),
+        check.lines().join("\n").contains("move it aside"),
         "{:?}",
-        check.lines
+        check.lines()
     );
     let error = run_in(&root, &source, Mode::Apply).unwrap_err();
     assert!(error.to_string().contains("gates.toml.harness-new"));
@@ -467,7 +471,7 @@ fn preview_warns_before_a_template_copy_blocks_the_next_update() {
     fixture.write("app/docs/b.md.harness-new", "proposal\n");
     let preview = run_in(&root, &source, Mode::Check).unwrap();
     assert_eq!(preview.code, ExitCode::Failed);
-    let text = preview.lines.join("\n");
+    let text = preview.lines().join("\n");
     assert!(text.contains("move it aside"), "{text}");
     assert!(!text.contains("run harness upgrade"), "{text}");
     let error = run_in(&root, &source, Mode::Apply).unwrap_err();
@@ -486,7 +490,7 @@ fn preview_and_apply_identify_the_pending_copy_and_give_the_same_help() {
     let message = "pending-copy: kept `harness/gates.toml.harness-new`\nhelp: review the copy and move it aside before retrying";
     assert_eq!(error.to_string(), message);
     assert_eq!(error.exit_code(), ExitCode::Environment);
-    assert!(preview.lines.join("\n").contains(message));
+    assert!(preview.lines().join("\n").contains(message));
 }
 
 /// A folder of the project that is a link out of it stops the upgrade before the first write.
@@ -546,7 +550,7 @@ fn an_upgrade_refuses_a_bad_path_before_its_first_change() {
         for mode in [Mode::Check, Mode::Apply] {
             match run_with(&root, &source, mode, &packs) {
                 Err(error) => assert!(error.to_string().contains(path), "{path}: {error}"),
-                Ok(report) => panic!("{path}, {mode:?}: {:?}", report.lines),
+                Ok(report) => panic!("{path}, {mode:?}: {:?}", report.lines()),
             }
             assert_eq!(fixture.files(), before, "{path}, {mode:?}");
         }

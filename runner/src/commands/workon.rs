@@ -86,10 +86,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 }
 
 fn failed(line: String) -> Report {
-    Report {
-        lines: vec![line],
-        code: ExitCode::Failed,
-    }
+    Report::text(vec![line], ExitCode::Failed)
 }
 
 fn worktree_path(root: &Path, branch: &BranchName) -> PathBuf {
@@ -197,10 +194,7 @@ fn create_at(
     }
     lines.extend(run_setup(root, path));
     lines.push(path.display().to_string());
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 /// How long the setup may run before `workon` stops it.
@@ -303,10 +297,7 @@ fn list(root: &Path) -> Result<Report, HarnessError> {
         .into_iter()
         .map(|(branch, path)| format!("{branch} {}", path.display()))
         .collect();
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 /// True when git lists a worktree at `path`.
@@ -436,10 +427,7 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
             kept.shown()
         ));
     }
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 /// The ignored files of a task folder, moved to `.kept/` beside it. Git deletes them without a

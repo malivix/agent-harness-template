@@ -823,10 +823,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         lines.extend(deferred);
         lines.push("For all tiers and doctor, run cargo xtask tools install.".to_owned());
     }
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 #[cfg(test)]

@@ -49,18 +49,18 @@ const GONE: [&str; 4] = [
 #[test]
 fn an_upgrade_removes_the_old_text_that_nobody_edited() {
     let (fixture, root, v2) = old_project("upgrade_light_unedited");
-    let check = run_in(&root, &v2, Mode::Check).unwrap().lines.join("\n");
+    let check = run_in(&root, &v2, Mode::Check).unwrap().lines().join("\n");
     for path in GONE {
         assert!(check.contains(&format!("remove       {path}")), "{check}");
         assert!(root.join(path).is_file(), "a check changes nothing");
     }
-    let told = run_in(&root, &v2, Mode::Apply).unwrap().lines.join("\n");
+    let told = run_in(&root, &v2, Mode::Apply).unwrap().lines().join("\n");
     for path in GONE {
         assert!(!root.join(path).exists(), "{path}: {told}");
     }
     assert!(!read(&fixture, "AGENTS.md").contains("conduct.md"));
     let again = run_in(&root, &v2, Mode::Check).unwrap();
-    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines());
 }
 
 /// A page with rows is the project's, and the file that it links to stays with it.
@@ -107,7 +107,7 @@ fn the_moved_conduct_page_does_not_bring_the_standards_pack() {
     adopt::copy_tree(&packs, &fixture.root().join("v1/packs/python"));
     init::run_in(&root, &options).unwrap();
     let new = source::open(&source::built_in()).unwrap();
-    let told = run_in(&root, &new, Mode::Apply).unwrap().lines.join("\n");
+    let told = run_in(&root, &new, Mode::Apply).unwrap().lines().join("\n");
     assert!(!told.contains("adopt pack"), "{told}");
     assert!(
         !root

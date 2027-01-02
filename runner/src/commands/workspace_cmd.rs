@@ -69,26 +69,23 @@ fn list(loaded: &Workspace) -> Report {
             lines.push(format!("  {item}: {from}"));
         }
     }
-    Report {
-        lines,
-        code: ExitCode::Success,
-    }
+    Report::text(lines, ExitCode::Success)
 }
 
 fn check_edit(loaded: &Workspace, path: &Path) -> Report {
     match workspace::edit_decision(loaded, path) {
-        Edit::Allow => Report {
-            lines: vec![format!("allow: {}", path.display())],
-            code: ExitCode::Success,
-        },
-        Edit::Deny(repo) => Report {
-            lines: vec![format!(
+        Edit::Allow => Report::text(
+            vec![format!("allow: {}", path.display())],
+            ExitCode::Success,
+        ),
+        Edit::Deny(repo) => Report::text(
+            vec![format!(
                 "deny: {} is in the main checkout of {repo}; run `harness workon {repo} \
                  <type>/<name>` and edit in the worktree (policy multi-repo-outside-worktree)",
                 path.display()
             )],
-            code: ExitCode::Failed,
-        },
+            ExitCode::Failed,
+        ),
     }
 }
 
@@ -109,7 +106,7 @@ mod tests {
         fixture.write("docs/standards/x.md", "");
         fixture.write("harness/policy.toml", "");
         let loaded = Workspace::load(fixture.root()).unwrap();
-        let lines = list(&loaded).lines;
+        let lines = list(&loaded).lines();
         assert!(lines[0].starts_with("a (git) "), "{lines:?}");
         assert_eq!(lines[1], "  harness/policy.toml: root");
         assert_eq!(lines[2], "  docs/standards: repo");

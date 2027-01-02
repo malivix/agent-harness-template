@@ -87,7 +87,7 @@ fn a_byte_order_mark_or_an_empty_file_is_read() {
     let config: toml::Table = config.parse().unwrap();
     assert_eq!(config["sandbox_mode"].as_str(), Some("read-only"));
     let check = sync_in(marked.root(), Mode::Check).unwrap();
-    assert_eq!(check.code, ExitCode::Success, "{:?}", check.lines);
+    assert_eq!(check.code, ExitCode::Success, "{:?}", check.lines());
 
     let empty = Fixture::new("rerun_empty");
     for path in [SETTINGS, ".codex/hooks.json", ".codex/config.toml"] {

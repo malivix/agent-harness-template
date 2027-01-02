@@ -47,10 +47,31 @@ pub(crate) fn revision_hint(pin: &str) -> Option<String> {
 /// What a command prints on stdout and how it ends.
 #[derive(Debug)]
 pub struct Report {
-    /// Lines for stdout, in order.
-    pub lines: Vec<String>,
+    /// What to show, in order.
+    pub messages: Vec<crate::message::Message>,
     /// The exit code.
     pub code: ExitCode,
+}
+
+impl Report {
+    fn text(lines: Vec<String>, code: ExitCode) -> Self {
+        Self {
+            messages: lines
+                .into_iter()
+                .map(crate::message::Message::Line)
+                .collect(),
+            code,
+        }
+    }
+
+    /// Render a result without writing to the terminal.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        self.messages
+            .iter()
+            .flat_map(crate::message::Message::lines)
+            .collect()
+    }
 }
 
 /// Runs the command named by the first argument.
@@ -66,10 +87,9 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         {
             help::page(Some(command))
         }
-        Some((name, [])) if matches!(name.as_str(), "version" | "--version") => Ok(Report {
-            lines: vec![version()],
-            code: ExitCode::Success,
-        }),
+        Some((name, [])) if matches!(name.as_str(), "version" | "--version") => {
+            Ok(Report::text(vec![version()], ExitCode::Success))
+        }
         Some((name, [flag])) if matches!(flag.as_str(), "--help" | "-h") => help::page(Some(name)),
         Some((name, rest)) if name == "check-harness" => check_harness::run_harness(rest),
         Some((name, rest)) if name == "check" => check_harness::run_check(rest),
@@ -106,16 +126,16 @@ mod tests {
         assert_eq!(verify.code, ExitCode::Success);
         assert!(
             verify
-                .lines
+                .lines()
                 .iter()
                 .any(|line| line.starts_with("Usage: cargo xtask verify [<check>...]"))
         );
         let doctor = run(&args(&["doctor", "-h"])).unwrap();
-        assert!(doctor.lines.iter().any(|line| line.contains("--quiet")));
+        assert!(doctor.lines().iter().any(|line| line.contains("--quiet")));
         let check = run(&args(&["check", "--help"])).unwrap();
         assert!(
             check
-                .lines
+                .lines()
                 .iter()
                 .any(|line| line == "Usage: cargo xtask check <check>")
         );

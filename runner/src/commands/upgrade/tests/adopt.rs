@@ -11,7 +11,7 @@ const EXTRA: &str = "version = 1\n[pack]\nname = \"extra\"\nversion = \"0.1.0\"\
                      \"docs/a.md\" = \"docs/rules/a.md\"\n\"docs/b.md\" = \"docs/rules/b.md\"\n";
 
 fn planned(report: &Report) -> String {
-    report.lines.join("\n")
+    report.lines().join("\n")
 }
 
 /// The template moves two files into the pack `extra` at the same version; the project edited
@@ -153,7 +153,7 @@ fn a_local_file_in_a_pack_stays_the_projects_own() {
     assert!(
         !fresh.join("OWN.md.harness-new").exists(),
         "{:?}",
-        init.lines
+        init.lines()
     );
     let fresh_lock = Lock::load(&fresh).unwrap().unwrap();
     assert_eq!(

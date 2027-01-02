@@ -21,7 +21,11 @@ fn a_python_folder_without_git_gets_the_python_pack_and_no_drift() {
     fixture.write("pyproject.toml", "[project]\nname = \"demo\"\n");
     fixture.write("README.md", "# my readme\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
+    crate::message::tests::assert_golden(
+        "init",
+        &crate::message::tests::golden(&report.lines(), report.code),
+    );
     let project = Project::load(fixture.root()).unwrap();
     assert_eq!(project.project.packs, ["python", "core"]);
     assert_eq!(
@@ -73,7 +77,7 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     fixture.write(".gitignore", "/dist\n");
     fixture.write(".agents/agents/reviewer.md", "# our own reviewer\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(
         text.contains(".agents/agents/reviewer.md.harness-new"),
         "{text}"
@@ -173,7 +177,7 @@ fn a_multi_repo_root_lists_its_repos_in_workspace_toml() {
         ..options()
     };
     let report = run_in(fixture.root(), &multi).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     let loaded = crate::workspace::Workspace::load(fixture.root()).unwrap();
     let names: Vec<String> = loaded.repos().into_iter().map(|repo| repo.name).collect();
     assert_eq!(names, ["repo-a", "repo-b"]);
@@ -232,7 +236,7 @@ fn init_installs_no_git_hook_and_leaves_the_git_config() {
     // The fixture's own git calls override core.hooksPath, so read the repository config file.
     assert_eq!(read(&fixture, ".git/config"), config);
     assert!(!fixture.root().join(".githooks").exists());
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(!text.contains("hook"), "{text}");
 }
 
@@ -317,7 +321,7 @@ fn an_agents_md_without_markers_keeps_its_title_first() {
         "# Demo\n\nOur own intro.\n\n## Notes\n\nmine\n",
     );
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     let text = read(&fixture, "AGENTS.md");
     assert!(text.starts_with("# Demo\n\n"), "{text}");
     let marker = text.find(crate::sync::agents_md::START).unwrap();
@@ -339,7 +343,8 @@ fn init_names_the_tools_install_when_pins_are_missing() {
     let fixture = Fixture::new("init_names_the_tools_install");
     fixture.write("pyproject.toml", "[project]\nname = \"demo\"\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    let last = report.lines.last().unwrap();
+    let lines = report.lines();
+    let last = lines.last().unwrap();
     assert!(last.contains("pinned tools are not installed"), "{last}");
     assert!(last.contains("ruff 0.17.6"), "{last}");
     assert!(last.ends_with("next: harness tools install"), "{last}");
@@ -353,7 +358,7 @@ fn a_crate_in_a_subfolder_is_left_alone() {
     fixture.write("backend/Cargo.toml", manifest);
     fixture.write("backend/src/lib.rs", "//! Docs.\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     for path in [
         "Cargo.toml",
         "clippy.toml",
@@ -365,7 +370,7 @@ fn a_crate_in_a_subfolder_is_left_alone() {
     }
     assert_eq!(read(&fixture, "backend/Cargo.toml"), manifest);
     assert!(read(&fixture, "harness/gates.toml").contains("dir = \"backend\""));
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(text.contains("strict files of the rust pack"), "{text}");
 }
 
@@ -387,9 +392,9 @@ fn init_keeps_a_real_folder_where_the_template_wants_a_link() {
     let fixture = Fixture::new("init_keeps_a_real_skills_folder");
     fixture.write(".claude/skills/mine/SKILL.md", "my skill\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     assert_eq!(read(&fixture, ".claude/skills/mine/SKILL.md"), "my skill\n");
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(text.contains(".claude/skills is a real folder"), "{text}");
     assert!(fixture.root().join("AGENTS.md").is_file());
     assert!(!fixture.root().join(".claude/skills.harness-new").exists());
@@ -404,10 +409,10 @@ fn init_keeps_an_existing_ci_workflow() {
     fixture.git_init();
     fixture.write(".github/workflows/ci.yml", "name: ours\n");
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     assert_eq!(read(&fixture, ".github/workflows/ci.yml"), "name: ours\n");
     assert!(read(&fixture, ".github/workflows/ci.yml.harness-new").contains("harness verify --ci"));
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(
         text.contains(".github/workflows/ci.yml.harness-new"),
         "{text}"
@@ -418,11 +423,11 @@ fn init_keeps_an_existing_ci_workflow() {
     assert_eq!(read(&fixture, ".github/workflows/ci.yml"), "name: ours\n");
     assert!(
         again
-            .lines
+            .lines()
             .iter()
             .any(|line| line.contains("ci.yml.harness-new")),
         "{:?}",
-        again.lines
+        again.lines()
     );
     // Once the project takes the generated copy, sync owns the file again.
     let ours = read(&fixture, ".github/workflows/ci.yml.harness-new");
@@ -446,11 +451,11 @@ fn init_keeps_a_link_at_a_seed_file() {
     let link = fixture.root().join("harness/quality.toml");
     std::os::unix::fs::symlink("../elsewhere/quality.toml", &link).unwrap();
     let report = run_in(fixture.root(), &options()).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
     let meta = std::fs::symlink_metadata(&link).unwrap();
     assert!(meta.file_type().is_symlink());
     assert!(!fixture.root().join("elsewhere/quality.toml").exists());
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(
         text.contains("kept the project's harness/quality.toml"),
         "{text}"
@@ -470,7 +475,7 @@ fn init_offers_a_short_setup_only_when_it_saves_installations() {
         let fixture = Fixture::new(name);
         fixture.write(path, body);
         let report = run_in(fixture.root(), &options()).unwrap();
-        let text = report.lines.join("\n");
+        let text = report.lines().join("\n");
         assert!(text.contains("harness tools install --tier fast"), "{text}");
         assert!(text.ends_with("next: harness tools install"), "{text}");
 

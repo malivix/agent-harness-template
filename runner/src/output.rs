@@ -2,15 +2,25 @@
 
 mod stdout;
 
+use crate::message::Message;
 use std::io::Write;
 
-/// Writes one line to stdout.
+/// Write a result to stdout or a diagnostic to stderr.
 ///
 /// # Errors
 ///
 /// Returns the error of a failed write.
-pub fn line(text: &str) -> std::io::Result<()> {
-    stdout::line(&crate::runner_name::rename(text))
+pub fn show(message: &Message) -> std::io::Result<()> {
+    for line in message.lines() {
+        match message {
+            Message::Diagnostic(_) => error_line(&line)?,
+            Message::Data(_) => stdout::line(&line)?,
+            Message::Line(_) | Message::Check(_) | Message::Run(_) => {
+                stdout::line(&crate::runner_name::rename(&line))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Writes `question` to stderr and reads one answer line from stdin: true for `y` or `yes`.
@@ -19,7 +29,7 @@ pub fn line(text: &str) -> std::io::Result<()> {
 ///
 /// Returns the error of a failed write or read.
 pub fn ask(question: &str) -> std::io::Result<bool> {
-    error_line(question)?;
+    error_line(&crate::message::plain(question))?;
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
@@ -30,7 +40,11 @@ pub fn ask(question: &str) -> std::io::Result<bool> {
 /// # Errors
 ///
 /// Returns the error of a failed write.
-pub fn error_line(text: &str) -> std::io::Result<()> {
+pub(crate) fn progress(text: &str) -> std::io::Result<()> {
+    error_line(&crate::message::plain(text))
+}
+
+fn error_line(text: &str) -> std::io::Result<()> {
     let mut err = stderr().lock();
     writeln!(err, "{}", crate::runner_name::rename(text))
 }

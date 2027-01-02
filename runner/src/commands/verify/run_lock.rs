@@ -73,7 +73,7 @@ pub(super) fn acquire(root: &Path) -> Result<RunLock, HarnessError> {
         cancellation::check()?;
         return Ok(lock);
     }
-    output::error_line("verify: another verify runs in this checkout; waiting for it").map_err(
+    output::progress("verify: another verify runs in this checkout; waiting for it").map_err(
         |error| HarnessError::Environment {
             what: format!("cannot write to stderr: {error}"),
             install: "keep stderr open".to_owned(),

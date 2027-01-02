@@ -377,7 +377,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         let pin = root.as_deref().and_then(runner_pin::warning_at);
         text.warnings.extend(pin);
         Ok(Report {
-            lines: text.lines(),
+            messages: vec![crate::message::Message::Run(text.lines())],
             code: error.exit_code(),
         })
     })

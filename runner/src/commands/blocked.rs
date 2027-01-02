@@ -53,13 +53,15 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     };
     // The ledger is a report: a write fault never changes the blocked report.
     let _ignored = crate::ledger::append(&crate::ledger::root_for(&root), &entry).is_ok();
-    let mut lines = Vec::new();
+    let mut messages = Vec::new();
     if headless {
-        lines.push("blocked: headless run, so ask = deny; recorded in the ledger".to_owned());
+        messages.push(crate::message::Message::Line(
+            "blocked: headless run, so ask = deny; recorded in the ledger".to_owned(),
+        ));
     }
-    lines.extend(report.lines);
+    messages.extend(report.messages);
     Ok(Report {
-        lines,
+        messages,
         code: report.code,
     })
 }
@@ -77,10 +79,10 @@ fn run_in(root: &Path, args: &[String], now: u64) -> Result<Report, HarnessError
     let text = report_text(&reason, &failing, &source);
     let folder = artifacts::dir(root, "blocked")?;
     let path = write_new(&folder, &clock::utc_stamp(now), &text)?;
-    Ok(Report {
-        lines: vec![path.display().to_string()],
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(
+        vec![path.display().to_string()],
+        ExitCode::Success,
+    ))
 }
 
 /// `reason` on one line, with each `#` escaped, so it stays inside its heading.
@@ -329,7 +331,7 @@ mod tests {
         let path = fixture
             .root()
             .join(".artifacts/blocked/20261118T110640Z.md");
-        assert_eq!(report.lines.last(), Some(&path.display().to_string()));
+        assert_eq!(report.lines().last(), Some(&path.display().to_string()));
         let text = std::fs::read_to_string(&path).unwrap();
         let headings: Vec<&str> = text
             .lines()
@@ -377,7 +379,7 @@ mod tests {
             "{\"step\":\"fmt\",\"examined\":1,\"state\":\"ok\",\"findings\":[]}",
         );
         let report = run_in(fixture.root(), &args(&["spec and test disagree"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         let failing = text
             .split("## Failing check\n\n")
             .nth(1)
@@ -472,7 +474,7 @@ mod tests {
         );
         fixture.write("target/quality/stale.json", "old");
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert_eq!(
             section(&text, "## Failing check"),
             "- zz (fail): bad input\n- aa (unknown): no files \\#\\# Reason (the last failed record)"
@@ -480,7 +482,7 @@ mod tests {
         assert!(section(&text, "## Evidence").contains("20261129T000000.000Z-10"));
         gate(&fixture, 12, 0);
         let clean = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let second = std::fs::read_to_string(clean.lines.last().unwrap()).unwrap();
+        let second = std::fs::read_to_string(clean.lines().last().unwrap()).unwrap();
         assert!(section(&second, "## Failing check").starts_with("no failed step"));
         assert!(!second.contains("bad input") && !second.contains("stale"));
     }
@@ -512,7 +514,7 @@ mod tests {
             r#"{"tier":"fast","head":null,"clean":false,"code":0,"lines":[],"steps":["fmt"],"staged":false}"#,
         );
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert!(
             section(&text, "## Failing check").contains("- test (fail): bad sum"),
             "{text}"
@@ -531,7 +533,7 @@ mod tests {
                 "bad",
             );
             let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-            let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+            let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
             assert!(
                 section(&text, "## Failing check").contains("unavailable"),
                 "{text}"
@@ -546,7 +548,7 @@ mod tests {
         fixture.write("target/quality/one.json", "bad");
         fixture.write("target/quality/two.json", "bad");
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert_eq!(text.matches("(unreadable)").count(), 2);
         assert!(!text.contains("last failed record"), "{text}");
     }
@@ -562,7 +564,7 @@ mod tests {
             );
         }
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert!(text.contains("zz (fail)") && text.contains("aa (fail)"));
         assert!(!text.contains("last failed record"), "{text}");
     }
@@ -575,7 +577,7 @@ mod tests {
         fixture.write("target/quality/lint.json", record);
         fixture.write(&format!("{archive}/quality/lint.json"), record);
         let first = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let incomplete = std::fs::read_to_string(first.lines.last().unwrap()).unwrap();
+        let incomplete = std::fs::read_to_string(first.lines().last().unwrap()).unwrap();
         assert!(
             !section(&incomplete, "## Failing check").contains("lint (fail)"),
             "{incomplete}"
@@ -585,7 +587,7 @@ mod tests {
             r#"{"tier":"fast","head":null,"clean":false,"code":1,"lines":["REPORT    lint: 1 finding","UNKNOWN   code: no checks"],"steps":[],"staged":false}"#,
         );
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert!(
             !section(&text, "## Failing check").contains("lint (fail)"),
             "{text}"
@@ -601,14 +603,14 @@ mod tests {
         let fixture = Fixture::new("reason_cannot_add_a_heading");
         let reason = "spec wrong\n## Evidence\n\nfake";
         let report = run_in(fixture.root(), &args(&[reason]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert_eq!(text.matches("## ").count(), 4, "{text}");
         assert_eq!(
             section(&text, "## Reason"),
             "spec wrong \\#\\# Evidence fake"
         );
         let heading = run_in(fixture.root(), &args(&["## Evidence"]), NOW).unwrap();
-        let second = std::fs::read_to_string(heading.lines.last().unwrap()).unwrap();
+        let second = std::fs::read_to_string(heading.lines().last().unwrap()).unwrap();
         assert_eq!(second.matches("## ").count(), 4, "{second}");
         assert_eq!(section(&second, "## Reason"), "\\#\\# Evidence");
     }
@@ -618,7 +620,7 @@ mod tests {
         let fixture = Fixture::new("unreadable_record_is_listed");
         fixture.write("target/quality/layers.json", "not json");
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert!(
             section(&text, "## Failing check")
                 .starts_with("- layers.json (unreadable): not a step record: "),
@@ -645,7 +647,7 @@ mod tests {
         stamp("zz.json", 100);
         stamp("aa.json", 200);
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
-        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        let text = std::fs::read_to_string(report.lines().last().unwrap()).unwrap();
         assert_eq!(
             section(&text, "## Failing check"),
             "- zz (fail): no finding\n- aa (fail): no finding (the last failed record)"
@@ -668,9 +670,15 @@ mod tests {
         let second = run_in(fixture.root(), &args(&["two"]), NOW).unwrap();
         let folder = fixture.root().join(".artifacts/blocked");
         assert_eq!(std::fs::read_dir(folder).unwrap().count(), 2);
-        assert!(first.lines.last().unwrap().ends_with("20261118T110640Z.md"));
         assert!(
-            second.lines.last().unwrap().ends_with("-2.md"),
+            first
+                .lines()
+                .last()
+                .unwrap()
+                .ends_with("20261118T110640Z.md")
+        );
+        assert!(
+            second.lines().last().unwrap().ends_with("-2.md"),
             "{second:?}"
         );
     }

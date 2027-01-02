@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use harness_runner::commands;
 use harness_runner::exit::HarnessError;
+use harness_runner::message::Message;
 use harness_runner::output;
 use harness_runner::retired;
 
@@ -16,7 +17,7 @@ fn main() -> std::io::Result<ExitCode> {
     // An older install still calls these, and exit 2 of a retired agent hook would block the
     // agent. The line goes to stderr: agents read the stdout of a hook.
     if let Some((line, code)) = retired::command(&args) {
-        output::error_line(&line)?;
+        output::show(&Message::Diagnostic(vec![line]))?;
         return Ok(ExitCode::from(code as u8));
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -33,8 +34,8 @@ fn main() -> std::io::Result<ExitCode> {
     name_runner();
     match commands::run(&args) {
         Ok(report) => {
-            for line in &report.lines {
-                match output::line(line) {
+            for message in &report.messages {
+                match output::show(message) {
                     // The reader has enough, as `head` has. The result is the same.
                     Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => break,
                     done => done?,
@@ -54,6 +55,6 @@ fn name_runner() {
 }
 
 fn fail(error: &HarnessError) -> std::io::Result<ExitCode> {
-    output::error_line(&error.to_string())?;
+    output::show(&error.message())?;
     Ok(ExitCode::from(error.exit_code() as u8))
 }

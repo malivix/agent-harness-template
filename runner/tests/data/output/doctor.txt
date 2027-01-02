@@ -1,0 +1,5 @@
+toolchain: rustc 1.100.0
+error[doctor]: cargo-nextest 0.9.152 is missing
+  = help: run `harness tools install`
+doctor: blocked
+exit code: 4

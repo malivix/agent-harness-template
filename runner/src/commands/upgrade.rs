@@ -162,22 +162,14 @@ fn run_with(
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(hooks_notice(root, source, &lock));
         lines.extend(notice);
-        lines.push(if let Err(error) = copies {
-            format!("upgrade: {error}")
-        } else if due {
-            "upgrade: an upgrade is due; run harness upgrade".to_owned()
-        } else if !settings.held.is_empty() {
-            "upgrade: no template changes due".to_owned()
-        } else {
-            "upgrade: up to date".to_owned()
-        });
+        lines.extend(preview_end(copies.err(), due, !settings.held.is_empty()));
         super::sync::note_held(&mut lines, &settings.held);
         let code = if due {
             ExitCode::Failed
         } else {
             ExitCode::Success
         };
-        return Ok(Report { lines, code });
+        return Ok(Report::text(lines, code));
     }
     copies?;
     lines.extend(upgrade::apply(root, &plan, &mut lock)?);
@@ -196,10 +188,7 @@ fn run_with(
         source.version
     ));
     super::sync::note_held(&mut lines, &held);
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 /// The agent map after this upgrade and the local texts that the template shipped before. A source
@@ -670,6 +659,25 @@ fn queue_notice(root: &Path) -> Option<String> {
          add a row to the Open table by hand"
             .to_owned()
     })
+}
+
+/// Keep a pending copy and its help on the same lines as an actual upgrade.
+fn preview_end(error: Option<HarnessError>, due: bool, held: bool) -> Vec<String> {
+    if let Some(error) = error {
+        let mut lines = error.message().lines();
+        if let Some(first) = lines.first_mut() {
+            *first = format!("upgrade: {first}");
+        }
+        return lines;
+    }
+    let result = if due {
+        "upgrade: an upgrade is due; run harness upgrade"
+    } else if held {
+        "upgrade: no template changes due"
+    } else {
+        "upgrade: up to date"
+    };
+    vec![result.to_owned()]
 }
 
 /// A previous upgrade can leave a copy beside a local edit even after the lock

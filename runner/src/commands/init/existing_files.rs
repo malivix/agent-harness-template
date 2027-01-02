@@ -26,19 +26,19 @@ fn read(fixture: &Fixture, path: &str) -> String {
 /// Runs `init` and returns its lines as one text.
 fn init(fixture: &Fixture) -> String {
     let report = run_in(fixture.root(), &options(Some("me"))).unwrap();
-    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
-    report.lines.join("\n")
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines());
+    report.lines().join("\n")
 }
 
 /// A second sync writes nothing, and `--check` is clean.
 fn assert_settled(fixture: &Fixture) {
-    let again = sync_in(fixture.root(), Mode::Write).unwrap().lines;
+    let again = sync_in(fixture.root(), Mode::Write).unwrap().lines();
     assert!(
         again.iter().any(|line| line.starts_with("sync: 0 of")),
         "{again:?}"
     );
     let check = sync_in(fixture.root(), Mode::Check).unwrap();
-    assert_eq!(check.code, ExitCode::Success, "{:?}", check.lines);
+    assert_eq!(check.code, ExitCode::Success, "{:?}", check.lines());
 }
 
 fn messages(output: &CheckOutput) -> Vec<&str> {
@@ -88,7 +88,7 @@ fn an_owner_with_an_at_sign_owns_without_a_comment_job() {
         );
     };
     let report = run_in(fixture.root(), &options(Some("@me"))).unwrap();
-    assert!(!report.lines.join("\n").contains("--owner"));
+    assert!(!report.lines().join("\n").contains("--owner"));
     assert!(read(&fixture, "harness/project.toml").contains("login = \"me\""));
     assert_owned();
     // The project file of an older init holds the at sign.
@@ -106,10 +106,10 @@ fn init_without_an_owner_warns() {
     let fixture = Fixture::new("existing_no_owner");
     fixture.git_init();
     let report = run_in(fixture.root(), &options(None)).unwrap();
-    let text = report.lines.join("\n");
+    let text = report.lines().join("\n");
     assert!(text.contains("init: warning: no owner is set"), "{text}");
     assert!(text.contains("[owner] login"), "{text}");
-    let sync = sync_in(fixture.root(), Mode::Write).unwrap().lines;
+    let sync = sync_in(fixture.root(), Mode::Write).unwrap().lines();
     assert!(sync.join("\n").contains("sync: warning: no owner is set"));
     // The template's placeholder owner counts as unset, however it is spelled.
     for login in ["owner-login", "@Owner-Login", ""] {
@@ -143,7 +143,7 @@ fn sync_reports_a_legacy_workflow_without_overwriting_it() {
     let report = sync_in(fixture.root(), Mode::Write).unwrap();
     assert!(
         report
-            .lines
+            .lines()
             .join("\n")
             .contains("review and remove the retired")
     );
@@ -163,7 +163,7 @@ fn sync_warns_when_the_owner_cannot_review() {
         .unwrap();
     fixture.write(path, &project.replace(login, "login = \"bad login\""));
     let report = sync_in(fixture.root(), Mode::Write).unwrap();
-    assert!(report.lines.join("\n").contains("invalid owner login"));
+    assert!(report.lines().join("\n").contains("invalid owner login"));
 }
 
 /// A project's own map keeps every line, and passes `agents-md` whatever its form.
@@ -458,7 +458,7 @@ fn a_codex_config_stays_valid_toml() {
             "{text}"
         );
         assert_settled(&fixture);
-        let check = sync_in(fixture.root(), Mode::Check).unwrap().lines;
+        let check = sync_in(fixture.root(), Mode::Check).unwrap().lines();
         assert!(check.join("\n").contains("note: .codex/config.toml: kept"));
     }
 }

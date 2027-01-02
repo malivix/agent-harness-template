@@ -191,7 +191,7 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
 /// Says `notes` on stderr when a write fails: the retry compares with files already replaced.
 pub(crate) fn say_notes(notes: &[String]) {
     for note in notes {
-        let _said = crate::output::error_line(note);
+        let _said = crate::output::progress(note);
     }
 }
 
@@ -897,7 +897,7 @@ mod tests {
         for mode in [Mode::Write, Mode::Check] {
             match run_in(fixture.root(), mode) {
                 Err(error) => assert!(error.to_string().contains(named), "{error}"),
-                Ok(report) => panic!("{named}, {mode:?}: {:?}", report.lines),
+                Ok(report) => panic!("{named}, {mode:?}: {:?}", report.lines()),
             }
             let after = (fixture.files(), std::fs::read(&config).unwrap());
             assert_eq!(after, before, "{named}, {mode:?}");

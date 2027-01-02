@@ -55,6 +55,26 @@ fn a_wrong_command_line() {
 }
 
 #[test]
+fn protected_changes_with_the_same_action_print_it_once() {
+    let problem = |name| {
+        Problem::new("protected-diff", "a protected file changed")
+            .at(Some(Place::new(Path::new(name), None)))
+            .help("ask an owner to review the change")
+    };
+    let block = Block::error(vec![problem("a.md"), problem("b.md")]);
+    let lines = block.lines(shape::Shape::Full);
+    assert_eq!(
+        lines,
+        [
+            "error[protected-diff]: a protected file changed in 2 places",
+            "  --> a.md",
+            "  --> b.md",
+            "  = help: ask an owner to review the change",
+        ]
+    );
+}
+
+#[test]
 fn an_environment_that_is_not_there() {
     let error = HarnessError::Environment {
         what: "cannot run git: No such file or directory (os error 2)".to_owned(),

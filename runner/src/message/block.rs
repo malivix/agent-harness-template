@@ -73,7 +73,13 @@ impl Block {
             most.min(all)
         };
         let shown = &self.problems[..shown];
-        let is_group = all > self.most(Shape::Full);
+        let protected = all > 1
+            && self
+                .problems
+                .first()
+                .is_some_and(|one| one.check.as_deref() == Some("protected-diff"));
+        let is_group =
+            all > self.most(Shape::Full) || (protected && !self.common_helps().is_empty());
         let mut lines = if is_group {
             self.group(shown)
         } else {

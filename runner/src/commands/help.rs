@@ -288,10 +288,7 @@ pub(super) fn page(command: Option<&str>) -> Result<Report, HarnessError> {
                 .map(|entry| format!("  {}", entry.id)),
         );
     }
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }
 
 #[cfg(test)]
@@ -311,7 +308,7 @@ mod tests {
             ("upgrade", upgrade::USAGE),
         ];
         let has = |name: &str, flag: &str| {
-            let help = page(Some(name)).unwrap().lines.join("\n");
+            let help = page(Some(name)).unwrap().lines().join("\n");
             assert!(
                 help.split_whitespace().any(|word| word == flag),
                 "{name} lacks {flag}"

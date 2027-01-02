@@ -16,7 +16,7 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use harness_runner::output;
+use harness_runner::message::Message;
 
 /// The usage line for a bad command line.
 const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|isolated|lock|next|nextest list --locked --message-format json>";
@@ -35,7 +35,7 @@ fn main() -> std::io::Result<ExitCode> {
         ["lines", count] => match count.parse::<u64>() {
             Ok(count) => {
                 for index in 1..=count {
-                    output::line(&format!("line {index}"))?;
+                    Message::Data(format!("line {index}")).show()?;
                 }
                 Ok(ExitCode::SUCCESS)
             }
@@ -45,7 +45,7 @@ fn main() -> std::io::Result<ExitCode> {
             Ok(code) => {
                 for (name, value) in std::env::vars_os() {
                     let line = format!("{}={}", name.to_string_lossy(), value.to_string_lossy());
-                    output::line(&line)?;
+                    Message::Data(line).show()?;
                 }
                 Ok(ExitCode::from(code))
             }
@@ -100,7 +100,7 @@ fn hold_lock() -> std::io::Result<ExitCode> {
 }
 
 fn usage() -> std::io::Result<ExitCode> {
-    output::error_line(USAGE)?;
+    Message::Diagnostic(vec![USAGE.to_owned()]).show()?;
     Ok(ExitCode::from(2))
 }
 
@@ -121,6 +121,6 @@ fn inventory() -> std::io::Result<ExitCode> {
             return Ok(ExitCode::FAILURE);
         }
     }
-    output::line(&std::fs::read_to_string("probe-list.json")?)?;
+    Message::Data(std::fs::read_to_string("probe-list.json")?).show()?;
     Ok(ExitCode::SUCCESS)
 }

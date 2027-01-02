@@ -85,15 +85,15 @@ fn git_repo(workspace: &Workspace, name: &str) -> Result<Result<RepoAt, Report>,
     if repo.git {
         return Ok(Ok(repo));
     }
-    Ok(Err(Report {
-        lines: vec![format!(
+    Ok(Err(Report::text(
+        vec![format!(
             "workon: {name} has no git, so it has no worktrees; edit it in place at {} and run \
              `harness verify` at the root, which checks the change against the repo's \
              snapshot (design D-4)",
             repo.dir.display()
         )],
-        code: ExitCode::Failed,
-    }))
+        ExitCode::Failed,
+    )))
 }
 
 fn list(workspace: &Workspace) -> Result<Report, HarnessError> {
@@ -107,8 +107,5 @@ fn list(workspace: &Workspace) -> Result<Report, HarnessError> {
             lines.push(format!("{} {branch} {}", repo.name, path.display()));
         }
     }
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(Report::text(lines, ExitCode::Success))
 }

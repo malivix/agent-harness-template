@@ -179,9 +179,9 @@ mod tests {
                 .unwrap();
         assert_eq!(report.code, crate::exit::ExitCode::Failed);
         assert!(
-            report.lines.first().unwrap().contains(&"a".repeat(64)),
+            report.lines().first().unwrap().contains(&"a".repeat(64)),
             "{:?}",
-            report.lines.first()
+            report.lines().first()
         );
     }
 

@@ -101,7 +101,7 @@ pub(super) fn run(
 /// Says on stderr what goes on. The result has its own place, at the end of stdout.
 fn progress(line: &str) {
     // The run counts more than a closed pipe.
-    let _ignored = crate::output::error_line(line);
+    let _ignored = crate::output::progress(line);
 }
 
 /// The worse of two exit codes: any failure beats success, and between two failures the

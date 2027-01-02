@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::{Answers, MeasureId, Unit, UnitName, View};
 use crate::config::declared::Database;
-use crate::engine::answer::{BaseMatch, Finding, Gap, Reason};
+use crate::engine::answer::{BaseMatch, Finding, Gap, Place, Reason};
 use crate::engine::facts::SideSet;
 use crate::formats::{Formats, SqlFinding, SqlStatement, overlaps};
 
@@ -277,4 +277,42 @@ fn each_database(
         }
     }
     Ok(())
+}
+
+/// Compare the identities of columns after applying each ordered migration.
+/// A rename keeps its identity. The caller decides which fields to discuss.
+pub(super) fn column_changes(
+    view: &View<'_>,
+    out: &mut Answers<'_>,
+    row: MeasureId,
+    mut visit: impl FnMut(&Database, &BTreeMap<String, Place>, &BTreeSet<String>) -> Result<(), Reason>,
+) -> Result<(), Reason> {
+    use crate::formats::schema_columns;
+    if view.bases()?.len() != 1 {
+        return Err(Reason::NoMergeBase);
+    }
+    each_database(view, out, row, |db, head, bases, out| {
+        let [base] = bases else {
+            return Err(Gap::whole(Reason::NoMergeBase));
+        };
+        let now = schema_columns(&head.ordered(db)?, view.work()).map_err(Gap::whole)?;
+        let prior = schema_columns(&base.ordered(db)?, view.work()).map_err(Gap::whole)?;
+        let old: BTreeSet<_> = prior.into_iter().map(|f| f.identity).collect();
+        let mut added = BTreeSet::new();
+        let mut fields = BTreeMap::new();
+        for f in now {
+            view.work()
+                .draw(1 + f.qualified.len() as u64)
+                .map_err(Gap::whole)?;
+            if !old.contains(&f.identity) {
+                added.insert(f.qualified.clone());
+            }
+            if fields.insert(f.qualified, f.source).is_some() {
+                return Err(Gap::whole(Reason::UnclearLink));
+            }
+        }
+        visit(db, &fields, &added).map_err(Gap::whole)?;
+        out.looked(row, fields.len() as u64);
+        Ok(())
+    })
 }

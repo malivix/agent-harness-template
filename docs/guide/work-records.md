@@ -164,6 +164,31 @@ When a new public name, command, route, setting, table or dependency appears, ch
 
 Read the relevant sentence with the reviewer and cite the change or supporting rule in the answer. A different task invalidates the answer. The report uses declarations, known calls with literal names and supported file formats. It does not infer which features the owner authorized.
 
+### Is this fact already stored elsewhere?
+
+For a PostgreSQL history in `harness/declared.toml`, add a `column_rule` for the table under review. This example compares a new city field on an order with the current city on a customer record.
+
+```toml
+[[column_rule]]
+database = "shop"
+table = "orders"
+compare = [{ field = "city", other = "customers.city" }]
+```
+
+Run `harness verify measures`. The question names both columns. A snapshot of the city at purchase might be intentional. Cite the line that explains what the field means in the existing review. Identical names alone never establish a match. The runner reads numbered migrations without connecting to a database. Renaming a column keeps its identity.
+
+If you know all the functional dependencies for the table, you can also supply them. For example, suppose an order has only an ID, a customer and the customer's current city. Add these lines to the same entry.
+
+```toml
+complete = true
+dependencies = [
+  { by = ["id"], field = "customer" },
+  { by = ["customer"], field = "city" },
+]
+```
+
+Here the customer determines the city but cannot identify an order. The runner asks about the new city column because the dependency violates third normal form. It checks which sets of columns determine a whole row and which columns belong to a minimal key. This search can grow exponentially. Incomplete dependencies, unknown fields, tables with more than 64 columns in this search and exhausted work limits leave the comparison open. A field gets at most one question within the shared review limit.
+
 ### Decisions that pass both ways
 
 The report asks whether the task or a rule calls for a new choice when the same test passed with two alternatives. A complete mutation report for this change can supply a reversed condition that tests reached and missed. It must match the clean tree, function, source line and replacement. Coverage by itself cannot answer this question.

@@ -6,6 +6,7 @@ mod base;
 mod build_input;
 mod build_target;
 mod call_alert;
+mod column_rule;
 mod combinations;
 mod contrast;
 mod critical_function;
@@ -37,6 +38,7 @@ pub use ban::{Ban, BanKind};
 pub use build_input::{BuildInput, Drift, Plan, Setup};
 pub use build_target::BuildTarget;
 pub use call_alert::CallAlert;
+pub use column_rule::{ColumnPair, ColumnRule, Determines};
 pub use combinations::Combinations;
 pub use contrast::Contrast;
 pub use critical_function::CriticalFunction;
@@ -173,6 +175,9 @@ pub struct Declared {
     /// Ordered SQL histories. The runner reads statements without executing them.
     #[serde(rename = "database")]
     pub databases: Vec<Database>,
+    /// Selected fields and functional dependencies to discuss during review.
+    #[serde(rename = "column_rule")]
+    pub column_rules: Vec<ColumnRule>,
     /// Small tables for which a scan is acceptable at every merge base.
     #[serde(rename = "small_table")]
     pub small_tables: Vec<SmallTable>,

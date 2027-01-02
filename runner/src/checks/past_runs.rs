@@ -152,6 +152,7 @@ fn work_report(
     let effort = enabled("owner-effort");
     let decisions = enabled("unasked-decisions");
     let questions = decisions
+        || enabled("normal-form")
         || enabled("design-questions")
         || enabled("hidden-state")
         || enabled("unasked-surface");

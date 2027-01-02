@@ -80,18 +80,18 @@ proof = "smoke"
 tried = "79"
 
 [normal-form]
-name = "Normal form"
+name = "Facts stored twice"
 area = "Databases"
 claim = "presence"
 looks_at = "both"
 scope = "run"
 level = "weak"
-limit = { kind = "new" }
-run = "ci"
+limit = { kind = "each" }
+run = "schedule"
 languages = ["any"]
-facts = ["formats", "declared", "base"]
+facts = ["formats", "declared", "base", "sessions", "change", "text", "tree"]
 trust = "heuristic: dependencies live in people's heads; mining them needs data"
-computes = "Question for each new column: is this fact already stored elsewhere, yes or no, name table and column; declared dependencies allow a 3NF test by attribute closure, exponential in key size."
+computes = "Ask whether a new column stores a fact a second time. Compare named pairs of columns and check third normal form under complete declared dependencies."
 threshold = "ask for each new duplicated fact; no share"
 unknown_when = "nothing declared"
 fault = "customer_city added to orders beside customer_id"

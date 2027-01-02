@@ -111,17 +111,13 @@ mod run_result;
 pub use run_result::RunResult;
 
 mod ledger_rows;
+mod list;
 
 mod unchecked;
 
 mod per_unit;
 
 mod workspace;
-
-/// The usage line of `verify`.
-pub(super) const USAGE: &str = "usage: cargo xtask verify [<step>...] [--staged] [--pre-commit] \
-                     [--step <id>... | --skip <id>...] [--all-units | --all-crates] \
-                     [--report-only] [--rerun] [--no-limit]";
 
 /// The note in the record of a run with no version control.
 const NO_VCS_NOTE: &str = "advisory: no VCS";
@@ -294,8 +290,8 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
     Ok(options)
 }
 
-/// The options that a person types. The others are for CI jobs.
-const OPTIONS: [&str; 10] = [
+/// The options accepted here, including the CI forms.
+pub(super) const OPTIONS: [&str; 13] = [
     "--staged",
     "--pre-commit",
     "--step",
@@ -306,6 +302,9 @@ const OPTIONS: [&str; 10] = [
     "--rerun",
     "--no-limit",
     "--ci",
+    "--list",
+    "--shard",
+    "--from-base",
 ];
 
 fn unknown_option(word: &str) -> HarnessError {
@@ -387,6 +386,12 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 /// checkout lock, so a wait never turns into `timeout` rows.
 fn start(args: &[String]) -> Result<Report, HarnessError> {
     crate::verify::cancellation::check()?;
+    if matches!(args, [only] if only == "--list") {
+        return list::show();
+    }
+    if args.iter().any(|arg| arg == "--list") {
+        return Err(usage("use `cargo xtask verify --list` on its own"));
+    }
     if let Some(root) = std::env::current_dir()
         .ok()
         .and_then(|here| crate::workspace::root_of(&here))

@@ -85,7 +85,7 @@ mod tests {
             assert!(result.status.success(), "{result:?}");
             let text = String::from_utf8(result.stdout).unwrap();
             assert!(
-                text.contains("usage: harness <") && text.contains("version"),
+                text.contains("Usage: harness <command>") && text.contains("version"),
                 "{text}"
             );
         }
@@ -108,7 +108,75 @@ mod tests {
         assert_eq!(quiet.status.code(), Some(0), "{quiet:?}");
         assert!(quiet.stdout.is_empty(), "{quiet:?}");
         let error = String::from_utf8_lossy(&usage.stderr).into_owned();
-        assert!(error.contains("usage: harness <"), "{error}");
+        assert!(
+            error.contains("no such command: `nonsense`") && error.contains("`harness --help`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn help_and_typo_messages_use_the_right_stream_without_a_project() {
+        let folder = Scratch::new("help_outside");
+        for (args, file, status) in [
+            (&["verfy"][..], "08", 2),
+            (&["--help"], "13", 0),
+            (&["verify", "--help"], "14", 0),
+            (&["help", "verify"], "14", 0),
+        ] {
+            let done = harness(&folder, args);
+            assert_eq!(done.status.code(), Some(status), "{done:?}");
+            let (output, empty) = if status == 0 {
+                (done.stdout, done.stderr)
+            } else {
+                (done.stderr, done.stdout)
+            };
+            assert!(empty.is_empty(), "{args:?}");
+            let text = String::from_utf8(output).unwrap();
+            let expected = std::fs::read_to_string(format!("tests/data/output/{file}.txt"))
+                .unwrap_or_default();
+            assert_eq!(format!("{text}exit code: {status}\n"), expected);
+        }
+    }
+
+    #[test]
+    fn every_command_has_short_standalone_help() {
+        let folder = Scratch::new("help_all");
+        for name in [
+            "verify",
+            "check-harness",
+            "check",
+            "doctor",
+            "tools",
+            "workon",
+            "blocked",
+            "init",
+            "sync",
+            "upgrade",
+            "workspace",
+            "stats",
+            "version",
+            "help",
+            "adapter",
+        ] {
+            let shown = harness(&folder, &[name, "--help"]);
+            let other = harness(&folder, &["help", name]);
+            assert!(shown.status.success() && other.status.success(), "{name}");
+            assert!(shown.stderr.is_empty() && other.stderr.is_empty(), "{name}");
+            assert_eq!(shown.stdout, other.stdout, "{name}");
+            let text = String::from_utf8(shown.stdout).unwrap();
+            assert!(
+                !text.starts_with("Usage:") && text.contains(&format!("Usage: harness {name}")),
+                "{text}"
+            );
+            assert!(
+                text.contains("Example") && text.contains("Options"),
+                "{text}"
+            );
+            assert!(
+                text.lines().count() <= 45 && text.lines().all(|line| line.chars().count() <= 80),
+                "{text}"
+            );
+        }
     }
 
     #[test]

@@ -68,6 +68,12 @@ Expect `doctor: ok` and `verify passed`. A check that did not run is not a pass.
 
 If you name a required check, for example `harness verify lint`, and the branch removed it, the command says `verify incomplete` and exits with 1. A missing tool stops only its own check. Other checks still run and the command exits with 4 unless a check fails, in which case it exits with 1. An incomplete optional report or a run with `--report-only` still gives 0. Older commands that specify a tier keep their exit codes.
 
+### Find a command or check
+
+Run `harness --help` for the command list. Both `harness help verify` and `harness verify --help` show options and examples, even outside a project.
+
+Run `harness verify --list` in a project to see what the current change selects, what waits for CI and which checks need a matching file. At a workspace root the list covers each registered repository. This preview runs no checks and saves no result. It shows the plan before testing installed tool versions or looking for earlier passes. Use `harness doctor` to check the tools.
+
 ### A project with its own files
 
 | Existing file | What `init` does | What to check |

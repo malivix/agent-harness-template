@@ -1,0 +1,4 @@
+error: no such command: `verfy`; nothing ran
+help: a command with a similar name exists: `harness verify`
+help: see all commands: `harness --help`
+exit code: 2

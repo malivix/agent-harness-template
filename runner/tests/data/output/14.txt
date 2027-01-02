@@ -1,0 +1,43 @@
+Run the checks your change needs.
+
+Usage: harness verify [<check>...] [options]
+       harness verify --list
+
+Examples
+  harness verify               Check a change before handing it over
+  harness verify links         Run only the links check
+  harness verify --staged      Check what the next commit will contain
+
+Options for checks
+  --list             Show project checks and why any would be left out
+  --step <check>     Name a check, including one named fast, full or scheduled
+  --skip <check>     Omit a check. Repeat for more. Cannot combine with --step
+  --pre-commit       Use the checks selected for the commit hook
+  --rerun            Ignore earlier passes on the same files
+  --no-limit         Try the whole change with verify mutants
+
+Files and repositories
+  --staged           Use the Git index
+  --all-units        Select every package
+  --all-crates       Select every Rust crate
+  --repo <name>      Select a workspace repository. Repeat for more
+  --all-repos        Include unchanged repositories
+
+Results
+  --report-only      Report findings without failing the run
+  -h, --help         Show this help
+  error[<check>]     Blocks the change
+  warning[<check>]   Does not block the change
+  Logs and results   .artifacts/verify/ or target/quality-report/
+
+Exit codes
+  0  Passed or only reported             3  Invalid settings
+  1  Failed or missing a required result 4  Missing tool or setup
+  2  Wrong command line
+
+CI and older projects
+  harness verify [fast|full|scheduled] --ci [--shard <part>/<parts>]
+  --ci               Run the checks for CI
+  --shard <k>/<n>    Run part k of n for checks that support splitting
+  --from-base        Use the base revision for the CI comparison
+exit code: 0

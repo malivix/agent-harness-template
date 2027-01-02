@@ -48,7 +48,7 @@ fn a_wrong_command_line() {
         "no such check: `py-tset`",
         &[
             "a check with a similar name exists: `cargo xtask verify py-test`".to_owned(),
-            "the checks of this project: py-lint, py-test".to_owned(),
+            "see all checks of this project: `cargo xtask verify --list`".to_owned(),
         ],
     );
     assert_golden("09", &golden(&[text], ExitCode::Usage));

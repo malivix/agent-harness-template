@@ -400,14 +400,19 @@ fn check_filter(filter: &[String], known: &[&str]) -> Result<(), HarnessError> {
         if !known.contains(&id.as_str()) {
             let mut helps = Vec::new();
             if let Some(near) = message::near(id, known.iter().copied()) {
+                let option = if Tier::parse(near).is_some() {
+                    "--step "
+                } else {
+                    ""
+                };
                 helps.push(format!(
-                    "a check with a similar name exists: `cargo xtask verify {near}`"
+                    "a check with a similar name exists: `cargo xtask verify {option}{near}`"
                 ));
             }
             helps.push(if known.is_empty() {
                 "harness/gates.toml has no check that can run here".to_owned()
             } else {
-                format!("the checks of this project: {}", known.join(", "))
+                "see all checks of this project: `cargo xtask verify --list`".to_owned()
             });
             let fact = format!("no such check: `{id}`");
             return Err(HarnessError::Usage(message::wrong_command(&fact, &helps)));

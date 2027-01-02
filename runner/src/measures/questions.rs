@@ -2,7 +2,7 @@
 use super::{Answers, MeasureId, Unit, UnitName, View, calls::forward};
 use crate::engine::Notes;
 use crate::engine::answer::{BaseMatch, Finding, Place, Reason};
-use crate::engine::facts::FileText;
+use crate::engine::facts::{FileText, RowRef};
 use std::collections::BTreeMap;
 
 mod evidence;
@@ -30,7 +30,7 @@ impl Unit for Questions {
     }
     fn read(&self, file: &FileText<'_>, notes: &mut Notes<'_>) -> Result<(), Reason> {
         forward::note(file, notes)?;
-        super::tests::note_tests(file, notes, state::TEST)
+        super::tests::note_tests(file, notes, state::TEST, state::TEST_CALL)
     }
     fn run(&self, view: &View<'_>, out: &mut Answers<'_>) -> Result<(), Reason> {
         let mut prompts = Prompts::default();
@@ -42,7 +42,7 @@ impl Unit for Questions {
                 .at_base
                 .as_slice()
             {
-                [BaseMatch::NotThere] => prompts.add(DESIGN, hit),
+                [BaseMatch::NotThere] => prompts.add(DESIGN, hit, None),
                 [BaseMatch::NotKnown(gap)] => answers.unknown(DESIGN, gap.clone()),
                 _ => {}
             })
@@ -57,15 +57,25 @@ impl Unit for Questions {
 
 /// Take one location from each row before asking again about the same topic.
 #[derive(Default)]
-struct Prompts(BTreeMap<MeasureId, BTreeMap<Place, Finding>>);
+struct Prompts(BTreeMap<MeasureId, BTreeMap<Place, Prompt>>);
+
+struct Prompt {
+    hit: Finding,
+    writer: Option<RowRef>,
+}
 
 impl Prompts {
-    fn add(&mut self, row: MeasureId, hit: Finding) {
+    fn add(&mut self, row: MeasureId, hit: Finding, writer: Option<RowRef>) {
         self.0
             .entry(row)
             .or_default()
             .entry(hit.place.clone())
-            .or_insert(hit);
+            .and_modify(|previous| {
+                if previous.writer != writer {
+                    previous.writer = None;
+                }
+            })
+            .or_insert(Prompt { hit, writer });
     }
     fn show(mut self, view: &View<'_>, out: &mut Answers<'_>) {
         let mut selected = Vec::new();
@@ -85,12 +95,12 @@ impl Prompts {
                 out.unknown(row, crate::engine::answer::Gap::whole(Reason::NoReview));
             }
         }
-        for (i, (row, mut hit)) in selected.into_iter().enumerate() {
-            match evidence::status(view, row, &hit, if i == 0 { left } else { 0 }) {
-                Ok(status) => hit.question = Some(Box::new(status)),
-                Err(why) => out.unknown(row, hit.place.gap(why)),
+        for (i, (row, mut prompt)) in selected.into_iter().enumerate() {
+            match evidence::status(view, row, &prompt, if i == 0 { left } else { 0 }) {
+                Ok(status) => prompt.hit.question = Some(Box::new(status)),
+                Err(why) => out.unknown(row, prompt.hit.place.gap(why)),
             }
-            out.finding(row, hit);
+            out.finding(row, prompt.hit);
         }
     }
 }

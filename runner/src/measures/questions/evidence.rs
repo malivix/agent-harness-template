@@ -1,5 +1,5 @@
 //! Evidence for one of the selected review questions.
-use super::{Finding, MeasureId, View};
+use super::{Finding, MeasureId, Prompt, View};
 use crate::engine::answer::{Reason, ReviewQuestion};
 use crate::engine::facts::SideSet;
 use crate::measures::people_records::{checked, report};
@@ -30,7 +30,7 @@ fn key(view: &View<'_>, row: MeasureId, hit: &Finding) -> Result<String, Reason>
     Ok(crate::sha256::hex(&bytes))
 }
 
-fn answer(view: &View<'_>, row: MeasureId, id: &str, hit: &Finding) -> Result<String, Reason> {
+fn answer(view: &View<'_>, row: MeasureId, id: &str, prompt: &Prompt) -> Result<String, Reason> {
     let record = report(view)?.review.as_ref().ok_or(Reason::NoReview)?;
     checked(view, &record.tree)?;
     view.work().draw(record.answers.len() as u64)?;
@@ -54,7 +54,12 @@ fn answer(view: &View<'_>, row: MeasureId, id: &str, hit: &Finding) -> Result<St
         return Err(Reason::NoReview);
     }
     if row == super::STATE {
-        super::state::supports(view, *source_id, *line, &hit.place)?;
+        super::state::supports(
+            view,
+            *source_id,
+            *line,
+            prompt.writer.ok_or(Reason::NoReview)?,
+        )?;
         let expected = if *yes { "pass" } else { "assertion" };
         crate::measures::people_records::test_result(view, file, *line, expected)?;
     }
@@ -65,11 +70,11 @@ fn answer(view: &View<'_>, row: MeasureId, id: &str, hit: &Finding) -> Result<St
 pub(super) fn status(
     view: &View<'_>,
     row: MeasureId,
-    hit: &Finding,
+    prompt: &Prompt,
     remaining: usize,
 ) -> Result<ReviewQuestion, Reason> {
-    let id = key(view, row, hit)?;
-    let result = answer(view, row, &id, hit).unwrap_or_else(|_reason| "Open".to_owned());
+    let id = key(view, row, &prompt.hit)?;
+    let result = answer(view, row, &id, prompt).unwrap_or_else(|_reason| "Open".to_owned());
     Ok(ReviewQuestion {
         key: id,
         status: result,

@@ -6,7 +6,8 @@ use crate::measures::changed::{change_of, changed};
 use crate::measures::data_flow::state::{Writers, bindings, shared};
 use std::collections::{HashMap, HashSet};
 
-pub(super) const TEST: u16 = 70;
+pub(super) const TEST: u16 = 110;
+pub(super) const TEST_CALL: u16 = 111;
 
 pub(super) fn answer(
     view: &View<'_>,
@@ -83,7 +84,11 @@ pub(super) fn answer(
             );
             let mut hit = Finding::new(place, text);
             hit.at_base.push(BaseMatch::NotThere);
-            prompts.add(STATE, hit);
+            let writer = RowRef {
+                file: f.row.file,
+                row: function.item,
+            };
+            prompts.add(STATE, hit, Some(writer));
         }
     }
     Ok(())
@@ -94,7 +99,7 @@ pub(super) fn supports(
     view: &View<'_>,
     file: FileId,
     line: u32,
-    place: &Place,
+    writer: RowRef,
 ) -> Result<(), Reason> {
     let head = view.head();
     let tests = head.record(file).ok_or(Reason::NoReview)?;
@@ -104,34 +109,17 @@ pub(super) fn supports(
         .notes_of(super::NAME)
         .iter()
         .filter(|n| n.kind == TEST && n.line == line);
-    let case = cases.next().ok_or(Reason::NoReview)?;
+    cases.next().ok_or(Reason::NoReview)?;
     if cases.next().is_some() || !tests.gaps.is_empty() {
         return Err(Reason::NoReview);
     }
-    let path = place.path.as_deref().ok_or(Reason::NoReview)?;
-    let changed = place.lines.ok_or(Reason::NoReview)?;
     let links = head.links(work)?;
-    for (row, call) in (0u32..).zip(&tests.calls) {
-        if call.line < line || i64::from(call.line) > case.value {
-            continue;
-        }
-        let Link::Certain(target) = links.target(RowRef { file, row }) else {
-            continue;
-        };
-        let Some(source) = view.sources().file(target.file) else {
-            continue;
-        };
-        if source.path.as_ref() != path {
-            continue;
-        }
-        let record = head.record(target.file).ok_or(Reason::NoReview)?;
-        work.draw(record.functions.len() as u64)?;
-        if record
-            .functions
-            .iter()
-            .any(|f| f.item == target.row && f.lines.touches(changed))
-        {
-            return Ok(());
+    for note in tests.notes_of(super::NAME) {
+        if note.kind == TEST_CALL && note.line == line {
+            let row = u32::try_from(note.value).map_err(|_error| Reason::PartUnread)?;
+            if links.target(RowRef { file, row }) == Link::Certain(writer) {
+                return Ok(());
+            }
         }
     }
     Err(Reason::NoReview)

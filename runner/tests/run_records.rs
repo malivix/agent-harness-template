@@ -169,7 +169,7 @@ report_only = true
         write(
             &root,
             "test_log.py",
-            "def test_two_calls():\n    assert log(1) == log(1)\ndef test_other():\n    assert abs(-2) == 2\nfrom src.a import log\n",
+            "def test_two_calls():\n    assert log(1) == log(1)\ndef test_other():\n    assert abs(-2) == 2\nfrom src.a import log\ndef test_nested():\n    def unused():\n        log(1)\n    assert True\n",
         );
         git(&root, &["add", "src/a.py", "test_log.py"]);
         git(&root, &["commit", "-qm", "feat: remember input"]);
@@ -196,6 +196,45 @@ report_only = true
         assert_eq!(record(false, "build", 1), "Open");
         assert_eq!(record(true, "pass", 2), "Open");
         assert_eq!(record(true, "pass", 3), "Open");
+        assert_eq!(record(true, "pass", 6), "Open");
+    }
+
+    #[test]
+    fn a_test_of_an_adjacent_function_cannot_answer_for_a_writer() {
+        let root = project("true");
+        write(
+            &root,
+            "src/cart.ts",
+            "const cache: number[]=[];\nexport function save(){cache.push(1)} export function noop(){}\n",
+        );
+        write(
+            &root,
+            "src/cart.test.ts",
+            "import {save,noop} from './cart';\ntest('other',()=>{noop()});\ntest('save',()=>{save();save()});\ntest('nested',()=>{const unused=()=>save()});\ntest('other',()=>{noop()}); save();\n",
+        );
+        git(&root, &["add", "src"]);
+        git(&root, &["commit", "-qm", "feat: save results"]);
+        let status = || scheduled_row(&root, "hidden-state")["found"][0]["question"].clone();
+        let original = status();
+        let key = original["key"].as_str().expect("a question about cache");
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+        for (line, expected) in [
+            (2, "Open"),
+            (3, "Yes (src/cart.test.ts:3)"),
+            (4, "Open"),
+            (5, "Open"),
+        ] {
+            let data = serde_json::json!({
+                "repo":root.file_name().unwrap().to_str().unwrap(),
+                "review":{"tree":tree,"answers":[[key,"reviewer",true,"src/cart.test.ts",line]]},
+                "session":{"tree":tree,"complete":true,"tests":[{
+                    "file":"src/cart.test.ts","line":line,"step":"suite","id":"case",
+                    "runs":[[4,tree,"pass"]]
+                }]}
+            });
+            write(&root, ".harness/ledger/work.jsonl", &data.to_string());
+            assert_eq!(status()["status"], expected);
+        }
     }
 
     #[test]

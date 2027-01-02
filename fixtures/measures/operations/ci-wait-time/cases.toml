@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / P50 minutes / 86400 s = 40","tasks / P95 minutes / 86400 s = 40"]
+[any.fault.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",2400]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",120]]]]}}]}'''
+
+[any.lookalike]
+found = ["tasks / P50 minutes / 86400 s = 4","tasks / P95 minutes / 86400 s = 4"]
+[any.lookalike.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",240]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",120]]]]}}]}'''
+
+[any.beyond]
+found = ["tasks / P50 minutes / 86400 s = 11","tasks / P95 minutes / 86400 s = 11"]
+[any.beyond.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",660]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",120]]]]}}]}'''
+
+[any.within]
+found = ["tasks / P50 minutes / 86400 s = 10","tasks / P95 minutes / 86400 s = 10"]
+[any.within.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",600]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",20],["green",120]]]]}}]}'''

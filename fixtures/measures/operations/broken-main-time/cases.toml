@@ -1,0 +1,19 @@
+[any.fault]
+found = ["tasks / red share / 86400 s = 0.375","tasks / longest hours / 86400 s = 9"]
+[any.fault.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",10],["green",32410]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["optional",10],["green",3610]]]]}}]}'''
+
+[any.lookalike]
+found = ["tasks / red share / 86400 s = 0","tasks / longest hours / 86400 s = 0"]
+[any.lookalike.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["optional",10],["green",3610]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["optional",10],["green",3610]]]]}}]}'''
+
+[any.beyond]
+found = ["tasks / red share / 86400 s = 0.5","tasks / longest hours / 86400 s = 12"]
+[any.beyond.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",10],["green",43210]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["optional",10],["green",3610]]]]}}]}'''
+
+[any.within]
+found = ["tasks / red share / 86400 s = 0.5","tasks / longest hours / 86400 s = 12"]
+[any.within.files]
+'run.checks.json' = '''{"format":1,"complete":true,"producer":"example","version":"1","head":{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["red",10],["green",43210]]]]}},"bases":[{"revision":"0000000000000000000000000000000000000000","complete":true,"service":"tasks","window_ms":86400000,"observation":{"goal_s":600,"initial":"green","pushes":[["first",0,"main",[["optional",10],["green",3610]]]]}}]}'''

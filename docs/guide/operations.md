@@ -49,6 +49,70 @@ across revisions. When twenty matched readings exist, the report
 includes the earlier mean and the change. There is no default target.
 A counter reset or a window with no requests leaves the ratio unknown.
 
+## How long does it take to ship and restore a change?
+
+Use one [deployment report](../../fixtures/measures/operations/lead-time-frequency/cases.toml)
+ending in `.releases.json` for one service. Give the same window length
+on each side in whole milliseconds, divisible by 1000. All the offsets
+inside the observation are in **seconds** from the start. Use short
+public aliases for each change, deployment and incident.
+
+```json
+{
+  "changes": [["change_a", -3600]],
+  "runs": [["delivery", 3600, ["change_a"], "live"], ["fix", 7200, [], "rework"]],
+  "incidents": [["issue", "delivery", 9000]]
+}
+```
+
+In this example the first delivery took two hours from commit.
+The deployment needed intervention. Restoration took another hour
+and a half from deployment. The fix counts as a second deployment.
+
+- Give the commit time for each change first delivered in the window.
+  A negative time means the commit predates the window. List each
+  run with its delivery time, included changes and kind. A `skip`
+  never reached users. A `live` or `rework` delivery counts once in
+  deployments per day. Repeated deliveries use the first delivery for
+  each change's lead time. Report the median and nearest-rank P90.
+- Link each incident needing intervention to its deployment. A
+  `null` link excludes an unrelated outage. Multiple incidents from
+  one delivery count as one failure. Report the shares that failed
+  and that were unplanned repairs, with separate 95% Wilson intervals.
+- Give each restoration time or `null` if still open. Use the last
+  confirmed restoration for each affected deployment. An open incident
+  leaves median recovery time unknown. Count unresolved deployments
+  separately. Do not infer completion from an attempted fix.
+
+## How long did required checks take?
+
+Use one [build report](../../fixtures/measures/operations/ci-wait-time/cases.toml)
+ending in `.checks.json`. Use the same time units as the deployment
+report. Each record names a distinct push, its time, the branch type
+(`main` or `branch`) and all its attempts. Give each attempt's combined
+required result and completion time. Use `optional` for a job outside
+the required set.
+
+```json
+{
+  "initial": "green",
+  "goal_s": 600,
+  "pushes": [["change_a", 10, "main", [["red", 20], ["green", 710]]]]
+}
+```
+
+This push took 700 seconds including the retry. Main was broken for
+690 seconds. Compare the nearest-rank P95 with the project goal. The
+median gives the typical wait. A final `cancel`, `superseded` or
+`["pending", null]` leaves that wait open. Only finished pushes
+contribute times. Any open push leaves the comparison undecided.
+
+Record whether main started `red` or `green`. Use the latest required
+result for each push. After a newer main push has reported, ignore
+later results from older pushes when measuring time with a broken
+branch. A repeat failure continues the same stretch. Report the share
+of time and longest stretch. An unclosed stretch leaves both unknown.
+
 ## Is a queue falling behind?
 
 Write `out/tasks.lag.json` and list it in the report step. Supply a

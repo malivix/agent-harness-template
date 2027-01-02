@@ -20,12 +20,20 @@ fn read(
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let text = records::experiment_text(path)?;
     match row {
-        "apdex" => windows::read::<windows::Responses>(&text, item, tree, bases),
-        "error-budget-burn" => windows::read::<windows::Burn>(&text, item, tree, bases),
-        "availability-mttr" => windows::read::<windows::Availability>(&text, item, tree, bases),
+        "apdex" => windows::read::<windows::Responses>(row, &text, item, tree, bases),
+        "error-budget-burn" => windows::read::<windows::Burn>(row, &text, item, tree, bases),
+        "availability-mttr" => {
+            windows::read::<windows::Availability>(row, &text, item, tree, bases)
+        }
         "consumer-lag-slope" => lag::read(&text, item, tree, bases),
         "dead-letter-share" => windows::letters(&text, item, tree, bases),
-        "cache-hit-ratio" => windows::read::<windows::Cache>(&text, item, tree, bases),
+        "cache-hit-ratio" => windows::read::<windows::Cache>(row, &text, item, tree, bases),
+        "lead-time-frequency" | "change-fail-rate" | "failed-deploy-recovery" => {
+            windows::read::<windows::Deployments>(row, &text, item, tree, bases)
+        }
+        "ci-wait-time" | "broken-main-time" => {
+            windows::read::<windows::Checks>(row, &text, item, tree, bases)
+        }
         _ => Err(Reason::NotBuilt),
     }
 }

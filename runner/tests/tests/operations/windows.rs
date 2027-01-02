@@ -1,5 +1,6 @@
 use super::{Scratch, Value, configured_for, json, results};
 mod counters;
+mod records;
 
 const APDEX: &str = "apdex";
 const BURN: &str = "error-budget-burn";

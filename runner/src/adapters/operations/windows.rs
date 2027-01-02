@@ -2,7 +2,11 @@
 use super::{Deserialize, EvidenceFact, Reason, records};
 use std::collections::BTreeMap;
 
+mod checks;
 mod counters;
+mod deployments;
+pub(super) use checks::Checks;
+pub(super) use deployments::Deployments;
 mod incidents;
 mod requests;
 pub(super) use counters::{Cache, letters};
@@ -31,9 +35,30 @@ struct Metric {
     detail: String,
 }
 
+fn seconds(duration: u32) -> Result<u32, Reason> {
+    if !duration.is_multiple_of(1000) {
+        return Err(Reason::UnknownForm);
+    }
+    Ok(duration / 1000)
+}
+
+fn median(sorted: &[u32]) -> Option<f64> {
+    let mid = sorted.len() / 2;
+    let right = f64::from(*sorted.get(mid)?);
+    Some(if sorted.len().is_multiple_of(2) {
+        f64::midpoint(f64::from(sorted[mid - 1]), right)
+    } else {
+        right
+    })
+}
+
+fn percentile(sorted: &[u32], pct: usize) -> Option<f64> {
+    let rank = sorted.len().checked_mul(pct)?.div_ceil(100);
+    sorted.get(rank.checked_sub(1)?).copied().map(f64::from)
+}
+
 pub(super) trait Observation: serde::de::DeserializeOwned {
-    const ROW: &'static str;
-    fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason>;
+    fn summarize(&self, head: &Self, duration: u32, row: &str) -> Result<Stats, Reason>;
 }
 
 impl<T> Snapshot<T> {
@@ -52,27 +77,28 @@ impl<T> Snapshot<T> {
 }
 
 impl<T: Observation> Snapshot<T> {
-    fn check(&self, head: &Self) -> Result<Stats, Reason> {
+    fn check(&self, head: &Self, row: &str) -> Result<Stats, Reason> {
         self.validate(head)?;
         let mut stats = self
             .observation
-            .summarize(&head.observation, self.window_ms)?;
+            .summarize(&head.observation, self.window_ms, row)?;
         stats.counts.insert("window_ms", self.window_ms);
         Ok(stats)
     }
 }
 
 pub(super) fn read<T: Observation>(
+    row: &str,
     text: &str,
     item: &str,
     tree: &str,
     bases: &[String],
 ) -> Result<Vec<EvidenceFact>, Reason> {
     let (head, old) = records::snapshots::<Snapshot<T>>(text, tree, bases, |w| &w.revision)?;
-    let now = head.check(&head)?;
+    let now = head.check(&head, row)?;
     let prior = old
         .iter()
-        .map(|w| w.check(&head))
+        .map(|w| w.check(&head, row))
         .collect::<Result<Vec<_>, _>>()?;
     let mut facts = Vec::new();
     for metric in now.metrics {
@@ -94,7 +120,7 @@ pub(super) fn read<T: Observation>(
             &history,
         );
         facts.push(EvidenceFact {
-            row: T::ROW.into(),
+            row: row.into(),
             item: item.into(),
             unit: None,
             name: Some(name),

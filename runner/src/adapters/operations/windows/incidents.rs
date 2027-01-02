@@ -121,8 +121,7 @@ impl Availability {
 }
 
 impl Observation for Availability {
-    const ROW: &'static str = "availability-mttr";
-    fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason> {
+    fn summarize(&self, head: &Self, duration: u32, _row: &str) -> Result<Stats, Reason> {
         if self.goal_ppm != head.goal_ppm || !(1..=1_000_000).contains(&self.goal_ppm) {
             return Err(Reason::UnclearLink);
         }

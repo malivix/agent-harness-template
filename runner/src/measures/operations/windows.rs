@@ -11,9 +11,24 @@ const RESPONSES: MeasureId = MeasureId("apdex");
 const BURN: MeasureId = MeasureId("error-budget-burn");
 const UP: MeasureId = MeasureId("availability-mttr");
 const CACHE: MeasureId = MeasureId("cache-hit-ratio");
-pub(super) const ROWS: &[MeasureId] = &[RESPONSES, BURN, UP, CACHE];
+const LEAD: MeasureId = MeasureId("lead-time-frequency");
+const FAILED: MeasureId = MeasureId("change-fail-rate");
+const RECOVERY: MeasureId = MeasureId("failed-deploy-recovery");
+const WAIT: MeasureId = MeasureId("ci-wait-time");
+const RED: MeasureId = MeasureId("broken-main-time");
+pub(super) const ROWS: &[MeasureId] = &[
+    LEAD, FAILED, RECOVERY, WAIT, RED, RESPONSES, BURN, UP, CACHE,
+];
 const COUNTERS: &[&str] = &[
     "window_ms",
+    "deployments",
+    "changes",
+    "failed_deployments",
+    "rework",
+    "unresolved",
+    "completed",
+    "pending",
+    "goal_s",
     "hits",
     "misses",
     "target_ms",
@@ -59,6 +74,23 @@ fn series(now: f64, old: Vec<Option<f64>>) -> Sides {
     }
 }
 
+fn interval(name: &str, counts: &BTreeMap<String, u32>, detail: &str) -> Result<String, Reason> {
+    let field = if name.contains(" / failed / ") {
+        "failed_deployments"
+    } else {
+        "rework"
+    };
+    let count = |key: &str| {
+        counts
+            .get(key)
+            .copied()
+            .map(f64::from)
+            .ok_or(Reason::ReportCut)
+    };
+    let (lo, hi) = crate::measures::mutation::wilson(count(field)?, count("deployments")?);
+    Ok(format!("{detail} 95% Wilson interval [{lo:.4}, {hi:.4}]."))
+}
+
 pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> Result<(), Reason> {
     let facts = tool_reports::observations(view, out, row, NAME.0)?.collect::<Vec<_>>();
     for &fact in &facts {
@@ -87,10 +119,29 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
             }
         };
         match (row, over) {
-            (RESPONSES | CACHE, None) => {
+            (RESPONSES | CACHE | LEAD | FAILED | RECOVERY | RED, None) => {
+                if row == FAILED {
+                    detail = interval(name, &counts, &detail)?;
+                }
+                let upper = if matches!(row, RESPONSES | CACHE | FAILED)
+                    || name.contains(" / red share / ")
+                {
+                    1.0
+                } else {
+                    f64::from(u32::MAX)
+                };
                 let history = trends::History::read(row, view, [name])?;
-                detail.push_str(&history.with_spread(row, name, 0.0..=1.0, fact.value));
+                detail.push_str(&history.with_spread(row, name, 0.0..=upper, fact.value));
             }
+            (WAIT, Some(over)) => {
+                let status = if counts.get("pending") == Some(&0) {
+                    crossing(over)
+                } else {
+                    Crossing::NotComparable
+                };
+                out.declared_result(row, &place, status);
+            }
+            (WAIT | UP, None) => out.informational(row, &place),
             (BURN, Some(both)) => {
                 let [a, b] = facts.as_slice() else {
                     return Err(Reason::ReportCut);
@@ -104,7 +155,6 @@ pub(super) fn answer(view: &View<'_>, out: &mut Answers<'_>, row: MeasureId) -> 
                 }
             }
             (UP, Some(outside)) => out.declared_result(row, &place, crossing(outside)),
-            (UP, None) => out.informational(row, &place),
             _ => return Err(Reason::UnknownForm),
         }
         out.explain(row, &place, detail);

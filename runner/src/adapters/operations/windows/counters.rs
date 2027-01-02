@@ -13,8 +13,7 @@ pub(in crate::adapters::operations) struct Cache {
 }
 
 impl Observation for Cache {
-    const ROW: &'static str = "cache-hit-ratio";
-    fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason> {
+    fn summarize(&self, head: &Self, duration: u32, _row: &str) -> Result<Stats, Reason> {
         let [start, end, hits] = self.hits;
         let [from, to, misses] = self.misses;
         if self.reset

@@ -12,8 +12,7 @@ pub(in crate::adapters::operations) struct Responses {
 }
 
 impl Observation for Responses {
-    const ROW: &'static str = "apdex";
-    fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason> {
+    fn summarize(&self, head: &Self, duration: u32, _row: &str) -> Result<Stats, Reason> {
         let Self {
             target_ms,
             satisfied,
@@ -94,8 +93,7 @@ impl Burn {
 }
 
 impl Observation for Burn {
-    const ROW: &'static str = "error-budget-burn";
-    fn summarize(&self, head: &Self, duration: u32) -> Result<Stats, Reason> {
+    fn summarize(&self, head: &Self, duration: u32, _row: &str) -> Result<Stats, Reason> {
         self.validate(head, duration)?;
         let [goal, budget, period, short] = self.policy();
         let limit = f64::from(budget) * f64::from(period) / (1e6 * f64::from(duration));

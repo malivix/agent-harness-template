@@ -4,6 +4,7 @@
 use std::io::Read;
 use std::path::Path;
 use std::sync::LazyLock;
+use std::time::SystemTime;
 
 use super::{Inputs, RunInput, per_unit};
 use crate::checks::secrets::SecretReader;
@@ -23,7 +24,12 @@ fn supports(step: &Step) -> bool {
     }
 }
 
-pub(super) fn attach(text: &mut RunText, run: &RunInput<'_>, inputs: &Inputs) {
+pub(super) fn attach(
+    text: &mut RunText,
+    run: &RunInput<'_>,
+    inputs: &Inputs,
+    before_checks: SystemTime,
+) {
     let mut tracked = None;
     let problems = text.blocks.iter_mut().flat_map(|block| &mut block.problems);
     for problem in problems.take(RUN_LINES) {
@@ -44,24 +50,31 @@ pub(super) fn attach(text: &mut RunText, run: &RunInput<'_>, inputs: &Inputs) {
             continue;
         }
         let path = Path::new(&place.path);
-        let known = match &inputs.snapshot {
-            Some(snapshot) => snapshot.files.contains_key(&place.path),
-            None => {
-                inputs.changed.iter().any(|file| file == path)
-                    || tracked
-                        .get_or_insert_with(|| {
-                            crate::git::tracked_files(run.root).unwrap_or_default()
-                        })
-                        .contains(path)
+        let digest = if let Some(snapshot) = &inputs.snapshot {
+            let Some(digest) = snapshot.files.get(&place.path) else {
+                continue;
+            };
+            Some(digest.as_str())
+        } else {
+            if !inputs.changed.iter().any(|file| file == path)
+                && !tracked
+                    .get_or_insert_with(|| crate::git::tracked_files(run.root).unwrap_or_default())
+                    .contains(path)
+            {
+                continue;
             }
+            None
         };
-        if known {
-            problem.source = source(run.root, place);
-        }
+        problem.source = source(run.root, place, before_checks, digest);
     }
 }
 
-fn source(root: &Path, place: &Place) -> Option<String> {
+fn source(
+    root: &Path,
+    place: &Place,
+    before_checks: SystemTime,
+    digest: Option<&str>,
+) -> Option<String> {
     static READER: LazyLock<Option<SecretReader>> = LazyLock::new(|| SecretReader::new().ok());
     let index = usize::try_from(place.line?.checked_sub(1)?).ok()?;
     let path = crate::scaffold::lock::checked_file(root, &place.path).ok()?;
@@ -72,8 +85,17 @@ fn source(root: &Path, place: &Place) -> Option<String> {
     let file = std::fs::File::open(&path).ok()?;
     let mut bytes = Vec::new();
     let limit = u64::try_from(MAX_BYTES).ok()?;
-    let count = file.take(limit + 1).read_to_end(&mut bytes).ok()?;
-    if count > MAX_BYTES || bytes.contains(&0) || !READER.as_ref()?.read(&path, &bytes).is_empty() {
+    let count = (&file).take(limit + 1).read_to_end(&mut bytes).ok()?;
+    if count > MAX_BYTES || bytes.contains(&0) {
+        return None;
+    }
+    // Outside Git the snapshot identifies the exact input. In Git avoid
+    // scanning every file up front just to display a possible failure.
+    let changed = match digest {
+        Some(expected) => crate::sha256::hex(&bytes) != expected,
+        None => file.metadata().ok()?.modified().ok()? >= before_checks,
+    };
+    if changed || !READER.as_ref()?.read(&path, &bytes).is_empty() {
         return None;
     }
     let line = std::str::from_utf8(&bytes).ok()?.lines().nth(index)?;
@@ -95,13 +117,55 @@ mod tests {
     use crate::fixture::Fixture;
 
     #[test]
+    fn a_space_before_a_tab_must_not_move_the_mark() {
+        let folder = Fixture::new("source_space");
+        folder.write("demo", "a \tb\n");
+        let place = Place::new(Path::new("demo"), Some(1));
+        assert_eq!(
+            source(
+                folder.root(),
+                &place,
+                SystemTime::now(),
+                Some(&crate::sha256::hex(b"a \tb\n"))
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_replacement_line_is_never_quoted_for_the_old_finding() {
+        let folder = Fixture::new("source_change");
+        folder.write("demo", "a\nold\n");
+        let place = Place::new(Path::new("demo"), Some(2));
+        let digest = crate::sha256::hex(b"a\nold\n");
+        let before = std::time::SystemTime::now();
+        folder.write("demo", "a\nnew\n");
+        let file = std::fs::File::open(folder.root().join("demo")).unwrap();
+        file.set_modified(before + std::time::Duration::from_secs(2))
+            .unwrap();
+        for expected in [None, Some(digest.as_str())] {
+            assert_eq!(
+                source(folder.root(), &place, before, expected),
+                None,
+                "{expected:?}"
+            );
+        }
+    }
+
+    #[test]
     fn only_a_regular_source_line_in_the_checkout_can_be_shown() {
         let folder = Fixture::new("source_excerpt");
         folder.write("src/demo.rs", "one\ntwo\n");
         folder.write(".env", "example\n");
         folder.write("binary", "a\0b");
-        let read =
-            |file: &str, line| source(folder.root(), &Place::new(Path::new(file), Some(line)));
+        let read = |file: &str, line| {
+            source(
+                folder.root(),
+                &Place::new(Path::new(file), Some(line)),
+                SystemTime::now() + std::time::Duration::from_secs(2),
+                None,
+            )
+        };
         assert_eq!(read("src/demo.rs", 2).as_deref(), Some("two"));
         for file in [
             ".env",

@@ -62,6 +62,7 @@ pub(super) fn finding(
     message: String,
 ) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: qm.to_owned(),
@@ -226,6 +227,7 @@ fn read_junit(text: &str, qm: &str, context: &ParseContext<'_>) -> Option<CheckO
                 _ => (file, line),
             };
             Finding {
+                promoted_warning: false,
                 test_id: evidence::test_id(&class, &name),
                 columns: None,
                 fix: TEST_FIX.to_owned(),

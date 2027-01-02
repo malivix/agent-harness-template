@@ -6,6 +6,9 @@ use std::path::PathBuf;
 /// One problem a step found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
+    /// The compiler says the check treats this warning as an error.
+    #[serde(skip)]
+    pub promoted_warning: bool,
     /// Digest of a parsed test identity, independent of the diagnostic text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test_id: Option<String>,

@@ -335,6 +335,7 @@ fn finding(qm: &str, path: PathBuf, hit: Hit, protected: &str) -> Finding {
         fix
     };
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: qm.to_owned(),

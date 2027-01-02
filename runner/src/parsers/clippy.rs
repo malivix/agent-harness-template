@@ -121,6 +121,7 @@ fn finding(context: &ParseContext<'_>, message: &Value) -> Option<Finding> {
         .and_then(|code| LINT_ROWS.iter().find(|(lint, _)| *lint == code))
         .map_or(QM_WARNINGS, |(_, qm)| qm);
     Some(Finding {
+        promoted_warning: promoted_warning(message),
         test_id: None,
         columns: primary.and_then(|span| {
             super::columns(
@@ -144,6 +145,23 @@ fn finding(context: &ParseContext<'_>, message: &Value) -> Option<Finding> {
         },
         fix: help(message).unwrap_or_else(|| FIX.to_owned()),
     })
+}
+
+/// Only a compiler note explains why this warning became an error.
+fn promoted_warning(message: &Value) -> bool {
+    message.get("level").and_then(Value::as_str) == Some("error")
+        && message
+            .get("children")
+            .and_then(Value::as_array)
+            .is_some_and(|children| {
+                children.iter().any(|child| {
+                    child.get("level").and_then(Value::as_str) == Some("note")
+                        && child
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .is_some_and(|words| words.ends_with("implied by `-D warnings`"))
+                })
+            })
 }
 
 /// True for the closing lines rustc prints after the diagnostics.
@@ -218,6 +236,12 @@ mod tests {
             problem
                 .notes
                 .iter()
+                .any(|note| note.contains("a warning blocks in this check"))
+        );
+        assert!(
+            problem
+                .notes
+                .iter()
                 .any(|note| note.contains("clippy::needless_return"))
         );
         assert_eq!(lint.fix, "remove `return`");
@@ -225,6 +249,20 @@ mod tests {
         assert_eq!(size.qm, "QM-11");
         assert_eq!(size.line, Some(9));
         assert_eq!(size.fix, "fix the code; an #[expect] needs a reason");
+    }
+
+    #[test]
+    fn a_lint_without_the_compiler_note_does_not_claim_warning_promotion() {
+        let simple =
+            String::from_utf8_lossy(FAILING).replace("implied by `-D warnings`", "set here");
+        let parsed = parsed(101, simple.as_bytes(), b"");
+        let other = crate::verify::render::problem_of("lint", &parsed.findings[0]);
+        assert!(
+            !other
+                .notes
+                .iter()
+                .any(|note| note.contains("a warning blocks in this check"))
+        );
     }
 
     #[test]

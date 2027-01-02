@@ -652,6 +652,7 @@ mod tests {
     #[test]
     fn the_row_of_an_adapter_keeps_what_the_list_only_counts() {
         let finding = |row: &str| Finding {
+            promoted_warning: false,
             test_id: None,
             columns: None,
             qm: "QM-01".to_owned(),

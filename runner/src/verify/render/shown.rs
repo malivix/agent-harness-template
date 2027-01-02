@@ -99,7 +99,12 @@ pub fn problem_of(id: &str, finding: &Finding) -> Problem {
         && rule.starts_with("clippy::")
         && !rule.contains(char::is_whitespace)
     {
-        problem.notes.push(format!("rule `{rule}`"));
+        let why = if finding.promoted_warning {
+            "; a warning blocks in this check"
+        } else {
+            ""
+        };
+        problem.notes.push(format!("rule `{rule}`{why}"));
         problem.fact.replace_range(..rule.len() + 2, "");
     }
     if finding.fix.is_empty() || GENERIC.contains(&finding.fix.as_str()) {

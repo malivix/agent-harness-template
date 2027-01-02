@@ -660,6 +660,7 @@ impl Copy {
             ""
         };
         Finding {
+            promoted_warning: false,
             test_id: None,
             columns: None,
             qm: QM.to_owned(),

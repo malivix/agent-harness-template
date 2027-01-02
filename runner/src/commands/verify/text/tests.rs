@@ -82,6 +82,7 @@ fn row(step: &Step, ending: &render::Ending, tail: &[&str]) -> Row {
 
 fn finding(qm: &str, place: Option<(&str, u32)>, message: &str, fix: &str) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: qm.to_owned(),

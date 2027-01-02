@@ -113,6 +113,7 @@ pub(super) fn test_id(class: &str, name: &str) -> Option<String> {
 /// The finding of one failed test.
 fn finding(test: &FailedTest, qm: &str) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: test_id("", &test.name),
         columns: None,
         qm: qm.to_owned(),

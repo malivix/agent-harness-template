@@ -122,7 +122,7 @@ fn skip_reason<'a>(row: &'a Row, options: &Options) -> &'a str {
 
 /// Attach source while the checkout that supplied the result is still available.
 pub(super) fn of_run(
-    (run, inputs): (&super::RunInput<'_>, &super::Inputs),
+    (run, inputs, before_checks): (&super::RunInput<'_>, &super::Inputs, std::time::SystemTime),
     options: &Options,
     rows: &[Row],
     not_run: &[(String, String)],
@@ -133,7 +133,7 @@ pub(super) fn of_run(
         rows,
         (not_run, inputs.first_run.as_deref()),
     );
-    super::excerpt::attach(&mut text, run, inputs);
+    super::excerpt::attach(&mut text, run, inputs, before_checks);
     text
 }
 

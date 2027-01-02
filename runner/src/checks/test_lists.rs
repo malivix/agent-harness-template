@@ -228,6 +228,7 @@ fn list_result(examined: Option<u64>, findings: Vec<Finding>, skips: &[String]) 
 /// The finding of a list that the head does not give.
 fn not_listed(list: &TestList, message: String) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: QM.to_owned(),
@@ -320,6 +321,7 @@ fn gone_names(
         };
         for name in before.difference(&now) {
             findings.push(Finding {
+                promoted_warning: false,
                 test_id: None,
                 columns: None,
                 qm: QM.to_owned(),

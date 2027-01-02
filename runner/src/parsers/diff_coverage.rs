@@ -176,6 +176,7 @@ fn judge(changes: &Changes, files: &BTreeMap<PathBuf, Vec<Segment>>) -> CheckOut
 /// A finding of the step.
 fn finding(path: Option<&Path>, line: Option<u32>, message: &str, fix: &str) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: QM.to_owned(),

@@ -78,7 +78,9 @@ Run `harness verify --list` in a project to see what the current change selects,
 
 The numbers after a path give the line and, when available, the column. A caret points to the reported text. With `--staged`, read the line as it will appear in the commit. It may differ from the one in your editor.
 
-Clippy, link checks and linters can show the source line. A result without a column has no marker. Short summaries omit the source. Checks for secrets never quote the source. If the file cannot be read safely, use the location to open it yourself.
+Clippy, link checks and linters can show the source line. A result without a column has no marker. Short summaries omit the source. Checks for secrets never quote the source. If the file appears to have changed during the check or cannot be read safely, use the location to open it yourself.
+
+When Clippy says the command turned a warning into an error, the note beside the rule explains why the check failed.
 
 ### A project with its own files
 

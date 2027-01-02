@@ -1043,6 +1043,7 @@ fn execute_plan(
     } else {
         link_locations::Console::Tail
     };
+    let before_checks = SystemTime::now();
     let result = run_steps_in(run, records, &expanded, links)?;
     // Git looks at the tree for the last lines while the run reads what the steps found.
     if let Some(reuse) = run.reuse {
@@ -1056,7 +1057,12 @@ fn execute_plan(
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
         let not_run = one::not_run(options, run.planned, &result.rows);
-        let mut text = text::of_run((run, inputs), options, &result.rows, &not_run);
+        let mut text = text::of_run(
+            (run, inputs, before_checks),
+            options,
+            &result.rows,
+            &not_run,
+        );
         text::add_removed(&mut text, run.planned);
         text.warnings.extend(old_pass_stays(forgotten));
         text.verdict.wall = run.started.elapsed();
@@ -1076,7 +1082,7 @@ fn execute_plan(
     }
     let measured_end = one::measured(run, inputs, options, (&result.records, &mut rows));
     let not_run = one::not_run(options, run.planned, &rows);
-    let mut text = text::of_run((run, inputs), options, &rows, &not_run);
+    let mut text = text::of_run((run, inputs, before_checks), options, &rows, &not_run);
     text.verdict.required_unanswered = one::unanswered(inputs, run.planned, &not_run);
     let step = rows.iter().find(|row| row.id == one::MEASURES);
     text::add_measures(&mut text, measured_end, step.map(|row| row.id.as_str()));

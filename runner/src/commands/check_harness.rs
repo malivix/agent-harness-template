@@ -170,6 +170,7 @@ mod tests {
 
     fn finding(path: Option<&str>, line: Option<u32>) -> Finding {
         Finding {
+            promoted_warning: false,
             test_id: None,
             columns: None,
             qm: "QM-96".to_owned(),

@@ -5,7 +5,7 @@ const LINE: usize = 400;
 
 /// Avoid moving a marker by shortening or sanitising the text before it.
 pub(crate) fn fits_source(line: &str) -> bool {
-    line.chars().count() <= LINE && line.split('\t').all(|part| plain(part) == part.trim_end())
+    line.chars().count() <= LINE && line.split('\t').all(|part| plain(part) == part)
 }
 
 /// The same for one line of many, in a run that is cut.

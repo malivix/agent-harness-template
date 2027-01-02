@@ -40,6 +40,7 @@ fn step(id: &str) -> Step {
 
 fn finding(qm: &str) -> Finding {
     Finding {
+        promoted_warning: false,
         test_id: None,
         columns: None,
         qm: qm.to_owned(),
